@@ -3,12 +3,13 @@
 import { reportsDueSection } from './views-reports.js';
 import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
+import { logo } from './brand.js';
 import { agreeLine } from './legal.js';
 import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, sectionHead } from './ui.js';
 import { recordWithdrawal } from './withdrawals.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
-import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, allocFor, publishedAllocFor, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, groupNeedsUmpires, needsUmpires, membershipOf, joinSettings } from './logic.js';
+import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, allocFor, publishedAllocFor, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings } from './logic.js';
 import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn } from './views-join.js';
 
 export function viewLogin(ctx) {
@@ -109,11 +110,9 @@ export function viewLogin(ctx) {
       !live && step1);
     back.onclick = () => { const change = step2.isConnected && step2.querySelector('.code-links .link:last-child'); if (change) change.click(); else show(start); };
     // While the code is being typed, Back goes back to the email (the code screen's own "use a different email").
-    const envLabel = { staging: 'Staging', dev: 'Dev' }[CONFIG.env];
     card = h('div', { class: 'tl-landing' },
       h('div', { class: 'tl-top' },
-        h('div', { class: 'tl-brand' }, h('img', { src: '/img/logo-badge.png', alt: '', width: 60, height: 60 }), h('strong', {}, CONFIG.appName),
-          envLabel && h('span', { class: `env-chip env-${CONFIG.env}` }, envLabel)),
+        h('div', { class: 'tl-brand' }, logo('horizontal-dark', { width: 220, eager: true })),
         h('h1', {}, 'Your umpiring, in one place'),
         h('p', {}, 'Availability, appointments and match reports for your association.')),
       h('div', { class: 'tl-bottom' }, problem, panel,
@@ -123,6 +122,7 @@ export function viewLogin(ctx) {
     if (!live) panel.prepend(h('p', { class: 'tl-demo' }, 'Demo mode: no email is sent. Use admin@demo.test, or umpire1@demo.test … umpire10@demo.test.'));
   } else {
     card = h('div', { class: 'card narrow signin-card' },
+    h('div', { class: 'signin-brand' }, logo('horizontal', { width: 240, eager: true })),
     h('h1', {}, 'Sign in'),
     problem,
     !live && h('p', { class: 'muted' }, 'Demo mode: no email is sent. Type any address to continue. Use admin@demo.test for the appointments officer view, or umpire1@demo.test … umpire10@demo.test for sample umpires.'),
@@ -190,9 +190,9 @@ let ctxOrgId = () => '';
 function apptHost() {
   const head = h('h2', { class: 'page-h appt-head' }, 'My Appointments');
   const list = h('ul', { class: 'plain appt-list-all' });
-  const host = { head, list, main: [], extra: [],
+  const host = { head, list, main: [], extra: [], hidden: new Set(),      // hidden: "association|game" of games now in Match Reports
     render() {
-      const all = [...host.main, ...host.extra].sort((a, b) => (a.dataset.sort || '').localeCompare(b.dataset.sort || ''));
+      const all = [...host.main, ...host.extra].filter(el => !host.hidden.has(el.dataset.org + '|' + el.dataset.game)).sort((a, b) => (a.dataset.sort || '').localeCompare(b.dataset.sort || ''));
       setChildren(list, all);
       const orgs = new Set(all.map(el => el.dataset.org));
       const here = ctxOrgId();
@@ -363,7 +363,7 @@ export async function viewMy(ctx, mode = 'availability') {
     host.main = [...byGame.values()].map(days => {
       const { g } = days[0];
       const link = mapsLink(g);
-      return h('li', { class: 'appt-game', 'data-org': (store.org && store.org.id) || '', 'data-sort': `${days[0].d.date} ${days[0].d.time || ''}` },
+      return h('li', { class: 'appt-game', 'data-org': (store.org && store.org.id) || '', 'data-game': g.id, 'data-sort': `${days[0].d.date} ${days[0].d.time || ''}` },
         apptOrgLine(store.org && store.org.name),
         h('div', {}, h('span', { class: 'chip' }, compLabel(compKeyOf(g))), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null, ' ', `${g.home.name} v ${g.away.name}`),
         h('div', { class: 'muted' }, link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, g.ground || 'Ground TBC') : (g.ground || 'Ground TBC')),
@@ -419,8 +419,8 @@ export async function viewMy(ctx, mode = 'availability') {
     if (!lists) {
       setChildren(playerBody, h('p', { class: 'muted' }, 'Loading the fixtures\u2026'));
       try {
-        lists = (await store.listFixtureLists()).map(l => ({ ...l, games: (l.games || []).filter(needsUmpires) }))   // no grades set to None
-          .filter(l => PLAYER_UMPIRE_COMPS.includes(l.comp) && groupNeedsUmpires(l.comp) && groupOpen(l.comp) && (l.end || '') >= today && l.games.length).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+        lists = (await store.listFixtureLists()).map(l => ({ ...l, games: l.games || [] }))
+          .filter(l => PLAYER_UMPIRE_COMPS.includes(l.comp) && groupOpen(l.comp) && (l.end || '') >= today && l.games.length).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
       }
       catch (e) { console.error(e); lists = []; }
     }
@@ -488,7 +488,7 @@ export async function viewMy(ctx, mode = 'availability') {
   }
 
   // ---- availability: one card for each group, answered and saved on its own
-  const comps = season ? upcomingDates(season.calendar, today, COMPS, { byDate: true }).filter(c => groupNeedsUmpires(c.comp) && groupOpen(c.comp)) : [];   // not groups that need no umpires, or that the officer has not opened
+  const comps = season ? upcomingDates(season.calendar, today, COMPS, { byDate: true }).filter(c => groupOpen(c.comp)) : [];   // not groups the officer has not opened
   const compsOffered = comps.map(c => c.comp);
   // A status for each group and for player umpiring.
   const statusChips = Object.fromEntries([...ALL_COMPS, 'player'].map(k => [k, h('span', { class: 'chip' })]));
@@ -853,7 +853,7 @@ async function otherOrgCards(ctx, email, today, host) {
         paints.push(paint);
         return el;
       };
-      const items = groups.filter(g => comps.some(c => c.comp === g.key) && groupNeedsUmpires(g.key, org.gradeGroups, org.gradeUmpires) && !g.closed)
+      const items = groups.filter(g => comps.some(c => c.comp === g.key) && !g.closed)
         .map(g => groupLine(g, comps.find(c => c.comp === g.key)));
       const pu = org.playerUmpire || {};
       const puOn = !!(org.flags && org.flags.player_umpire) && pu.enabled && (pu.groups || []).length > 0;
@@ -893,7 +893,7 @@ async function addOrgAppointments({ host, sv, org, groups, umpire, today, season
   for (const list of byGame.values()) {
     list.sort((a, b) => a.d.date.localeCompare(b.d.date));
     const { g } = list[0], link = mapsLink(g), k = keyOf(g);
-    const li = h('li', { class: 'appt-game', 'data-org': org.id, 'data-sort': `${list[0].d.date} ${list[0].d.time || ''}` }, apptOrgLine(org.name),
+    const li = h('li', { class: 'appt-game', 'data-org': org.id, 'data-game': g.id, 'data-sort': `${list[0].d.date} ${list[0].d.time || ''}` }, apptOrgLine(org.name),
       h('div', {}, h('span', { class: 'chip' }, nameOf(k)), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null, ' ', `${g.home.name} v ${g.away.name}`),
       h('div', { class: 'muted' }, link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, g.ground || 'Ground TBC') : (g.ground || 'Ground TBC')),
       h('div', { class: 'appt-days' }, list.map(({ d, r }) => {
@@ -948,8 +948,11 @@ async function appointmentsPage(ctx, host) {
   try { await otherOrgCards(ctx, S.user.email, todayLocal(), host); } catch (e) { console.warn('appointments in other associations', e); }   // their games there too; the cards stay on My Availability
   host.render();
   // Games played that want a match report from them (and the ones sent in the last few days), above the games to come. Older ones are on the Matches tab of Statistics.
+  // A game whose report has opened is only there, not also under Coming Up.
   let reports = null;
-  try { reports = await reportsDueSection(ctx); } catch (e) { console.warn('match reports', e); }
+  const started = new Set();
+  try { reports = await reportsDueSection(ctx, started); } catch (e) { console.warn('match reports', e); }
+  host.hidden = started; host.render();
   if (reports) empty.hidden = true;
   return h('div', { class: 'narrow-page appts-page' }, installBanner(), pageHead({ title: 'My Appointments' }), reports, reports && host.list.children.length ? sectionHead('Coming Up') : null, host.list, empty);
 }

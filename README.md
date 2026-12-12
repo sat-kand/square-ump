@@ -152,11 +152,15 @@ The rules are in `supabase/migrations/0002_rls.sql` and tested by `supabase/test
 
 ## Groups and weeks (for any association)
 
-**Groups** are sets of grades an association allocates together (Settings → *Groups and grades*). Each group has its own tile on Allocate, its own availability for members, and its own report section. Nothing is built in: the first time an association's fixtures load, its groups are suggested from its own competition names (Sydney Shires → *Shires*, Frank Gray Shield → *Frank Gray*), in the order PlayHQ lists them, with keys made from the names. The officer renames, adds and removes groups, moves grades between them, and sets how many umpires each grade needs (None, 1 or 2 — suggested as None for Blast, Futures and under-11s and 1 for everything else). Player umpires choose games only in the groups ticked under Settings → *Player umpires* (none until the officer ticks some). Grades set to None never appear in *Select grades* or on the board. A group added after members have answered shows to them as *Newly Added* until they tick it (then *Not submitted*). The *My availability* summary is headed with the association's name, and a member of several associations sees a summary card for each, with *Open* to switch to it.
+**Groups** are sets of grades an association allocates together (Settings → *Groups and grades*). Each group has its own tile on Allocate, its own availability for members, and its own report section. Nothing is built in: the first time an association's fixtures load, its groups are suggested from its own competition names (Sydney Shires → *Shires*, Frank Gray Shield → *Frank Gray*), in the order PlayHQ lists them, with keys made from the names. The officer renames, adds and removes groups, moves grades between them. Every grade of a group is listed in *Select grades* on Allocate, unticked until the officer ticks the grades that need umpires that round. Player umpires choose games only in the groups ticked under Settings → *Player umpires* (none until the officer ticks some). A group added after members have answered shows to them as *Newly Added* until they tick it (then *Not submitted*). The *My availability* summary is headed with the association's name, and a member of several associations sees a summary card for each, with *Open* to switch to it.
 
 **Allocate works by calendar week** (Monday to Sunday, `org.weekStart` to change it). Each week lists one tile per group with only that week's games: Friday night, Saturday and Sunday together. A two-day game belongs to the week it starts in, where both days are allocated; its second day is shown under the next week as *continuing*. Tiles show the week's day(s), the match types, "continues …" for second days, and either *x / y filled* and the publish state, or *Choose grades* when none are selected yet. *Load next week* adds the following week.
 
 Changing groups rebuilds the weeks the next time Allocate opens; games keep their allocations.
+
+## Branding
+
+The approved artwork is in `brand/`, exactly as supplied (see `brand/README.md`); it is kept in the repo but not deployed. Don't redraw or recolour it. `python3 scripts/make-brand-assets.py` makes everything the site serves into `img/brand/`, from the pack's own pixels: the blue app icon (`app-icon-blue.png`) for the browser tab (cropped close), iOS and the installed app; the colour logo (`logo-symbol.png` and `wordmark.png` laid out as in the banner, with its larger wordmark); the stacked logo with its stray banner strip cleared; and the dark-background logo lifted off `banner-dark.png`. A changed image always gets a new file name, as phones keep images by name. Pages draw the logo with `logo()` from `js/brand.js`: `'horizontal-dark'` on dark backgrounds (the blue top bar, the phone sign-in photo), `'horizontal'` on white (the desktop sign-in card), `'stacked'`, and `'icon'` where space is tight. Brand colours: blue `#1638A8`, mint `#3EE6B0`.
 
 ## Hosting (Cloudflare Pages)
 
@@ -171,7 +175,7 @@ and, in the staging-only test association (made-up fixtures from a faked PlayHQ,
 board, a new person joining and being approved, and past rounds, match reports and statistics. Every test leaves the data as it found it.
 
 One-time setup (staging only):
-1. **Cloudflare Pages -> `third-umpire-staging` -> Settings -> Variables and secrets (the Production environment: that project's production branch is `staging`):** add `PASSWORD_LOGIN` = `1`, then redeploy.
+1. **Cloudflare Pages -> `square-ump-staging` -> Settings -> Variables and secrets (the Production environment: that project's production branch is `staging`):** add `PASSWORD_LOGIN` = `1`, then redeploy.
    This shows a "Test accounts" password sign-in. It only accepts addresses ending `@thirdumpire.test`. Never set it on production.
 2. **Supabase (staging) -> Authentication -> Users -> Add user** (tick Auto Confirm User): `test-officer@thirdumpire.test`,
    `test-umpire@thirdumpire.test`, `test-applicant@thirdumpire.test`, each with its own long random password.

@@ -9,10 +9,6 @@
 export const CONFIG = {
   appName: 'Square Ump',
 
-  // Which environment this is: 'production', 'staging' or 'dev', set by the build from the branch (scripts/app-env.mjs).
-  // Staging and dev are labelled in the header, the tab and the installed app's name and icon. '' = not labelled.
-  env: '',
-
   // Supabase (the live back-end). Both values are public by design: the database is protected by
   // row-level security, not by hiding these. Leave blank for demo mode. Each environment
   // (dev, staging, prod) uses its own project.
@@ -30,7 +26,6 @@ export const DEMO_ORG = {
   id: 'pdca',
   name: 'Parramatta District Cricket Association',
   playhqOrgId: '00000000-0000-4000-8000-000000000001',        // a made-up id: the demo never calls PlayHQ
-  juniorsUmpired: true,          // the sample association umpires its junior grades; a new association starts with juniors needing none
   plan: 'trial',
   flags: { player_umpire: true },                              // features the platform owner switches on per association
   notifyEmail: 'admin@demo.test',

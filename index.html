@@ -3,10 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="robots" content="noindex, nofollow">
-  <title>Square Ump</title>
-  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/img/icon-180.png">
+  <meta name="robots" content="noindex, nofollow"><!-- the production build (main) makes this "index, follow"; staging stays hidden -->
+  <title>Square Ump: Umpire Allocation for Cricket Associations</title>
+  <meta name="description" content="Square Ump helps cricket associations collect umpire availability, allocate every round and receive match reports, on any phone or computer.">
+  <script src="/js/pre.js"></script>
+  <!-- icons: the blue app icon from the approved brand pack (img/brand/, made by scripts/make-brand-assets.py) -->
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/img/brand/tab-icon-32.png" type="image/png" sizes="32x32">
+  <link rel="icon" href="/img/brand/tab-icon-16.png" type="image/png" sizes="16x16">
+  <link rel="icon" href="/img/brand/tab-icon-96.png" type="image/png" sizes="96x96">
+  <link rel="apple-touch-icon" href="/img/brand/app-icon-ios-180.png" sizes="180x180">
+  <meta property="og:title" content="Square Ump: Umpire Allocation for Cricket Associations">
+  <meta property="og:description" content="Collect umpire availability, allocate every round and receive match reports, on any phone or computer.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://www.squareump.com.au/">
+  <meta property="og:image" content="https://www.squareump.com.au/img/brand/banner-light-1200.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="375">
+  <meta property="og:image:alt" content="Square Ump">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#1638A8">
   <meta name="mobile-web-app-capable" content="yes">
@@ -16,31 +30,63 @@
   <link rel="stylesheet" href="/css/style.css">
   <link rel="preconnect" href="https://esm.sh" crossorigin>
   <link rel="modulepreload" href="https://esm.sh/@supabase/supabase-js@2.45.4" crossorigin>
-  <link rel="preload" href="/img/landing-ground.jpg" as="image">
-  <link rel="preload" href="/img/logo-badge.png" as="image">
-  <link rel="modulepreload" href="/js/app.js">
-  <link rel="modulepreload" href="/js/config.js">
-  <link rel="modulepreload" href="/js/ui.js">
-  <link rel="modulepreload" href="/js/logic.js">
-  <link rel="modulepreload" href="/js/rounds.js">
-  <link rel="modulepreload" href="/js/views-admin.js">
-  <link rel="modulepreload" href="/js/views-umpire.js">
-  <link rel="modulepreload" href="/js/views-member.js">
-  <link rel="modulepreload" href="/js/views-org.js">
-  <link rel="modulepreload" href="/js/views-join.js">
-  <link rel="modulepreload" href="/js/store-supabase.js">
-  <link rel="modulepreload" href="/js/supabase-map.js">
-  <link rel="modulepreload" href="/js/withdrawals.js">
-  <link rel="modulepreload" href="/js/player-umpire.js">
-  <link rel="modulepreload" href="/js/org-setup.js">
-  <link rel="modulepreload" href="/js/install.js">
-  <link rel="modulepreload" href="/js/app-shell.js">
+  <link rel="preload" href="/img/landing-umpire.jpg" as="image">
+  <link rel="preload" as="image" href="/img/brand/logo-horizontal-dark-v2-400.png" imagesrcset="/img/brand/logo-horizontal-dark-v2-200.png 200w, /img/brand/logo-horizontal-dark-v2-400.png 400w, /img/brand/logo-horizontal-dark-v2-800.png 800w" imagesizes="173px">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[
+    {"@type":"Organization","name":"Oxley Tech Pty Ltd","url":"https://www.squareump.com.au/","logo":"https://www.squareump.com.au/img/brand/app-icon-512.png"},
+    {"@type":"SoftwareApplication","name":"Square Ump","applicationCategory":"SportsApplication","operatingSystem":"Web, iOS, Android","url":"https://www.squareump.com.au/",
+     "description":"Umpire allocation for cricket associations: availability, round allocation, match reports and umpire statistics.","publisher":{"@type":"Organization","name":"Oxley Tech Pty Ltd"}}]}</script>
 </head>
 <body>
+  <!-- The public landing page: plain HTML so search engines can read it. Shown only at / to someone signed out in a browser (js/pre.js). -->
+  <div id="landing">
+    <section class="lp-hero">
+      <nav class="lp-nav lp-wrap" aria-label="Square Ump">
+        <a href="/" class="lp-logo"><img src="/img/brand/logo-horizontal-dark-v2-400.png" srcset="/img/brand/logo-horizontal-dark-v2-400.png 1x, /img/brand/logo-horizontal-dark-v2-800.png 2x" width="187" height="52" alt="Square Ump"></a>
+        <span class="lp-links"><a href="#features">Features</a><a href="#umpires">For Umpires</a><a href="/signin" class="lp-btn lp-ghost lp-sm">Sign in</a></span>
+      </nav>
+      <div class="lp-hero-text lp-wrap">
+        <span class="lp-tag">For cricket associations</span>
+        <h1>Umpire Allocation, Sorted.</h1>
+        <p>Square Ump gives your association one place to collect umpire availability, allocate every round and get match reports back, on any phone or computer.</p>
+        <span class="lp-ctas"><a href="/signin" class="lp-btn lp-mint">Get started</a><a href="/signin" class="lp-btn lp-ghost">Sign in</a></span>
+      </div>
+    </section>
+    <section id="features" class="lp-band">
+      <div class="lp-wrap">
+        <h2>Everything a Round Needs</h2>
+        <p class="lp-lead">From the first availability request to the last match report, without the spreadsheets and group chats.</p>
+        <div class="lp-grid">
+          <article class="lp-card"><span class="lp-ic" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg></span><h3>Allocate</h3><p>Build each round from umpires who said they are free. Clashes, travel and grade limits are flagged before you publish.</p></article>
+          <article class="lp-card"><span class="lp-ic" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5zM5 9h14M9 2v4M15 2v4"/></svg></span><h3>Availability</h3><p>Umpires mark the dates they can stand, on their phone, in seconds. You see the whole season at a glance.</p></article>
+          <article class="lp-card"><span class="lp-ic" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6"/></svg></span><h3>Match Reports</h3><p>After each game umpires send their report from the app, and the association reads them all in one place.</p></article>
+          <article class="lp-card"><span class="lp-ic" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V10M12 20V4M19 20v-7"/></svg></span><h3>Statistics</h3><p>Games, grades and reports for every umpire, by season and over their career.</p></article>
+        </div>
+      </div>
+    </section>
+    <section id="umpires" class="lp-wrap lp-split">
+      <div>
+        <h2>Made for Umpires on the Go</h2>
+        <p class="lp-lead">Add Square Ump to your home screen and it opens like an app. No app store needed.</p>
+        <ul class="lp-list"><li>See your appointments, ground and start time</li><li>Mark the days you are free</li><li>Say “I can’t do this” in one tap</li><li>Send your match report straight after the game</li></ul>
+      </div>
+      <img class="lp-phone" src="/img/landing-phone-v1.jpg" width="390" height="844" loading="lazy" alt="My Appointments in Square Ump on a phone: upcoming games with the ground, date and time">
+    </section>
+    <section class="lp-wrap">
+      <div class="lp-cta">
+        <div><h2>Bring Square Ump to Your Association</h2><p>Set up your association, invite your umpires and allocate your next round.</p></div>
+        <span class="lp-ctas"><a href="/signin" class="lp-btn lp-mint">Get started</a></span>
+      </div>
+    </section>
+    <footer class="lp-foot lp-wrap">
+      <img src="/img/brand/logo-horizontal-v2-400.png" width="130" height="36" alt="Square Ump" loading="lazy">
+      <span><a href="/terms">Terms of Use</a> · <a href="/privacy">Privacy Policy</a> · © Oxley Tech Pty Ltd</span>
+    </footer>
+  </div>
   <header id="top"></header>
   <main id="app" class="wrap"><div class="loading" role="status"><span class="ring" aria-hidden="true"></span><span class="sr-only">Loading…</span></div></main>
   <footer class="site-foot"><a href="/terms">Terms of Use</a> · <a href="/privacy">Privacy Policy</a> · © Oxley Tech Pty Ltd</footer>
   <noscript><p class="wrap">This app needs JavaScript.</p></noscript>
-  <script type="module" src="/js/app.js"></script>
+  <script type="module" src="/js/boot.js"></script>
 </body>
 </html>

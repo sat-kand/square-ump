@@ -21,7 +21,10 @@ small { display: block; }
 #top { background: var(--green); color: #fff; }
 .bar { max-width: 1180px; margin: 0 auto; padding: .6rem 1rem; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
 .brand { color: #fff; font-weight: 700; text-decoration: none; font-size: 1.05rem; display: inline-flex; align-items: center; gap: .5rem; }
-.brand-logo { width: 30px; height: 30px; flex: none; display: block; }
+.logo { display: block; flex: none; max-width: 100%; height: auto; }      /* the approved artwork (js/brand.js): proportions kept, never stretched */
+/* On the blue bar: the dark-background logo (js/brand.js). */
+#top .brand .logo { width: auto; height: 48px; }
+@media (max-width: 640px) { #top .brand .logo { height: 42px; } }
 .nav { display: flex; gap: .25rem; flex: 1; flex-wrap: wrap; }
 .nav-link { color: #e6f4ec; text-decoration: none; padding: .3rem .6rem; border-radius: 6px; } .nav-link:hover { background: rgba(255,255,255,.15); color: #fff; }
 .who { display: flex; align-items: center; gap: .6rem; font-size: .9rem; margin-left: auto; } .who .muted, .who-name { color: #cfe8d9; } .who-name { text-decoration: none; } .who-name:hover { color: #fff; text-decoration: underline; }
@@ -524,6 +527,8 @@ main.enter > * { animation: page-in .18s ease-out; }
 @font-face { font-family: 'Google Sans'; font-weight: 500; font-style: normal; font-display: swap; src: url('/fonts/GoogleSans-Medium.woff') format('woff'); }
 /* Google's "neutral" button (developers.google.com/identity/branding-guidelines): fill #F2F2F2, no border, text #1F1F1F 14/20 medium,
    40px high, padding 12 | G (20px) | 10 | text | 12. Only the width is stretched. Hover and focus add Google's 8% / 12% state layer. */
+/* Sign-in (and sign-up): the stacked logo above the form. */
+.signin-brand { display: flex; justify-content: center; margin: .5rem 0 1.1rem; } .signin-brand .logo { width: 240px; }
 .signin-card .google-btn { display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; width: 100%; height: 40px; padding: 0 12px;
   background: #f2f2f2; color: #1f1f1f; border: 0; border-radius: 8px; font: 500 14px/20px "Google Sans", Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .1px; }
 .signin-card .google-btn:hover { background: linear-gradient(rgba(31, 31, 31, .08), rgba(31, 31, 31, .08)), #f2f2f2; color: #1f1f1f; }
@@ -744,14 +749,12 @@ table.members tr.m-row:hover .m-go { color: var(--green); }
 /* In the installed app on a phone the header is always on screen, so keep it to two short rows. */
 @media (display-mode: standalone) and (max-width: 640px) {
   #top .bar { padding: .35rem .75rem; row-gap: .15rem; column-gap: .5rem; }
-  #top .brand { font-size: 1rem; } #top .brand-logo { width: 26px; height: 26px; }
+  #top .brand { font-size: 1rem; }
   #top .nav { gap: 0; } #top .nav > .nav-link, #top .nav > .menu > summary { padding: .3rem .5rem; font-size: .95rem; }
   #top .who .avatar, #top .who-name .avatar { width: 2rem; height: 2rem; font-size: .8rem; }
 }
 
 /* Staging and dev: a label beside the app name in the header. */
-.env-chip { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: .15rem .45rem; border-radius: 6px; background: #fff; line-height: 1.2; }
-.env-chip.env-staging { color: #b4500f; } .env-chip.env-dev { color: #5b2a9e; }
 
 /* ======================================================================================================
    App mode: the installed app on a phone (html.app, set by app-shell.js). Feels like a native app;
@@ -762,23 +765,24 @@ html.app { -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 html.app body { overscroll-behavior-y: contain; -webkit-text-size-adjust: 100%; }
 html.app.has-tabs body { padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); }
 
-/* Top bar: one slim row. Inner pages get a back arrow; the page title appears in it once the big title scrolls away. */
+/* Top bar: one slim row. Inner pages get a back arrow. The landing page shows the logo; every other page shows its title here (see afterRender). */
 html.app #top { position: sticky; top: 0; z-index: 45; padding-top: env(safe-area-inset-top); box-shadow: 0 1px 0 rgba(0,0,0,.08); }
 html.app #top .bar { flex-wrap: nowrap; min-height: 3.1rem; padding: .25rem .5rem .25rem .85rem; gap: .4rem; }
 html.app #top .nav { display: none; }
-html.app #top .brand { font-size: 1.02rem; gap: .45rem; } html.app #top .brand-logo { width: 26px; height: 26px; }
+html.app #top .brand { font-size: 1.02rem; gap: .45rem; } html.app #top .brand .logo { height: 40px; }
 html.app #top.inner .brand { display: none; }
 html.app #top .app-back { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; margin-left: -.5rem; border: 0; background: none; color: #fff; border-radius: 50%; flex: none; }
 html.app #top .app-back:active { background: rgba(255,255,255,.18); }
-html.app #top .app-title { display: block; flex: 1; min-width: 0; color: #fff; font-weight: 700; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  opacity: 0; transform: translateY(4px); transition: opacity .18s, transform .18s; order: 1; }
+html.app #top .app-title { display: none; flex: 1; min-width: 0; color: #fff; font-weight: 700; font-size: 1.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; order: 1; }
 html.app #top .brand { order: 0; } html.app #top .who { order: 2; margin-left: auto; }
-html.app #top.titled .app-title { opacity: 1; transform: none; }
-html.app #top:not(.inner).titled .brand { display: none; }
+/* The landing page keeps the logo (fixed, whatever the scroll); every other page has its title here instead of its big one. */
+html.app #top.titled .app-title { display: block; }
+html.app #top.titled .brand { display: none; }
+html.app main h1.in-bar, html.app .page-head.bar-only { display: none !important; }
 html.app #top .who-label { display: none; }
 html.app .demo-banner { font-size: .78rem; padding: .25rem .8rem; }
 
-/* Big page titles, as on iOS and Android; they slide under the top bar as you scroll. */
+/* The landing page keeps its big title (the others have theirs in the top bar). */
 html.app main h1 { font-size: 1.85rem; letter-spacing: -.01em; margin: .3rem 0 .8rem; }
 
 /* Bottom tab bar. */
@@ -942,7 +946,7 @@ html.app body { box-sizing: border-box; min-height: calc(100vh + 1px); }
 
 /* Installed app: the launch screen (the sign-in photo, the badge logo with its outer ring spinning) while every page is made ready. */
 #launch { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; transition: opacity .22s ease;
-  background: linear-gradient(180deg, rgba(8,30,80,.62) 0, rgba(8,30,80,.2) 38%, rgba(8,30,80,0) 50%, rgba(5,20,55,.45) 72%, rgba(5,20,55,.82) 100%), url('/img/landing-ground.jpg') 78% 50% / cover no-repeat, #2E6E3E; }
+  background: linear-gradient(180deg, rgba(8,30,80,.62) 0, rgba(8,30,80,.2) 38%, rgba(8,30,80,0) 50%, rgba(5,20,55,.45) 72%, rgba(5,20,55,.82) 100%), url('/img/landing-umpire.jpg') 78% 50% / cover no-repeat, #2E6E3E; }
 #launch.gone { opacity: 0; pointer-events: none; }
 #launch .launch-logo { position: relative; width: 104px; height: 104px; display: flex; align-items: center; justify-content: center; }
 #launch .launch-logo img { width: 84px; height: 84px; border-radius: 50%; box-shadow: 0 4px 18px rgba(0,0,0,.3); }
@@ -1653,13 +1657,14 @@ html.app .stats-filter-btn, .stats-filter-btn.btn { border-radius: 999px; min-he
 
 /* ---- Sign-in on a phone (installed app and mobile browser): one screen over the ground photo ---- */
 .tl-landing { position: fixed; inset: 0; z-index: 48; overflow-y: auto; color: #fff; display: flex; flex-direction: column; justify-content: space-between;
-  min-height: 100%; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 2.4rem) 1rem calc(env(safe-area-inset-bottom) + 1.2rem);
-  background: linear-gradient(180deg, rgba(8,30,80,.62) 0, rgba(8,30,80,.2) 38%, rgba(8,30,80,0) 50%, rgba(5,20,55,.45) 72%, rgba(5,20,55,.82) 100%), url('/img/landing-ground.jpg') 78% 50% / cover no-repeat, #2E6E3E; }
-.tl-top { padding: 0 .5rem; display: flex; flex-direction: column; gap: .85rem; }
-.tl-brand { display: flex; align-items: center; gap: .75rem; font-size: 1.2rem; }
-.tl-brand img { width: 60px; height: 60px; border-radius: 50%; box-shadow: 0 4px 18px rgba(0,0,0,.3); }
-.tl-brand strong, .tl-top h1, .tl-top p { text-shadow: 0 1px 12px rgba(0,0,0,.4); }
-.tl-top h1 { margin: 0; font-size: 2.1rem; line-height: 1.12; letter-spacing: -0.01em; max-width: 13ch; color: #fff; }
+  min-height: 100%; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 2rem) 1rem calc(env(safe-area-inset-bottom) + 1.2rem);
+  background: linear-gradient(180deg, rgba(8,30,80,.62) 0, rgba(8,30,80,.2) 38%, rgba(8,30,80,0) 50%, rgba(5,20,55,.45) 72%, rgba(5,20,55,.82) 100%), url('/img/landing-umpire.jpg') 78% 50% / cover no-repeat, #2E6E3E; }
+.tl-top { display: flex; flex-direction: column; gap: .85rem; } .tl-top h1, .tl-top p { padding: 0 .5rem; }
+/* The dark-background logo straight on the photo, where its darkened sky sits behind it. */
+.tl-brand { display: flex; align-items: center; padding: 0 .5rem; }
+.tl-brand .logo { width: 220px; filter: drop-shadow(0 1px 10px rgba(0,0,0,.25)); }
+.tl-top h1, .tl-top p { text-shadow: 0 1px 12px rgba(0,0,0,.4); }
+.tl-top h1 { margin: .3rem 0 0; font-size: 2.1rem; line-height: 1.12; letter-spacing: -0.01em; max-width: 13ch; color: #fff; }
 .tl-top p { margin: 0; font-size: 1rem; line-height: 1.45; color: #EAF0FF; max-width: 19rem; }
 .tl-bottom { margin-top: 2rem; display: flex; flex-direction: column; gap: .6rem; }
 .tl-bottom > .notice { margin: 0; }
@@ -1685,7 +1690,6 @@ html.app .stats-filter-btn, .stats-filter-btn.btn { border-radius: 999px; min-he
 .tl-trust, .tl-landing .legal-agree { margin: 0; text-align: center; font-size: .8rem; color: #DDE6FF; }
 .tl-trust a, .tl-landing .legal-agree a { color: #fff; font-weight: 600; }
 .tl-test { margin-top: 1rem; color: var(--ink); }
-.tl-landing .env-chip { margin-left: .2rem; }
 
 /* The umpire list on a phone: a sheet over the lower part of the screen (closable, searchable) instead of the phone's full-screen list. */
 .assign-board .slot-face.sheet select.slot { pointer-events: none; }
@@ -1710,3 +1714,55 @@ dialog.pick-sheet::backdrop { background: rgba(15,23,42,.5); }
 .pick-row.on .pr { border-color: #1E40AF; background: #1E40AF; box-shadow: inset 0 0 0 4px #fff; }
 .pick-none { padding: 1.2rem; text-align: center; }
 html:has(dialog.pick-sheet[open]) { overflow: hidden; }
+
+/* ---- The public landing page (index.html #landing; js/pre.js decides when it shows). Only at / for someone signed out. ---- */
+html:not(.lp-off) #top, html:not(.lp-off) #app, html:not(.lp-off) .site-foot { display: none !important; }
+html.lp-off #landing { display: none; }
+#landing { background: #fff; color: #0F172A; }
+#landing h1, #landing h2, #landing h3 { color: #0B2A6E; margin: 0; }
+.lp-wrap { max-width: 1200px; margin: 0 auto; padding-left: 1.25rem; padding-right: 1.25rem; box-sizing: border-box; }
+.lp-btn { display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; font-weight: 700; text-decoration: none; white-space: nowrap; padding: .95rem 1.7rem; font-size: 1.05rem; }
+.lp-mint { background: #3EE6B0; color: #0B2A6E; } .lp-mint:hover { background: #2fd7a1; color: #0B2A6E; }
+.lp-ghost { border: 2px solid rgba(255,255,255,.85); color: #fff; } .lp-ghost:hover { background: rgba(255,255,255,.12); color: #fff; }
+.lp-sm { padding: .5rem 1.1rem; font-size: .95rem; }
+.lp-hero { min-height: 640px; display: flex; flex-direction: column; color: #fff;
+  background: linear-gradient(180deg, rgba(8,30,80,.72) 0, rgba(8,30,80,.38) 45%, rgba(5,20,55,.86) 100%), url('/img/landing-umpire.jpg') 70% 40% / cover no-repeat, #123; }
+.lp-nav { display: flex; align-items: center; justify-content: space-between; padding-top: 1.4rem; padding-bottom: 1rem; width: 100%; }
+.lp-logo img { display: block; height: 52px; width: auto; }
+.lp-links { display: flex; gap: 1.6rem; align-items: center; font-weight: 600; }
+.lp-links a:not(.lp-btn) { color: #fff; text-decoration: none; } .lp-links a:not(.lp-btn):hover { text-decoration: underline; }
+.lp-hero-text { padding-top: 5rem; padding-bottom: 4rem; width: 100%; }
+.lp-hero-text > * { max-width: 720px; }
+.lp-tag { display: inline-block; background: #E6FBF4; color: #0B6B4F; font-weight: 700; border-radius: 999px; padding: .35rem .9rem; font-size: .9rem; }
+#landing .lp-hero h1 { color: #fff; font-size: 3.6rem; line-height: 1.08; letter-spacing: -.5px; margin: 1.3rem 0 1.2rem; }
+.lp-hero-text p { font-size: 1.3rem; line-height: 1.5; color: #E6ECF8; margin: 0 0 1.8rem; }
+.lp-ctas { display: flex; gap: .9rem; flex-wrap: wrap; }
+.lp-band { background: #F4F6FA; padding: 5.5rem 0; }
+.lp-band h2 { font-size: 2.4rem; text-align: center; }
+.lp-lead { color: #5B6677; font-size: 1.12rem; line-height: 1.6; margin: .8rem 0 0; }
+.lp-band .lp-lead { text-align: center; max-width: 640px; margin: .8rem auto 2.75rem; }
+.lp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.4rem; }
+.lp-card { background: #fff; border: 1px solid #E3E8F2; border-radius: 16px; padding: 1.75rem; display: flex; flex-direction: column; gap: .9rem; }
+.lp-card h3 { font-size: 1.3rem; } .lp-card p { margin: 0; color: #5B6677; line-height: 1.55; }
+.lp-ic { width: 52px; height: 52px; border-radius: 14px; background: #E8EEFC; color: #1638A8; display: flex; align-items: center; justify-content: center; }
+.lp-split { display: grid; grid-template-columns: 1fr 1fr; gap: 4.5rem; align-items: center; padding-top: 5.5rem; padding-bottom: 5.5rem; }
+.lp-split h2 { font-size: 2.25rem; }
+.lp-list { margin: 1.2rem 0 0; padding-left: 1.4rem; font-size: 1.08rem; line-height: 2; }
+.lp-phone { justify-self: center; width: 300px; height: auto; border-radius: 34px; border: 10px solid #0F1B3D; box-shadow: 0 24px 60px rgba(11,42,110,.25); }
+.lp-cta { background: #1638A8; border-radius: 24px; padding: 3.5rem 4rem; display: flex; align-items: center; justify-content: space-between; gap: 2.5rem; margin-bottom: 5.5rem; }
+#landing .lp-cta h2 { color: #fff; font-size: 2rem; } .lp-cta p { margin: .6rem 0 0; color: #D7E0F7; font-size: 1.12rem; }
+.lp-foot { border-top: 1px solid #E3E8F2; padding-top: 1.8rem; padding-bottom: 1.8rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; color: #5B6677; font-size: .95rem; flex-wrap: wrap; }
+.lp-foot img { display: block; height: 36px; width: auto; } .lp-foot a { color: #5B6677; }
+@media (max-width: 900px) { .lp-grid { grid-template-columns: 1fr 1fr; } .lp-split { grid-template-columns: 1fr; gap: 2.5rem; } }
+@media (max-width: 640px) {
+  .lp-hero { min-height: 0; background: linear-gradient(180deg, rgba(8,30,80,.72) 0, rgba(8,30,80,.62) 40%, rgba(5,20,55,.9) 100%), url('/img/landing-umpire.jpg') 72% 40% / cover no-repeat, #123; } .lp-logo img { height: 40px; } .lp-links a:not(.lp-btn) { display: none; }
+  .lp-hero-text { padding-top: 5.5rem; padding-bottom: 3rem; }
+  #landing .lp-hero h1 { font-size: 2.4rem; } .lp-hero-text p { font-size: 1.08rem; }
+  .lp-hero-text .lp-ctas { flex-direction: column; } .lp-ctas .lp-btn { width: 100%; box-sizing: border-box; }
+  .lp-band { padding: 3rem 0; } .lp-band h2, .lp-split h2 { font-size: 1.75rem; text-align: left; } .lp-band .lp-lead { text-align: left; margin: .6rem 0 1.6rem; }
+  .lp-grid { grid-template-columns: 1fr; gap: .9rem; } .lp-card { flex-direction: row; flex-wrap: wrap; padding: 1.25rem; column-gap: 1rem; }
+  .lp-card .lp-ic { flex: none; } .lp-card h3 { align-self: center; } .lp-card p { flex-basis: 100%; }
+  .lp-split { padding-top: 3rem; padding-bottom: 3rem; } .lp-phone { width: 250px; }
+  .lp-cta { flex-direction: column; align-items: stretch; padding: 2rem 1.5rem; margin-bottom: 2.5rem; gap: 1.3rem; } #landing .lp-cta h2 { font-size: 1.5rem; }
+  .lp-foot { flex-direction: column; align-items: flex-start; }
+}

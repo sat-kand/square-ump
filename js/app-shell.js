@@ -6,6 +6,7 @@
 // App mode is on when the app is opened from the home screen on a phone-sized screen. To preview it in a
 // browser, open any page with ?app=1 (and ?app=0 to switch the preview off again).
 import { h, pageHead, sectionHead } from './ui.js';
+import { logo } from './brand.js';
 
 const PHONE = '(max-width: 640px)';
 const STANDALONE = '(display-mode: standalone)';
@@ -43,8 +44,6 @@ export function setupAppMode(onChange, onRefresh) {
   matchMedia(PHONE).addEventListener('change', sync);
   matchMedia(STANDALONE).addEventListener('change', sync);
   pullToRefresh(onRefresh);
-  // The page title moves into the top bar once the page's own big title has scrolled under it.
-  addEventListener('scroll', titleOnScroll, { passive: true });
 }
 
 const svg = paths => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`; return t.content.firstChild; };
@@ -125,18 +124,34 @@ export function backButton(path, go, isAdmin) {
   } }, ICONS.back());
 }
 
-// After a page is drawn: its title goes into the top bar (shown once the big title scrolls away).
-export function afterRender(main, header) {
-  const t = header.querySelector('.app-title');
-  const h1 = [...main.querySelectorAll('h1')].find(x => x.offsetParent !== null);
-  if (t) t.textContent = h1 ? h1.textContent.trim() : '';
-  titleOnScroll();
+// After a page is drawn (installed app on a phone): the landing page keeps the logo in the top bar and its own big title. Every other
+// page puts its title in the top bar instead (a page that names itself with data-bar, a section's name, a member's or a round's name)
+// and loses the big one; whatever sits beside the title on the page (a season, a count) and its buttons stay.
+let barTitle = '';
+// The top bar is drawn again now and then (a name or a count changed) without the page being drawn again: it keeps its title.
+export const restoreTitle = header => { const t = header.querySelector('.app-title'); if (t) t.textContent = barTitle; };
+let watching = null, lastLanding = false;
+export function afterRender(main, header, landing) {
+  lastLanding = landing;
+  // A page that draws itself again in place (Statistics once its numbers are in) brings a new big title: it goes to the bar too, before it is painted.
+  if (!watching) watching = new MutationObserver(list => {
+    if (list.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches('h1') || n.querySelector('h1'))))) place(main, header, lastLanding);
+  }).observe(main, { childList: true, subtree: true }) || true;
+  place(main, header, landing);
 }
-function titleOnScroll() {
-  if (!document.documentElement.classList.contains('app')) return;
-  const header = document.getElementById('top'), h1 = [...document.querySelectorAll('main h1')].find(x => x.offsetParent !== null);
-  const past = !!h1 && h1.getBoundingClientRect().bottom < header.getBoundingClientRect().bottom + 4;
-  header.classList.toggle('titled', past);
+function place(main, header, landing) {
+  const t = header.querySelector('.app-title');
+  main.querySelectorAll('.in-bar, .bar-only').forEach(e => e.classList.remove('in-bar', 'bar-only'));     // pages are kept and shown again: work it out afresh
+  const on = document.documentElement.classList.contains('app');
+  const h1 = on ? [...main.querySelectorAll('h1')].find(x => x.offsetParent !== null) : null;
+  const text = h1 ? (h1.dataset.bar || h1.textContent).trim() : '';
+  barTitle = text;
+  if (t) t.textContent = text;
+  header.classList.toggle('titled', !!text && !landing);
+  if (!text || landing || h1.classList.contains('keep-h1')) return;
+  h1.classList.add('in-bar');
+  const head = h1.closest('.page-head');
+  if (head && ![...head.querySelectorAll('.page-actions, .page-under, .eyebrow, .title-line > :not(h1)')].some(el => el.offsetParent !== null && (el.textContent.trim() || el.querySelector('input, select, button')))) head.classList.add('bar-only');
 }
 
 // Pull down at the top of a page to refresh it (an installed app on iPhone has no browser refresh).
@@ -183,7 +198,7 @@ export function viewMore({ S, orgName, others, switchTo, signOut, install, allow
   const name = (S.umpire && S.umpire.name) || S.user.email;
   return h('div', { class: 'more-page' },
     pageHead({ title: 'More' }),
-    h('div', { class: 'more-who' }, h('img', { src: '/img/logo.svg', alt: '', width: 44, height: 44 }),
+    h('div', { class: 'more-who' }, logo('icon', { height: 44, alt: '' }),
       h('div', {}, h('strong', {}, orgName), h('span', { class: 'list-sub' }, `${name} · Officer`))),
     group('Association', [allowed('/past') && row(ICONS.history, 'Past Allocations', { href: '/past' }), allowed('/settings') && row(ICONS.settings, 'Settings', { href: '/settings', tint: 'grey' })]),
     group('You', [row(ICONS.allocate, 'My Appointments', { href: '/appointments', tint: 'blue' }), row(ICONS.availability, 'My Availability', { href: '/my', tint: 'blue' }), row(ICONS.stats, 'My Statistics', { href: '/stats', tint: 'blue' }), row(ICONS.profile, 'My Profile', { href: '/profile', tint: 'blue', sub: S.user.email })]),

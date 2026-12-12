@@ -66,7 +66,7 @@ export function busy(btn, fn) {
     btn.disabled = true;
     btn.classList.add('is-busy');                          // a spinner on the button straight away, so the tap shows
     btn.setAttribute('aria-busy', 'true');
-    try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); } finally { btn.disabled = false; btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); }
+    try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); } finally { if (btn.dataset.done !== '1') btn.disabled = false; btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); }       // data-done: it did its job (a report sent), so it stays off
   };
 }
 
@@ -87,7 +87,7 @@ export const routePath = () => location.pathname.replace(/\/+$/, '') || '/';
 export const OFFICER_PATH = /^\/(allocate|availability|reports|members|member|settings|past|round)(\/|$)/;
 export function navigate(path, { replace = false } = {}) {
   // inApp marks pages reached from inside the app, so the installed app's Back arrow knows it can go back.
-  if (location.pathname + location.search !== path) history[replace ? 'replaceState' : 'pushState'](replace ? history.state : { inApp: true }, '', path);
+  if (location.pathname + location.search !== path) history[replace ? 'replaceState' : 'pushState'](replace ? history.state : { inApp: true, from: location.pathname }, '', path);     // from: the page it was opened from
   window.dispatchEvent(new Event('route'));
 }
 

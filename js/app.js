@@ -3,9 +3,10 @@ import { canOpen, adminHome } from './perms.js';
 const LEGAL_PATH = /^\/(terms|privacy)$/;
 import { registerServiceWorker, newVersionComing, installMenuItem, clearOfflineData, canInstall, install as installApp } from './install.js';
 import { applyOrg } from './org-setup.js';
-import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled } from './app-shell.js';
+import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
+import { logo } from './brand.js';
 import { h, setChildren, spinner, toast, navigate, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal } from './ui.js';
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
@@ -29,7 +30,7 @@ const main = document.getElementById('app');
 const header = document.getElementById('top');
 let renderId = 0;
 
-const go = path => navigate(path);
+const go = (path, opts) => navigate(path, opts);
 
 async function loadUser(user) {
   S.user = user; S.landing = undefined; S.isAdmin = false; S.umpire = null; S.org = null; S.myOrgs = []; S.officerIn = []; S.pending = 0;
@@ -150,7 +151,6 @@ function warm(ev) {
   if (hit) for (const p of hit[1](S.store)) Promise.resolve(p).catch(() => {});
 }
 // Staging and dev say so in the header, so test data is never mistaken for the real thing.
-const ENV_LABEL = { staging: 'Staging', dev: 'Dev' }[CONFIG.env] || '';
 setupAppMode(() => render(true), async () => {
   if (!navigator.onLine) return;
   pages.clear(); if (S.store && S.store.refreshData) S.store.refreshData();
@@ -204,12 +204,15 @@ async function landsOnAppointments() {
 let restarting = false;
 function freshStart(to = location.pathname + location.search) { if (restarting) return; restarting = true; location.replace(to); }
 const appSignOut = async () => { if (!await ask('Sign out of Square Ump?', { ok: 'Sign out', danger: true })) return; clearOfflineData(); await S.store.signOut(); freshStart('/'); };
+let homePath = null;                                 // where '/' took this person: the page they land on
+const isLanding = path => !S.user || path === (S.isAdmin ? adminHome(S) : (homePath || '/appointments'));
 const ROUTES = [
   // Where they land: My Appointments once they are an approved member somewhere and have submitted availability
   // at least once; until then My Availability (joining, waiting for approval, or their first availability to give).
   [/^\/$/, async () => {
     const appts = await landsOnAppointments();
-    history.replaceState(history.state, '', appts ? '/appointments' : '/my');     // the address says which page it is
+    homePath = appts ? '/appointments' : '/my';
+    history.replaceState(history.state, '', homePath);                            // the address says which page it is
     drawHeader();                                                                 // so the menu and tabs mark the right page
     return appts ? viewAppointments(ctx) : viewMy(ctx);
   }],
@@ -271,8 +274,7 @@ function drawHeader() {
       // In a browser: a hamburger at the top left opens the menu drawer (the installed app has its bottom tabs instead).
       !isInstalled() && S.user && (S.isAdmin || S.org) && navDrawer({ path: routePath(), go, groups: drawerGroups() }),
       h('span', { class: 'app-title', 'aria-hidden': 'true' }),
-      h(isAppMode() ? 'span' : 'a', isAppMode() ? { class: 'brand' } : { class: 'brand', href: '/' }, h('img', { class: 'brand-logo', src: '/img/logo.svg', alt: '', width: 30, height: 30 }), CONFIG.appName,
-        ENV_LABEL && h('span', { class: `env-chip env-${CONFIG.env}`, title: `This is the ${ENV_LABEL.toLowerCase()} copy of the app, not the real one` }, ENV_LABEL)),
+      h(isAppMode() ? 'span' : 'a', isAppMode() ? { class: 'brand' } : { class: 'brand', href: '/' }, logo('horizontal-dark', { height: 48, eager: true })),
       // The installed app keeps its own top menu (hidden on a phone, where the bottom tabs take over).
       // Umpires: their appointments and their availability, two pages.
       isInstalled() && !S.isAdmin && S.user && h('nav', { class: 'nav' }, link('/appointments', 'My Appointments'),
@@ -299,6 +301,7 @@ function drawHeader() {
       })()),
     S.org && S.org.plan === 'suspended' && h('div', { class: 'demo-banner' }, 'This association has been set to read-only, so changes cannot be saved.'));
   header.classList.toggle('inner', !!S.user && !isTopPage(routePath(), S.isAdmin));
+  restoreTitle(header);
   header.classList.toggle('officer', !!S.isAdmin);
   // The bottom tab bar (only shown in the installed app on a phone).
   const old = document.getElementById('tabbar');
@@ -321,12 +324,14 @@ function offerRefresh(path, view) {
     h('button', { type: 'button', class: 'refresh-go', onclick: () => {
       removeRefreshBar();
       if (routePath() !== path) return;
-      const y = scrollY; setChildren(main, view); afterRender(main, header); scrollTo(0, y);
+      const y = scrollY; setChildren(main, view); afterRender(main, header, isLanding(routePath())); scrollTo(0, y);
     } }, 'Refresh'),
     h('button', { type: 'button', class: 'refresh-x', 'aria-label': 'Dismiss', onclick: removeRefreshBar }, '\u00d7'));
   document.body.append(refreshBar);
 }
 
+// The installed app's top bar (back arrow, logo or title) and the page change in the same moment, never the bar first.
+const paintBar = () => { if (isAppMode()) drawHeader(); afterRender(main, header, isLanding(routePath())); };
 let typed = false;                                   // see busyHere in boot
 // Pages kept for coming back to: every page of the installed app except forms being filled in.
 // When the person last touched the screen or a key: a page they may be reading is not swapped under them.
@@ -398,11 +403,18 @@ async function renderPage(quiet) {
   if (!bg) typed = false;
   const id = bg ? renderId : ++renderId;
   if (!bg) removeRefreshBar();
-  if (!bg) drawHeader();
+  if (!bg && (!isAppMode() || !header.firstChild)) drawHeader();       // the installed app's bar changes together with the page (paintBar), not before it
   const path = routePath();
   const join = /^\/join\/([^/]+)$/.exec(path);          // the link an association sends its umpires
   const joinId = join && decodeURIComponent(join[1]);
-  if (joinId && !S.user) { localStorage.setItem(NEXT_KEY, joinId); go('/'); return; }          // sign in first, then come back to it
+  if (joinId && !S.user) { localStorage.setItem(NEXT_KEY, joinId); go('/signin'); return; }          // sign in first, then come back to it
+  // The public landing page (static, in index.html) is only for / when signed out in a browser; everyone else sees the app.
+  const lp = path === '/' && !S.user && !isInstalled();
+  document.documentElement.classList.toggle('lp-off', !lp);
+  document.title = lp ? 'Square Ump: Umpire Allocation for Cricket Associations' : 'Square Ump';
+  const canon = document.querySelector('link[rel=canonical]'), pub = ['/', '/terms', '/privacy'].includes(path) && (lp || path !== '/');
+  if (canon && !pub) canon.remove(); else if (canon) canon.href = 'https://www.squareump.com.au' + path;
+  if (S.user && path === '/signin') { go('/', { replace: true }); return; }
   const next = S.user && localStorage.getItem(NEXT_KEY);
   if (next && !join && !LEGAL_PATH.test(path)) { localStorage.removeItem(NEXT_KEY); go('/join/' + encodeURIComponent(next)); return; }
   if (joinId && (S.myOrgs || []).some(o => o.id === joinId)) {   // already in it (or waiting): just open it
@@ -422,25 +434,24 @@ async function renderPage(quiet) {
   const keepKey = isAppMode() && S.user && S.org && typeof S.store.dataVersion === 'number' && PAGE_KEEP.test(path) ? `${S.user.email}|${S.org.id}|${path}` : null;
   const startVer = S.store.dataVersion;
   const kept = keepKey && !(S.openNew && path === '/my') && pages.get(keepKey);     // Answer now: drawn fresh, with those groups open
-  let background = bg, ownChange = false;
-  if (kept && !bg && quiet !== true) {
-    // Shown at once, however old. Then: something saved since (here) → rebuilt and swapped in quietly;
-    // only time gone by → checked behind the scenes, and a Refresh offered if another person changed it.
-    ownChange = kept.ver !== startVer;
+  let background = bg;
+  // Shown at once, however old, unless something was saved since it was kept (then it is out of date and would show a sent
+  // report's card, say, for a moment): that one is built again, with the page on screen dimmed until it is ready.
+  // Only time gone by → checked behind the scenes, and a Refresh offered if another person changed it.
+  if (kept && !bg && quiet !== true && kept.ver === startVer) {
     const wasFresh = main.dataset.path !== path;
     setChildren(main, kept.view); main.classList.remove('busy'); main.dataset.path = path; shownNow();
     if (wasFresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
     if (isAppMode()) rememberTab(routePath(), S.isAdmin);
-    afterRender(main, header); restoreScroll(path);
+    paintBar(); restoreScroll(path);
     checkNewDates();
-    if (!ownChange) return;                           // shown as it was; it is checked against the database only when something is saved
-    background = true;
+    return;                                           // shown as it was; it is checked against the database only when something is saved
   }
   // The page on screen stays until the next one is ready (dimmed if that takes a moment); only an empty screen gets the ring.
   if (quiet !== true && !background) { if (main.querySelector('.loading') || !main.firstElementChild) setChildren(main, spinner()); else main.classList.add('busy'); }
   let view;
   // A check for changes (behind the scenes, or a live page redrawn) must see the database, not the copy in memory.
-  const viaNet = (bg || quiet === true) && !ownChange && S.store.fromNetwork ? S.store.fromNetwork : f => f();
+  const viaNet = (bg || quiet === true) && S.store.fromNetwork ? S.store.fromNetwork : f => f();
   try { await viaNet(async () => {
     if (LEGAL_PATH.test(path)) view = viewLegal(path);                    // Terms of Use and Privacy Policy: open to everyone
     else if (!S.user) view = viewLogin(ctx);
@@ -484,12 +495,12 @@ async function renderPage(quiet) {
     // Refresh to tap when they are ready.
     const cur = main.firstElementChild;
     if (view instanceof Node && !(view.matches && view.matches('.notice')) && main.dataset.path === path && cur && cur.outerHTML !== view.outerHTML) {
-      // Their own save, or the app just opened and they have not touched it yet: brought up to date quietly in place.
+      // The app just opened and they have not touched it yet: brought up to date quietly in place.
       // Otherwise someone else changed it while they were looking: offered, never forced.
       const a = document.activeElement;
-      const quietly = (ownChange || quiet === 'auto' || (quiet === 'launch' && !touchedSince(launchAt))) && !typed && !document.querySelector('dialog[open], .ask-back')
+      const quietly = (quiet === 'auto' || (quiet === 'launch' && !touchedSince(launchAt))) && !typed && !document.querySelector('dialog[open], .ask-back')
         && !(a && main.contains(a) && a.matches('input, textarea, select'));
-      if (quietly) { const y = scrollY; setChildren(main, view); afterRender(main, header); scrollTo(0, y); }
+      if (quietly) { const y = scrollY; setChildren(main, view); afterRender(main, header, isLanding(routePath())); scrollTo(0, y); }
       // Busy on it (typing, a choice in focus): left alone; the fresh copy is kept for the next visit.
     }
     return;
@@ -499,7 +510,7 @@ async function renderPage(quiet) {
   shownNow();
   if (fresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
   if (isAppMode() && S.user && !(view instanceof Node && view.matches && view.matches('.notice.warn'))) rememberTab(routePath(), S.isAdmin);
-  afterRender(main, header);
+  paintBar();
   restoreScroll(path);
   checkNewDates();
   if (isAppMode() && !launching) setTimeout(prewarmTabs, 400);       // the other tabs, made ready while the person looks at this one
@@ -550,18 +561,19 @@ function askConflict({ lines }) {
 // Saved, and someone else's other changes came in with it: the page is drawn again to show both.
 function showMerged() { if (S.user && !typed) { pages.clear(); render(true); } }
 
-// The launch screen of the installed app: the sign-in photo with the badge logo, its outer ring spinning, until its pages are ready.
+// The launch screen of the installed app: the sign-in photo with the app icon (in a circle, as a phone masks it), a ring spinning round it, until its pages are ready.
 let launching = false, launchCap = 0;
 function startLaunch() {
-  if (launching || document.getElementById('launch')) return;
+  if (launching) return;
   launching = true;
-  document.body.append(h('div', { id: 'launch', 'aria-hidden': 'true' },
-    h('span', { class: 'launch-logo' }, h('img', { src: '/img/logo-badge.png', alt: '', width: 96, height: 96 }), h('span', { class: 'launch-ring' }))));
+  // boot.js has normally put it up already, from the very start; otherwise it is drawn here.
+  if (!document.getElementById('launch')) document.body.append(h('div', { id: 'launch', 'aria-hidden': 'true' },
+    h('span', { class: 'launch-logo' }, h('img', { src: '/img/brand/app-icon-maskable-192.png', alt: '', width: 96, height: 96 }), h('span', { class: 'launch-ring' }))));
   launchCap = setTimeout(endLaunch, 8000);           // whatever happens, the app appears
 }
 function endLaunch() {
   clearTimeout(launchCap);
-  if (!launching) return;
+  if (!launching) { const early = document.getElementById('launch'); if (early) early.remove(); return; }       // the one boot.js drew, if the start failed before this
   launching = false;
   const el = document.getElementById('launch');
   if (el) { el.classList.add('gone'); setTimeout(() => el.remove(), 250); }
@@ -576,7 +588,7 @@ async function boot() {
     } else S.store = createDemoStore();
     if (!S.store.playhq && typeof window.__tuTestPlayhq === 'function') S.store.playhq = window.__tuTestPlayhq;   // the browser tests' stand-in fixture service
     // Installed app: the logo stays up until everything is ready (see onAuth below).
-    if (isAppMode()) startLaunch();
+    if (isAppMode()) startLaunch(); else document.getElementById('launch')?.remove();       // (boot.js draws it only where this says yes)
     S.store.onConflict = askConflict;
     S.store.onMerged = showMerged;
     await S.store.init();

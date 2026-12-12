@@ -2,11 +2,9 @@
 // Safari on iPhone and iPad cannot be asked from a web page, so there the button shows the two taps it takes instead.
 // Nothing shows once the app is installed and opened from the home screen.
 import { h } from './ui.js';
-import { CONFIG } from './config.js';
 
-const ENV = { staging: 'Staging', dev: 'Dev' }[CONFIG.env] || '';
-const ICON = ENV ? `/img/env/icon-192-${CONFIG.env}.png` : '/img/icon-192.png';
-const NAME = ENV ? `Square Ump (${ENV})` : 'Square Ump';
+const ICON = '/img/brand/app-icon-192.png';
+const NAME = 'Square Ump';
 
 let deferred = null;
 const listeners = new Set();
@@ -31,10 +29,20 @@ export function registerServiceWorker() {
   const had = !!navigator.serviceWorker.controller, openedAt = Date.now();
   // Opened before (so it has a saved copy): look for a newer version at once, while the launch screen is still showing, so the
   // switch to it happens behind that screen. A first visit registers after the first screen is up, so it never slows it.
-  if (had) checked = navigator.serviceWorker.register('/sw.js').then(reg => !!(reg.installing || reg.waiting), () => false);
-  else addEventListener('load', () => setTimeout(() => navigator.serviceWorker.register('/sw.js').catch(() => {}), 1500));
-  // A newer version arrives while the app is still starting up: start again on it. Later on it waits for the next launch.
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && Date.now() - openedAt < 20000) location.reload(); });
+  // register() alone does not look for a newer copy of an app that is already registered (the browser does that later, on its own),
+  // so ask now and wait for the answer; otherwise a new version turned up a few seconds after the launch screen had gone.
+  if (had) checked = navigator.serviceWorker.register('/sw.js').then(async reg => { try { await reg.update(); } catch { /* offline: no newer copy to find */ } return !!(reg.installing || reg.waiting); }, () => false);
+  else {
+    // After the page has loaded (boot.js loads the app, so the load event may well have gone by already).
+    const reg = () => setTimeout(() => navigator.serviceWorker.register('/sw.js').catch(() => {}), 1500);
+    if (document.readyState === 'complete') reg(); else addEventListener('load', reg);
+  }
+  // A newer version arrives while the app is still starting up: start again on it. Later on it waits for the next launch. The
+  // installed app only restarts behind its launch screen, never once the person is looking at a page (all its code is loaded by then).
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const inApp = document.documentElement.classList.contains('app');
+    if (had && Date.now() - openedAt < 20000 && (!inApp || document.getElementById('launch'))) location.reload();
+  });
 }
 
 // Signing out removes the data kept for offline use, so the next person on this phone never sees it.
@@ -94,7 +102,7 @@ export function installBanner() {
     h('div', { class: 'install-head' },
       h('img', { class: 'install-icon', src: ICON, alt: '', width: 56, height: 56 }),
       h('div', { class: 'install-title' }, h('strong', {}, NAME),
-        h('span', { class: 'install-sub' }, ENV ? `${ENV} copy for testing · free` : 'Free · no app store needed')),
+        h('span', { class: 'install-sub' }, 'Free · no app store needed')),
       h('button', { type: 'button', class: 'install-close', 'aria-label': 'Not now', title: 'Not now', onclick: dismiss }, cross())),
     h('button', { type: 'button', class: 'btn primary install-go', onclick: () => install() }, label()));
   let seen = false, ready = false, timer = 0;

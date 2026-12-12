@@ -390,7 +390,9 @@ async function gamesOf(sv, pid) {
 
 // My Appointments: the reports that want attention (not sent yet and still open, opened again by an admin, or sent in the last
 // few days) as cards at the top. Every other game is on the Matches tab of Statistics, with its report status.
-export async function reportsDueSection(ctx) {
+// started: an optional Set, filled with "association|game" for every game of theirs whose report has opened (sent or not), so the
+// list of games to come can leave those out: a game is in one place or the other.
+export async function reportsDueSection(ctx, started) {
   const { S } = ctx;
   const cards = [];
   await Promise.all((await readers(ctx)).map(async x => {          // each association at the same time
@@ -400,6 +402,7 @@ export async function reportsDueSection(ctx) {
       if (!form.enabled || !x.sv.listMyReports) return;
       const [{ rounds, by }, mySent] = await Promise.all([gamesOf(x.sv, x.pid), x.sv.listMyReports(S.user.email)]);
       const mine = reportGamesFor(appointedUmpires({ rounds, gamesByRound: by, allocOf: publishedAllocFor }), x.pid, today, { now });
+      if (started) for (const l of mine) started.add(`${x.id}|${l.g.id}`);
       if (!mine.length) return;
       const sent = new Map(mySent.map(r => [r.gameId, r]));
       let reopens = [];
@@ -490,7 +493,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
 
   const head = h('section', { class: 'card rep-game' },
     h('div', { class: 'muted small' }, `${dates(g)} · ${gradeShort(g.grade)}${roundOf(g, round) ? ' · ' + roundOf(g, round) : ''}${x.id !== (store.org && store.org.id) ? ' · ' + x.org.name : ''}`),
-    h('h1', {}, gameTitle(g)),
+    h('h1', { class: 'keep-h1', 'data-bar': 'Match Report' }, gameTitle(g)),
     h('div', { class: 'muted small' }, venue(g), line.partners.length ? ` · With ${line.partners.join(', ')}` : '', line.player ? ' · Player umpire game' : ''),
     preview && h('div', { class: 'small rep-game-due' }, h('span', { class: 'chip new' }, 'Preview'), h('span', { class: 'muted' }, ' This is how umpires see the form for a ' + (preview === 'two' ? 'two-day' : 'one-day') + ' game. Nothing is saved.')),
     !preview && h('div', { class: 'small rep-game-due' }, had ? h('span', { class: 'chip ok' }, `✓ Sent ${fmtWhen(had.updatedAt || had.submittedAt)}`) : null,
@@ -599,7 +602,11 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
     }); } catch (e) { throw /row-level security|violates/i.test(String(e.message)) ? new Error('This report has closed. Ask your admin to open it again.') : e; }
     try { localStorage.removeItem(DRAFT); } catch { /* fine */ }
     toast(had ? 'Report updated' : 'Report sent. Thank you!', 'ok');
-    ctx.go('/appointments');
+    // The button shows it is done (it stays off) until the page changes, so it never looks as if the tap did nothing.
+    send.dataset.done = '1'; send.textContent = had ? '\u2713 Changes saved' : '\u2713 Report sent'; clear.disabled = true;
+    // On to My Appointments, and the form is not left in the history, so Back never opens a sent report again: opened from
+    // Appointments, it steps back to it; opened from anywhere else (Statistics, a link), it is replaced by Appointments.
+    if (history.state && history.state.from === '/appointments') history.back(); else ctx.go('/appointments', { replace: true });
   });
   return h('div', { class: 'narrow-page rep-fill' }, head, list, err,
     h('div', { class: 'savebar rep-send' }, send, clear, preview ? h('p', { class: 'muted small' }, 'Preview: nothing is saved or sent.') : null));
