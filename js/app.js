@@ -413,7 +413,7 @@ async function renderPage(quiet) {
   document.documentElement.classList.toggle('lp-off', !lp);
   document.title = lp ? 'Square Ump: Umpire Allocation for Cricket Associations' : 'Square Ump';
   const canon = document.querySelector('link[rel=canonical]'), pub = ['/', '/terms', '/privacy'].includes(path) && (lp || path !== '/');
-  if (canon && !pub) canon.remove(); else if (canon) canon.href = 'https://squareump.com.au' + path;
+  if (canon && !pub) canon.remove(); else if (canon) canon.href = 'https://www.squareump.com.au' + path;
   if (S.user && path === '/signin') { go('/', { replace: true }); return; }
   const next = S.user && localStorage.getItem(NEXT_KEY);
   if (next && !join && !LEGAL_PATH.test(path)) { localStorage.removeItem(NEXT_KEY); go('/join/' + encodeURIComponent(next)); return; }

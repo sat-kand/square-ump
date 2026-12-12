@@ -15,5 +15,5 @@
   if (off) { document.documentElement.classList.add('lp-off'); document.title = 'Square Ump'; }
   // The address search engines should use for this page (only the public ones have one).
   var pub = { '/': '/', '/terms': '/terms', '/privacy': '/privacy' }[location.pathname];
-  if (pub) { var l = document.createElement('link'); l.rel = 'canonical'; l.href = 'https://squareump.com.au' + pub; document.head.appendChild(l); }
+  if (pub) { var l = document.createElement('link'); l.rel = 'canonical'; l.href = 'https://www.squareump.com.au' + pub; document.head.appendChild(l); }
 })();

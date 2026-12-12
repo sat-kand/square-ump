@@ -16,7 +16,7 @@ const build = (process.env.CF_PAGES_COMMIT_SHA || String(Date.now())).slice(0, 1
 const files = readdirSync('dist/js').filter(f => f.endsWith('.js')).map(f => `/js/${f}`);
 writeFileSync('dist/sw.js', readFileSync('sw.js', 'utf8').replace('__BUILD__', build).replace('...__FILES__', files.map(f => JSON.stringify(f)).join(', ')));
 // Search engines: only the production site (built from main) may be listed. Staging, previews and local builds stay hidden.
-const SITE = 'https://squareump.com.au';
+const SITE = 'https://www.squareump.com.au';
 if (process.env.CF_PAGES_BRANCH === 'main') {
   writeFileSync('dist/index.html', readFileSync('dist/index.html', 'utf8').replace('<meta name="robots" content="noindex, nofollow">', '<meta name="robots" content="index, follow">'));
   writeFileSync('dist/robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
