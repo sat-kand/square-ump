@@ -1714,3 +1714,55 @@ dialog.pick-sheet::backdrop { background: rgba(15,23,42,.5); }
 .pick-row.on .pr { border-color: #1E40AF; background: #1E40AF; box-shadow: inset 0 0 0 4px #fff; }
 .pick-none { padding: 1.2rem; text-align: center; }
 html:has(dialog.pick-sheet[open]) { overflow: hidden; }
+
+/* ---- The public landing page (index.html #landing; js/pre.js decides when it shows). Only at / for someone signed out. ---- */
+html:not(.lp-off) #top, html:not(.lp-off) #app, html:not(.lp-off) .site-foot { display: none !important; }
+html.lp-off #landing { display: none; }
+#landing { background: #fff; color: #0F172A; }
+#landing h1, #landing h2, #landing h3 { color: #0B2A6E; margin: 0; }
+.lp-wrap { max-width: 1200px; margin: 0 auto; padding-left: 1.25rem; padding-right: 1.25rem; box-sizing: border-box; }
+.lp-btn { display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; font-weight: 700; text-decoration: none; white-space: nowrap; padding: .95rem 1.7rem; font-size: 1.05rem; }
+.lp-mint { background: #3EE6B0; color: #0B2A6E; } .lp-mint:hover { background: #2fd7a1; color: #0B2A6E; }
+.lp-ghost { border: 2px solid rgba(255,255,255,.85); color: #fff; } .lp-ghost:hover { background: rgba(255,255,255,.12); color: #fff; }
+.lp-sm { padding: .5rem 1.1rem; font-size: .95rem; }
+.lp-hero { min-height: 640px; display: flex; flex-direction: column; color: #fff;
+  background: linear-gradient(180deg, rgba(8,30,80,.72) 0, rgba(8,30,80,.38) 45%, rgba(5,20,55,.86) 100%), url('/img/landing-umpire.jpg') 70% 40% / cover no-repeat, #123; }
+.lp-nav { display: flex; align-items: center; justify-content: space-between; padding-top: 1.4rem; padding-bottom: 1rem; width: 100%; }
+.lp-logo img { display: block; height: 52px; width: auto; }
+.lp-links { display: flex; gap: 1.6rem; align-items: center; font-weight: 600; }
+.lp-links a:not(.lp-btn) { color: #fff; text-decoration: none; } .lp-links a:not(.lp-btn):hover { text-decoration: underline; }
+.lp-hero-text { padding-top: 5rem; padding-bottom: 4rem; width: 100%; }
+.lp-hero-text > * { max-width: 720px; }
+.lp-tag { display: inline-block; background: #E6FBF4; color: #0B6B4F; font-weight: 700; border-radius: 999px; padding: .35rem .9rem; font-size: .9rem; }
+#landing .lp-hero h1 { color: #fff; font-size: 3.6rem; line-height: 1.08; letter-spacing: -.5px; margin: 1.3rem 0 1.2rem; }
+.lp-hero-text p { font-size: 1.3rem; line-height: 1.5; color: #E6ECF8; margin: 0 0 1.8rem; }
+.lp-ctas { display: flex; gap: .9rem; flex-wrap: wrap; }
+.lp-band { background: #F4F6FA; padding: 5.5rem 0; }
+.lp-band h2 { font-size: 2.4rem; text-align: center; }
+.lp-lead { color: #5B6677; font-size: 1.12rem; line-height: 1.6; margin: .8rem 0 0; }
+.lp-band .lp-lead { text-align: center; max-width: 640px; margin: .8rem auto 2.75rem; }
+.lp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.4rem; }
+.lp-card { background: #fff; border: 1px solid #E3E8F2; border-radius: 16px; padding: 1.75rem; display: flex; flex-direction: column; gap: .9rem; }
+.lp-card h3 { font-size: 1.3rem; } .lp-card p { margin: 0; color: #5B6677; line-height: 1.55; }
+.lp-ic { width: 52px; height: 52px; border-radius: 14px; background: #E8EEFC; color: #1638A8; display: flex; align-items: center; justify-content: center; }
+.lp-split { display: grid; grid-template-columns: 1fr 1fr; gap: 4.5rem; align-items: center; padding-top: 5.5rem; padding-bottom: 5.5rem; }
+.lp-split h2 { font-size: 2.25rem; }
+.lp-list { margin: 1.2rem 0 0; padding-left: 1.4rem; font-size: 1.08rem; line-height: 2; }
+.lp-phone { justify-self: center; width: 300px; height: auto; border-radius: 34px; border: 10px solid #0F1B3D; box-shadow: 0 24px 60px rgba(11,42,110,.25); }
+.lp-cta { background: #1638A8; border-radius: 24px; padding: 3.5rem 4rem; display: flex; align-items: center; justify-content: space-between; gap: 2.5rem; margin-bottom: 5.5rem; }
+#landing .lp-cta h2 { color: #fff; font-size: 2rem; } .lp-cta p { margin: .6rem 0 0; color: #D7E0F7; font-size: 1.12rem; }
+.lp-foot { border-top: 1px solid #E3E8F2; padding-top: 1.8rem; padding-bottom: 1.8rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; color: #5B6677; font-size: .95rem; flex-wrap: wrap; }
+.lp-foot img { display: block; height: 36px; width: auto; } .lp-foot a { color: #5B6677; }
+@media (max-width: 900px) { .lp-grid { grid-template-columns: 1fr 1fr; } .lp-split { grid-template-columns: 1fr; gap: 2.5rem; } }
+@media (max-width: 640px) {
+  .lp-hero { min-height: 0; background: linear-gradient(180deg, rgba(8,30,80,.72) 0, rgba(8,30,80,.62) 40%, rgba(5,20,55,.9) 100%), url('/img/landing-umpire.jpg') 72% 40% / cover no-repeat, #123; } .lp-logo img { height: 40px; } .lp-links a:not(.lp-btn) { display: none; }
+  .lp-hero-text { padding-top: 5.5rem; padding-bottom: 3rem; }
+  #landing .lp-hero h1 { font-size: 2.4rem; } .lp-hero-text p { font-size: 1.08rem; }
+  .lp-hero-text .lp-ctas { flex-direction: column; } .lp-ctas .lp-btn { width: 100%; box-sizing: border-box; }
+  .lp-band { padding: 3rem 0; } .lp-band h2, .lp-split h2 { font-size: 1.75rem; text-align: left; } .lp-band .lp-lead { text-align: left; margin: .6rem 0 1.6rem; }
+  .lp-grid { grid-template-columns: 1fr; gap: .9rem; } .lp-card { flex-direction: row; flex-wrap: wrap; padding: 1.25rem; column-gap: 1rem; }
+  .lp-card .lp-ic { flex: none; } .lp-card h3 { align-self: center; } .lp-card p { flex-basis: 100%; }
+  .lp-split { padding-top: 3rem; padding-bottom: 3rem; } .lp-phone { width: 250px; }
+  .lp-cta { flex-direction: column; align-items: stretch; padding: 2rem 1.5rem; margin-bottom: 2.5rem; gap: 1.3rem; } #landing .lp-cta h2 { font-size: 1.5rem; }
+  .lp-foot { flex-direction: column; align-items: flex-start; }
+}

@@ -407,7 +407,14 @@ async function renderPage(quiet) {
   const path = routePath();
   const join = /^\/join\/([^/]+)$/.exec(path);          // the link an association sends its umpires
   const joinId = join && decodeURIComponent(join[1]);
-  if (joinId && !S.user) { localStorage.setItem(NEXT_KEY, joinId); go('/'); return; }          // sign in first, then come back to it
+  if (joinId && !S.user) { localStorage.setItem(NEXT_KEY, joinId); go('/signin'); return; }          // sign in first, then come back to it
+  // The public landing page (static, in index.html) is only for / when signed out in a browser; everyone else sees the app.
+  const lp = path === '/' && !S.user && !isInstalled();
+  document.documentElement.classList.toggle('lp-off', !lp);
+  document.title = lp ? 'Square Ump: Umpire Allocation for Cricket Associations' : 'Square Ump';
+  const canon = document.querySelector('link[rel=canonical]'), pub = ['/', '/terms', '/privacy'].includes(path) && (lp || path !== '/');
+  if (canon && !pub) canon.remove(); else if (canon) canon.href = 'https://squareump.com.au' + path;
+  if (S.user && path === '/signin') { go('/', { replace: true }); return; }
   const next = S.user && localStorage.getItem(NEXT_KEY);
   if (next && !join && !LEGAL_PATH.test(path)) { localStorage.removeItem(NEXT_KEY); go('/join/' + encodeURIComponent(next)); return; }
   if (joinId && (S.myOrgs || []).some(o => o.id === joinId)) {   // already in it (or waiting): just open it

@@ -6,7 +6,7 @@ export class SignInPage {
 
   async signIn(email: string, password: string): Promise<void> {
     if (!password) throw new Error(`No password for ${email}: set TEST_*_PASSWORD (GitHub Actions secrets in CI)`);
-    await this.page.goto('/');
+    await this.page.goto('/signin');                                        // (/ is the public landing page when signed out)
     await this.page.locator('#login-email, .who').first().waitFor();
     await expect(this.page.locator('#pw-email'), 'the test sign-in is on this site (PASSWORD_LOGIN=1 on the staging build)').toBeVisible();
     await this.page.locator('#pw-email').fill(email);

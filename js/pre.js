@@ -1,0 +1,19 @@
+// Runs in <head>, before the page is drawn (a plain script, not a module, so nothing is shown first). It decides whether the
+// public landing page (the static #landing in index.html, the part search engines read) or the app is shown:
+// the landing page only at / for someone signed out in a browser. Signed in, coming back from a sign-in link, in the installed
+// app, or on any other address, the app shows instead (html.lp-off), so nobody sees the landing page flash first.
+(function () {
+  var off = location.pathname !== '/';
+  try {
+    var q = location.search + location.hash;
+    if (/[?&#](code|access_token|error_description|source)=/.test(q)) off = true;          // a sign-in coming back, or opened as the app
+    if (matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || sessionStorage.getItem('tu-app-preview') === '1' || /[?&]app=1/.test(location.search)) off = true;
+    for (var i = 0; i < localStorage.length && !off; i++) if (/^sb-.+-auth-token$/.test(localStorage.key(i))) off = true;     // a saved session
+    var demo = localStorage.getItem('pdca-umpires-demo-v2');
+    if (demo && JSON.parse(demo).session) off = true;
+  } catch (e) { /* no storage: the app sorts it out once it starts */ }
+  if (off) { document.documentElement.classList.add('lp-off'); document.title = 'Square Ump'; }
+  // The address search engines should use for this page (only the public ones have one).
+  var pub = { '/': '/', '/terms': '/terms', '/privacy': '/privacy' }[location.pathname];
+  if (pub) { var l = document.createElement('link'); l.rel = 'canonical'; l.href = 'https://squareump.com.au' + pub; document.head.appendChild(l); }
+})();
