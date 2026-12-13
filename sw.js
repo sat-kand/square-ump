@@ -65,6 +65,5 @@ self.addEventListener('fetch', e => {
     e.respondWith(inBuild(req, url.pathname === '/' ? '/index.html' : url.pathname));
     return;
   }
-  if (url.hostname === 'esm.sh') { e.respondWith(saved(req, STATIC)); return; }                   // a fixed version of the Supabase library
   if (url.pathname.startsWith('/rest/v1/') && url.hostname.endsWith('.supabase.co')) { e.respondWith(fresh(req, DATA)); return; }
 });
