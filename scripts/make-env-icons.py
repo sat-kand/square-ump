@@ -32,4 +32,19 @@ for env in ENVS:
     big.resize((192, 192), Image.LANCZOS).save(f'{OUT}/app-icon-192-{env}.png', optimize=True)
     ios = ribbon('img/brand/app-icon-ios-180.png', env).resize((180, 180), Image.LANCZOS).convert('RGB')   # iOS: square, no transparency
     ios.save(f'{OUT}/app-icon-ios-180-{env}.png', optimize=True)
+# Browser tab icons: too small for words, so the whole icon sits a little smaller inside an orange or purple frame
+# (the logo is not covered). Sizes as the production tab icons, plus a favicon.ico for browsers that ask for it.
+def framed(env, S=96):
+    _, bg, _ = ENVS[env]
+    out = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    ImageDraw.Draw(out).rounded_rectangle((0, 0, S - 1, S - 1), radius=int(S * .25), fill=bg + (255,))
+    inner = int(S * .75)
+    out.alpha_composite(Image.open('img/brand/tab-icon-96.png').convert('RGBA').resize((inner, inner), Image.LANCZOS), ((S - inner) // 2, (S - inner) // 2))
+    return out
+
+for env in ENVS:
+    big = framed(env, 192)
+    for n in (16, 32, 48, 96):
+        big.resize((n, n), Image.LANCZOS).save(f'{OUT}/tab-icon-{n}-{env}.png', optimize=True)
+    big.save(f'{OUT}/favicon-{env}.ico', sizes=[(16, 16), (32, 32), (48, 48)])
 print('made', sorted(os.listdir(OUT)))

@@ -66,6 +66,7 @@ test.describe('Feature: the site protects its pages', () => {
       const html = await When('the home page and the app manifest are read', async () => (await request.get('/')).text());
       const m = await (await request.get('/manifest.webmanifest')).json();
       await Then('the page is not marked as dev or staging', () => expect(html).not.toContain('data-env='));
+      await And('the tab icon is the plain one', () => expect(html).toContain('href="/img/brand/tab-icon-32.png"'));
       await And('the app is called Square Ump, with the plain blue icon', () => {
         expect(m.name).toBe('Square Ump');
         expect(m.icons[0].src).toBe('/img/brand/app-icon-192.png');

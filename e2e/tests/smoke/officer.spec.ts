@@ -33,6 +33,7 @@ test.describe(`Feature: the officer's app in ${ORG_NAME}`, () => {
       await page.goto('/allocate');
       await expect(page.locator('#top .env-tag.env-staging').first()).toHaveText('STAGING');
       await expect(page).toHaveTitle(/^STAGING · Square Ump/);
+      await expect(page.locator('link[rel="icon"][sizes="32x32"]'), 'the tab icon in its purple frame').toHaveAttribute('href', '/img/brand/env/tab-icon-32-staging.png');
     });
     await And('the service worker is deployed with this build\'s id', async () => {
       expect(sw.ok()).toBe(true);
