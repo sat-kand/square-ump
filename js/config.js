@@ -19,7 +19,7 @@ export const CONFIG = {
   passwordLogin: false,
 };
 
-export const SUPABASE_SDK = 'https://esm.sh/@supabase/supabase-js@2.45.4';
+export const SUPABASE_SDK = '/js/vendor-supabase.js';         // our own copy (scripts/vendor-supabase.sh), not a CDN
 
 // The association the demo starts with (demo mode only; live associations are created in the app).
 export const DEMO_ORG = {
