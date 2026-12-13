@@ -1,0 +1,9 @@
+{
+  "name": "square-ump-vendor",
+  "private": true,
+  "description": "The outside libraries bundled into js/vendor-*.js. Not installed by the site: listed so GitHub and npm audit can warn about known security holes in them. Keep the versions the same as the files' first lines.",
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
+    "qrcode-generator": "1.4.4"
+  }
+}

@@ -1,0 +1,9 @@
+# Secret scan settings (security-scan.yml): gitleaks' own rules, plus what is public by design.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public by design"
+regexes = [
+  '''sb_publishable_[A-Za-z0-9_-]+''',     # Supabase publishable (public) key: in every visitor's browser; RLS protects the data
+]

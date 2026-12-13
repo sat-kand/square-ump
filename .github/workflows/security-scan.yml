@@ -1,0 +1,46 @@
+# Security scans of the code itself (no site is touched):
+#  - Secrets: every push and pull request is searched for passwords, keys and tokens; a find fails the run.
+#    The public Supabase key is allowed (.gitleaks.toml): it is public by design, the database rules protect the data.
+#  - Libraries: the outside libraries bundled into the site (vendor/package.json) are checked against npm's list of
+#    known security holes, on every push and every Monday (new holes are found in old versions too).
+name: Security scan
+
+on:
+  push:
+    branches: [staging, main, supabase-migration]
+  pull_request:
+  schedule:
+    - cron: '17 20 * * 0'        # Monday 7:17 am Sydney summer time
+  workflow_dispatch:
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }          # the whole history: a key removed later is still in the old commits
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+  libraries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: vendor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Bundled libraries have no known security holes
+        run: npm audit --audit-level=moderate
+      - name: vendor/package.json names the versions actually bundled
+        working-directory: .
+        run: |
+          sb=$(head -1 js/vendor-supabase.js | grep -o 'supabase-js [0-9.]*' | cut -d' ' -f2)
+          qr=$(head -1 js/vendor-qr.js | grep -o 'qrcode-generator [0-9.]*' | cut -d' ' -f2)
+          test "$sb" = "$(jq -r '.dependencies["@supabase/supabase-js"]' vendor/package.json)" || { echo "js/vendor-supabase.js is $sb; update vendor/package.json"; exit 1; }
+          test "$qr" = "$(jq -r '.dependencies["qrcode-generator"]' vendor/package.json)" || { echo "js/vendor-qr.js is $qr; update vendor/package.json"; exit 1; }

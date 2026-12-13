@@ -1,0 +1,61 @@
+# Read-only security checks of PRODUCTION (www.squareump.com.au), from the outside: signed out, with only what every
+# visitor has. Nothing signs in and nothing is changed. They check that the database gives a signed-out visitor nothing
+# (every table and function refused), that sign-up needs an email check, the security headers, https, the www address
+# and that Google may list the site. Runs after every merge to main (once production shows that build), every morning,
+# and from the Actions tab (Run workflow). If a check fails, GitHub emails the repository owner.
+name: Production checks
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '41 19 * * *'        # every day, 6:41 am Sydney summer time (5:41 am in winter)
+  workflow_dispatch:
+
+concurrency:
+  group: production-checks
+  cancel-in-progress: true
+
+env:
+  SITE_URL: https://www.squareump.com.au
+
+jobs:
+  outside:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+
+      - name: Install the tests and the browser
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: After a merge, wait for production to show this build
+        if: github.event_name == 'push'
+        run: |
+          want="${{ github.sha }}"
+          for i in $(seq 1 60); do
+            got=$(curl -fsS "$SITE_URL/version.json?t=$RANDOM" 2>/dev/null | jq -r '.sha // empty' 2>/dev/null || true)
+            echo "attempt $i: production is on '${got:-?}', want '$want'"
+            if [ "$got" = "$want" ]; then exit 0; fi
+            sleep 15
+          done
+          echo "Production did not show this build within 15 minutes; checking what is live anyway."
+
+      - name: Check production from the outside (read-only)
+        run: npx playwright test --project outside
+
+      - name: Keep the report
+        if: ${{ always() && hashFiles('e2e/playwright-report/index.html') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: production-checks-report
+          path: e2e/playwright-report/
+          retention-days: 30
