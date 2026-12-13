@@ -50,5 +50,13 @@ npx playwright show-report playwright-report
 | `tests/availability/availability-and-assign.spec.ts` | An umpire's answers show on Availabilities and on the Assign board under Available / Unavailable |
 | `tests/membership/apply-approve-member.spec.ts` | A new person asks to join, the officer approves, they get the availability form |
 | `tests/past-rounds/past-rounds.spec.ts` | Past Allocations, Match Reports, Active status from played games, the umpire's Statistics |
+| `tests/security/database-rules.spec.ts` | Straight at the database with their own session: a member reads only their own associations and their own private lines, and cannot make themselves an admin or change others' data; a Members-only admin cannot use other permissions; members cannot read meeting check-in codes or mark themselves present |
+| `tests/outside/signed-out.spec.ts` | Signed out, with only the public key: every table and database function (read from `supabase/migrations`, so new ones are covered) is refused; sign-up needs an email check; no anonymous or phone sign-in |
+| `tests/outside/site.spec.ts` | Security headers on every page, only the site's own code, http goes to https; staging hidden from search engines, production listed on www and the bare address redirected |
+
+The `outside` tests are read-only. Besides running here, they check **production** (`.github/workflows/production-checks.yml`:
+after each merge to main, every morning, and on demand), with `SITE_URL=https://www.squareump.com.au npx playwright test --project outside`.
+Nothing else ever runs against production. `.github/workflows/security-scan.yml` also searches every push for secrets and checks the
+bundled libraries (`vendor/package.json`) for known security holes.
 
 Every test is a BDD scenario: a `Feature:` (`test.describe`) with `Scenario:` tests, written with `Given` / `When` / `Then` / `And` / `But` from `support/bdd.ts`. Each is a named step, so the report reads as the scenario. The setup (`fixtures/*.setup.ts`) is written as `Background:` scenarios the same way.

@@ -367,7 +367,7 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
 
 // ======================= the umpire's side =======================
 // Every association this person umpires in, read as them: the open one, then any others they are a member of.
-async function readers(ctx) {
+export async function readers(ctx) {
   const { store, S } = ctx;
   const out = [];
   if (S.umpire && store.org && membershipOf(S.umpire) === 'member') out.push({ id: store.org.id, sv: store, org: store.org, pid: S.umpire.pid });

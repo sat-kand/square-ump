@@ -84,7 +84,7 @@ export function mapsLink(g) {
 // Pages are real paths (/members, /join/bcdca). The server sends every path to index.html and this runs the screen.
 export const routePath = () => location.pathname.replace(/\/+$/, '') || '/';
 // Pages only an officer can open.
-export const OFFICER_PATH = /^\/(allocate|availability|reports|members|member|settings|past|round)(\/|$)/;
+export const OFFICER_PATH = /^\/(allocate|availability|reports|members|member|settings|past|round|meetings|meeting)(\/|$)/;
 export function navigate(path, { replace = false } = {}) {
   // inApp marks pages reached from inside the app, so the installed app's Back arrow knows it can go back.
   if (location.pathname + location.search !== path) history[replace ? 'replaceState' : 'pushState'](replace ? history.state : { inApp: true, from: location.pathname }, '', path);     // from: the page it was opened from

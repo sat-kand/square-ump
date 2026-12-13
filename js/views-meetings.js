@@ -1,0 +1,324 @@
+// Meetings (behind each association's 'meetings' feature flag): admins call a meeting (in person, online or both);
+// members see it on My Appointments with a notice, and can send an apology (or reply in person / online when the
+// admin asks). Attendance is recorded by the members themselves: scanning the meeting's printed check-in sheet at
+// the venue, or joining online through the app. No roll call; an admin changes a member's line only for exceptions.
+// The rules are in meetings.js; the database checks the same (supabase/migrations/0018_meetings.sql).
+
+import { h, setChildren, toast, busy, popup, ask, pageHead, sectionHead, isNetworkError } from './ui.js';
+import { fmtDay } from './logic.js';
+import { nowIn, orgZone } from './reports.js';
+import { can } from './perms.js';
+import { logo } from './brand.js';
+import { MODES, STATUS, meetingsOn, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl, attendanceCsv,
+  record, invitedMembers, fmtTime, fmtSpan, checkMeeting, nameOf, statusOf } from './meetings.js';
+
+const whenLine = m => `${fmtDay(m.date)} · ${fmtSpan(m)}`;
+const whereLine = m => m.mode === 'online' ? 'Online' : m.mode === 'both' ? `${m.venue} · or online` : m.venue;
+const chip = (text, kind = '') => h('span', { class: `mt-chip ${kind}`.trim() }, text);
+const STATUS_KIND = { in_person: 'ok', online: 'blue', apology: 'amber', absent: 'red', pending: '' };
+const field = (label, input, hint) => h('label', { class: 'mt-field' }, h('span', { class: 'mt-label' }, label, hint ? h('span', { class: 'muted' }, ' ' + hint) : null), input);
+const seg = (options, value, onPick) => {
+  const box = h('div', { class: 'mt-seg', role: 'radiogroup' });
+  const draw = v => setChildren(box, options.map(([k, label]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === v), class: k === v ? 'on' : '', onclick: () => { draw(k); onPick(k); } }, label)));
+  draw(value);
+  return box;
+};
+const download = (name, text) => {
+  const a = h('a', { href: URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' })), download: name });
+  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+};
+const nowOf = org => nowIn(orgZone(org));
+
+// ===================================================== admins =====================================================
+
+// Meetings: the ones to come, then the ones held, newest first.
+export async function viewMeetings(ctx) {
+  const { store, S } = ctx;
+  if (!meetingsOn(S.org)) return notOn();
+  const [meetings, rows] = await Promise.all([store.listMeetings(), store.listMeetingAttendance(null)]);
+  const now = nowOf(S.org);
+  const attendedBy = new Map();
+  for (const r of rows) if (['in_person', 'online'].includes(statusOf(r, 'over'))) attendedBy.set(r.meetingId, (attendedBy.get(r.meetingId) || 0) + 1);
+  const ahead = meetings.filter(m => phase(m, now) !== 'over').sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  const held = meetings.filter(m => phase(m, now) === 'over');
+  const row = m => {
+    const ph = phase(m, now);
+    return h('li', {}, h('a', { class: 'mt-row', href: `/meeting/${encodeURIComponent(m.id)}` },
+      h('span', { class: 'mt-row-date' }, fmtDay(m.date)),
+      h('span', { class: 'mt-row-main' }, h('strong', {}, m.title), h('span', { class: 'muted small' }, `${whereLine(m)} · ${fmtTime(m.start)}`)),
+      ph === 'open' ? chip('On now', 'ok') : ph === 'upcoming' ? chip(m.audience === 'admins' ? 'Admins only' : 'Coming up', 'blue') : chip(`${attendedBy.get(m.id) || 0} attended`)));
+  };
+  return h('div', { class: 'narrow-page meetings-page' },
+    pageHead({ title: 'Meetings', actions: h('button', { type: 'button', class: 'btn primary', onclick: () => meetingForm(ctx, null) }, 'New meeting') }),
+    ahead.length ? [sectionHead('Coming Up'), h('ul', { class: 'plain mt-list card' }, ahead.map(row))] : null,
+    held.length ? [sectionHead('Held'), h('ul', { class: 'plain mt-list card' }, held.map(row))] : null,
+    !meetings.length ? h('section', { class: 'card appts-empty' }, h('h2', {}, 'No Meetings Yet'),
+      h('p', { class: 'muted' }, 'Call a meeting and your members see it on My Appointments. They check in by scanning the printed sheet at the venue, or by joining online through Square Ump.'),
+      h('button', { type: 'button', class: 'btn primary', onclick: () => meetingForm(ctx, null) }, 'New meeting')) : null);
+}
+
+function notOn() {
+  return h('div', { class: 'narrow-page' }, pageHead({ title: 'Meetings' }), h('section', { class: 'card' }, h('p', { class: 'muted' }, 'Meetings are not switched on for this association.')));
+}
+
+// New meeting, or changing one.
+function meetingForm(ctx, old) {
+  const { store, S, go } = ctx;
+  const m = old ? { ...old } : { title: '', date: '', start: '19:30', end: '21:00', mode: 'in_person', venue: '', link: '', audience: 'all', agenda: '', askReply: false };
+  const input = (k, attrs = {}) => h('input', { value: m[k] || '', oninput: e => { m[k] = e.target.value; }, ...attrs });
+  const venue = field('Where', input('venue', { placeholder: 'Clubrooms, Memorial Oval', maxlength: 200 }));
+  const link = field('Online meeting link', input('link', { type: 'url', placeholder: 'https://zoom.us/j/…', maxlength: 500 }));
+  const showWhere = () => { venue.hidden = !hasVenue(m); link.hidden = m.mode === 'in_person'; };
+  const err = h('p', { class: 'mt-err', role: 'alert', hidden: true });
+  const save = h('button', { type: 'button', class: 'btn primary' }, old ? 'Save changes' : 'Call meeting');
+  save.onclick = busy(save, async () => {
+    const problem = checkMeeting(m);
+    if (problem) { err.textContent = problem; err.hidden = false; return; }
+    try {
+      const id = await store.saveMeeting(m);
+      pop.close();
+      toast(old ? 'Meeting changed' : 'Meeting called. Your members see it on My Appointments.', 'ok');
+      go(`/meeting/${encodeURIComponent(id)}`, old ? { replace: true } : undefined);
+    } catch (e) { console.error(e); err.textContent = isNetworkError(e) ? 'No connection. Please try again.' : 'Could not save the meeting. Please try again.'; err.hidden = false; }
+  });
+  const pop = popup('mt-form', old ? 'Change meeting' : 'New meeting',
+    field('Title', input('title', { placeholder: 'January Monthly Meeting', maxlength: 120, required: true })),
+    h('div', { class: 'mt-3' }, field('Date', input('date', { type: 'date', required: true })), field('Starts', input('start', { type: 'time', required: true })), field('Ends', input('end', { type: 'time', required: true }))),
+    h('div', { class: 'mt-field' }, h('span', { class: 'mt-label' }, 'How'), seg([['in_person', 'In person'], ['online', 'Online'], ['both', 'Both']], m.mode, v => { m.mode = v; showWhere(); })),
+    venue, link,
+    h('div', { class: 'mt-field' }, h('span', { class: 'mt-label' }, "Who's invited"), seg([['all', 'All members'], ['admins', 'Admins only']], m.audience, v => { m.audience = v; })),
+    field('Agenda', h('textarea', { rows: 3, maxlength: 2000, placeholder: 'Optional', oninput: e => { m.agenda = e.target.value; } }, m.agenda || '')),
+    h('label', { class: 'mt-check' }, h('input', { type: 'checkbox', checked: !!m.askReply, onchange: e => { m.askReply = e.target.checked; } }),
+      h('span', {}, 'Ask members to reply (in person, online or apology)', h('span', { class: 'muted small mt-check-hint' }, 'Off: members can still send an apology.'))),
+    err,
+    h('div', { class: 'mt-foot' }, h('button', { type: 'button', class: 'btn', onclick: () => pop.close() }, 'Cancel'), save));
+  showWhere();
+}
+
+// One meeting: who attended, the check-in sheet, and changing a member's line for exceptions.
+export async function viewMeeting(ctx, mid) {
+  const { store, S, go } = ctx;
+  if (!meetingsOn(S.org)) return notOn();
+  const m = (await store.listMeetings()).find(x => x.id === mid);
+  if (!m) return h('div', { class: 'narrow-page' }, pageHead({ title: 'Meeting', back: { href: '/meetings', label: 'Meetings' } }), h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
+  const [umpires, admins, rows] = await Promise.all([store.listUmpires(), store.listAdmins(), store.listMeetingAttendance(mid)]);
+  const ph = phase(m, nowOf(S.org));
+  const people = invitedMembers(m, umpires, admins);
+  // Someone with a line who is no longer on the list (left, or the meeting became admins only) still shows.
+  for (const r of rows) if (!people.some(u => String(u.email).toLowerCase() === r.email)) { const u = umpires.find(x => String(x.email).toLowerCase() === r.email); people.push(u || { email: r.email, name: r.email }); }
+  let lines = attendanceLines(people, rows, ph);
+  let query = '';
+
+  const tiles = h('div', { class: 'mt-tiles' });
+  const list = h('ul', { class: 'plain mt-people' });
+  const draw = () => {
+    const t = tally(lines);
+    setChildren(tiles,
+      tile('Attended', t.attended, [hasVenue(m) && `${t.in_person} in person`, hasOnline(m) && `${t.online} online`].filter(Boolean).join(' · '), 'royal'),
+      tile('Apologies', t.apology, '', 'amber'),
+      ph === 'over' ? tile('Absent', t.absent, '', 'red') : tile('Not Checked In', t.pending, ph === 'open' ? 'Meeting is on now' : 'Before the meeting', ''),
+      m.askReply ? tile('Replied', t.replyInPerson + t.replyOnline, [hasVenue(m) && `${t.replyInPerson} in person`, hasOnline(m) && `${t.replyOnline} online`].filter(Boolean).join(' · '), 'ok') : null);
+    const q = query.trim().toLowerCase();
+    const shown = q ? lines.filter(l => nameOf(l.member).toLowerCase().includes(q) || String(l.member.email).toLowerCase().includes(q)) : lines;
+    setChildren(list, shown.length ? shown.map(l => h('li', { class: 'mt-person' },
+      h('span', { class: 'mt-person-name' }, nameOf(l.member), l.row && l.row.officerStatus ? h('span', { class: 'muted small' }, ' · changed by an admin') : null),
+      m.askReply && l.reply && l.reply !== 'apology' ? h('span', { class: 'muted small mt-person-reply' }, `Said ${STATUS[l.reply].toLowerCase()}`) : null,
+      chip(STATUS[l.status], STATUS_KIND[l.status]),
+      h('button', { type: 'button', class: 'link mt-change', onclick: () => change(l) }, 'Change'))) : h('li', { class: 'muted' }, q ? 'No one matches.' : 'No members invited.'));
+  };
+  const change = l => {
+    const pick = async status => {
+      try {
+        await store.setMeetingStatus(mid, l.member.email, status);
+        const rest = rows.filter(r => r.email !== String(l.member.email).toLowerCase());
+        const had = rows.find(r => r.email === String(l.member.email).toLowerCase()) || { meetingId: mid, email: String(l.member.email).toLowerCase(), reply: '', attended: '' };
+        rows.length = 0; rows.push(...rest, { ...had, officerStatus: status || '' });
+        lines = attendanceLines(people, rows, ph); draw(); pop.close();
+      } catch (e) { console.error(e); toast('Could not change that. Please try again.', 'err'); }
+    };
+    const opts = [hasVenue(m) && ['in_person', 'In person'], hasOnline(m) && ['online', 'Online'], ['apology', 'Apology'], ['absent', 'Absent']].filter(Boolean);
+    const pop = popup('mt-change-pop', nameOf(l.member),
+      h('p', { class: 'muted small' }, 'Only for exceptions, such as a flat phone. The change is kept in the log.'),
+      h('div', { class: 'mt-change-opts' }, opts.map(([k, label]) => h('button', { type: 'button', class: 'btn' + (l.status === k ? ' primary' : ''), onclick: () => pick(k) }, label))),
+      l.row && l.row.officerStatus ? h('button', { type: 'button', class: 'link', onclick: () => pick(null) }, 'Undo the change (back to what they did)') : null);
+  };
+  draw();
+
+  const token = hasVenue(m) ? await store.getMeetingKey(mid) : '';
+  const side = h('div', { class: 'mt-side' },
+    hasVenue(m) && h('section', { class: 'card' }, h('h2', {}, 'In Person'),
+      h('p', { class: 'muted small' }, `Print the check-in sheet and leave it at the entry desk. Members scan it with their phone camera between ${fmtTime(windowOf(m).opens.slice(11))} and ${fmtTime(windowOf(m).closes.slice(11))}.`),
+      token ? h('a', { class: 'btn primary block', href: `/meeting/${encodeURIComponent(mid)}/sheet`, target: '_blank', rel: 'noopener' }, 'Print check-in sheet') : h('p', { class: 'muted small' }, 'The check-in sheet is not ready. Reload the page.')),
+    hasOnline(m) && h('section', { class: 'card' }, h('h2', {}, 'Online'),
+      h('p', { class: 'muted small' }, 'Members join through the Join online meeting button on My Appointments, which records that they joined.'),
+      h('a', { class: 'mt-link', href: m.link, target: '_blank', rel: 'noopener' }, m.link)));
+
+  const del = async () => {
+    if (!(await ask(`Delete “${m.title}”?\n\nIt goes from your members' appointments, with its attendance.`, { ok: 'Delete', danger: true }))) return;
+    try { await store.deleteMeeting(mid); toast('Meeting deleted', 'ok'); go('/meetings', { replace: true }); } catch (e) { console.error(e); toast('Could not delete it. Please try again.', 'err'); }
+  };
+  return h('div', { class: 'meeting-page' },
+    pageHead({ back: { href: '/meetings', label: 'Meetings' }, title: m.title, sub: m.audience === 'admins' ? 'Admins only' : '', under: `${whenLine(m)} · ${whereLine(m)}`,
+      actions: [h('button', { type: 'button', class: 'btn', onclick: () => meetingForm(ctx, m) }, 'Edit'),
+        h('button', { type: 'button', class: 'btn', onclick: () => download(`${m.title} ${m.date}.csv`.replace(/[^\w .-]+/g, ''), attendanceCsv(m, lines)) }, 'Export'),
+        h('button', { type: 'button', class: 'btn danger-text', onclick: del }, 'Delete')] }),
+    m.agenda ? h('p', { class: 'mt-agenda' }, h('strong', {}, 'Agenda: '), m.agenda) : null,
+    tiles,
+    h('div', { class: 'mt-cols' },
+      h('section', { class: 'card mt-att' }, h('div', { class: 'row-between' }, h('h2', {}, 'Attendance'),
+        h('input', { type: 'search', class: 'mt-search', placeholder: 'Search members', 'aria-label': 'Search members', oninput: e => { query = e.target.value; draw(); } })), list),
+      side));
+}
+const tile = (label, n, sub, kind) => h('div', { class: `card mt-tile ${kind || ''}`.trim() }, h('span', { class: 'mt-tile-label' }, label), h('strong', {}, String(n)), sub ? h('span', { class: 'muted small' }, sub) : null);
+
+// The printed check-in sheet: one QR code per meeting, for the entry desk.
+export async function viewMeetingSheet(ctx, mid) {
+  const { store, S } = ctx;
+  if (!meetingsOn(S.org)) return notOn();
+  const m = (await store.listMeetings()).find(x => x.id === mid);
+  const token = m && await store.getMeetingKey(mid);
+  if (!m || !token) return h('div', { class: 'narrow-page' }, h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
+  const { qrSvg } = await import('./vendor-qr.js');
+  const t = h('template'); t.innerHTML = qrSvg(checkinUrl(location.origin, S.org.id, mid, token), { size: 300 });
+  const w = windowOf(m);
+  return h('div', { class: 'mt-sheet-wrap' },
+    h('div', { class: 'mt-sheet-tools no-print' }, h('button', { type: 'button', class: 'btn primary', onclick: () => print() }, 'Print'),
+      h('a', { class: 'btn', href: `/meeting/${encodeURIComponent(mid)}` }, 'Back to the meeting')),
+    h('article', { class: 'mt-sheet' },
+      logo('horizontal', { width: 200 }),
+      h('p', { class: 'mt-sheet-org' }, S.org.name),
+      h('h1', {}, m.title),
+      h('p', { class: 'mt-sheet-when' }, `${fmtDay(m.date)} · ${fmtTime(m.start)} · ${m.venue}`),
+      h('div', { class: 'mt-sheet-qr' }, t.content.firstChild),
+      h('h2', {}, 'Scan to check in'),
+      h('p', { class: 'mt-sheet-how' }, 'Open your phone camera and point it at the code.', h('br'), `Works on the night, between ${fmtTime(w.opens.slice(11))} and ${fmtTime(w.closes.slice(11))}.`),
+      h('p', { class: 'mt-sheet-foot' }, 'Square Ump · www.squareump.com.au')));
+}
+
+// A member's meetings on their profile (admins with Meetings): how many they attended over the last year.
+export async function memberMeetingsCard(ctx, u) {
+  const { store, S } = ctx;
+  if (!meetingsOn(S.org) || !can(S, 'meetings') || !u || !u.email || !store.listMeetings) return null;
+  try {
+    const [meetings, rows] = await Promise.all([store.listMeetings(), store.listAttendanceOf(u.email)]);
+    const now = nowOf(S.org), by = new Map(rows.map(r => [r.meetingId, r]));
+    const past = meetings.filter(m => phase(m, now) === 'over' && (m.audience === 'all' || rows.some(r => r.meetingId === m.id)));
+    const rec = record(past, rows, now);
+    return h('section', { class: 'card' }, h('h2', {}, `Meetings (${rec.attended} of ${rec.of} attended)`),
+      past.length ? h('ul', { class: 'plain' }, past.slice(0, 12).map(m => { const st = statusOf(by.get(m.id), 'over'); return h('li', { class: 'row-between' },
+        h('a', { href: `/meeting/${encodeURIComponent(m.id)}` }, h('strong', {}, fmtDay(m.date)), ' ', m.title), chip(STATUS[st], STATUS_KIND[st])); }))
+        : h('p', { class: 'muted' }, 'No meetings held yet.'));
+  } catch (e) { console.warn('member meetings', e); return null; }
+}
+
+// ===================================================== members ====================================================
+
+const SEEN_KEY = 'su-meetings-seen';
+const seen = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')); } catch { return new Set(); } };
+const markSeen = keys => { try { const s = seen(); keys.forEach(k => s.add(k)); localStorage.setItem(SEEN_KEY, JSON.stringify([...s].slice(-200))); } catch { /* not kept */ } };
+
+// My Appointments: the meetings to come in every association they are in (with the meetings flag on), each with
+// Send apology (or In person / Online / Apology when asked) and, while it is on, Join online meeting.
+// readers: the person's associations (views-reports.js). Returns null when there are none.
+export async function myMeetingsSection(ctx, readers) {
+  const { S } = ctx;
+  const email = String(S.user.email).toLowerCase();
+  const items = [];
+  await Promise.all(readers.filter(x => meetingsOn(x.org) && x.sv.listMyMeetings).map(async x => {
+    try {
+      const { meetings, rows } = await x.sv.listMyMeetings(email);
+      const now = nowOf(x.org);
+      for (const m of meetings) {
+        const ph = phase(m, now);
+        if (ph !== 'over') items.push({ x, m, ph, row: rows.find(r => r.meetingId === m.id) || null });
+      }
+    } catch (e) { console.warn('meetings', x.id, e); }
+  }));
+  if (!items.length) return null;
+  items.sort((a, b) => (a.m.date + a.m.start).localeCompare(b.m.date + b.m.start));
+  const multi = new Set(items.map(i => i.x.id)).size > 1;
+  const fresh = items.filter(i => !seen().has(`${i.x.id}|${i.m.id}`));
+  const notice = fresh.length ? h('div', { class: 'mt-notice', role: 'status' },
+    h('div', {}, h('strong', {}, fresh.length === 1 ? 'New meeting' : `${fresh.length} new meetings`), h('br'),
+      fresh.length === 1 ? `${fresh[0].m.title}, ${fmtDay(fresh[0].m.date)} at ${fmtTime(fresh[0].m.start)}` : fresh.map(i => i.m.title).join(', ')),
+    h('button', { type: 'button', class: 'todo-x', 'aria-label': 'Dismiss', onclick: e => { markSeen(fresh.map(i => `${i.x.id}|${i.m.id}`)); e.currentTarget.parentElement.remove(); } }, '×')) : null;
+  return h('section', { class: 'mt-mine' }, notice, sectionHead('Meetings'), h('div', { class: 'mt-mine-list' }, items.map(i => meetingCard(ctx, i, email, multi))));
+}
+
+function meetingCard(ctx, { x, m, ph, row }, email, multi) {
+  const card = h('article', { class: 'card mt-card' + (ph === 'open' ? ' on' : '') });
+  let reply = row ? row.reply || '' : '';
+  const attended = row && (row.officerStatus || row.attended);
+  const set = async (next, btn) => {
+    const before = reply;
+    reply = next; draw();
+    try { await x.sv.setMyMeetingReply(m.id, email, next); if (next === 'apology') toast('Apology sent', 'ok'); }
+    catch (e) { console.error(e); reply = before; draw(); toast(isNetworkError(e) ? 'No connection. Please try again.' : /over/i.test(e.message || '') ? 'This meeting is over.' : 'Could not save that. Please try again.', 'err'); }
+  };
+  const join = btn => busy(btn, async () => {
+    const win = window.open('', '_blank');                  // opened now, while the tap counts, so it is not blocked
+    try {
+      const link = await x.sv.joinMeetingOnline(m.id);
+      if (win) win.location = link; else location.href = link;
+    } catch (e) { if (win) win.close(); console.error(e); toast(errText(e, m), 'err'); }
+  })();
+  const draw = () => {
+    const actions = [];
+    if (attended) actions.push(h('p', { class: 'mt-done' }, '✓ ', attended === 'online' ? 'You joined online' : attended === 'apology' ? 'Apology recorded' : attended === 'absent' ? 'Marked absent' : 'You are checked in'));
+    else if (m.askReply) {
+      const opts = [hasVenue(m) && ['in_person', 'In person'], hasOnline(m) && ['online', 'Online'], ['apology', 'Apology']].filter(Boolean);
+      actions.push(h('div', { class: 'mt-replies' }, opts.map(([k, label]) => h('button', { type: 'button', class: 'btn' + (reply === k ? (k === 'apology' ? ' amber-on' : ' mint-on') : ''), 'aria-pressed': String(reply === k),
+        onclick: e => set(reply === k ? '' : k, e.currentTarget) }, reply === k ? '✓ ' + label : label))));
+    } else if (reply === 'apology') {
+      actions.push(h('div', { class: 'row-between mt-apology' }, chip('Apology sent', 'amber'), h('button', { type: 'button', class: 'link', onclick: e => set('', e.currentTarget) }, 'Undo')));
+    } else actions.push(h('button', { type: 'button', class: 'btn block', onclick: e => set('apology', e.currentTarget) }, 'Send apology'));
+    if (ph === 'open' && !attended && hasOnline(m) && reply !== 'apology') actions.push(h('button', { type: 'button', class: 'btn primary block', onclick: e => join(e.currentTarget) }, 'Join online meeting'));
+    if (ph === 'open' && !attended && hasVenue(m) && reply !== 'apology') actions.push(h('p', { class: 'muted small' }, 'At the venue? Scan the check-in sheet at the desk.'));
+    setChildren(card,
+      h('div', { class: 'row-between' }, h('span', {}, chip('Meeting', 'royal'), multi ? chip(x.org.name) : null), ph === 'open' ? chip('● On now', 'ok') : null),
+      h('h3', {}, m.title),
+      h('p', { class: 'mt-card-when' }, h('strong', {}, fmtDay(m.date)), ' ', h('span', { class: 'muted' }, fmtSpan(m))),
+      h('p', { class: 'mt-card-where' }, hasVenue(m) ? m.venue : 'Online', m.mode === 'both' ? h('span', { class: 'muted' }, ' · or online') : null),
+      m.agenda ? h('p', { class: 'muted small mt-card-agenda' }, 'Agenda: ', m.agenda) : null,
+      actions);
+  };
+  draw();
+  return card;
+}
+
+const errText = (e, m) => {
+  const s = String((e && e.message) || e || '');
+  if (isNetworkError(e)) return 'No connection. Please try again.';
+  if (/not_yet/.test(s)) return m ? `Check-in opens at ${fmtTime(windowOf(m).opens.slice(11))} on ${fmtDay(m.date)}.` : 'This meeting has not started yet.';
+  if (/over/.test(s)) return 'This meeting is over.';
+  if (/wrong_code/.test(s)) return 'This check-in code is not right. Scan the sheet at the desk again.';
+  if (/not_in_person/.test(s)) return 'This meeting is online only. Join it from My Appointments.';
+  if (/not_online/.test(s)) return 'This meeting has no online link.';
+  if (/not_member/.test(s)) return 'You are not on this meeting’s list. If you should be, ask an admin.';
+  return 'Could not check you in. Please try again.';
+};
+
+// Checking in: the printed sheet's QR opens this page (signed in first if need be).
+export async function viewCheckIn(ctx, aid, mid, token) {
+  const { store, S } = ctx;
+  const sv = store.org && store.org.id === aid ? store : store.memberView ? store.memberView(aid) : null;
+  const org = sv && (sv === store ? store.org : sv.getOrg ? await sv.getOrg().catch(() => null) : null);
+  const m = sv && sv.getMeeting ? await sv.getMeeting(mid).catch(() => null) : null;
+  const page = (...kids) => h('div', { class: 'narrow-page mt-checkin' }, ...kids);
+  if (!org || !m) return page(h('div', { class: 'mt-big bad', 'aria-hidden': 'true' }, '!'), h('h1', {}, 'This meeting is not on your list'),
+    h('p', { class: 'muted' }, 'Check you are signed in with the email your association knows. If you should be on the list, ask an admin.'), h('a', { class: 'btn primary block', href: '/appointments' }, 'My Appointments'));
+  if (!meetingsOn(org)) return page(h('h1', {}, 'Meetings are not switched on'), h('p', { class: 'muted' }, `${org.name} does not use meetings in Square Ump yet.`));
+  try { await sv.checkInMeeting(mid, token); }
+  catch (e) {
+    console.warn('check in', e);
+    return page(h('div', { class: 'mt-big bad', 'aria-hidden': 'true' }, '!'), h('h1', {}, 'You are not checked in'), h('p', { class: 'muted' }, errText(e, m)),
+      h('button', { type: 'button', class: 'btn primary block', onclick: () => location.reload() }, 'Try again'), h('a', { class: 'btn block', href: '/appointments' }, 'My Appointments'));
+  }
+  let rec = null;
+  try { const { meetings, rows } = await sv.listMyMeetings(String(S.user.email).toLowerCase()); rec = record(meetings, rows, nowOf(org)); } catch { /* the count is extra */ }
+  return page(h('div', { class: 'mt-big', 'aria-hidden': 'true' }, '✓'), h('h1', {}, 'You are checked in'),
+    h('p', { class: 'muted' }, m.title, h('br'), `${fmtDay(m.date)} · ${org.name}`),
+    rec && rec.of ? h('section', { class: 'card mt-rec' }, h('span', { class: 'mt-tile-label' }, 'Last 12 Months'),
+      h('div', { class: 'row-between' }, h('span', {}, 'Meetings attended before this one'), h('strong', {}, `${rec.attended} of ${rec.of}`))) : null,
+    h('a', { class: 'btn primary block', href: '/appointments' }, 'Done'));
+}

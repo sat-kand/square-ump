@@ -3,6 +3,7 @@
 // nothing here relies on the browser being honest.
 // Loaded lazily from a CDN so demo mode needs no network at all.
 
+import { mergeFlags } from './flags.js';
 import { merge3 } from './merge.js';
 import { SUPABASE_SDK } from './config.js';
 import { fixtureList } from './rounds.js';
@@ -17,7 +18,15 @@ const PAGE = 1000;
 const rowToReport = r => ({ ...(r.data || {}), gameId: r.game_id, pid: r.pid, email: r.email, roundId: r.round_id || '', date: r.game_date || '', submittedAt: r.submitted_at, updatedAt: r.updated_at });
 const rowToReopen = r => ({ gameId: r.game_id, pid: r.pid, until: r.until });
 const reportRow = (aid, r) => { const { gameId, pid, email, roundId, date, submittedAt, updatedAt, ...data } = r; return { association_id: aid, game_id: gameId, pid: String(pid), email: String(email).toLowerCase(), round_id: roundId || null, game_date: date || null, data, submitted_at: submittedAt || new Date().toISOString(), updated_at: new Date().toISOString() }; };                                              // PostgREST returns at most 1000 rows a call
-// Usage counts (migration 0015): one small row per key action, sent in the background. It never waits, never throws and
+
+// Meetings (migration 0018, behind the 'meetings' flag) as the app reads them.
+const rowToMeeting = r => r && ({ id: r.id, title: r.title, date: r.meeting_date, start: String(r.start_time || '').slice(0, 5), end: String(r.end_time || '').slice(0, 5),
+  mode: r.mode, venue: r.venue || '', link: r.link || '', audience: r.audience, agenda: r.agenda || '', askReply: !!r.ask_reply, createdBy: r.created_by || '' });
+const meetingRow = (aid, m) => ({ association_id: aid, title: String(m.title).trim(), meeting_date: m.date, start_time: m.start, end_time: m.end, mode: m.mode,
+  venue: m.mode === 'online' ? null : (String(m.venue || '').trim() || null), link: m.mode === 'in_person' ? null : (String(m.link || '').trim() || null),
+  audience: m.audience === 'admins' ? 'admins' : 'all', agenda: String(m.agenda || '').trim() || null, ask_reply: !!m.askReply });
+const rowToAttendance = r => ({ meetingId: r.meeting_id, email: r.email, reply: r.reply || '', attended: r.attended || '', officerStatus: r.officer_status || '' });
+const yearAgo = () => { const d = new Date(); d.setDate(d.getDate() - 400); return d.toISOString().slice(0, 10); };// Usage counts (migration 0015): one small row per key action, sent in the background. It never waits, never throws and
 // never carries a name or an email: a missing table or a lost connection simply means one count is not kept.
 const deviceKind = () => (typeof matchMedia !== 'function' ? 'desktop' : matchMedia('(display-mode: standalone)').matches ? 'app' : matchMedia('(max-width: 640px)').matches ? 'phone' : 'desktop');
 const fail = ({ error }) => { if (error) throw Object.assign(new Error(error.message), { code: error.code }); };
@@ -98,7 +107,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
   // function is not there yet (or fails) start-up simply asks the old way.
   let boot = null;
   const live = email => (boot && boot.email === email && Date.now() - boot.at < 15000 ? boot.d : null);
-  const flagsFrom = (d, aid) => Object.fromEntries([...d.defaults.map(f => [f.key, !!f.enabled_by_default]), ...d.flags.filter(f => f.association_id === aid).map(f => [f.key, !!f.enabled])]);
+  const flagsFrom = (d, aid) => mergeFlags(d.defaults, d.flags.filter(f => f.association_id === aid));
 
   const view = id => ({                                         // a member's own view of one association
     async getUmpire(email) {
@@ -128,13 +137,27 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async saveReport(r) { await ok(sb.from('match_reports').upsert(reportRow(id, r))); track('report_sent', id); },
     // Reports an admin has opened again for 24 hours (migration 0012).
     async listMyReopens() { return (await ok(sb.from('report_reopens').select('*').eq('association_id', id))).map(rowToReopen); },
+    // Meetings (migration 0018): the ones they are invited to (the last year's and those to come), their own lines,
+    // replying or sending an apology, and checking in or joining online (the database checks the code and the time).
+    async listMyMeetings(email) {
+      const [ms, rows] = await Promise.all([
+        ok(sb.from('meetings').select('*').eq('association_id', id).gte('meeting_date', yearAgo()).order('meeting_date')),
+        ok(sb.from('meeting_attendance').select('*').eq('association_id', id).eq('email', String(email).toLowerCase()))]);
+      return { meetings: ms.map(rowToMeeting), rows: rows.map(rowToAttendance) };
+    },
+    async getMeeting(mid) { return rowToMeeting(await one(sb.from('meetings').select('*').eq('association_id', id).eq('id', mid))); },
+    async setMyMeetingReply(mid, email, reply) {
+      await ok(sb.from('meeting_attendance').upsert({ association_id: id, meeting_id: mid, email: String(email).toLowerCase(), reply: reply || null }, { onConflict: 'association_id,meeting_id,email' }));
+    },
+    async checkInMeeting(mid, token) { await ok(sb.rpc('meeting_check_in', { aid: id, mid, tok: token })); track('meeting_check_in', id); },
+    async joinMeetingOnline(mid) { const link = await ok(sb.rpc('meeting_join_online', { aid: id, mid })); track('meeting_join_online', id); return link; },
   });
   const flagsOf = async id => {
     const [defs, own] = await Promise.all([
       ok(sb.from('feature_flags').select('key, enabled_by_default')),
       ok(sb.from('association_flags').select('key, enabled').eq('association_id', id)),
     ]);
-    return Object.fromEntries([...(defs || []).map(f => [f.key, !!f.enabled_by_default]), ...(own || []).map(f => [f.key, !!f.enabled])]);
+    return mergeFlags(defs || [], own || []);
   };
   const seasonOf = async id => { const r = await one(sb.from('seasons').select('data').eq('association_id', id).order('updated_at', { ascending: false })); return r ? r.data : null; };
 
@@ -428,6 +451,27 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async reopenReport(gameId, pid, until, by) { await ok(sb.from('report_reopens').upsert({ association_id: A(), game_id: gameId, pid: String(pid), until, by_email: by || null })); },
     async closeReport(gameId, pid) { await ok(sb.from('report_reopens').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
     async deleteReport(gameId, pid) { await ok(sb.from('match_reports').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
+    // ----- meetings (migration 0018, behind the 'meetings' flag) -----
+    async listMeetings() { return (await all(() => sb.from('meetings').select('*').eq('association_id', A()).order('meeting_date', { ascending: false }))).map(rowToMeeting); },
+    async getMeetingKey(mid) { const r = await one(sb.from('meeting_keys').select('token').eq('association_id', A()).eq('meeting_id', mid)); return r ? r.token : ''; },
+    async listMeetingAttendance(mid) { return (await all(() => { const q = sb.from('meeting_attendance').select('*').eq('association_id', A()); return mid ? q.eq('meeting_id', mid) : q; })).map(rowToAttendance); },     // no meeting: all of them
+    async listAttendanceOf(email) { return (await all(() => sb.from('meeting_attendance').select('*').eq('association_id', A()).eq('email', String(email).toLowerCase()))).map(rowToAttendance); },
+    async saveMeeting(m) {
+      const row = meetingRow(A(), m);
+      if (m.id) { await ok(sb.from('meetings').update(row).eq('association_id', A()).eq('id', m.id)); return m.id; }
+      const r = await ok(sb.from('meetings').insert({ ...row, created_by: me || null }).select('id').single());
+      track('meeting_called', A());
+      return r.id;
+    },
+    async deleteMeeting(mid) { await ok(sb.from('meetings').delete().eq('association_id', A()).eq('id', mid)); },
+    async setMeetingStatus(mid, email, status) {
+      await ok(sb.from('meeting_attendance').upsert({ association_id: A(), meeting_id: mid, email: String(email).toLowerCase(), officer_status: status || null }, { onConflict: 'association_id,meeting_id,email' }));
+    },
+    getMeeting: mid => view(A()).getMeeting(mid),
+    listMyMeetings: email => view(A()).listMyMeetings(email),
+    setMyMeetingReply: (mid, email, reply) => view(A()).setMyMeetingReply(mid, email, reply),
+    checkInMeeting: (mid, token) => view(A()).checkInMeeting(mid, token),
+    joinMeetingOnline: mid => view(A()).joinMeetingOnline(mid),
     async getSettings() { const r = await one(sb.from('association_settings').select('data').eq('association_id', A())); return (r && r.data) || {}; },
     async saveSettings(s) {
       const cur = await this.getSettings();
@@ -656,6 +700,8 @@ export function withReadCache(store, who = () => '') {
       };
       // A report sent to another association: the pages kept from before it (Appointments, Statistics) are out of date.
       if (typeof v.saveReport === 'function') g.saveReport = async r => { try { return await v.saveReport(r); } finally { cache.clear(); store.dataVersion++; } };
+      for (const k of ['setMyMeetingReply', 'checkInMeeting', 'joinMeetingOnline'])      // meetings: the same
+        if (typeof v[k] === 'function') g[k] = async (...a) => { try { return await v[k](...a); } finally { cache.clear(); store.dataVersion++; } };
       return g;
     };
   }

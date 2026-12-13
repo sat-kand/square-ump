@@ -10,6 +10,7 @@ import { feeFor, money, membershipTypes } from './views-org.js';
 import { myAssociationsList } from './views-join.js';
 import { phoneFrom } from './import-members.js';
 import { can } from './perms.js';
+import { memberMeetingsCard } from './views-meetings.js';
 
 // What other associations may see of this membership. Written whenever an officer saves or opens a member.
 export function membershipLink(org, u) {
@@ -200,6 +201,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
 
   const stat = (big, label) => h('div', { class: 'stat' }, h('strong', {}, big), h('span', { class: 'muted' }, label));
 
+  const meetingsCard = self ? null : await memberMeetingsCard(ctx, u);         // only with the meetings feature on, for admins with Meetings
   return h('div', { class: 'member-profile' },
     self ? pageHead({ title: u.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') })
       : pageHead({ back: manage ? { href: '/members', label: 'Members' } : can(ctx.S, 'availability') ? { href: '/availability', label: 'Availabilities' } : { href: '/allocate', label: 'Allocate' }, title: u.name || `${n.firstName} ${n.lastName}` }),
@@ -246,6 +248,8 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
         h('span', {}, h('strong', {}, p.dates.map(fmtDay).join(' & ')), ` ${p.label || ''}`),
         h('span', { class: 'muted small' }, p.restored ? 'Taken Back' : p.at ? `Pulled out ${fmtLong(ymd(p.at))}` : 'Pulled Out'))))
         : h('p', { class: 'muted' }, 'None.')),
+
+    meetingsCard,
 
     h('section', { class: 'card' }, h('h2', {}, 'Other Associations'),
       h('p', { class: 'muted small' }, self ? 'Your memberships with other associations using Square Ump. Only the membership is shared between them.' : 'Membership only. Their availability and appointments elsewhere are not shared.'),

@@ -1,6 +1,7 @@
 // Screens for umpires: sign-in, profile, availability, my appointments.
 
-import { reportsDueSection } from './views-reports.js';
+import { reportsDueSection, readers } from './views-reports.js';
+import { myMeetingsSection } from './views-meetings.js';
 import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
 import { logo } from './brand.js';
@@ -951,8 +952,9 @@ async function appointmentsPage(ctx, host) {
   // A game whose report has opened is only there, not also under Coming Up.
   let reports = null;
   const started = new Set();
-  try { reports = await reportsDueSection(ctx, started); } catch (e) { console.warn('match reports', e); }
+  let meetings = null;
+  try { [reports, meetings] = await Promise.all([reportsDueSection(ctx, started), myMeetingsSection(ctx, await readers(ctx))]); } catch (e) { console.warn('match reports or meetings', e); }
   host.hidden = started; host.render();
-  if (reports) empty.hidden = true;
-  return h('div', { class: 'narrow-page appts-page' }, installBanner(), pageHead({ title: 'My Appointments' }), reports, reports && host.list.children.length ? sectionHead('Coming Up') : null, host.list, empty);
+  if (reports || meetings) empty.hidden = true;
+  return h('div', { class: 'narrow-page appts-page' }, installBanner(), pageHead({ title: 'My Appointments' }), meetings, reports, (reports || meetings) && host.list.children.length ? sectionHead('Coming Up') : null, host.list, empty);
 }

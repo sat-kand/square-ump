@@ -11,6 +11,7 @@ import { h, setChildren, spinner, toast, navigate, routePath, ask, isNetworkErro
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
 import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
+import { viewMeetings, viewMeeting, viewMeetingSheet, viewCheckIn } from './views-meetings.js';
 import { viewStats, warmStats } from './views-stats.js';
 import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
@@ -25,6 +26,7 @@ const PICK_KEY = 'pdca-org-picked';   // the one they chose themselves (an autom
 const pickedOrg = () => { try { const id = localStorage.getItem(ORG_KEY); return id && localStorage.getItem(PICK_KEY) === id ? id : null; } catch (e) { return null; } };
 // Links shared before pages had real paths (/#/join/bcdca) still work.
 if (/^#\/./.test(location.hash)) history.replaceState(null, '', location.hash.slice(1));
+const CHECKIN_KEY = 'su-checkin-next';  // a meeting check-in opened before signing in
 const NEXT_KEY = 'pdca-join-next';      // an association's join link opened before signing in: where to go once they have
 const main = document.getElementById('app');
 const header = document.getElementById('top');
@@ -228,6 +230,10 @@ const ROUTES = [
   [/^\/report\/([^/]+)\/([^/]+)\/([^/]+)$/, (o, r, g) => viewUmpireReport(ctx, o, r, g)],
   [/^\/availability$/, () => viewSeasonAvailability(ctx), true],
   [/^\/members$/, () => viewUmpires(ctx), true],
+  [/^\/meetings$/, () => viewMeetings(ctx), true],
+  [/^\/meeting\/([^/]+)$/, mid => viewMeeting(ctx, mid), true],
+  [/^\/meeting\/([^/]+)\/sheet$/, mid => viewMeetingSheet(ctx, mid), true],
+  [/^\/checkin\/([^/]+)\/([^/]+)\/([^/]+)$/, (aid, mid, tok) => viewCheckIn(ctx, aid, mid, tok)],
   [/^\/settings(?:\/([a-z-]+))?$/, section => viewOrgSettings(ctx, section), true],
   [/^\/member\/([^/]+)$/, pid => viewMember(ctx, pid), true],
   [/^\/round\/([^/]+)$/, rid => viewBoard(ctx, rid), true],
@@ -251,7 +257,7 @@ function drawerGroups() {
     ? { head: 'Switch Association', items: others.map(o => ({ label: o.name, icon: ICONS.swap, onclick: () => chooseOrg(o.id) })) } : null;
   if (!S.isAdmin) return [{ head: S.org && S.org.name, top: true, items: [{ href: '/appointments', label: 'My Appointments', icon: ICONS.allocate }, { href: '/my', label: 'My Availability', icon: ICONS.availability, badge: S.newDates }, { href: '/stats', label: 'My Statistics', icon: ICONS.stats }] }, switchGroup];
   return [
-    { head: S.org ? S.org.name : 'My Organisation', top: true, items: [{ href: '/allocate', label: 'Allocate', icon: ICONS.allocate }, { href: '/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/reports', label: 'Reports', icon: ICONS.sheet },
+    { head: S.org ? S.org.name : 'My Organisation', top: true, items: [{ href: '/allocate', label: 'Allocate', icon: ICONS.allocate }, { href: '/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/reports', label: 'Reports', icon: ICONS.sheet }, { href: '/meetings', label: 'Meetings', icon: ICONS.meetings },
       { href: '/members', label: 'Members', icon: ICONS.members, badge: S.pending },
       { href: '/past', label: 'Past Allocations', icon: ICONS.history }, { href: '/settings', label: 'Settings', icon: ICONS.settings }] },
     switchGroup].map(g => g && g.items ? { ...g, items: g.items.filter(it => !it.href || canOpen(S, it.href)) } : g);
@@ -279,7 +285,7 @@ function drawHeader() {
       // Umpires: their appointments and their availability, two pages.
       isInstalled() && !S.isAdmin && S.user && h('nav', { class: 'nav' }, link('/appointments', 'My Appointments'),
         h('a', { href: '/my', class: 'nav-link' }, 'My Availability', S.newDates > 0 && h('span', { class: 'badge', 'aria-label': `${S.newDates} new dates to answer` }, S.newDates)), link('/stats', 'My Statistics')),
-      isInstalled() && S.isAdmin && h('nav', { class: 'nav' }, link('/allocate', 'Allocate'), link('/availability', 'Availabilities'), link('/reports', 'Reports'),
+      isInstalled() && S.isAdmin && h('nav', { class: 'nav' }, link('/allocate', 'Allocate'), link('/availability', 'Availabilities'), link('/reports', 'Reports'), link('/meetings', 'Meetings'),
         // Members, Settings and the association picker sit together, out of the way of the weekly work.
         h('details', { class: 'menu' }, h('summary', { class: 'nav-link' }, 'My Organisation', S.pending > 0 && h('span', { class: 'badge', 'aria-label': `${S.pending} waiting to join` }, S.pending)),
           h('div', { class: 'menu-items' }, S.org && h('div', { class: 'menu-head' }, h('strong', { class: 'menu-org' }, S.org.name)),
@@ -408,6 +414,10 @@ async function renderPage(quiet) {
   const join = /^\/join\/([^/]+)$/.exec(path);          // the link an association sends its umpires
   const joinId = join && decodeURIComponent(join[1]);
   if (joinId && !S.user) { localStorage.setItem(NEXT_KEY, joinId); go('/signin'); return; }          // sign in first, then come back to it
+  // A meeting's check-in sheet scanned before signing in: sign in, then come back and check in.
+  if (/^\/checkin\//.test(path) && !S.user) { try { localStorage.setItem(CHECKIN_KEY, path); } catch { /* asks again */ } go('/signin'); return; }
+  const back = S.user && (() => { try { return localStorage.getItem(CHECKIN_KEY); } catch { return null; } })();
+  if (back) { try { localStorage.removeItem(CHECKIN_KEY); } catch { /* fine */ } if (back !== path) { go(back, { replace: true }); return; } }
   // The public landing page (static, in index.html) is only for / when signed out in a browser; everyone else sees the app.
   const lp = path === '/' && !S.user && !isInstalled();
   document.documentElement.classList.toggle('lp-off', !lp);

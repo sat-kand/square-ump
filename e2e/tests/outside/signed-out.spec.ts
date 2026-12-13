@@ -1,0 +1,77 @@
+import { test, expect, type Page } from '@playwright/test';
+import { Given, When, Then, And } from '../../support/bdd';
+import { IS_PRODUCTION } from '../../support/env';
+import { FUNCTIONS, TABLES } from '../../support/schema';
+
+// What someone who is not signed in can get from the database: nothing. They use only what every visitor has (the
+// site's address of its Supabase project and its public key), exactly as an attacker would. Read-only: nothing is
+// changed, so this also runs against production (production-checks.yml).
+
+type Answer = { status: number; code: string; rows: number };
+
+/** Ask the site's own Supabase project, with the public key only (no sign-in). */
+const ask = (page: Page, path: string, body?: unknown) => page.evaluate(async ([path, body]) => {
+  const { CONFIG } = await import('/js/config.js' as string);
+  const r = await fetch(`${CONFIG.supabase.url}/${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { apikey: CONFIG.supabase.anonKey, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await r.text();
+  let json: any = null; try { json = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+  return { status: r.status, code: (json && json.code) || '', rows: Array.isArray(json) ? json.length : 0, json };
+}, [path, body] as const);
+
+// Refused (401/403). On production a table or function from a migration that has not been run there yet is simply
+// not there ("not found"), which gives nothing away either; on staging every migration is run, so it must be refused.
+const NOT_THERE = ['PGRST205', 'PGRST202'];
+const refused = (a: Answer) => [401, 403].includes(a.status) || (IS_PRODUCTION && a.status === 404 && NOT_THERE.includes(a.code));
+
+test.describe('Feature: a signed-out visitor gets nothing from the database', () => {
+  test.beforeEach(async ({ page }) => { await page.goto('/version.json'); });
+
+  test(`Scenario: every table (${TABLES.length}) refuses to be read`, async ({ page }) => {
+    await Given('a visitor who is not signed in, with only the public key', () => {});
+    const answers: Record<string, Answer> = {};
+    await When('they ask for a row of every table', async () => {
+      for (const t of TABLES) answers[t] = await ask(page, `rest/v1/${t}?select=*&limit=1`);
+    });
+    await Then('every table refuses, and none gives a row', () => {
+      const open = Object.entries(answers).filter(([, a]) => !refused(a) || a.rows > 0).map(([t, a]) => `${t} (${a.status} ${a.code})`);
+      expect(open, 'tables a signed-out visitor could read').toEqual([]);
+    });
+  });
+
+  test('Scenario: tables refuse to be written to', async ({ page }) => {
+    await Given('a visitor who is not signed in', () => {});
+    const writes: Record<string, Answer> = {};
+    await When('they try to add a person, an admin and an association', async () => {
+      writes.people = await ask(page, 'rest/v1/people', { email: 'nobody@example.test' });
+      writes.officers = await ask(page, 'rest/v1/officers', { association_id: 'x', email: 'nobody@example.test' });
+      writes.associations = await ask(page, 'rest/v1/associations', { id: 'x', name: 'x' });
+    });
+    await Then('every write is refused', () => {
+      expect(Object.entries(writes).filter(([, a]) => !refused(a)).map(([t, a]) => `${t} (${a.status})`)).toEqual([]);
+    });
+  });
+
+  test(`Scenario: every database function (${Object.keys(FUNCTIONS).length}) refuses to run`, async ({ page }) => {
+    await Given('a visitor who is not signed in', () => {});
+    const answers: Record<string, Answer> = {};
+    await When('they call every database function, with arguments of the right kind', async () => {
+      for (const [f, args] of Object.entries(FUNCTIONS)) answers[f] = await ask(page, `rest/v1/rpc/${f}`, args);
+    });
+    await Then('every function refuses', () => {
+      const open = Object.entries(answers).filter(([, a]) => !refused(a)).map(([f, a]) => `${f} (${a.status} ${a.code})`);
+      expect(open, 'functions a signed-out visitor could run').toEqual([]);
+    });
+  });
+
+  test('Scenario: nobody can sign in without proving their email, or anonymously', async ({ page }) => {
+    let settings: any;
+    await When('the sign-in settings are read (public, as every visitor can)', async () => { settings = (await ask(page, 'auth/v1/settings')).json; });
+    await Then('a new account must confirm its email', () => expect(settings.mailer_autoconfirm, 'accounts confirmed without an email check').toBe(false));
+    await And('anonymous sign-in is off', () => expect(settings.external?.anonymous_users, 'anonymous sign-in').toBe(false));
+    await And('phone sign-in is off', () => expect(settings.external?.phone, 'phone sign-in').toBe(false));
+  });
+});

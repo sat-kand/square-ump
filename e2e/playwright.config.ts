@@ -1,7 +1,8 @@
 import { defineConfig } from '@playwright/test';
 import { BASE_URL } from './support/env';
 
-// Tests of the deployed STAGING site with real Supabase data (see README.md).
+// Tests of the deployed STAGING site with real Supabase data (see README.md). Only the 'outside' project (read-only,
+// signed out) is ever pointed at production, with SITE_URL.
 // Officers are on a desktop and everyone else on a phone: the fixtures in fixtures/test.ts set the screen size per person.
 export default defineConfig({
   testDir: './tests',
@@ -25,9 +26,11 @@ export default defineConfig({
     { name: 'sign in', testDir: './fixtures', testMatch: /auth\.setup\.ts/ },
     // Clears and fills the test association: coming rounds from a fake PlayHQ, played rounds, match reports.
     { name: 'test association', testDir: './fixtures', testMatch: /test-association\.setup\.ts/, dependencies: ['sign in'] },
+    // Read-only checks from outside (signed out): also run against production by production-checks.yml.
+    { name: 'outside', testMatch: /outside\/.*\.spec\.ts/ },
     // The real association (Parramatta): needs only the sign-in.
     { name: 'smoke', testMatch: /smoke\/.*\.spec\.ts/, dependencies: ['sign in'] },
     // Everything that runs in the test association.
-    { name: 'test association tests', testIgnore: /smoke\//, dependencies: ['test association'] },
+    { name: 'test association tests', testIgnore: [/smoke\//, /outside\//], dependencies: ['test association'] },
   ],
 });

@@ -36,7 +36,7 @@
     } else {
       // First visit: nothing is saved yet, so ask for the app's files together rather than one after another.
       for (const f of ['config', 'ui', 'logic', 'rounds', 'views-admin', 'views-umpire', 'views-member', 'views-org', 'views-join', 'store-supabase',
-        'supabase-map', 'vendor-supabase', 'withdrawals', 'player-umpire', 'org-setup', 'install', 'app-shell', 'brand', 'app']) {
+        'supabase-map', 'vendor-supabase', 'withdrawals', 'player-umpire', 'org-setup', 'install', 'app-shell', 'brand', 'flags', 'meetings', 'views-meetings', 'app']) {
         const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = `/js/${f}.js`; document.head.append(l);
       }
     }

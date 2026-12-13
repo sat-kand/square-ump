@@ -5,7 +5,7 @@ A small web app for cricket associations to collect umpire availability and allo
 - **Umpires** sign in, tell us which days they can umpire, and later see their own appointments.
 - **The appointments officer** gets each competition's next round from PlayHQ automatically, picks the grades that need umpires, sees who is available for each game, allocates umpires (one or two per game, per day for two-day games), gets warnings for clashes, and publishes a report that matches the one emailed today.
 
-It is a static site (no build step). The data lives in **Supabase** (Postgres with row-level security, email sign-in, and one Edge Function that reads PlayHQ). Each environment (dev, staging, prod) has its own Supabase project.
+It is a static site (no build step). The data lives in **Supabase** (Postgres with row-level security, email sign-in, and one Edge Function that reads PlayHQ). Staging and production each have their own Supabase project; dev (dev.squareump.com.au) shares staging's.
 
 > **Try it first, no setup.** With the default config the app runs in *demo mode*: data stays in your own browser, "sign in" just asks for an email address, and *Load sample data* adds made-up fixtures and ten sample umpires with made-up availability. Open `index.html` through any web server (e.g. `python3 -m http.server`) and use `admin@demo.test`.
 
@@ -91,7 +91,7 @@ The app holds many associations, each completely separate: its own officers, ump
 
 ## One-time setup for the product owner
 
-Do this once per environment (dev, staging, prod), each with its own Supabase project.
+Do this once for staging and once for production, each with its own Supabase project (dev uses staging's).
 
 1. **Create the project** in Supabase (Sydney region). In the SQL Editor run `supabase/migrations/0001_schema.sql` to `0006_platform_setup.sql` in order.
 2. **Put the project's URL and publishable key** (both public by design) in [`js/config.js`](js/config.js). Leave them blank for demo mode.
@@ -164,7 +164,7 @@ The approved artwork is in `brand/`, exactly as supplied (see `brand/README.md`)
 
 ## Hosting (Cloudflare Pages)
 
-One Pages project per environment, each watching one branch (`dev`, `staging`, `main`). The build command is `npm run build` and the output folder is `dist`. The build points the site at that environment's Supabase project from two environment variables (both public values): `SUPABASE_URL` and `SUPABASE_ANON_KEY`. Each deployed address must also be added to that Supabase project's Authentication → URL Configuration. Secrets (the PlayHQ key) never go in Pages; they stay in Supabase.
+One Pages project per environment, each watching one branch: `square-ump-dev` (`dev`, dev.squareump.com.au: unfinished work, shares the staging database, no variables needed since `js/config.js` already points at staging), `square-ump-staging` (`staging`) and `square-ump` (`main`). Work goes to `dev` first, then `staging` (where the tests run), then `main`. The build command is `npm run build` and the output folder is `dist`. The build points the site at that environment's Supabase project from two environment variables (both public values): `SUPABASE_URL` and `SUPABASE_ANON_KEY`. Each deployed address must also be added to that Supabase project's Authentication → URL Configuration. Secrets (the PlayHQ key) never go in Pages; they stay in Supabase.
 
 ## Staging tests (real data, after every deploy)
 
