@@ -8,6 +8,8 @@
 
 import { DEMO_ORG } from './config.js';
 import { newPid } from './logic.js';
+import { phase } from './meetings.js';
+import { nowIn, orgZone } from './reports.js';
 
 const KEY = 'pdca-umpires-demo-v2';
 const clone = x => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
@@ -159,6 +161,34 @@ export function createDemoStore() {
         async listMyReports(email) { return Object.values(clone(x().reports || {})).filter(r => r.email === email); },
         async listMyReopens() { return Object.values(clone(x().reopens || {})); },
         async saveReport(r) { const k = `${r.gameId}__${r.pid}`, had = (x().reports ||= {})[k]; x().reports[k] = { ...clone(r), submittedAt: (had && had.submittedAt) || r.submittedAt || new Date().toISOString(), updatedAt: new Date().toISOString() }; save(); },
+        // Meetings: the same rules as the database (supabase/migrations/0018_meetings.sql), simply.
+        async listMyMeetings(email) {
+          const admin = (x().admins || []).includes(email);
+          const meetings = Object.values(clone(x().meetings || {})).filter(m => m.audience !== 'admins' || admin).sort((a, b) => a.date.localeCompare(b.date));
+          const rows = Object.values(clone(x().attendance || {})).filter(r => r.email === email);
+          return { meetings, rows };
+        },
+        async getMeeting(mid) { return clone((x().meetings || {})[mid]) || null; },
+        async setMyMeetingReply(mid, email, reply) {
+          const m = (x().meetings || {})[mid]; if (!m) throw new Error('not_member');
+          if (phase(m, nowIn(orgZone(x().org))) === 'over') throw new Error('This meeting is over');
+          const k = `${mid}__${email}`; (x().attendance ||= {})[k] = { meetingId: mid, email, attended: '', officerStatus: '', ...(x().attendance[k] || {}), reply: reply || '' }; save();
+        },
+        async checkInMeeting(mid, token, email = db.session) {
+          const m = (x().meetings || {})[mid]; if (!m) throw new Error('not_member');
+          if ((x().meetingKeys || {})[mid] !== token) throw new Error('wrong_code');
+          if (m.mode === 'online') throw new Error('not_in_person');
+          const ph = phase(m, nowIn(orgZone(x().org))); if (ph !== 'open') throw new Error(ph === 'upcoming' ? 'not_yet' : 'over');
+          const k = `${mid}__${email}`; (x().attendance ||= {})[k] = { meetingId: mid, email, reply: '', officerStatus: '', ...(x().attendance[k] || {}), attended: 'in_person' }; save();
+        },
+        async joinMeetingOnline(mid, email = db.session) {
+          const m = (x().meetings || {})[mid]; if (!m) throw new Error('not_member');
+          if (m.mode === 'in_person' || !m.link) throw new Error('not_online');
+          const ph = phase(m, nowIn(orgZone(x().org))); if (ph !== 'open') throw new Error(ph === 'upcoming' ? 'not_yet' : 'over');
+          const k = `${mid}__${email}`, had = (x().attendance ||= {})[k] || {};
+          x().attendance[k] = { meetingId: mid, email, reply: '', officerStatus: '', ...had, attended: had.attended || 'online' }; save();
+          return m.link;
+        },
       };
     },
     async getUmpire(email) { return clone(o().umpires[email]) || null; },
@@ -223,6 +253,31 @@ export function createDemoStore() {
     async reopenReport(gameId, pid, until) { (o().reopens ||= {})[`${gameId}__${pid}`] = { gameId, pid: String(pid), until }; save(); },
     async closeReport(gameId, pid) { delete (o().reopens || {})[`${gameId}__${pid}`]; save(); },
     async deleteReport(gameId, pid) { delete (o().reports || {})[`${gameId}__${pid}`]; save(); },
+
+    // Meetings (behind the 'meetings' flag).
+    async listMeetings() { return Object.values(clone(o().meetings || {})).sort((a, b) => b.date.localeCompare(a.date)); },
+    async getMeetingKey(mid) { return (o().meetingKeys || {})[mid] || ''; },
+    async listMeetingAttendance(mid) { return Object.values(clone(o().attendance || {})).filter(r => !mid || r.meetingId === mid); },
+    async listAttendanceOf(email) { return Object.values(clone(o().attendance || {})).filter(r => r.email === email); },
+    async saveMeeting(m) {
+      const id = m.id || 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      (o().meetings ||= {})[id] = { ...clone(m), id, venue: m.mode === 'online' ? '' : m.venue || '', link: m.mode === 'in_person' ? '' : m.link || '' };
+      if (!(o().meetingKeys ||= {})[id]) o().meetingKeys[id] = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+      save(); return id;
+    },
+    async deleteMeeting(mid) {
+      delete (o().meetings || {})[mid]; delete (o().meetingKeys || {})[mid];
+      for (const k of Object.keys(o().attendance || {})) if (k.startsWith(mid + '__')) delete o().attendance[k];
+      save();
+    },
+    async setMeetingStatus(mid, email, status) {
+      const k = `${mid}__${email}`; (o().attendance ||= {})[k] = { meetingId: mid, email, reply: '', attended: '', ...(o().attendance[k] || {}), officerStatus: status || '' }; save();
+    },
+    async getMeeting(mid) { return this.memberView(cur).getMeeting(mid); },
+    async listMyMeetings(email) { return this.memberView(cur).listMyMeetings(email); },
+    async setMyMeetingReply(mid, email, reply) { return this.memberView(cur).setMyMeetingReply(mid, email, reply); },
+    async checkInMeeting(mid, token) { return this.memberView(cur).checkInMeeting(mid, token); },
+    async joinMeetingOnline(mid) { return this.memberView(cur).joinMeetingOnline(mid); },
 
     async getSettings() { return clone(o().settings); },
     async saveSettings(s) { o().settings = { ...o().settings, ...clone(s) }; save(); },

@@ -413,7 +413,8 @@ export async function viewOrgSettings(ctx, section) {
     const has = new Set(o && o.perms ? o.perms : PERM_KEYS);
     const fullBox = h('input', { type: 'checkbox', checked: isNew ? false : !(o && o.perms) });
     if (isNew) has.clear();
-    const boxes = Object.fromEntries(PERMS.map(p => [p.key, h('input', { type: 'checkbox', checked: has.has(p.key) })]));
+    const shownPerms = PERMS.filter(p => !p.flag || (ctx.S.org && ctx.S.org.flags && ctx.S.org.flags[p.flag]));
+    const boxes = Object.fromEntries(shownPerms.map(p => [p.key, h('input', { type: 'checkbox', checked: has.has(p.key) })]));
     const sync = changed => {
       if (changed === 'full') for (const b of Object.values(boxes)) b.checked = fullBox.checked;
       if (changed === 'publish' && boxes.publish.checked) boxes.allocate.checked = true;           // publishing is part of allocating
@@ -428,7 +429,7 @@ export async function viewOrgSettings(ctx, section) {
     const p = popup('admin-pop', isNew ? 'Add admin' : 'Change admin',
       isNew ? h('label', {}, 'Email Address', email) : h('p', { class: 'muted' }, o.email),
       tick(fullBox, 'Full Admin', 'Everything, including settings and admins', 'perm-full'),
-      PERMS.map(x => tick(boxes[x.key], x.label, x.hint)),
+      shownPerms.map(x => tick(boxes[x.key], x.label, x.hint)),
       h('p', { class: 'admin-pop-btns' }, save, remove));
     save.onclick = busy(save, async () => {
       const perms = fullBox.checked ? null : PERM_KEYS.filter(k => boxes[k].checked);
