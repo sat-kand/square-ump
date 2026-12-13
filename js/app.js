@@ -30,6 +30,10 @@ const CHECKIN_KEY = 'su-checkin-next';  // a meeting check-in opened before sign
 const NEXT_KEY = 'pdca-join-next';      // an association's join link opened before signing in: where to go once they have
 const main = document.getElementById('app');
 const header = document.getElementById('top');
+// Dev and staging builds carry data-env (scripts/build.mjs): a DEV or STAGING label in the top bar, so a developer always
+// knows which site this is. Production has none, so nothing is added there.
+const ENV = document.documentElement.dataset.env || '';
+const envTag = (cls = '') => ENV && h('span', { class: `env-tag env-${ENV} ${cls}`.trim(), title: ENV === 'dev' ? 'Dev site: work in progress, staging data' : 'Staging site: for testing, staging data' }, ENV.toUpperCase());
 let renderId = 0;
 
 const go = (path, opts) => navigate(path, opts);
@@ -280,7 +284,9 @@ function drawHeader() {
       // In a browser: a hamburger at the top left opens the menu drawer (the installed app has its bottom tabs instead).
       !isInstalled() && S.user && (S.isAdmin || S.org) && navDrawer({ path: routePath(), go, groups: drawerGroups() }),
       h('span', { class: 'app-title', 'aria-hidden': 'true' }),
-      h(isAppMode() ? 'span' : 'a', isAppMode() ? { class: 'brand' } : { class: 'brand', href: '/' }, logo('horizontal-dark', { height: 48, eager: true })),
+      h(isAppMode() ? 'span' : 'a', isAppMode() ? { class: 'brand' } : { class: 'brand', href: '/' }, logo('horizontal-dark', { height: 48, eager: true }), envTag()),
+      // Installed app, inner pages: the logo gives way to the page title, so the label sits beside the title instead.
+      envTag('env-tag-bar'),
       // The installed app keeps its own top menu (hidden on a phone, where the bottom tabs take over).
       // Umpires: their appointments and their availability, two pages.
       isInstalled() && !S.isAdmin && S.user && h('nav', { class: 'nav' }, link('/appointments', 'My Appointments'),
@@ -421,7 +427,7 @@ async function renderPage(quiet) {
   // The public landing page (static, in index.html) is only for / when signed out in a browser; everyone else sees the app.
   const lp = path === '/' && !S.user && !isInstalled();
   document.documentElement.classList.toggle('lp-off', !lp);
-  document.title = lp ? 'Square Ump: Umpire Allocation for Cricket Associations' : 'Square Ump';
+  document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + (lp ? 'Square Ump: Umpire Allocation for Cricket Associations' : 'Square Ump');
   const canon = document.querySelector('link[rel=canonical]'), pub = ['/', '/terms', '/privacy'].includes(path) && (lp || path !== '/');
   if (canon && !pub) canon.remove(); else if (canon) canon.href = 'https://www.squareump.com.au' + path;
   if (S.user && path === '/signin') { go('/', { replace: true }); return; }

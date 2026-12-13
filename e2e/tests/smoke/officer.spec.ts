@@ -19,14 +19,20 @@ test.describe(`Feature: the officer's app in ${ORG_NAME}`, () => {
     await Then('it loads without a fixtures error', () => expect(allocate.fixturesError, 'Allocate loads without a fixtures error').toHaveCount(0));
   });
 
-  test('Scenario: the app can be installed as Square Ump, with the blue app icon', async ({ officerPage: page }) => {
+  test('Scenario: the staging app is marked as staging, with its own name and icon', async ({ officerPage: page }) => {
     const [manifest, sw] = await Given('the site\'s manifest and service worker are requested', async () =>
       [await page.request.get('/manifest.webmanifest'), await page.request.get('/sw.js')] as const);
-    await Then('the manifest names the app Square Ump, with the blue app icon', async () => {
+    await Then('the manifest names the app Square Ump Staging, with the blue app icon marked STAGING', async () => {
       expect(manifest.ok()).toBe(true);
       const m = await manifest.json();
-      expect(m.name).toBe('Square Ump');
-      expect(m.icons[0].src, 'the blue app icon').toBe('/img/brand/app-icon-192.png');
+      expect(m.name).toBe('Square Ump Staging');
+      expect(m.short_name).toBe('SU Staging');
+      expect(m.icons[0].src, 'the blue app icon with the staging ribbon').toBe('/img/brand/env/app-icon-192-staging.png');
+    });
+    await And('the top bar says STAGING', async () => {
+      await page.goto('/allocate');
+      await expect(page.locator('#top .env-tag.env-staging').first()).toHaveText('STAGING');
+      await expect(page).toHaveTitle(/^STAGING · Square Ump/);
     });
     await And('the service worker is deployed with this build\'s id', async () => {
       expect(sw.ok()).toBe(true);

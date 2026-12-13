@@ -1840,3 +1840,10 @@ html.lp-off #landing { display: none; }
   .mt-sheet-qr svg { width: 9cm; }
 }
 @media (max-width: 640px) { .meeting-page .page-head { flex-direction: column; align-items: stretch; gap: .6rem; } .meeting-page .page-actions { justify-content: flex-start; } }
+
+/* Dev and staging label (data-env builds only; production has none). Orange for dev, purple for staging. */
+.env-tag { display: inline-flex; align-items: center; flex: none; align-self: center; height: 22px; padding: 0 9px; border-radius: 999px; font: 800 11px/1 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; letter-spacing: .08em; margin-left: 4px; }
+.env-dev { background: #FF8A3D; color: #1A1205; }
+.env-staging { background: #B9A4FF; color: #1B1040; }
+.env-tag-bar { display: none; }
+html.app #top.titled .env-tag-bar { display: inline-flex; order: 1; margin-left: 10px; }
