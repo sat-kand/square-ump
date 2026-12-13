@@ -20,7 +20,7 @@ const OTHER = EXTRA_UMPIRES[0].email;
 const refused = (r: ApiResult) => r.status >= 400 || (Array.isArray(r.body) && r.body.length === 0);
 const rows = async (page: Page, path: string) => {
   const r = await api<any[]>(page, 'GET', path);
-  expect(r.status, `GET ${path}`).toBe(200);
+  expect(r.status, `GET ${path}: ${JSON.stringify(r.body).slice(0, 200)}`).toBe(200);
   return r.body || [];
 };
 
