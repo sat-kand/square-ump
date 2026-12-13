@@ -1,7 +1,7 @@
 -- Meetings: an association calls a meeting (in person, online or both), members can send an apology (or reply in
 -- person / online when asked), and attendance is recorded by members themselves: scanning the meeting's printed
--- check-in sheet at the venue, or joining online through the app. Behind the 'meetings' feature flag (off for
--- everyone; the platform owner turns it on per association with platform_set_flag(association, 'meetings', true)).
+-- check-in sheet at the venue, or joining online through the app. Behind the app-wide 'meetings' feature flag (off;
+-- the platform owner turns it on for everyone with: update feature_flags set enabled_by_default = true where key = 'meetings').
 -- No times are kept for check-ins, replies or joins: only what each member did.
 
 insert into feature_flags (key, description, enabled_by_default)

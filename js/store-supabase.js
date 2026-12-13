@@ -3,6 +3,7 @@
 // nothing here relies on the browser being honest.
 // Loaded lazily from a CDN so demo mode needs no network at all.
 
+import { mergeFlags } from './flags.js';
 import { merge3 } from './merge.js';
 import { SUPABASE_SDK } from './config.js';
 import { fixtureList } from './rounds.js';
@@ -106,7 +107,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
   // function is not there yet (or fails) start-up simply asks the old way.
   let boot = null;
   const live = email => (boot && boot.email === email && Date.now() - boot.at < 15000 ? boot.d : null);
-  const flagsFrom = (d, aid) => Object.fromEntries([...d.defaults.map(f => [f.key, !!f.enabled_by_default]), ...d.flags.filter(f => f.association_id === aid).map(f => [f.key, !!f.enabled])]);
+  const flagsFrom = (d, aid) => mergeFlags(d.defaults, d.flags.filter(f => f.association_id === aid));
 
   const view = id => ({                                         // a member's own view of one association
     async getUmpire(email) {
@@ -156,7 +157,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       ok(sb.from('feature_flags').select('key, enabled_by_default')),
       ok(sb.from('association_flags').select('key, enabled').eq('association_id', id)),
     ]);
-    return Object.fromEntries([...(defs || []).map(f => [f.key, !!f.enabled_by_default]), ...(own || []).map(f => [f.key, !!f.enabled])]);
+    return mergeFlags(defs || [], own || []);
   };
   const seasonOf = async id => { const r = await one(sb.from('seasons').select('data').eq('association_id', id).order('updated_at', { ascending: false })); return r ? r.data : null; };
 
