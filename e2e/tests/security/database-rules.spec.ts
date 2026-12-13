@@ -18,6 +18,13 @@ const OTHER = EXTRA_UMPIRES[0].email;
 
 /** Refused: an error, or (for a change through a filter) no row changed. */
 const refused = (r: ApiResult) => r.status >= 400 || (Array.isArray(r.body) && r.body.length === 0);
+/** What a person can read: a refusal (401/403, e.g. a table closed to the app's users) counts as nothing. */
+const readable = async (page: Page, path: string) => {
+  const r = await api<any[]>(page, 'GET', path);
+  if (r.status === 401 || r.status === 403) return [];
+  expect(r.status, `GET ${path}: ${JSON.stringify(r.body).slice(0, 200)}`).toBe(200);
+  return r.body || [];
+};
 const rows = async (page: Page, path: string) => {
   const r = await api<any[]>(page, 'GET', path);
   expect(r.status, `GET ${path}: ${JSON.stringify(r.body).slice(0, 200)}`).toBe(200);
@@ -39,7 +46,7 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
     });
     const seen: Record<string, any[]> = {};
     await When('they read every table straight from the database', async () => {
-      for (const t of TABLES) seen[t] = await rows(ump, `${t}?select=*&limit=1000`);
+      for (const t of TABLES) seen[t] = await readable(ump, `${t}?select=*&limit=1000`);
     });
     await Then('the admin-only tables give them nothing', () => {
       const leaks = ADMIN_ONLY.filter(t => seen[t]?.length).map(t => `${t} (${seen[t].length} rows)`);
