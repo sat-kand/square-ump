@@ -6,6 +6,7 @@ name: Staging end-to-end
 on:
   push:
     branches: [staging]
+    paths-ignore: ['**/*.md']        # a change to the documentation alone runs no tests (each run adds to Supabase's log usage)
   workflow_dispatch:
 
 concurrency:
