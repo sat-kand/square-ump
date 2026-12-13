@@ -91,7 +91,7 @@ The app holds many associations, each completely separate: its own officers, ump
 
 ## One-time setup for the product owner
 
-Do this once per environment (dev, staging, prod), each with its own Supabase project.
+Do this once for staging and once for production, each with its own Supabase project (dev uses staging's).
 
 1. **Create the project** in Supabase (Sydney region). In the SQL Editor run `supabase/migrations/0001_schema.sql` to `0006_platform_setup.sql` in order.
 2. **Put the project's URL and publishable key** (both public by design) in [`js/config.js`](js/config.js). Leave them blank for demo mode.
