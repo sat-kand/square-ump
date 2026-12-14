@@ -149,7 +149,7 @@ function switchItems() {
 if (CONFIG.supabase && CONFIG.supabase.url) { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = new URL(CONFIG.supabase.url).origin; l.crossOrigin = ''; document.head.append(l); }   // start the connection to the database early
 // Warm the next page: pointing at (or touching) a menu link starts the reads that page makes first, so by the click they are in memory.
 const WARM = [[/^\/members$/, st => [st.listUmpires(), st.getSeason()]], [/^\/availability$/, st => [st.getSeason(), st.listUmpires()]],
-  [/^\/allocate$/, st => [st.listRounds(), st.getSeason()]], [/^\/past$/, st => [st.listRounds()]]];
+  [/^\/allocate$/, st => [st.listRounds(), st.getSeason()]], [/^\/(allocate\/)?past$/, st => [st.listRounds()]]];
 function warm(ev) {
   const a = ev.target.closest && ev.target.closest('a[href^="/"]');
   if (!a || !S.store || !S.isAdmin || S.store.mode !== 'supabase') return;
@@ -228,7 +228,8 @@ const ROUTES = [
   [/^\/profile$/, () => (S.umpire ? viewMyProfile(ctx) : viewProfile(ctx))],
   [/^\/profile\/edit$/, () => viewProfile(ctx)],
   [/^\/allocate$/, () => viewAdminHome(ctx), true],
-  [/^\/past$/, () => viewPastAllocations(ctx), true],
+  // Past Allocations is a tab of Allocate; /past still opens it for links saved before.
+  [/^\/(allocate\/)?past$/, () => viewPastAllocations(ctx), true],
   [/^\/reports$/, () => viewReports(ctx), true],
   [/^\/settings\/match-reports\/preview\/([12])$/, d => viewReportPreview(ctx, d), true],
   [/^\/report\/([^/]+)\/([^/]+)\/([^/]+)$/, (o, r, g) => viewUmpireReport(ctx, o, r, g)],
@@ -263,33 +264,31 @@ function drawerGroups() {
   return [
     { head: S.org ? S.org.name : 'My Organisation', top: true, items: [{ href: '/allocate', label: 'Allocate', icon: ICONS.allocate }, { href: '/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/reports', label: 'Reports', icon: ICONS.sheet }, { href: '/meetings', label: 'Meetings', icon: ICONS.meetings },
       { href: '/members', label: 'Members', icon: ICONS.members, badge: S.pending },
-      { href: '/past', label: 'Past Allocations', icon: ICONS.history }, { href: '/settings', label: 'Settings', icon: ICONS.settings }] },
+      { href: '/settings', label: 'Settings', icon: ICONS.settings }] },
     switchGroup].map(g => g && g.items ? { ...g, items: g.items.filter(it => !it.href || canOpen(S, it.href)) } : g);
 }
 
-// Desktop shell: the brand-blue sidebar with the same pages as the menu drawer (so roles, permissions and feature flags
-// decide what shows), folded to icons with the top bar's button; the choice is remembered on this device.
+// Desktop shell: the fixed brand-blue sidebar with the same pages as the menu drawer (so roles, permissions and feature
+// flags decide what shows). The top bar's menu button hides it or brings it back; the choice is remembered on this device.
 const SIDE_KEY = 'su-side';
-try { if (localStorage.getItem(SIDE_KEY) === 'collapsed') document.documentElement.classList.add('side-collapsed'); } catch { /* private mode */ }
+try { if (localStorage.getItem(SIDE_KEY) === 'hidden') document.documentElement.classList.add('side-hidden'); } catch { /* private mode */ }
 function toggleSide(ev) {
-  const folded = document.documentElement.classList.toggle('side-collapsed');
-  try { localStorage.setItem(SIDE_KEY, folded ? 'collapsed' : 'open'); } catch { /* private mode */ }
-  if (ev && ev.currentTarget) ev.currentTarget.setAttribute('aria-expanded', String(!folded));
-  drawSide(true);
+  const hidden = document.documentElement.classList.toggle('side-hidden');
+  try { localStorage.setItem(SIDE_KEY, hidden ? 'hidden' : 'shown'); } catch { /* private mode */ }
+  if (ev && ev.currentTarget) ev.currentTarget.setAttribute('aria-expanded', String(!hidden));
 }
-const onPage = (href, path) => href && (href === '/allocate' ? /^\/allocate$|^\/round\//.test(path) : path === href || path.startsWith(href + '/'));
+const onPage = (href, path) => href && (href === '/allocate' ? /^\/allocate(\/past)?$|^\/past$|^\/round\//.test(path) : path === href || path.startsWith(href + '/'));
 function drawSide(on) {
   let side = document.getElementById('side');
   if (!on) { if (side) side.remove(); return; }
   if (!side) { side = h('aside', { id: 'side', 'aria-label': 'Main menu' }); header.before(side); }
-  const path = routePath(), folded = document.documentElement.classList.contains('side-collapsed');
+  const path = routePath();
   const items = (drawerGroups()[0] || { items: [] }).items.filter(it => it.href);
   setChildren(side,
-    h('a', { class: 'side-brand', href: '/', 'aria-label': `${CONFIG.appName} home` }, logo('horizontal-dark', { height: 40, eager: true }),
-      h('img', { class: 'side-mark', src: '/img/brand/logo-symbol-128.png', alt: '', width: 40, height: 40, decoding: 'async' })),
+    h('a', { class: 'side-brand', href: '/', 'aria-label': `${CONFIG.appName} home` }, logo('horizontal-dark', { height: 40, eager: true })),
     h('nav', { class: 'side-nav', 'aria-label': 'Main' }, items.map(it => {
       const cur = onPage(it.href, path);
-      return h('a', { href: it.href, class: 'side-item' + (cur ? ' on' : ''), 'aria-current': cur ? 'page' : null, title: folded ? it.label : null },
+      return h('a', { href: it.href, class: 'side-item' + (cur ? ' on' : ''), 'aria-current': cur ? 'page' : null },
         it.icon(), h('span', { class: 'side-label' }, it.label),
         it.badge > 0 && h('span', { class: 'badge', 'aria-label': `${it.badge} waiting` }, it.badge));
     })),
@@ -324,9 +323,9 @@ function drawHeader() {
     h('div', { class: 'bar' },
       // Installed app on a phone: a back arrow on inner pages, and the page title once it scrolls away (see app-shell.js).
       isAppMode() && S.user && !isTopPage(routePath(), S.isAdmin) && backButton(routePath(), go, S.isAdmin),
-      // Desktop: the button that folds the sidebar to its icons and back.
-      sideOn && h('button', { type: 'button', class: 'side-toggle', 'aria-label': 'Collapse or expand the menu', 'aria-controls': 'side',
-        'aria-expanded': String(!document.documentElement.classList.contains('side-collapsed')), onclick: toggleSide }, ICONS.menu()),
+      // Desktop: the button that hides the sidebar or brings it back.
+      sideOn && h('button', { type: 'button', class: 'side-toggle', 'aria-label': 'Show or hide the menu', 'aria-controls': 'side',
+        'aria-expanded': String(!document.documentElement.classList.contains('side-hidden')), onclick: toggleSide }, ICONS.menu()),
       // Phone and tablet in a browser: a hamburger at the top left opens the menu drawer (the installed phone app has its bottom tabs instead).
       !isAppMode() && S.user && (S.isAdmin || S.org) && navDrawer({ path: routePath(), go, groups: drawerGroups() }),
       h('span', { class: 'app-title', 'aria-hidden': 'true' }),

@@ -46,7 +46,7 @@
   --su-shadow: 0 1px 3px rgba(15, 23, 42, .08), 0 1px 2px rgba(15, 23, 42, .04);
   --su-shadow-pop: 0 12px 32px rgba(15, 23, 42, .16);
   /* Components */
-  --su-side-w: 248px; --su-side-w-collapsed: 76px; --su-top-h: 64px;
+  --su-side-w: 248px; --su-top-h: 64px;
   --su-banner-h: 184px; --su-control-h: 40px; --su-control-h-sm: 32px;
   --su-content-pad: 28px; --su-content-pad-top: 24px; --su-content-max: 1440px;
   /* Interaction */
@@ -66,17 +66,12 @@ body { font-family: var(--su-font); font-feature-settings: 'cv11', 'ss01'; -webk
 #side { display: none; }
 @media (min-width: 1024px) {
   html.has-side body { padding-left: var(--su-side-w); background: var(--su-bg); }
-  html.has-side.side-collapsed body { padding-left: var(--su-side-w-collapsed); }
-  #side { display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0; z-index: 50; width: var(--su-side-w); background: var(--su-blue); color: #fff;
-    transition: width var(--su-med) var(--su-ease); overflow: hidden; }
-  html.side-collapsed #side { width: var(--su-side-w-collapsed); }
+  html.has-side.side-hidden body { padding-left: 0; }
+  #side { display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0; z-index: 50; width: var(--su-side-w); background: var(--su-blue); color: #fff; overflow: hidden; }
+  html.side-hidden #side { display: none; }
 }
 .side-brand { display: flex; align-items: center; height: var(--su-top-h); padding: 0 var(--su-space-5); flex: none; text-decoration: none; }
 .side-brand .logo { height: 40px; width: auto; }
-.side-brand .side-mark { display: none; width: 40px; height: 40px; border-radius: var(--su-radius); }
-html.side-collapsed .side-brand { padding: 0; justify-content: center; }
-html.side-collapsed .side-brand .logo { display: none; }
-html.side-collapsed .side-brand .side-mark { display: block; }
 .side-nav { flex: 1; overflow-y: auto; padding: var(--su-space-3) var(--su-space-3); display: flex; flex-direction: column; gap: 2px; }
 .side-item { display: flex; align-items: center; gap: var(--su-space-3); min-height: 42px; padding: 0 var(--su-space-3); border-radius: var(--su-radius);
   color: #fff; text-decoration: none; font-size: var(--su-text-md); font-weight: var(--su-weight-medium); white-space: nowrap; transition: background var(--su-fast); }
@@ -85,17 +80,11 @@ html.side-collapsed .side-brand .side-mark { display: block; }
 .side-item.on { background: var(--su-blue-soft); font-weight: var(--su-weight-semibold); box-shadow: inset 3px 0 0 var(--su-mint); }
 .side-item svg { width: 20px; height: 20px; flex: none; }
 .side-item .badge { margin-left: auto; background: var(--su-mint); color: var(--su-mint-ink); }
-html.side-collapsed .side-item { justify-content: center; padding: 0; }
-html.side-collapsed .side-item { position: relative; }
-html.side-collapsed .side-item .side-label { display: none; }
-/* Folded: a waiting count becomes a mint dot on the icon (its number is in the item's label for screen readers). */
-html.side-collapsed .side-item .badge { position: absolute; top: 7px; right: 14px; width: 10px; height: 10px; min-width: 0; padding: 0; font-size: 0; border: 2px solid var(--su-blue); }
 .side-foot { flex: none; padding: var(--su-space-4) var(--su-space-5) var(--su-space-5); border-top: 1px solid rgba(255, 255, 255, .14); font-size: var(--su-text-sm); }
 .side-org { display: flex; gap: var(--su-space-2); align-items: flex-start; color: #fff; font-weight: var(--su-weight-medium); line-height: 1.35; }
 .side-org svg { width: 18px; height: 18px; flex: none; margin-top: 1px; opacity: .85; }
 .side-legal { margin: var(--su-space-3) 0 0; color: #C9D5F7; font-size: var(--su-text-xs); }
 .side-legal a { color: #C9D5F7; } .side-legal a:hover { color: #fff; }
-html.side-collapsed .side-foot { display: none; }
 
 /* ---------- App shell: the top bar on desktop (white) ---------- */
 .side-toggle { display: none; }
@@ -149,26 +138,36 @@ dialog.nav-drawer .badge { background: var(--su-mint); color: var(--su-mint-ink)
 /* ---------- Photo banner (page header) ---------- */
 .su-banner { position: relative; height: var(--su-banner-h); overflow: hidden; background: var(--su-blue-50); border-bottom: var(--su-border); isolation: isolate;
   margin: calc(-1 * var(--su-content-pad-top)) calc(-1 * var(--su-content-pad)) var(--su-space-1); }
-.su-banner > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right var(--su-banner-y, 30%); z-index: -2; }
-.su-banner::before { content: ''; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(90deg, rgba(243, 246, 251, .96) 0%, rgba(243, 246, 251, .9) 30%, rgba(243, 246, 251, .35) 58%, rgba(243, 246, 251, 0) 72%); }
+.su-banner { background: linear-gradient(180deg, #E6EEFB 0%, var(--su-blue-50) 100%); }
+/* The whole photo at the right, as tall as the banner; its left edge fades into the banner so there is no seam. */
+.su-banner > img { position: absolute; top: 0; right: 0; height: 100%; width: auto; max-width: none; aspect-ratio: 880 / 398; z-index: -2;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 38%); mask-image: linear-gradient(90deg, transparent 0, #000 38%); }
 .su-banner-text { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: var(--su-space-1); padding: 0 var(--su-content-pad); max-width: min(46rem, 62%); }
 .su-banner h1 { margin: 0; font-size: var(--su-text-3xl); line-height: 1.15; font-weight: var(--su-weight-heavy); letter-spacing: -.02em; color: var(--su-blue-deep); }
 .su-banner p { margin: 0; font-size: var(--su-text-base); color: var(--su-ink-2); font-weight: var(--su-weight-medium); }
 @media (max-width: 639px) {
   .su-banner h1 { font-size: var(--su-text-2xl); }
   .su-banner p { font-size: var(--su-text-md); line-height: 1.35; }
-  .su-banner-text { max-width: 66%; }
-  .su-banner::before { background: linear-gradient(90deg, rgba(243, 246, 251, .97) 0%, rgba(243, 246, 251, .88) 45%, rgba(243, 246, 251, .2) 80%, rgba(243, 246, 251, 0) 100%); }
+  .su-banner-text { max-width: 56%; }
+  /* Phones: a longer fade, so the words sit on the plain part of the banner. */
+  .su-banner > img { -webkit-mask-image: linear-gradient(90deg, transparent 0, transparent 12%, #000 58%); mask-image: linear-gradient(90deg, transparent 0, transparent 12%, #000 58%); }
 }
 /* The installed phone app: the banner sits flush under the top bar. */
 html.app .su-banner { margin-top: -1rem; }
-@media (max-width: 1023px) { .su-banner > img { object-position: 78% var(--su-banner-y, 30%); } }
+
 
 /* A toolbar under the banner: the page's sub-heading on the left, its quiet details and actions on the right. */
 .su-toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--su-space-3); flex-wrap: wrap; margin: 0; min-height: 32px; }
 .su-toolbar-sub { font-size: var(--su-text-md); font-weight: var(--su-weight-semibold); color: var(--su-ink-2); }
 .su-toolbar-note { font-size: var(--su-text-sm); color: var(--su-muted); }
+
+/* ---------- Tabs: links between a page's views, underlined when on ---------- */
+.su-tabs { display: flex; gap: var(--su-space-6); border-bottom: var(--su-border); margin: 0; overflow-x: auto; scrollbar-width: none; }
+.su-tab { display: inline-flex; align-items: center; gap: var(--su-space-2); padding: var(--su-space-3) 2px; margin-bottom: -1px; border-bottom: 2px solid transparent;
+  color: var(--su-muted); font-size: var(--su-text-md); font-weight: var(--su-weight-semibold); text-decoration: none; white-space: nowrap; }
+.su-tab svg { width: 18px; height: 18px; flex: none; }
+.su-tab:hover { color: var(--su-blue); }
+.su-tab.on { color: var(--su-blue); border-bottom-color: var(--su-blue); }
 
 /* ---------- Buttons ---------- */
 .su-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--su-space-2); height: var(--su-control-h); padding: 0 var(--su-space-4);
@@ -210,10 +209,8 @@ html.app .su-banner { margin-top: -1rem; }
   border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow); padding: var(--su-space-4) var(--su-space-5); gap: var(--su-space-3); transition: border-color var(--su-fast), box-shadow var(--su-fast); }
 .alloc-home.su-redesign .comp-tile:hover { border-color: var(--su-line-strong); border-left-color: var(--su-mint); box-shadow: var(--su-shadow), 0 4px 12px rgba(15, 23, 42, .06); }
 .alloc-home.su-redesign .comp-tile:focus-within { box-shadow: var(--su-focus); }
-.alloc-home.su-redesign .tile-body { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; column-gap: var(--su-space-4); row-gap: var(--su-space-3); }
+.alloc-home.su-redesign .tile-body { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; column-gap: var(--su-space-4); row-gap: var(--su-space-3); }
 .alloc-home.su-redesign .tile-body:focus-visible { box-shadow: none; }
-.alloc-home.su-redesign .su-tile-icon { grid-row: span 2; align-self: start; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--su-mint-50); color: var(--su-mint-ink); }
-.alloc-home.su-redesign .su-tile-icon svg { width: 22px; height: 22px; }
 .alloc-home.su-redesign .su-tile-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .alloc-home.su-redesign .comp-tile h2 { font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); color: var(--su-blue-deep); letter-spacing: -.01em; }
 .alloc-home.su-redesign .tile-starts { font-size: var(--su-text-md); color: var(--su-ink-2); }
@@ -226,12 +223,11 @@ html.app .su-banner { margin-top: -1rem; }
 .alloc-home.su-redesign .pbar.done > span { background: var(--su-ok); }
 .alloc-home.su-redesign .tag { border-radius: var(--su-radius-pill); padding: 3px 10px; font-size: var(--su-text-xs); }
 /* Choose Grades: under the details on a narrow tile, at the right on a wide one. */
-.alloc-home.su-redesign .tile-body > .go { grid-column: 2; justify-self: start; color: var(--su-blue); font-weight: var(--su-weight-semibold); }
+.alloc-home.su-redesign .tile-body > .go { justify-self: start; color: var(--su-blue); font-weight: var(--su-weight-semibold); }
 .alloc-home.su-redesign .tile-body:hover > .go { background: var(--su-blue-50); }
 @container (min-width: 460px) {
-  .alloc-home.su-redesign .tile-body { grid-template-columns: 44px minmax(0, 1fr) auto; }
-  .alloc-home.su-redesign .su-tile-icon { grid-row: auto; align-self: center; }
-  .alloc-home.su-redesign .tile-body > .go { grid-column: 3; justify-self: end; }
+  .alloc-home.su-redesign .tile-body { grid-template-columns: minmax(0, 1fr) auto; }
+  .alloc-home.su-redesign .tile-body > .go { justify-self: end; }
 }
 /* Second days of two-day games from an earlier week. */
 .alloc-home.su-redesign .tile-cont { border-top: var(--su-border); padding-top: var(--su-space-3); margin: 0; }
@@ -244,3 +240,4 @@ html.app .su-banner { margin-top: -1rem; }
 .alloc-home.su-redesign .alert-bad, .alloc-home.su-redesign .pu-note { border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm); }
 .alloc-home.su-redesign .load-more { display: flex; justify-content: center; margin: var(--su-space-2) 0; }
 .alloc-home.su-redesign .home-head { margin: 0; }
+.alloc-home.su-redesign .past-rounds { margin-top: var(--su-space-5); }

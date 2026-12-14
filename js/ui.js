@@ -189,13 +189,14 @@ export function pageHead({ eyebrow, under, back, title, sub, actions, cls = '' }
 }
 
 // A page's photo banner (the design system's page header): the title and a line under it on the left, the page's own
-// cricket photograph on the right, faded behind the words so they stay readable. The photos are stored with the app
-// (img/banners/<photo>-<width>.webp, 4:1) in three sizes, and the banner has a fixed height, so nothing moves as one loads.
-export const BANNER_WIDTHS = [800, 1400, 2000];
-export function pageBanner({ title, sub, photo, focus } = {}) {
-  return h('div', { class: 'su-banner', style: focus ? `--su-banner-y:${focus}` : null },
-    photo && h('img', { src: `/img/banners/${photo}-1400.webp`, srcset: BANNER_WIDTHS.map(w => `/img/banners/${photo}-${w}.webp ${w}w`).join(', '),
-      sizes: '(min-width: 1024px) calc(100vw - 248px), 100vw', alt: '', width: 1400, height: 350, decoding: 'async', fetchpriority: 'high' }),
+// cricket photograph whole at the right, its left edge faded into the banner. The photos are stored with the app
+// (img/banners/<photo>-<width>.webp, about 2.2:1, subject on the right) in three sizes, and the banner has a fixed
+// height, so nothing moves as one loads.
+export const BANNER_WIDTHS = [480, 880, 1320];
+export function pageBanner({ title, sub, photo } = {}) {
+  return h('div', { class: 'su-banner' },
+    photo && h('img', { src: `/img/banners/${photo}-880.webp`, srcset: BANNER_WIDTHS.map(w => `/img/banners/${photo}-${w}.webp ${w}w`).join(', '),
+      sizes: '(min-width: 1024px) 420px, 280px', alt: '', width: 880, height: 398, decoding: 'async', fetchpriority: 'high' }),
     h('div', { class: 'su-banner-text' }, h('h1', {}, title), sub && h('p', {}, sub)));
 }
 

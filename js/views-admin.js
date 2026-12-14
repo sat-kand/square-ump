@@ -140,7 +140,6 @@ export async function viewAdminHome(ctx) {
     const pct = of ? Math.round(n / of * 100) : 0;
     return h('div', { class: 'card comp-tile su-tile' },
       h('a', { class: 'tile-body', href: `/round/${r.id}` },
-        h('span', { class: 'su-tile-icon', 'aria-hidden': 'true' }, ICONS.trophy()),
         h('div', { class: 'su-tile-main' },
         h('div', { class: 'tile-top' },
           h('h2', {}, c.label),
@@ -197,7 +196,7 @@ export async function viewAdminHome(ctx) {
   function draw() {
     const shown = visibleRounds(state.rounds, today, state.more, startDay);
     setChildren(wrap,
-      pageBanner({ title: 'Allocate', sub: 'Manage umpire assignments for upcoming fixtures', photo: 'allocate', focus: '0%' }),
+      ...allocHead('upcoming'),
       h('div', { class: 'su-toolbar home-head' }, h('span', { class: 'su-toolbar-sub' }, state.season && state.season.name),
         h('span', { class: 'home-sync su-toolbar-note' }, state.syncing ? 'Updating fixtures…' : state.season && state.season.updatedAt ? `Fixtures updated ${ago(state.season.updatedAt)}` : '')),
       state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync() }, 'Try again')),
@@ -247,13 +246,20 @@ export async function viewAdminHome(ctx) {
 }
 
 // Past allocations: finished rounds that were worked on (something allocated, or published), newest first.
+// Allocate's banner and its two tabs: the rounds coming up, and the ones already played (Past Allocations).
+function allocHead(on) {
+  const tab = (key, href, label, icon) => h('a', { href, class: 'su-tab' + (on === key ? ' on' : ''), 'aria-current': on === key ? 'page' : null }, icon(), label);
+  return [pageBanner({ title: 'Allocate', sub: 'Manage umpire assignments for upcoming fixtures', photo: 'allocate' }),
+    h('nav', { class: 'su-tabs', 'aria-label': 'Allocate' }, tab('upcoming', '/allocate', 'Upcoming', ICONS.availability), tab('past', '/allocate/past', 'Past Allocations', ICONS.history))];
+}
+
 export async function viewPastAllocations(ctx) {
   const { store } = ctx;
   const today = todayLocal();
   const past = (await store.listRounds()).filter(r => (r.end || '') < today && (r.published || ((r.stats || {}).filled || 0) > 0))
     .sort((x, y) => (y.start || '').localeCompare(x.start || ''));
-  return h('div', {},
-    pageHead({ title: 'Past Allocations' }),
+  return h('div', { class: 'alloc-home su-redesign' },
+    ...allocHead('past'),
     h('section', { class: 'card past-rounds' },
       !past.length && h('p', { class: 'muted' }, 'Nothing here yet. A round moves here once its last day has passed, if it was published or had umpires allocated.'),
       h('ul', { class: 'plain' }, past.map(r => { const st = r.stats || { needed: 0, filled: 0 };
