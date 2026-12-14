@@ -190,13 +190,14 @@ export function pageHead({ eyebrow, under, back, title, sub, actions, cls = '' }
 
 // A page's photo banner (the design system's page header): the page's own cricket photograph across the whole slim
 // banner, its subject on the right, washed light on the left under the title; a page's tabs sit along its foot. The
-// photos are stored with the app (img/banners/<photo>-<width>.webp, 3:1 or wider) in three sizes, and the banner has a
+// photos are stored with the app (img/banners/<photo>-<width>.webp, 8:1, subject in the right fifth) in three sizes, and the banner has a
 // set height, so nothing moves as one loads.
-export const BANNER_WIDTHS = [800, 1400, 2172];
+export const BANNER_WIDTHS = [1000, 2000, 3000];
 export function pageBanner({ title, sub, photo, tabs } = {}) {
   return h('div', { class: 'su-banner' + (tabs ? ' su-banner-tabs' : '') },
-    photo && h('img', { src: `/img/banners/${photo}-1400.webp`, srcset: BANNER_WIDTHS.map(w => `/img/banners/${photo}-${w}.webp ${w}w`).join(', '),
-      sizes: '(min-width: 1024px) calc(100vw - 248px), 100vw', alt: '', width: 1400, height: 467, decoding: 'async', fetchpriority: 'high' }),
+    photo && h('img', { src: `/img/banners/${photo}-2000.webp`, srcset: BANNER_WIDTHS.map(w => `/img/banners/${photo}-${w}.webp ${w}w`).join(', '),
+      // On a phone the banner is shorter than the photo's shape, so the photo is drawn about eight banner-heights wide.
+      sizes: '(min-width: 1024px) calc(100vw - 248px), 920px', alt: '', width: 2000, height: 250, decoding: 'async', fetchpriority: 'high' }),
     h('div', { class: 'su-banner-text' }, h('h1', {}, title), sub && h('p', {}, sub)), tabs);
 }
 

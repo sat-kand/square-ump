@@ -166,7 +166,7 @@ dialog.nav-drawer .badge { background: var(--su-mint); color: var(--su-mint-ink)
   margin: calc(-1 * var(--su-content-pad-top)) calc(-1 * var(--su-content-pad)) var(--su-space-1); }
 /* The photo fills the banner (cropped from the left first, so the subject on the right stays whole); a light wash
    from the left keeps the title readable while the photo still shows through. */
-.su-banner > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 75% 52%; z-index: -2; }
+.su-banner > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 90% 25%; z-index: -2; }
 .su-banner::before { content: ''; position: absolute; inset: 0; z-index: -1;
   background: linear-gradient(90deg, rgba(243, 246, 251, .94) 0%, rgba(243, 246, 251, .82) 28%, rgba(243, 246, 251, .38) 50%, rgba(243, 246, 251, 0) 66%); }
 .su-banner-text { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: var(--su-space-1); padding: 0 var(--su-content-pad); max-width: min(46rem, 62%); }
@@ -186,7 +186,11 @@ html.app .su-banner { margin-top: -1rem; }
 .su-banner .su-tabs { position: absolute; left: var(--su-content-pad); right: var(--su-content-pad); bottom: 0; border-bottom: 0; }
 .su-banner .su-tab { color: var(--su-ink-2); padding-bottom: 10px; }
 .su-banner .su-tab.on { color: var(--su-accent); border-bottom-color: var(--su-accent); }
-@media (max-width: 639px) { .su-banner-tabs .su-banner-text { padding-top: var(--su-space-3); max-width: 100%; } }
+@media (max-width: 639px) {
+  .su-banner-tabs .su-banner-text { padding-top: var(--su-space-3); max-width: 100%; }
+  /* Phones show only part of the wide photo: the part with the subject further right, clear of the tabs. */
+  .su-banner > img { object-position: 80% 25%; }
+}
 
 /* Desktop, a page with a banner: no white bar. The DEV label and the account menu sit on the banner's top right. */
 @media (min-width: 1024px) {
@@ -197,6 +201,9 @@ html.app .su-banner { margin-top: -1rem; }
   html.has-side.has-banner #top .bar > .env-tag-top, html.has-side.has-banner #top .bar > .who { margin-left: 0; }
   html.has-side.has-banner #top .who-menu > summary { background: rgba(255, 255, 255, .92); box-shadow: var(--su-shadow-sm); border-radius: var(--su-radius-pill); }
   html.has-side.has-banner #top .who-menu > summary:hover { background: #fff; }
+  /* Just the initials on the photo, so the account button stays clear of the photo's subject; the menu shows the name. */
+  html.has-side.has-banner #top .who-menu > summary { padding: 3px; }
+  html.has-side.has-banner #top .who-label, html.has-side.has-banner #top .who-menu > summary::after { display: none; }
   html.has-side.has-banner #top .demo-banner { pointer-events: auto; }
 }
 

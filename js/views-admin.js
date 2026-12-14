@@ -249,7 +249,7 @@ export async function viewAdminHome(ctx) {
 // Allocate's banner and its two tabs: the rounds coming up, and the ones already played (Past Allocations).
 function allocHead(on) {
   const tab = (key, href, label, icon) => h('a', { href, class: 'su-tab' + (on === key ? ' on' : ''), 'aria-current': on === key ? 'page' : null }, icon(), label);
-  return [pageBanner({ title: 'Allocate', photo: 'cricket-club', tabs: h('nav', { class: 'su-tabs', 'aria-label': 'Allocate' },
+  return [pageBanner({ title: 'Allocate', photo: 'allocate-ground', tabs: h('nav', { class: 'su-tabs', 'aria-label': 'Allocate' },
     tab('upcoming', '/allocate', 'Upcoming', ICONS.availability), tab('past', '/allocate/past', 'Past Allocations', ICONS.history)) })];
 }
 
