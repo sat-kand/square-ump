@@ -846,6 +846,8 @@ export async function viewAvailabilityOverview(ctx, rid) {
 // Season availability: every umpire against every round / date of one competition
 // ---------------------------------------------------------------------------
 
+// The Availabilities photo (an umpire's hat on the grass): on a phone, the crop keeps the hat in view.
+const AVAIL_FOCUS = '100% 50%';
 export async function viewSeasonAvailability(ctx) {
   const mayEmail = isFullAdmin(ctx.S);                // emailing members is for Full Admins only
   const { store } = ctx;
@@ -855,11 +857,11 @@ export async function viewSeasonAvailability(ctx) {
   // Nothing left to answer (no season yet, or the last one is over): the next season can start with the officer's own
   // dates, before PlayHQ has published even its first round.
   if (seasonIsOver(season, today)) {
-    return h('div', {}, pageHead({ under: store.org && store.org.name, title: 'Availabilities' }),
-      h('div', { class: 'card empty-dates' },
+    return h('div', { class: 'avail-page su-redesign' }, pageBanner({ title: 'Availabilities', photo: 'availabilities', focus: AVAIL_FOCUS }),
+      h('div', { class: 'su-empty empty-dates' },
         h('h2', {}, 'No dates yet'),
-        h('p', { class: 'muted' }, 'When PlayHQ publishes the fixtures, their dates show here on their own. To get availability sooner, add the dates you know now.'),
-        h('button', { type: 'button', class: 'btn primary', onclick: () => openAddDates({ store, season, newSeason: true, onSaved: again }) }, 'Add dates')));
+        h('p', {}, 'When PlayHQ publishes the fixtures, their dates show here on their own. To get availability sooner, add the dates you know now.'),
+        h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: () => openAddDates({ store, season, newSeason: true, onSaved: again }) }, 'Add dates')));
   }
   const seasonId = season.id || 'manual';
   const [umpires, availList] = await Promise.all([store.listUmpires(), store.listAvailability(seasonId)]);
@@ -869,7 +871,7 @@ export async function viewSeasonAvailability(ctx) {
   let people = umpires.slice().sort((a, b) => Number(canUmpire(b)) - Number(canUmpire(a)) || compareMembers(a, b));
   const members = () => people.filter(canUmpire);
   const comps = COMPS.filter(c => season.calendar.some(e => (e.comp || firstGroup()) === c.key));
-  const wrap = h('div');
+  const wrap = h('div', { class: 'avail-page su-redesign' });
   const ui = { comp: comps[0].key, past: false, q: '', on: null, ans: [], mem: [], sort: null };   // on = only umpires available that date; ans/mem = Filter choices
   const ICON = { yes: '\u2713', no: '\u2717', none: '' };
   const KLASS = { yes: 'ok', no: 'no', none: 'none' };
@@ -969,7 +971,7 @@ export async function viewSeasonAvailability(ctx) {
       return td;
     };
 
-    const search = h('input', { type: 'search', placeholder: 'Find an umpire', value: ui.q, 'aria-label': 'Find an umpire', class: 'grid-search' });
+    const search = h('input', { type: 'search', placeholder: 'Find an umpire', value: ui.q, 'aria-label': 'Find an umpire', class: 'grid-search su-search' });
     search.oninput = () => { ui.q = search.value; draw(); const s2 = wrap.querySelector('.grid-search'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } };
     const toggleIn = (list, k) => { const at = list.indexOf(k); if (at >= 0) list.splice(at, 1); else list.push(k); };
     const memKeys = [...new Set(shownPeople.map(memOf))];
@@ -987,22 +989,24 @@ export async function viewSeasonAvailability(ctx) {
       else location.href = url;
     };
     const emailLabel = `Email ${emails.length} not answered`;
-    const moreBtn = h('button', { type: 'button', class: 'btn tools-more', 'aria-label': 'More actions', onclick: () => {
+    const moreBtn = h('button', { type: 'button', class: 'btn su-btn su-btn-outline tools-more', 'aria-label': 'More actions', onclick: () => {
       const p = popup('tools-menu', 'More', h('div', { class: 'menu-list' },
         mayEmail && emails.length > 0 && h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); emailRest(); } }, emailLabel),
         h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); addDates(); } }, 'Add dates'),
         h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); openImport(); } }, 'Bulk upload')));
     } }, '\u22ef');
 
+    const btn = (label, onclick) => h('button', { type: 'button', class: 'btn su-btn su-btn-outline tools-wide', onclick }, label);
     return [
-      pageHead({ under: season.name, title: 'Availabilities' }),
-      h('nav', { class: 'tabs noprint' }, comps.map(c => h('button', { class: 'tab' + (c.key === ui.comp ? ' active' : ''), type: 'button', onclick: () => { ui.comp = c.key; ui.on = null; ui.mem = []; draw(); } }, c.label))),
-      h('div', { class: 'page-tools noprint' },
-        search, filterButton(nOn, openFilter),
+      // The season's groups are the banner's tabs; the season's name sits under the title.
+      pageBanner({ title: 'Availabilities', sub: `Umpire availability for ${season.name}`, photo: 'availabilities', focus: AVAIL_FOCUS,
+        tabs: h('nav', { class: 'su-tabs noprint', 'aria-label': 'Groups' }, comps.map(c => h('button', { type: 'button', class: 'su-tab' + (c.key === ui.comp ? ' on' : ''),
+          'aria-pressed': String(c.key === ui.comp), onclick: () => { ui.comp = c.key; ui.on = null; ui.mem = []; draw(); } }, c.label))) }),
+      h('div', { class: 'page-tools su-toolbar noprint' },
+        h('span', { class: 'su-search-wrap' }, ICONS.search(), search), filterButton(nOn, openFilter),
         h('span', { class: 'tools-gap' }),
-        h('button', { type: 'button', class: 'btn tools-wide', onclick: addDates }, 'Add dates'),
-        h('button', { type: 'button', class: 'btn tools-wide', onclick: openImport }, 'Bulk upload'),
-        mayEmail && emails.length > 0 && h('button', { type: 'button', class: 'btn tools-wide', onclick: emailRest }, emailLabel),
+        btn('Add dates', addDates), btn('Bulk upload', openImport),
+        mayEmail && emails.length > 0 && btn(emailLabel, emailRest),
         moreBtn),
       h('div', { class: 'card season-card' },
         !dates.length ? h('p', { class: 'muted' }, 'No upcoming dates in this competition.')
@@ -1023,7 +1027,13 @@ export async function viewSeasonAvailability(ctx) {
               dates.map(d => cell(u, d)))),
               !rows.length && h('tr', {}, h('td', { class: 'muted', colspan: 2 }, 'Nobody matches'), dates.map(() => h('td', {})))))),
         ),
-      h('p', { class: 'muted small grid-hint' }, 'Tap a cell to change it: \u2713 available \u2192 \u2717 not available \u2192 blank (no answer). A dot marks cells you set. Tap a date to sort by who is free that day, or a name to open their profile.'),
+      // The key to the boxes, then how the grid works.
+      dates.length > 0 && h('div', { class: 'avail-legend' },
+        h('span', {}, h('i', { class: 'lg ok', 'aria-hidden': 'true' }, '\u2713'), 'Available'),
+        h('span', {}, h('i', { class: 'lg no', 'aria-hidden': 'true' }, '\u2717'), 'Not available'),
+        h('span', {}, h('i', { class: 'lg none', 'aria-hidden': 'true' }), 'Blank (no answer)'),
+        h('span', {}, h('i', { class: 'lg set', 'aria-hidden': 'true' }), 'Set by an officer')),
+      h('p', { class: 'grid-hint' }, 'Tap a box to change it: available, then not available, then blank. Tap a date to sort by who is free that day, or a name to open their profile.'),
     ];
   }
   draw();

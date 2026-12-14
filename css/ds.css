@@ -166,7 +166,7 @@ dialog.nav-drawer .badge { background: var(--su-mint); color: var(--su-mint-ink)
   margin: calc(-1 * var(--su-content-pad-top)) calc(-1 * var(--su-content-pad)) var(--su-space-1); }
 /* The photo fills the banner (cropped from the left first, so the subject on the right stays whole); a light wash
    from the left keeps the title readable while the photo still shows through. */
-.su-banner > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 75% 52%; z-index: -2; }
+.su-banner > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--su-banner-focus, 75% 52%); z-index: -2; }
 .su-banner::before { content: ''; position: absolute; inset: 0; z-index: -1;
   background: linear-gradient(90deg, rgba(243, 246, 251, .94) 0%, rgba(243, 246, 251, .82) 28%, rgba(243, 246, 251, .38) 50%, rgba(243, 246, 251, 0) 66%); }
 .su-banner-text { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: var(--su-space-1); padding: 0 var(--su-content-pad); max-width: min(46rem, 62%); }
@@ -185,8 +185,16 @@ html.app .su-banner { margin-top: -1rem; }
 .su-banner-tabs .su-banner-text { justify-content: flex-start; padding-top: var(--su-space-4); }
 .su-banner .su-tabs { position: absolute; left: var(--su-content-pad); right: var(--su-content-pad); bottom: 0; border-bottom: 0; }
 .su-banner .su-tab { color: var(--su-ink-2); padding-bottom: 10px; }
+button.su-tab { background: none; border-top: 0; border-left: 0; border-right: 0; border-radius: 0; font: inherit; font-size: var(--su-text-md); font-weight: var(--su-weight-semibold); cursor: pointer; }
+/* A banner with a subtitle and tabs: the words sit tighter so the tabs still fit along its foot. */
+.su-banner-tabs .su-banner-text { gap: 0; }
+.su-banner-tabs p { font-size: var(--su-text-sm); }
+/* Many tabs (a season's groups): they scroll sideways within the light part of the banner, clear of the photo's subject. */
+@media (min-width: 1024px) { .su-banner .su-tabs { right: auto; max-width: 56%; } }
 .su-banner .su-tab.on { color: var(--su-accent); border-bottom-color: var(--su-accent); }
-@media (max-width: 639px) { .su-banner-tabs .su-banner-text { padding-top: var(--su-space-3); max-width: 100%; } }
+@media (max-width: 639px) { .su-banner-tabs .su-banner-text { padding-top: var(--su-space-3); max-width: 100%; } 
+  /* Phones: a page with tabs keeps just its title in the banner. */
+  .su-banner-tabs p { display: none; } }
 
 /* Desktop, a page with a banner: no white bar. The DEV label and the account menu sit on the banner's top right. */
 @media (min-width: 1024px) {
@@ -220,6 +228,8 @@ html.app .su-banner { margin-top: -1rem; }
   text-decoration: none; cursor: pointer; white-space: nowrap; transition: background var(--su-fast), border-color var(--su-fast), color var(--su-fast); }
 .su-btn svg { width: 16px; height: 16px; flex: none; }
 .su-btn-primary { background: var(--su-mint); color: var(--su-mint-ink); } .su-btn-primary:hover { background: var(--su-mint-hover); color: var(--su-mint-ink); }
+.su-btn-outline { background: var(--su-surface); color: var(--su-ink); border-color: var(--su-line-strong); box-shadow: var(--su-shadow-sm); }
+.su-btn-outline:hover { background: var(--su-surface); border-color: var(--su-blue); color: var(--su-blue); }
 .su-btn-secondary { background: var(--su-surface); color: var(--su-blue); border-color: var(--su-blue); } .su-btn-secondary:hover { background: var(--su-blue-50); color: var(--su-blue-hover); }
 .su-btn-ghost { background: none; color: var(--su-ink-2); } .su-btn-ghost:hover { background: var(--su-blue-50); color: var(--su-blue); }
 .su-btn-sm { height: var(--su-control-h-sm); padding: 0 var(--su-space-3); font-size: var(--su-text-sm); }
@@ -290,3 +300,48 @@ html.app .su-banner { margin-top: -1rem; }
 .alloc-home.su-redesign .load-more { display: flex; justify-content: center; margin: var(--su-space-2) 0; }
 .alloc-home.su-redesign .home-head { margin: 0; }
 .alloc-home.su-redesign .past-rounds { margin-top: var(--su-space-5); }
+
+/* ---------- Availabilities ---------- */
+.avail-page.su-redesign .page-tools { margin: var(--su-space-4) 0 var(--su-space-3); gap: var(--su-space-2); }
+.su-search-wrap { position: relative; display: inline-flex; align-items: center; flex: 0 1 18rem; min-width: 0; }
+.su-search-wrap > svg { position: absolute; left: 11px; width: 17px; height: 17px; color: var(--su-muted); pointer-events: none; }
+.avail-page.su-redesign .page-tools input.su-search { width: 100%; height: var(--su-control-h); padding: 0 var(--su-space-3) 0 34px; border: 1px solid var(--su-line-strong); border-radius: var(--su-radius);
+  background: var(--su-surface); font: inherit; font-size: var(--su-text-md); box-shadow: var(--su-shadow-sm); }
+.avail-page.su-redesign .page-tools input.su-search:focus { border-color: var(--su-blue); outline: none; box-shadow: var(--su-focus); }
+.avail-page.su-redesign .rep-filter-btn { height: var(--su-control-h); padding: 0 var(--su-space-4); border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); background: var(--su-surface);
+  color: var(--su-ink); font-size: var(--su-text-md); font-weight: var(--su-weight-semibold); box-shadow: var(--su-shadow-sm); }
+.avail-page.su-redesign .rep-filter-btn.on { border-color: var(--su-blue); color: var(--su-blue); }
+.avail-page.su-redesign .tools-more { width: var(--su-control-h); padding: 0; font-size: 1.2rem; }
+/* The grid: a white card; names bold at the left, a soft box for every date. */
+.avail-page.su-redesign .season-card { background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow); }
+.avail-page.su-redesign .season-card .season-grid { padding: var(--su-space-2) var(--su-space-4) var(--su-space-3); }
+.avail-page.su-redesign .season-grid thead th { color: var(--su-ink); }
+.avail-page.su-redesign .season-grid tr.months th { color: var(--su-muted); font-size: var(--su-text-xs); font-weight: var(--su-weight-semibold); letter-spacing: .06em; border-left-color: var(--su-line); }
+.avail-page.su-redesign .season-grid thead tr:nth-child(2) th { border-bottom: 1px solid var(--su-line); }
+.avail-page.su-redesign .season-grid th.namehead { color: var(--su-muted); font-size: var(--su-text-xs); letter-spacing: .06em; }
+.avail-page.su-redesign .season-grid .datebtn { font-size: var(--su-text-md); color: var(--su-ink); }
+.avail-page.su-redesign .season-grid .datebtn .sub { color: var(--su-muted); font-size: var(--su-text-xs); font-weight: var(--su-weight-semibold); }
+.avail-page.su-redesign .season-grid .datebtn:hover, .avail-page.su-redesign .season-grid .datebtn.on { background: var(--su-blue-50); }
+.avail-page.su-redesign .sort-btn.on .sort-arrow { color: var(--su-blue); }
+.avail-page.su-redesign .season-grid tbody td { border-bottom: 1px solid #EEF2F7; vertical-align: middle; }
+.avail-page.su-redesign .season-grid td.m-first, .avail-page.su-redesign .season-grid td.m-last { color: var(--su-ink); font-size: var(--su-text-md); }
+.avail-page.su-redesign .season-grid td.m-first a, .avail-page.su-redesign .season-grid td.m-last { color: var(--su-ink); }
+.avail-page.su-redesign .season-grid tbody tr:hover td { background: #F8FAFD; }
+.avail-page.su-redesign .season-grid td.av { padding: 4px 3px; }
+.avail-page.su-redesign .season-grid .avbtn { width: 2.5rem; height: 2.1rem; border-radius: var(--su-radius); background: #EDF1F7; color: var(--su-muted); font-size: 1rem; transition: background var(--su-fast); }
+.avail-page.su-redesign .season-grid td.av.ok .avbtn { background: var(--su-ok-50); color: var(--su-ok); }
+.avail-page.su-redesign .season-grid td.av.no .avbtn { background: #FDE8E8; color: #D92D20; }
+.avail-page.su-redesign .season-grid .avbtn:hover { outline: 2px solid var(--su-blue-100); }
+.avail-page.su-redesign .season-grid .avbtn:focus-visible { outline: none; box-shadow: var(--su-focus); }
+/* The key under the grid. */
+.avail-legend { display: flex; flex-wrap: wrap; gap: var(--su-space-2) var(--su-space-6); margin: var(--su-space-4) 0 var(--su-space-1); font-size: var(--su-text-md); color: var(--su-ink-2); font-weight: var(--su-weight-medium); }
+.avail-legend span { display: inline-flex; align-items: center; gap: var(--su-space-2); }
+.avail-legend .lg { display: inline-grid; place-items: center; width: 22px; height: 20px; border-radius: 5px; font-style: normal; font-weight: var(--su-weight-bold); font-size: .8rem; }
+.avail-legend .lg.ok { background: var(--su-ok-50); color: var(--su-ok); } .avail-legend .lg.no { background: #FDE8E8; color: #D92D20; } .avail-legend .lg.none { background: #EDF1F7; }
+.avail-legend .lg.set { position: relative; background: #EDF1F7; }
+.avail-legend .lg.set::after { content: ''; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--su-muted); }
+.avail-page.su-redesign .grid-hint { margin: 0 0 var(--su-space-6); color: var(--su-muted); font-size: var(--su-text-sm); }
+.avail-page.su-redesign .su-empty { display: block; margin-top: var(--su-space-5); padding: var(--su-space-6); }
+.avail-page.su-redesign .su-empty h2 { margin: 0 0 var(--su-space-2); color: var(--su-blue-deep); font-size: var(--su-text-lg); }
+.avail-page.su-redesign .su-empty p { margin: 0 0 var(--su-space-4); }
+@media (max-width: 640px) { .su-search-wrap { flex: 1 1 5rem; } .avail-legend { gap: var(--su-space-2) var(--su-space-4); font-size: var(--su-text-sm); } }

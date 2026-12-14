@@ -190,13 +190,18 @@ export function pageHead({ eyebrow, under, back, title, sub, actions, cls = '' }
 
 // A page's photo banner (the design system's page header): the page's own cricket photograph across the whole slim
 // banner, its subject on the right, washed light on the left under the title; a page's tabs sit along its foot. The
-// photos are stored with the app (img/banners/<photo>-<width>.webp, 3:1 or wider) in three sizes, and the banner has a
-// set height, so nothing moves as one loads.
-export const BANNER_WIDTHS = [800, 1400, 2172];
-export function pageBanner({ title, sub, photo, tabs } = {}) {
-  return h('div', { class: 'su-banner' + (tabs ? ' su-banner-tabs' : '') },
-    photo && h('img', { src: `/img/banners/${photo}-1400.webp`, srcset: BANNER_WIDTHS.map(w => `/img/banners/${photo}-${w}.webp ${w}w`).join(', '),
-      sizes: '(min-width: 1024px) calc(100vw - 248px), 100vw', alt: '', width: 1400, height: 467, decoding: 'async', fetchpriority: 'high' }),
+// photos are stored with the app (img/banners/<photo>-<width>.webp) in three sizes, and the banner has a set height, so
+// nothing moves as one loads. Allocate's photo is 3:1; the rest are 8:1 with their subject in the right fifth. focus
+// moves the crop where a phone shows only part of a photo.
+const BANNER_SET = { 'cricket-club': { widths: [800, 1400, 2172], h: 1 / 3 } };
+const BANNER_WIDE = { widths: [1000, 2000, 3000], h: 1 / 8 };
+export function pageBanner({ title, sub, photo, tabs, focus } = {}) {
+  const set = BANNER_SET[photo] || BANNER_WIDE, mid = set.widths[1];
+  return h('div', { class: 'su-banner' + (tabs ? ' su-banner-tabs' : ''), style: focus ? `--su-banner-focus:${focus}` : null },
+    photo && h('img', { src: `/img/banners/${photo}-${mid}.webp`, srcset: set.widths.map(w => `/img/banners/${photo}-${w}.webp ${w}w`).join(', '),
+      // A wide photo on a phone is cropped from its full height, so it is drawn several banner-heights wide.
+      sizes: set === BANNER_WIDE ? '(min-width: 1024px) calc(100vw - 248px), 960px' : '(min-width: 1024px) calc(100vw - 248px), 100vw',
+      alt: '', width: mid, height: Math.round(mid * set.h), decoding: 'async', fetchpriority: 'high' }),
     h('div', { class: 'su-banner-text' }, h('h1', {}, title), sub && h('p', {}, sub)), tabs);
 }
 

@@ -69,6 +69,7 @@ export const ICONS = {
   stats: () => svg('<path d="M4 20h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/>'),
   expand: () => svg('<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>'),
   info: () => svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/>'),
+  search: () => svg('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>'),
   fold: () => svg('<path d="m11.5 7-5 5 5 5M17.5 7l-5 5 5 5"/>'),
   arrow: () => svg('<path d="M5 12h13M13 6.5 18.5 12 13 17.5"/>'),
   notStarted: () => svg('<circle cx="12" cy="12" r="8.5"/><path d="m9 9 6 6M15 9l-6 6"/>'),
@@ -147,7 +148,7 @@ export function afterRender(main, header, landing) {
 }
 // Pages that open with a photo banner: on desktop the account menu sits on the banner instead of in a white bar.
 // Known from the address too, so the first paint of such a page (its loading spinner) already has the right layout.
-export const BANNER_PATH = /^\/(allocate(\/past)?|past)$/;
+export const BANNER_PATH = /^\/(allocate(\/past)?|past|availability)$/;
 function place(main, header, landing) {
   document.documentElement.classList.toggle('has-banner', !!main.querySelector('.su-banner'));
   const t = header.querySelector('.app-title');
