@@ -161,7 +161,7 @@ export async function viewAdminHome(ctx) {
               h('div', { class: 'pbar' + (of && n >= of ? ' done' : ''), role: 'progressbar', 'aria-label': 'Games filled', 'aria-valuemin': 0, 'aria-valuemax': of, 'aria-valuenow': n }, h('span', { style: `width:${pct}%` })))
           : h('div', { class: 'tile-stats tile-choose' }, h('span', { class: 'su-status' }, ICONS.notStarted(), 'No grades chosen yet'))),
         // Opens the round with its grade picker showing (the whole tile opens the round).
-        !picked && h('span', { class: 'go su-btn su-btn-secondary su-btn-sm su-btn-pill', onclick: () => OPEN_GRADES.add(r.id) }, 'Choose Grades', ICONS.arrow())),
+        !picked && h('span', { class: 'go su-btn su-btn-accent su-btn-sm su-btn-pill', onclick: () => OPEN_GRADES.add(r.id) }, 'Choose Grades', ICONS.arrow())),
       contLines(cont, week));
   }
   // Inside a group's tile: its two-day games from an earlier week whose second day is this week.
@@ -249,7 +249,7 @@ export async function viewAdminHome(ctx) {
 // Allocate's banner and its two tabs: the rounds coming up, and the ones already played (Past Allocations).
 function allocHead(on) {
   const tab = (key, href, label, icon) => h('a', { href, class: 'su-tab' + (on === key ? ' on' : ''), 'aria-current': on === key ? 'page' : null }, icon(), label);
-  return [pageBanner({ title: 'Allocate', sub: 'Manage umpire assignments for upcoming fixtures', photo: 'allocate' }),
+  return [pageBanner({ title: 'Allocate', sub: 'Manage umpire assignments for upcoming fixtures', photo: 'umpire-hat' }),
     h('nav', { class: 'su-tabs', 'aria-label': 'Allocate' }, tab('upcoming', '/allocate', 'Upcoming', ICONS.availability), tab('past', '/allocate/past', 'Past Allocations', ICONS.history))];
 }
 

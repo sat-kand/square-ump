@@ -13,6 +13,7 @@
   --su-blue-hover: #12308F;
   --su-blue-deep: #0B2A6E;     /* page titles */
   --su-blue-soft: #2B4DBE;     /* active item on the blue sidebar */
+  --su-accent: #2346E8; --su-accent-50: #F0F4FF;     /* bright blue for outlined calls to action on white (Choose Grades) */
   --su-blue-50: #EEF2FC;
   --su-blue-100: #DDE4F6;
   --su-mint: #3EE6B0;          /* accent: main actions, positive states */
@@ -47,16 +48,16 @@
   --su-shadow-pop: 0 12px 32px rgba(15, 23, 42, .16);
   /* Components */
   --su-side-w: 248px; --su-side-w-collapsed: 76px; --su-top-h: 64px;
-  --su-banner-h: 184px; --su-control-h: 40px; --su-control-h-sm: 32px;
-  --su-content-pad: 28px; --su-content-pad-top: 24px; --su-content-max: 1440px;
+  --su-banner-h: clamp(210px, 18.5vw, 310px); --su-control-h: 40px; --su-control-h-sm: 32px;
+  --su-content-pad: 28px; --su-content-pad-top: 24px;
   /* Interaction */
   --su-focus: 0 0 0 3px rgba(22, 56, 168, .35);
   --su-focus-on-blue: 0 0 0 2px #fff;
   --su-fast: 120ms; --su-med: 200ms; --su-ease: cubic-bezier(.2, .7, .2, 1);
 }
 /* Below desktop the page keeps style.css's 1rem padding (main.wrap), so the banner bleeds by the same amount. */
-@media (max-width: 1023px) { :root { --su-banner-h: 148px; --su-content-pad: 16px; --su-content-pad-top: 16px; } }
-@media (max-width: 639px) { :root { --su-banner-h: 124px; } }
+@media (max-width: 1023px) { :root { --su-banner-h: 184px; --su-content-pad: 16px; --su-content-pad-top: 16px; } }
+@media (max-width: 639px) { :root { --su-banner-h: 156px; } }
 
 body { font-family: var(--su-font); font-feature-settings: 'cv11', 'ss01'; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 :focus-visible { outline: none; box-shadow: var(--su-focus); }
@@ -140,7 +141,7 @@ html.side-collapsed .org-switch .menu-items { top: 0; left: calc(100% + var(--su
   html.has-side #top .who-label { font-weight: var(--su-weight-semibold); font-size: var(--su-text-md); }
   html.has-side #top .avatar { background: var(--su-blue); color: #fff; }
   html.has-side .site-foot { padding-left: var(--su-content-pad); }
-  html.has-side main#app { max-width: var(--su-content-max); margin: 0; padding: var(--su-content-pad-top) var(--su-content-pad) var(--su-space-10); }
+  html.has-side main#app { max-width: none; margin: 0; padding: var(--su-content-pad-top) var(--su-content-pad) var(--su-space-10); }
 }
 /* The DEV or STAGING label: at the left of the desktop top bar (the logo, which carries it elsewhere, is in the sidebar). */
 .env-tag-top { display: none; }
@@ -163,10 +164,11 @@ dialog.nav-drawer .badge { background: var(--su-mint); color: var(--su-mint-ink)
 /* ---------- Photo banner (page header) ---------- */
 .su-banner { position: relative; height: var(--su-banner-h); overflow: hidden; background: var(--su-blue-50); border-bottom: var(--su-border); isolation: isolate;
   margin: calc(-1 * var(--su-content-pad-top)) calc(-1 * var(--su-content-pad)) var(--su-space-1); }
-.su-banner { background: linear-gradient(180deg, #E6EEFB 0%, var(--su-blue-50) 100%); }
-/* The whole photo at the right, as tall as the banner; its left edge fades into the banner so there is no seam. */
-.su-banner > img { position: absolute; top: 0; right: 0; height: 100%; width: auto; max-width: none; aspect-ratio: 880 / 398; z-index: -2;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 38%); mask-image: linear-gradient(90deg, transparent 0, #000 38%); }
+/* The photo fills the banner (cropped from the left first, so the subject on the right stays whole); a light wash
+   from the left keeps the title readable while the photo still shows through. */
+.su-banner > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right 12%; z-index: -2; }
+.su-banner::before { content: ''; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg, rgba(243, 246, 251, .94) 0%, rgba(243, 246, 251, .82) 28%, rgba(243, 246, 251, .38) 50%, rgba(243, 246, 251, 0) 66%); }
 .su-banner-text { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: var(--su-space-1); padding: 0 var(--su-content-pad); max-width: min(46rem, 62%); }
 .su-banner h1 { margin: 0; font-size: var(--su-text-3xl); line-height: 1.15; font-weight: var(--su-weight-heavy); letter-spacing: -.02em; color: var(--su-blue-deep); }
 .su-banner p { margin: 0; font-size: var(--su-text-base); color: var(--su-ink-2); font-weight: var(--su-weight-medium); }
@@ -174,8 +176,8 @@ dialog.nav-drawer .badge { background: var(--su-mint); color: var(--su-mint-ink)
   .su-banner h1 { font-size: var(--su-text-2xl); }
   .su-banner p { font-size: var(--su-text-md); line-height: 1.35; }
   .su-banner-text { max-width: 56%; }
-  /* Phones: a longer fade, so the words sit on the plain part of the banner. */
-  .su-banner > img { -webkit-mask-image: linear-gradient(90deg, transparent 0, transparent 12%, #000 58%); mask-image: linear-gradient(90deg, transparent 0, transparent 12%, #000 58%); }
+  /* Phones: the wash reaches further, so the words stay readable over the field. */
+  .su-banner::before { background: linear-gradient(90deg, rgba(243, 246, 251, .95) 0%, rgba(243, 246, 251, .88) 40%, rgba(243, 246, 251, .3) 62%, rgba(243, 246, 251, 0) 74%); }
 }
 /* The installed phone app: the banner sits flush under the top bar. */
 html.app .su-banner { margin-top: -1rem; }
@@ -248,7 +250,11 @@ html.app .su-banner { margin-top: -1rem; }
 .alloc-home.su-redesign .pbar.done > span { background: var(--su-ok); }
 .alloc-home.su-redesign .tag { border-radius: var(--su-radius-pill); padding: 3px 10px; font-size: var(--su-text-xs); }
 /* Choose Grades: under the details on a narrow tile, at the right on a wide one. */
-.alloc-home.su-redesign .tile-body > .go { justify-self: start; color: var(--su-blue); font-weight: var(--su-weight-semibold); }
+.alloc-home.su-redesign .tile-body > .go { justify-self: start; }
+/* Choose Grades, as in the mockup: bright blue text and outline on a pale blue fill, with a soft blue glow. */
+.su-btn-accent { background: var(--su-accent-50); color: var(--su-accent); border: 1.5px solid var(--su-accent); box-shadow: 0 2px 8px rgba(35, 70, 232, .16); font-weight: var(--su-weight-semibold); }
+.su-btn-accent:hover { background: var(--su-accent); color: #fff; }
+.su-btn-accent svg { width: 16px; height: 16px; }
 .alloc-home.su-redesign .tile-body:hover > .go { background: var(--su-blue-50); }
 @container (min-width: 460px) {
   .alloc-home.su-redesign .tile-body { grid-template-columns: minmax(0, 1fr) auto; }
