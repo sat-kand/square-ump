@@ -286,15 +286,14 @@ function drawSide(on) {
   if (!side) { side = h('aside', { id: 'side', 'aria-label': 'Main menu' }); header.before(side); }
   const path = routePath(), folded = document.documentElement.classList.contains('side-collapsed');
   const items = (drawerGroups()[0] || { items: [] }).items.filter(it => it.href);
-  const toggle = h('button', { type: 'button', class: 'side-toggle', 'aria-controls': 'side', 'aria-expanded': String(!folded),
-    'aria-label': folded ? 'Expand the menu' : 'Collapse the menu', title: folded ? 'Expand the menu' : 'Collapse the menu', onclick: toggleSide },
-  folded ? ICONS.chevron() : ICONS.panel());
   setChildren(side,
-    h('div', { class: 'side-brand' }, folded && toggle,
+    // The fold handle: a round tab on the sidebar's edge, level with the top bar.
+    h('button', { type: 'button', class: 'side-toggle', 'aria-controls': 'side', 'aria-expanded': String(!folded),
+      'aria-label': folded ? 'Expand the menu' : 'Collapse the menu', title: folded ? 'Expand the menu' : 'Collapse the menu', onclick: toggleSide }, ICONS.fold()),
+    h('div', { class: 'side-brand' },
       h('a', { class: 'side-home', href: '/', 'aria-label': `${CONFIG.appName} home` }, folded
         ? h('img', { class: 'side-mark', src: '/img/brand/logo-symbol-128.png', alt: '', width: 36, height: 36, decoding: 'async' })
-        : logo('horizontal-dark', { height: 40, eager: true })),
-      !folded && toggle),
+        : logo('horizontal-dark', { height: 40, eager: true }))),
     S.org && orgSwitch(folded),
     h('nav', { class: 'side-nav', 'aria-label': 'Main' }, items.map(it => {
       const cur = onPage(it.href, path);
@@ -305,16 +304,23 @@ function drawSide(on) {
     !folded && h('div', { class: 'side-foot' },
       h('p', { class: 'side-legal' }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy'))));
 }
-// The association at the top of the sidebar: its initials and name, and a menu of the others they are an admin of.
+// The association at the top of the sidebar: its full name under a small label, and a Switch button for officers of
+// more than one. Folded to icons, it is a square with the association's initials that opens the same list.
 function orgSwitch(folded) {
   const others = switchable(), name = S.org.name;
   const initials = name.split(/\s+/).filter(w => /^[A-Z]/.test(w)).slice(0, 2).map(w => w[0]).join('') || name[0].toUpperCase();
-  const face = [h('span', { class: 'org-badge', 'aria-hidden': 'true' }, initials), h('span', { class: 'org-switch-text' }, name)];
-  if (!others.length) return h('div', { class: 'org-switch', title: name }, h('span', { class: 'org-switch-name' }, ...face));
-  return h('details', { class: 'menu org-switch' },
-    h('summary', { 'aria-label': `${name}: switch association`, title: name }, ...face, ICONS.expand()),
-    h('div', { class: 'menu-items' }, h('div', { class: 'menu-head' }, 'Switch Association'),
-      ...others.map(o => h('button', { class: 'nav-link menu-switch', type: 'button', onclick: () => chooseOrg(o.id) }, o.name))));
+  const list = () => h('div', { class: 'menu-items' }, h('div', { class: 'menu-head' }, 'Switch To'),
+    ...others.map(o => h('button', { class: 'nav-link menu-switch', type: 'button', onclick: () => chooseOrg(o.id) }, o.name)));
+  if (folded) {
+    const tile = h('span', { class: 'side-org-tile', 'aria-hidden': 'true' }, initials);
+    return others.length
+      ? h('details', { class: 'menu org-switch' }, h('summary', { 'aria-label': `${name}: switch association`, title: name }, tile), list())
+      : h('div', { class: 'org-switch', title: name }, tile);
+  }
+  return h('div', { class: 'org-switch' },
+    h('span', { class: 'side-org-label' }, 'Association'),
+    h('span', { class: 'side-org-name' }, name),
+    others.length > 0 && h('details', { class: 'menu org-swap' }, h('summary', { 'aria-label': 'Switch association' }, ICONS.swap(), 'Switch'), list()));
 }
 
 function drawHeader() {
