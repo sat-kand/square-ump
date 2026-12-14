@@ -303,7 +303,10 @@ button.su-tab { background: none; border-top: 0; border-left: 0; border-right: 0
 
 /* ---------- Availabilities ---------- */
 .avail-page.su-redesign .page-tools { margin: var(--su-space-4) 0 var(--su-space-3); gap: var(--su-space-2); }
-.su-search-wrap { position: relative; display: inline-flex; align-items: center; flex: 0 1 18rem; min-width: 0; }
+.su-search-wrap { position: relative; display: inline-flex; align-items: center; flex: 1 1 11rem; max-width: 18rem; min-width: 9rem; }
+/* The actions keep to one row on the right; if the row is too narrow, they move under the search together. */
+.avail-page.su-redesign .page-tools .tools-gap { flex: 1 0 0; }
+.avail-page.su-redesign .page-tools .su-btn { white-space: nowrap; }
 .su-search-wrap > svg { position: absolute; left: 11px; width: 17px; height: 17px; color: var(--su-muted); pointer-events: none; }
 .avail-page.su-redesign .page-tools input.su-search { width: 100%; height: var(--su-control-h); padding: 0 var(--su-space-3) 0 34px; border: 1px solid var(--su-line-strong); border-radius: var(--su-radius);
   background: var(--su-surface); font: inherit; font-size: var(--su-text-md); box-shadow: var(--su-shadow-sm); }
