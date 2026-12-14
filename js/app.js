@@ -310,9 +310,9 @@ function orgSwitch(folded) {
   const others = switchable(), name = S.org.name;
   const initials = name.split(/\s+/).filter(w => /^[A-Z]/.test(w)).slice(0, 2).map(w => w[0]).join('') || name[0].toUpperCase();
   const face = [h('span', { class: 'org-badge', 'aria-hidden': 'true' }, initials), h('span', { class: 'org-switch-text' }, name)];
-  if (!others.length) return h('div', { class: 'org-switch', title: folded ? name : null }, h('span', { class: 'org-switch-name' }, ...face));
+  if (!others.length) return h('div', { class: 'org-switch', title: name }, h('span', { class: 'org-switch-name' }, ...face));
   return h('details', { class: 'menu org-switch' },
-    h('summary', { 'aria-label': `${name}: switch association`, title: folded ? name : null }, ...face, ICONS.expand()),
+    h('summary', { 'aria-label': `${name}: switch association`, title: name }, ...face, ICONS.expand()),
     h('div', { class: 'menu-items' }, h('div', { class: 'menu-head' }, 'Switch Association'),
       ...others.map(o => h('button', { class: 'nav-link menu-switch', type: 'button', onclick: () => chooseOrg(o.id) }, o.name))));
 }
