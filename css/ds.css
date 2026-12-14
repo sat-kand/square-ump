@@ -48,7 +48,7 @@
   --su-shadow-pop: 0 12px 32px rgba(15, 23, 42, .16);
   /* Components */
   --su-side-w: 248px; --su-side-w-collapsed: 76px; --su-top-h: 64px;
-  --su-banner-h: clamp(210px, 18.5vw, 310px); --su-control-h: 40px; --su-control-h-sm: 32px;
+  --su-banner-h: clamp(150px, 12.5vw, 196px); --su-control-h: 40px; --su-control-h-sm: 32px;
   --su-content-pad: 28px; --su-content-pad-top: 24px;
   /* Interaction */
   --su-focus: 0 0 0 3px rgba(22, 56, 168, .35);
@@ -56,8 +56,8 @@
   --su-fast: 120ms; --su-med: 200ms; --su-ease: cubic-bezier(.2, .7, .2, 1);
 }
 /* Below desktop the page keeps style.css's 1rem padding (main.wrap), so the banner bleeds by the same amount. */
-@media (max-width: 1023px) { :root { --su-banner-h: 184px; --su-content-pad: 16px; --su-content-pad-top: 16px; } }
-@media (max-width: 639px) { :root { --su-banner-h: 156px; } }
+@media (max-width: 1023px) { :root { --su-banner-h: 148px; --su-content-pad: 16px; --su-content-pad-top: 16px; } }
+@media (max-width: 639px) { :root { --su-banner-h: 132px; } }
 
 body { font-family: var(--su-font); font-feature-settings: 'cv11', 'ss01'; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 :focus-visible { outline: none; box-shadow: var(--su-focus); }
