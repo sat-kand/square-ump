@@ -69,6 +69,8 @@ export const ICONS = {
   stats: () => svg('<path d="M4 20h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/>'),
   expand: () => svg('<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>'),
   info: () => svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/>'),
+  panel: () => svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15M15.5 9.5 13 12l2.5 2.5"/>'),
+  chevron: () => svg('<path d="m9.5 6.5 5.5 5.5-5.5 5.5"/>'),
   arrow: () => svg('<path d="M5 12h13M13 6.5 18.5 12 13 17.5"/>'),
   notStarted: () => svg('<circle cx="12" cy="12" r="8.5"/><path d="m9 9 6 6M15 9l-6 6"/>'),
 };

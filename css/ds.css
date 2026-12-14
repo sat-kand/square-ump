@@ -46,7 +46,7 @@
   --su-shadow: 0 1px 3px rgba(15, 23, 42, .08), 0 1px 2px rgba(15, 23, 42, .04);
   --su-shadow-pop: 0 12px 32px rgba(15, 23, 42, .16);
   /* Components */
-  --su-side-w: 248px; --su-top-h: 64px;
+  --su-side-w: 248px; --su-side-w-collapsed: 76px; --su-top-h: 64px;
   --su-banner-h: 184px; --su-control-h: 40px; --su-control-h-sm: 32px;
   --su-content-pad: 28px; --su-content-pad-top: 24px; --su-content-max: 1440px;
   /* Interaction */
@@ -63,37 +63,67 @@ body { font-family: var(--su-font); font-feature-settings: 'cv11', 'ss01'; -webk
 @media (prefers-reduced-motion: reduce) { :root { --su-fast: 0ms; --su-med: 0ms; } }
 
 /* ---------- App shell: the sidebar (desktop) ---------- */
+/* Open: logo and fold button, the association, the pages. Folded: a strip of icons, with the expand arrow at the top. */
 #side { display: none; }
 @media (min-width: 1024px) {
-  html.has-side body { padding-left: var(--su-side-w); background: var(--su-bg); }
-  html.has-side.side-hidden body { padding-left: 0; }
-  #side { display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0; z-index: 50; width: var(--su-side-w); background: var(--su-blue); color: #fff; overflow: hidden; }
-  html.side-hidden #side { display: none; }
+  html.has-side body { padding-left: var(--su-side-w); background: var(--su-bg); transition: padding-left var(--su-med) var(--su-ease); }
+  html.has-side.side-collapsed body { padding-left: var(--su-side-w-collapsed); }
+  #side { display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0; z-index: 50; width: var(--su-side-w); background: var(--su-blue); color: #fff;
+    transition: width var(--su-med) var(--su-ease); }
+  html.side-collapsed #side { width: var(--su-side-w-collapsed); }
 }
-.side-brand { display: flex; align-items: center; height: var(--su-top-h); padding: 0 var(--su-space-5); flex: none; text-decoration: none; }
+.side-brand { display: flex; align-items: center; justify-content: space-between; gap: var(--su-space-2); min-height: var(--su-top-h); padding: 0 var(--su-space-3) 0 var(--su-space-5); flex: none; }
+.side-home { display: flex; align-items: center; text-decoration: none; border-radius: var(--su-radius); }
+.side-home:focus-visible, .side-toggle:focus-visible { box-shadow: var(--su-focus-on-blue); }
 .side-brand .logo { height: 40px; width: auto; }
+.side-mark { width: 36px; height: 36px; border-radius: var(--su-radius); }
+.side-toggle { display: inline-grid; place-items: center; width: 36px; height: 36px; flex: none; border: 0; border-radius: var(--su-radius); background: none; color: #C9D5F7; cursor: pointer; }
+.side-toggle:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+.side-toggle svg { width: 22px; height: 22px; }
+html.side-collapsed .side-brand { flex-direction: column; justify-content: center; gap: var(--su-space-2); padding: var(--su-space-3) 0; }
 .side-nav { flex: 1; overflow-y: auto; padding: var(--su-space-3) var(--su-space-3); display: flex; flex-direction: column; gap: 2px; }
-.side-item { display: flex; align-items: center; gap: var(--su-space-3); min-height: 42px; padding: 0 var(--su-space-3); border-radius: var(--su-radius);
+.side-item { position: relative; display: flex; align-items: center; gap: var(--su-space-3); min-height: 42px; padding: 0 var(--su-space-3); border-radius: var(--su-radius);
   color: #fff; text-decoration: none; font-size: var(--su-text-md); font-weight: var(--su-weight-medium); white-space: nowrap; transition: background var(--su-fast); }
 .side-item:hover { background: rgba(255, 255, 255, .1); color: #fff; }
 .side-item:focus-visible { box-shadow: var(--su-focus-on-blue); }
 .side-item.on { background: var(--su-blue-soft); font-weight: var(--su-weight-semibold); box-shadow: inset 3px 0 0 var(--su-mint); }
 .side-item svg { width: 20px; height: 20px; flex: none; }
 .side-item .badge { margin-left: auto; background: var(--su-mint); color: var(--su-mint-ink); }
-.side-foot { flex: none; padding: var(--su-space-4) var(--su-space-5) var(--su-space-5); border-top: 1px solid rgba(255, 255, 255, .14); font-size: var(--su-text-sm); }
-.side-org { display: flex; gap: var(--su-space-2); align-items: flex-start; color: #fff; font-weight: var(--su-weight-medium); line-height: 1.35; }
-.side-org svg { width: 18px; height: 18px; flex: none; margin-top: 1px; opacity: .85; }
-.side-legal { margin: var(--su-space-3) 0 0; color: #C9D5F7; font-size: var(--su-text-xs); }
+html.side-collapsed .side-item { justify-content: center; padding: 0; }
+html.side-collapsed .side-item .side-label { display: none; }
+/* Folded: a waiting count becomes a mint dot on the icon (its number stays in the badge's label for screen readers). */
+html.side-collapsed .side-item .badge { position: absolute; top: 7px; right: 14px; width: 10px; height: 10px; min-width: 0; padding: 0; font-size: 0; border: 2px solid var(--su-blue); }
+.side-foot { flex: none; padding: var(--su-space-4) var(--su-space-5) var(--su-space-5); border-top: 1px solid rgba(255, 255, 255, .14); }
+.side-legal { margin: 0; color: #C9D5F7; font-size: var(--su-text-xs); }
 .side-legal a { color: #C9D5F7; } .side-legal a:hover { color: #fff; }
 
+/* The association, under the logo: its initials, its name, and (for officers of more than one) a menu to switch. */
+.org-switch { position: relative; flex: none; margin: 0 var(--su-space-3) var(--su-space-1); padding-bottom: var(--su-space-3); border-bottom: 1px solid rgba(255, 255, 255, .14); }
+.org-switch > summary, .org-switch > .org-switch-name { display: flex; align-items: center; gap: var(--su-space-3); padding: var(--su-space-2); border-radius: var(--su-radius);
+  color: #fff; font-size: var(--su-text-sm); font-weight: var(--su-weight-semibold); line-height: 1.3; list-style: none; }
+.org-switch > summary { cursor: pointer; }
+.org-switch > summary::-webkit-details-marker { display: none; }
+.org-switch > summary::after { content: none; }
+.org-switch > summary:hover, .org-switch[open] > summary { background: rgba(255, 255, 255, .1); }
+.org-switch > summary:focus-visible { box-shadow: var(--su-focus-on-blue); }
+.org-badge { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--su-mint); color: var(--su-mint-ink);
+  font-size: var(--su-text-xs); font-weight: var(--su-weight-heavy); letter-spacing: .02em; }
+.org-switch .org-switch-text { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.org-switch > summary > svg { width: 16px; height: 16px; flex: none; color: #C9D5F7; }
+.org-switch .menu-items { top: calc(100% - var(--su-space-2)); left: 0; right: 0; min-width: 0; z-index: 60; }
+.org-switch .menu-items .menu-head { font-size: var(--su-text-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--su-muted); padding: .35rem .6rem; }
+.org-switch .menu-items button.nav-link { display: block; width: 100%; text-align: left; background: none; border: 0; font: inherit; font-size: var(--su-text-md); cursor: pointer; white-space: normal; }
+html.side-collapsed .org-switch { margin: 0 var(--su-space-2) var(--su-space-1); }
+html.side-collapsed .org-switch > summary, html.side-collapsed .org-switch > .org-switch-name { justify-content: center; padding: var(--su-space-2) 0; }
+html.side-collapsed .org-switch .org-switch-text, html.side-collapsed .org-switch > summary > svg { display: none; }
+/* Folded: the switch menu opens beside the strip instead of under it. */
+html.side-collapsed .org-switch .menu-items { top: 0; left: calc(100% + var(--su-space-2)); right: auto; min-width: 18rem; }
+
 /* ---------- App shell: the top bar on desktop (white) ---------- */
-.side-toggle { display: none; }
 @media (min-width: 1024px) {
   html.has-side #top { position: sticky; top: 0; z-index: 45; background: var(--su-surface); color: var(--su-ink); border-bottom: var(--su-border); box-shadow: var(--su-shadow-sm); }
-  html.has-side #top .bar { display: flex !important; max-width: none; min-height: var(--su-top-h); padding: 0 var(--su-content-pad) 0 var(--su-space-4); gap: var(--su-space-3); flex-wrap: nowrap; }
+  html.has-side #top .bar { display: flex !important; max-width: none; min-height: var(--su-top-h); padding: 0 var(--su-content-pad); gap: var(--su-space-3); flex-wrap: nowrap; }
   html.has-side #top .hamburger, html.has-side #top .brand, html.has-side #top .env-tag-bar { display: none; }
-  html.has-side #top .side-toggle { display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: var(--su-radius); background: none; color: var(--su-ink-2); cursor: pointer; flex: none; }
-  html.has-side #top .side-toggle:hover { background: var(--su-blue-50); color: var(--su-blue); }
   html.has-side #top .bar > .who { margin-left: auto; grid-column: auto; }
   html.has-side #top .who-name, html.has-side #top .who .muted { color: var(--su-ink); }
   html.has-side #top .who-menu > summary { padding: 4px 10px 4px 4px; }
@@ -103,23 +133,9 @@ body { font-family: var(--su-font); font-feature-settings: 'cv11', 'ss01'; -webk
   html.has-side .site-foot { padding-left: var(--su-content-pad); }
   html.has-side main#app { max-width: var(--su-content-max); margin: 0; padding: var(--su-content-pad-top) var(--su-content-pad) var(--su-space-10); }
 }
-/* The DEV or STAGING label: beside the association on desktop (the logo, which carries it elsewhere, is in the sidebar). */
+/* The DEV or STAGING label: at the left of the desktop top bar (the logo, which carries it elsewhere, is in the sidebar). */
 .env-tag-top { display: none; }
 @media (min-width: 1024px) { html.has-side #top .env-tag-top { display: inline-flex; margin-left: 0; } }
-/* The association switcher: the current association's name, and the others to switch to. */
-.org-switch { display: none; }
-@media (min-width: 1024px) {
-  html.has-side .org-switch { display: inline-block; min-width: 0; }
-  .org-switch > summary, .org-switch > .org-switch-name { display: inline-flex; align-items: center; gap: var(--su-space-2); max-width: 32rem; padding: 6px 10px; border-radius: var(--su-radius);
-    font-size: var(--su-text-md); font-weight: var(--su-weight-semibold); color: var(--su-ink); }
-  .org-switch > summary::after { content: none; }
-  .org-switch > summary:hover { background: var(--su-blue-50); }
-  .org-switch .org-switch-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .org-switch svg { width: 16px; height: 16px; flex: none; color: var(--su-muted); }
-  .org-switch .menu-items { min-width: 18rem; }
-  .org-switch .menu-items .menu-head { font-size: var(--su-text-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--su-muted); padding: .35rem .6rem; }
-  .org-switch .menu-items button.nav-link { display: block; width: 100%; text-align: left; background: none; border: 0; font: inherit; cursor: pointer; }
-}
 
 /* ---------- The menu drawer (phone and tablet): the same blue panel as the sidebar ---------- */
 dialog.nav-drawer { background: var(--su-blue); color: #fff; }
