@@ -151,7 +151,6 @@ td.av { text-align: center; font-weight: 700; } td.av.ok { color: var(--ok); bac
 /* rounds home: one tile per competition */
 .comp-tile { display: flex; flex-direction: column; gap: .35rem; margin: 0; }
 .comp-tile h2 { margin: 0; }
-.comp-tile.empty { opacity: .7; }
 .tile-body { display: block; text-decoration: none; color: inherit; padding: .25rem 0 .1rem; }
 .tile-body:hover .tile-round { color: var(--green); }
 .tile-round { font-size: 1.25rem; font-weight: 600; }
@@ -1018,7 +1017,6 @@ html:not(.app).working { cursor: progress; }
 .alloc-home .tile-choose .go { color: var(--blue); font-weight: 500; }
 .alloc-home .tile-cont { margin: 0; border-top: 1px solid #EEF0F3; padding-top: 10px; }
 .alloc-home .tile-cont > .info-panel { background: none; border: 0; padding: 0; font-size: .82rem; color: #475569; }
-.alloc-home .comp-tile.empty { opacity: 1; color: var(--soft); }
 .alloc-home .load-more { margin: 8px 0; }
 
 /* ---- Round tabs (new look): plain text, a blue line under the one you are on ---- */
@@ -1167,7 +1165,6 @@ html.app .tabbar .tab.on { color: var(--royal); background: var(--royal-l); }
 /* tiles: a mint edge, royal headings and bars */
 .alloc-home { --blue: var(--royal); --line: #D9E0F0; }
 .alloc-home .comp-tile { border-left: 5px solid var(--mint); }
-.alloc-home .comp-tile.empty { border-left-color: var(--royal-l); }
 .alloc-home .comp-tile:hover { border-color: #B9C6EA; border-left-color: var(--mint); }
 .alloc-home .comp-tile h2, .alloc-home .week-head h2, .alloc-home .home-head h1 { color: var(--royal-d); }
 .alloc-home .pbar, .assign-board .pbar { background: var(--royal-l); }

@@ -20,7 +20,7 @@ import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, match
 import { readXlsx } from './xlsx-read.js';
 import { parseTable } from './import-availability.js';
 import { openAddDates, openGroupChoice, seasonIsOver } from './added-dates.js';
-import { syncFixtures, currentRound, visibleRounds, needsSync, pullNeedsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
+import { syncFixtures, visibleRounds, needsSync, pullNeedsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
 
 // Suspended or rejected: not offered for games and left off availability sheets.
 const barred = u => ['suspended', 'rejected'].includes(membershipOf(u));
@@ -124,8 +124,6 @@ export async function viewAdminHome(ctx) {
     [state.rounds, state.season] = await Promise.all([store.listRounds(), store.getSeason()]);
   }
 
-  const empty = c => h('div', { class: 'card comp-tile empty' }, h('h2', {}, c.label), h('p', { class: 'muted' }, state.syncing ? 'Loading fixtures…' : 'No upcoming games'));
-
   const startDay = Number.isInteger(store.org && store.org.weekStart) ? store.org.weekStart : 1;
   // A tile shows only its own week's days; a two-day game's second day next week is a note, not a date.
   function tile(r, week, cont = []) {
@@ -219,7 +217,9 @@ export async function viewAdminHome(ctx) {
       shown.sets.map(set => h('section', { class: 'week' },
         sectionHead(weekName(set.week), `${fmtDay(set.week)} – ${fmtDay(addDays(set.week, 6))}`, 'week-head'),
         h('div', { class: 'cards' }, weekTiles(set)))),
-      (e => e.length > 0 && h('div', { class: 'cards' }, e.map(empty)))(COMPS.filter(c => !currentRound(state.rounds, c.key, today))),
+      // A group with nothing coming up has no tile; its tile appears once PlayHQ publishes its games. Only when no group
+      // has any games at all does the page say so, so it is never left blank.
+      !shown.sets.length && h('p', { class: 'muted' }, state.syncing ? 'Loading fixtures…' : 'No upcoming games yet. They appear here once PlayHQ publishes them.'),
       shown.hasMore && h('div', { class: 'load-more' }, h('button', { class: 'btn', type: 'button', onclick: () => { state.more = ++homeWeeks.more; draw(); } }, 'Load next week')));
   }
 
