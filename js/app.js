@@ -3,7 +3,7 @@ import { canOpen, adminHome } from './perms.js';
 const LEGAL_PATH = /^\/(terms|privacy)$/;
 import { registerServiceWorker, newVersionComing, installMenuItem, clearOfflineData, canInstall, install as installApp } from './install.js';
 import { applyOrg } from './org-setup.js';
-import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled } from './app-shell.js';
+import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled, BANNER_PATH } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
 import { logo } from './brand.js';
@@ -29,6 +29,7 @@ if (/^#\/./.test(location.hash)) history.replaceState(null, '', location.hash.sl
 const CHECKIN_KEY = 'su-checkin-next';  // a meeting check-in opened before signing in
 const NEXT_KEY = 'pdca-join-next';      // an association's join link opened before signing in: where to go once they have
 const main = document.getElementById('app');
+if (BANNER_PATH.test(location.pathname)) document.documentElement.classList.add('has-banner');
 const header = document.getElementById('top');
 // Dev and staging builds carry data-env (scripts/build.mjs): a DEV or STAGING label in the top bar, so a developer always
 // knows which site this is. Production has none, so nothing is added there.

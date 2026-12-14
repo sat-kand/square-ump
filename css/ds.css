@@ -48,7 +48,7 @@
   --su-shadow-pop: 0 12px 32px rgba(15, 23, 42, .16);
   /* Components */
   --su-side-w: 248px; --su-side-w-collapsed: 76px; --su-top-h: 64px;
-  --su-banner-h: clamp(150px, 12.5vw, 196px); --su-control-h: 40px; --su-control-h-sm: 32px;
+  --su-banner-h: 124px; --su-control-h: 40px; --su-control-h-sm: 32px;
   --su-content-pad: 28px; --su-content-pad-top: 24px;
   /* Interaction */
   --su-focus: 0 0 0 3px rgba(22, 56, 168, .35);
@@ -56,8 +56,8 @@
   --su-fast: 120ms; --su-med: 200ms; --su-ease: cubic-bezier(.2, .7, .2, 1);
 }
 /* Below desktop the page keeps style.css's 1rem padding (main.wrap), so the banner bleeds by the same amount. */
-@media (max-width: 1023px) { :root { --su-banner-h: 148px; --su-content-pad: 16px; --su-content-pad-top: 16px; } }
-@media (max-width: 639px) { :root { --su-banner-h: 132px; } }
+@media (max-width: 1023px) { :root { --su-banner-h: 120px; --su-content-pad: 16px; --su-content-pad-top: 16px; } }
+@media (max-width: 639px) { :root { --su-banner-h: 112px; } }
 
 body { font-family: var(--su-font); font-feature-settings: 'cv11', 'ss01'; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 :focus-visible { outline: none; box-shadow: var(--su-focus); }
@@ -166,7 +166,7 @@ dialog.nav-drawer .badge { background: var(--su-mint); color: var(--su-mint-ink)
   margin: calc(-1 * var(--su-content-pad-top)) calc(-1 * var(--su-content-pad)) var(--su-space-1); }
 /* The photo fills the banner (cropped from the left first, so the subject on the right stays whole); a light wash
    from the left keeps the title readable while the photo still shows through. */
-.su-banner > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right 12%; z-index: -2; }
+.su-banner > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 75% 52%; z-index: -2; }
 .su-banner::before { content: ''; position: absolute; inset: 0; z-index: -1;
   background: linear-gradient(90deg, rgba(243, 246, 251, .94) 0%, rgba(243, 246, 251, .82) 28%, rgba(243, 246, 251, .38) 50%, rgba(243, 246, 251, 0) 66%); }
 .su-banner-text { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: var(--su-space-1); padding: 0 var(--su-content-pad); max-width: min(46rem, 62%); }
@@ -181,6 +181,24 @@ dialog.nav-drawer .badge { background: var(--su-mint); color: var(--su-mint-ink)
 }
 /* The installed phone app: the banner sits flush under the top bar. */
 html.app .su-banner { margin-top: -1rem; }
+/* A page with tabs (Allocate): the title near the top, the tabs along the banner's foot. */
+.su-banner-tabs .su-banner-text { justify-content: flex-start; padding-top: var(--su-space-4); }
+.su-banner .su-tabs { position: absolute; left: var(--su-content-pad); right: var(--su-content-pad); bottom: 0; border-bottom: 0; }
+.su-banner .su-tab { color: var(--su-ink-2); padding-bottom: 10px; }
+.su-banner .su-tab.on { color: var(--su-accent); border-bottom-color: var(--su-accent); }
+@media (max-width: 639px) { .su-banner-tabs .su-banner-text { padding-top: var(--su-space-3); max-width: 100%; } }
+
+/* Desktop, a page with a banner: no white bar. The DEV label and the account menu sit on the banner's top right. */
+@media (min-width: 1024px) {
+  html.has-side.has-banner #top { position: absolute; top: 0; right: 0; left: var(--su-side-w); background: none; border: 0; box-shadow: none; pointer-events: none; }
+  html.has-side.has-banner.side-collapsed #top { left: var(--su-side-w-collapsed); }
+  html.has-side.has-banner #top .bar { min-height: 0; padding-top: var(--su-space-4); align-items: center; justify-content: flex-end; }
+  html.has-side.has-banner #top .bar > * { pointer-events: auto; }
+  html.has-side.has-banner #top .bar > .env-tag-top, html.has-side.has-banner #top .bar > .who { margin-left: 0; }
+  html.has-side.has-banner #top .who-menu > summary { background: rgba(255, 255, 255, .92); box-shadow: var(--su-shadow-sm); border-radius: var(--su-radius-pill); }
+  html.has-side.has-banner #top .who-menu > summary:hover { background: #fff; }
+  html.has-side.has-banner #top .demo-banner { pointer-events: auto; }
+}
 
 
 /* A toolbar under the banner: the page's sub-heading on the left, its quiet details and actions on the right. */
