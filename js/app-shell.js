@@ -67,6 +67,11 @@ export const ICONS = {
   menu: () => svg('<path d="M4 7h16M4 12h16M4 17h16"/>'),
   close: () => svg('<path d="M6 6l12 12M18 6 6 18"/>'),
   stats: () => svg('<path d="M4 20h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/>'),
+  expand: () => svg('<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>'),
+  info: () => svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/>'),
+  trophy: () => svg('<path d="M8 4h8v5a4 4 0 0 1-8 0V4Z"/><path d="M8 6H5v1.5A3.5 3.5 0 0 0 8.5 11M16 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5"/><path d="M12 13v3.5M8.5 20h7M9.5 20c0-2 1-3.5 2.5-3.5s2.5 1.5 2.5 3.5"/>'),
+  arrow: () => svg('<path d="M5 12h13M13 6.5 18.5 12 13 17.5"/>'),
+  notStarted: () => svg('<circle cx="12" cy="12" r="8.5"/><path d="m9 9 6 6M15 9l-6 6"/>'),
 };
 
 // The tabs: officers get Allocate, Availability, Members and More; umpires get Availability and Profile.

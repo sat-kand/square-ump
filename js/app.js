@@ -267,8 +267,51 @@ function drawerGroups() {
     switchGroup].map(g => g && g.items ? { ...g, items: g.items.filter(it => !it.href || canOpen(S, it.href)) } : g);
 }
 
+// Desktop shell: the brand-blue sidebar with the same pages as the menu drawer (so roles, permissions and feature flags
+// decide what shows), folded to icons with the top bar's button; the choice is remembered on this device.
+const SIDE_KEY = 'su-side';
+try { if (localStorage.getItem(SIDE_KEY) === 'collapsed') document.documentElement.classList.add('side-collapsed'); } catch { /* private mode */ }
+function toggleSide(ev) {
+  const folded = document.documentElement.classList.toggle('side-collapsed');
+  try { localStorage.setItem(SIDE_KEY, folded ? 'collapsed' : 'open'); } catch { /* private mode */ }
+  if (ev && ev.currentTarget) ev.currentTarget.setAttribute('aria-expanded', String(!folded));
+  drawSide(true);
+}
+const onPage = (href, path) => href && (href === '/allocate' ? /^\/allocate$|^\/round\//.test(path) : path === href || path.startsWith(href + '/'));
+function drawSide(on) {
+  let side = document.getElementById('side');
+  if (!on) { if (side) side.remove(); return; }
+  if (!side) { side = h('aside', { id: 'side', 'aria-label': 'Main menu' }); header.before(side); }
+  const path = routePath(), folded = document.documentElement.classList.contains('side-collapsed');
+  const items = (drawerGroups()[0] || { items: [] }).items.filter(it => it.href);
+  setChildren(side,
+    h('a', { class: 'side-brand', href: '/', 'aria-label': `${CONFIG.appName} home` }, logo('horizontal-dark', { height: 40, eager: true }),
+      h('img', { class: 'side-mark', src: '/img/brand/logo-symbol-128.png', alt: '', width: 40, height: 40, decoding: 'async' })),
+    h('nav', { class: 'side-nav', 'aria-label': 'Main' }, items.map(it => {
+      const cur = onPage(it.href, path);
+      return h('a', { href: it.href, class: 'side-item' + (cur ? ' on' : ''), 'aria-current': cur ? 'page' : null, title: folded ? it.label : null },
+        it.icon(), h('span', { class: 'side-label' }, it.label),
+        it.badge > 0 && h('span', { class: 'badge', 'aria-label': `${it.badge} waiting` }, it.badge));
+    })),
+    h('div', { class: 'side-foot' },
+      S.org && h('div', { class: 'side-org' }, ICONS.info(), h('span', {}, S.org.name)),
+      h('p', { class: 'side-legal' }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy'))));
+}
+// The association switcher in the desktop top bar: the current association, and the others they are an admin of.
+function orgSwitch() {
+  const others = switchable();
+  if (!others.length) return h('div', { class: 'org-switch' }, h('span', { class: 'org-switch-name' }, h('span', { class: 'org-switch-text' }, S.org.name)));
+  return h('details', { class: 'menu org-switch' },
+    h('summary', { 'aria-label': `${S.org.name}: switch association` }, h('span', { class: 'org-switch-text' }, S.org.name), ICONS.expand()),
+    h('div', { class: 'menu-items' }, h('div', { class: 'menu-head' }, 'Switch Association'),
+      ...others.map(o => h('button', { class: 'nav-link menu-switch', type: 'button', onclick: () => chooseOrg(o.id) }, o.name))));
+}
+
 function drawHeader() {
   const demo = S.store.mode === 'demo';
+  const sideOn = !!S.user && !!(S.isAdmin || S.org) && !isAppMode();
+  document.documentElement.classList.toggle('has-side', sideOn);
+  drawSide(sideOn);
   const link = (href, label) => canOpen(S, href) ? h('a', { href, class: 'nav-link' }, label) : null;      // only the pages this admin may use
   setChildren(header,
     demo && h('div', { class: 'demo-banner' }, 'Demo mode — data is stored only in this browser. ',
@@ -281,21 +324,18 @@ function drawHeader() {
     h('div', { class: 'bar' },
       // Installed app on a phone: a back arrow on inner pages, and the page title once it scrolls away (see app-shell.js).
       isAppMode() && S.user && !isTopPage(routePath(), S.isAdmin) && backButton(routePath(), go, S.isAdmin),
-      // In a browser: a hamburger at the top left opens the menu drawer (the installed app has its bottom tabs instead).
-      !isInstalled() && S.user && (S.isAdmin || S.org) && navDrawer({ path: routePath(), go, groups: drawerGroups() }),
+      // Desktop: the button that folds the sidebar to its icons and back.
+      sideOn && h('button', { type: 'button', class: 'side-toggle', 'aria-label': 'Collapse or expand the menu', 'aria-controls': 'side',
+        'aria-expanded': String(!document.documentElement.classList.contains('side-collapsed')), onclick: toggleSide }, ICONS.menu()),
+      // Phone and tablet in a browser: a hamburger at the top left opens the menu drawer (the installed phone app has its bottom tabs instead).
+      !isAppMode() && S.user && (S.isAdmin || S.org) && navDrawer({ path: routePath(), go, groups: drawerGroups() }),
       h('span', { class: 'app-title', 'aria-hidden': 'true' }),
       h(isAppMode() ? 'span' : 'a', isAppMode() ? { class: 'brand' } : { class: 'brand', href: '/' }, logo('horizontal-dark', { height: 48, eager: true }), envTag()),
       // Installed app, inner pages: the logo gives way to the page title, so the label sits beside the title instead.
       envTag('env-tag-bar'),
-      // The installed app keeps its own top menu (hidden on a phone, where the bottom tabs take over).
-      // Umpires: their appointments and their availability, two pages.
-      isInstalled() && !S.isAdmin && S.user && h('nav', { class: 'nav' }, link('/appointments', 'My Appointments'),
-        h('a', { href: '/my', class: 'nav-link' }, 'My Availability', S.newDates > 0 && h('span', { class: 'badge', 'aria-label': `${S.newDates} new dates to answer` }, S.newDates)), link('/stats', 'My Statistics')),
-      isInstalled() && S.isAdmin && h('nav', { class: 'nav' }, link('/allocate', 'Allocate'), link('/availability', 'Availabilities'), link('/reports', 'Reports'), link('/meetings', 'Meetings'),
-        // Members, Settings and the association picker sit together, out of the way of the weekly work.
-        h('details', { class: 'menu' }, h('summary', { class: 'nav-link' }, 'My Organisation', S.pending > 0 && h('span', { class: 'badge', 'aria-label': `${S.pending} waiting to join` }, S.pending)),
-          h('div', { class: 'menu-items' }, S.org && h('div', { class: 'menu-head' }, h('strong', { class: 'menu-org' }, S.org.name)),
-            link('/members', 'Members'), link('/past', 'Past Allocations'), link('/settings', 'Settings'), ...switchItems()))),
+      // Desktop: the association, and the others they can switch to; then the DEV or STAGING label.
+      sideOn && S.org && orgSwitch(),
+      sideOn && envTag('env-tag-top'),
       // The account menu, top right as on most sites: their name, then profile, availability and Sign out.
       S.user && (() => {
         const name = (S.umpire && S.umpire.name) || S.user.email;

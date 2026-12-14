@@ -1,6 +1,7 @@
 // Screens for the appointments officer.
 
-import { h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, sectionHead } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, sectionHead } from './ui.js';
+import { ICONS } from './app-shell.js';
 import {
   fmtDay, fmtRange, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
@@ -114,7 +115,7 @@ const homeWeeks = { more: 0 };             // kept for this page load only
 export async function viewAdminHome(ctx) {
   const { store, S } = ctx;
   const today = todayLocal();
-  const wrap = h('div', { class: 'alloc-home' });
+  const wrap = h('div', { class: 'alloc-home su-redesign' });
   // Weeks loaded with "Load next week" stay loaded until the page is refreshed or the browser closed.
   const state = { rounds: [], season: null, syncing: false, error: '', more: homeWeeks.more, dropouts: [] };
 
@@ -137,8 +138,10 @@ export async function viewAdminHome(ctx) {
     // Games, not places: a two-day game is one game, filled only when every place on both days is.
     const n = st.gamesFilled ?? 0, of = st.games || 0;
     const pct = of ? Math.round(n / of * 100) : 0;
-    return h('div', { class: 'card comp-tile' },
+    return h('div', { class: 'card comp-tile su-tile' },
       h('a', { class: 'tile-body', href: `/round/${r.id}` },
+        h('span', { class: 'su-tile-icon', 'aria-hidden': 'true' }, ICONS.trophy()),
+        h('div', { class: 'su-tile-main' },
         h('div', { class: 'tile-top' },
           h('h2', {}, c.label),
           picked > 0 && h('span', { class: 'tag ' + (pub.key === 'live' ? 'ok' : pub.key === 'stale' ? 'warn' : '') }, pub.short)),
@@ -156,13 +159,15 @@ export async function viewAdminHome(ctx) {
           ? h('div', { class: 'tile-stats' },
               h('div', { class: 'tile-count' }, h('span', {}, `${picked} grade${picked === 1 ? '' : 's'} selected`),
                 h('span', {}, h('strong', {}, n), ` of ${of} games filled`)),
-              h('div', { class: 'pbar' + (of && n >= of ? ' done' : '') }, h('span', { style: `width:${pct}%` })))
-          : h('div', { class: 'tile-stats tile-choose' }, h('span', {}, 'No grades chosen yet'), h('span', { class: 'go', onclick: () => OPEN_GRADES.add(r.id) }, 'Choose Grades →'))),
+              h('div', { class: 'pbar' + (of && n >= of ? ' done' : ''), role: 'progressbar', 'aria-label': 'Games filled', 'aria-valuemin': 0, 'aria-valuemax': of, 'aria-valuenow': n }, h('span', { style: `width:${pct}%` })))
+          : h('div', { class: 'tile-stats tile-choose' }, h('span', { class: 'su-status' }, ICONS.notStarted(), 'No grades chosen yet'))),
+        // Opens the round with its grade picker showing (the whole tile opens the round).
+        !picked && h('span', { class: 'go su-btn su-btn-secondary su-btn-sm su-btn-pill', onclick: () => OPEN_GRADES.add(r.id) }, 'Choose Grades', ICONS.arrow())),
       contLines(cont, week));
   }
   // Inside a group's tile: its two-day games from an earlier week whose second day is this week.
   const contLines = (cont, week) => cont.length > 0 && h('ul', { class: 'plain tile-cont' }, cont.map(r => h('li', { class: 'info-panel' },
-    h('span', { class: 'info-i', 'aria-hidden': 'true' }, 'i'),
+    h('span', { class: 'info-i', 'aria-hidden': 'true' }, ICONS.info()),
     h('span', {}, `Day 2 of the two-day games from ${fmtDay(r.start)}, allocated ${weekOf(r.start, startDay) === addDays(week, -7) ? 'last week' : `in the week of ${fmtDay(weekOf(r.start, startDay))}`}.`))));
   // A group with only second days this week still gets its tile, so it sits with the group.
   const contTile = (comp, cont, week) => h('div', { class: 'card comp-tile cont-only' },
@@ -192,8 +197,9 @@ export async function viewAdminHome(ctx) {
   function draw() {
     const shown = visibleRounds(state.rounds, today, state.more, startDay);
     setChildren(wrap,
-      pageHead({ under: state.season && state.season.name, title: 'Allocate', cls: 'home-head', actions: h('div', { class: 'home-sync' },
-          h('span', { class: 'muted small' }, state.syncing ? 'Updating fixtures…' : state.season && state.season.updatedAt ? `Fixtures updated ${ago(state.season.updatedAt)}` : '')) }),
+      pageBanner({ title: 'Allocate', sub: 'Manage umpire assignments for upcoming fixtures', photo: 'allocate', focus: '0%' }),
+      h('div', { class: 'su-toolbar home-head' }, h('span', { class: 'su-toolbar-sub' }, state.season && state.season.name),
+        h('span', { class: 'home-sync su-toolbar-note' }, state.syncing ? 'Updating fixtures…' : state.season && state.season.updatedAt ? `Fixtures updated ${ago(state.season.updatedAt)}` : '')),
       state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync() }, 'Try again')),
       // A new PlayHQ competition on the dates of more than one of the officer's own groups: which one it joins.
       ((store.org && store.org.groupChoices) || []).map(ch => h('div', { class: 'notice warn added-conflicts' },
@@ -215,12 +221,12 @@ export async function viewAdminHome(ctx) {
           state.pu.removed.map(x => h('li', {}, `${x.name} no longer wants `, h('a', { href: `/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ' — taken off')),
           state.pu.blocked.map(x => h('li', { class: 'warn-text' }, `${x.name} chose `, h('a', { href: `/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ', but both places are taken')))),
       shown.sets.map(set => h('section', { class: 'week' },
-        sectionHead(weekName(set.week), `${fmtDay(set.week)} – ${fmtDay(addDays(set.week, 6))}`, 'week-head'),
+        sectionHead(weekName(set.week), `${fmtDay(set.week)} – ${fmtDay(addDays(set.week, 6))}`, 'week-head su-section-head'),
         h('div', { class: 'cards' }, weekTiles(set)))),
       // A group with nothing coming up has no tile; its tile appears once PlayHQ publishes its games. Only when no group
       // has any games at all does the page say so, so it is never left blank.
-      !shown.sets.length && h('p', { class: 'muted' }, state.syncing ? 'Loading fixtures…' : 'No upcoming games yet. They appear here once PlayHQ publishes them.'),
-      shown.hasMore && h('div', { class: 'load-more' }, h('button', { class: 'btn', type: 'button', onclick: () => { state.more = ++homeWeeks.more; draw(); } }, 'Load next week')));
+      !shown.sets.length && h('div', { class: 'su-empty' }, ICONS.info(), state.syncing ? 'Loading fixtures…' : 'No upcoming games yet. They appear here once PlayHQ publishes them.'),
+      shown.hasMore && h('div', { class: 'load-more' }, h('button', { class: 'su-btn su-btn-secondary', type: 'button', onclick: () => { state.more = ++homeWeeks.more; draw(); } }, 'Load next week')));
   }
 
   async function sync() {

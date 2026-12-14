@@ -1,0 +1,246 @@
+/* Square Ump design system: tokens, the app shell (sidebar, top bar, drawer), the photo banner and shared components.
+   Loaded after style.css. Pages move onto it one at a time: a page that has been redesigned uses the su- classes;
+   the others keep their style.css look inside the new shell until their turn.
+   Breakpoints (CSS variables can't be used in @media, so they are written out): phone < 640px, tablet 640–1023px,
+   desktop >= 1024px (the sidebar). */
+
+/* Inter (SIL Open Font License, see /fonts/Inter-OFL.txt): variable weight, Latin letters, served from this site. */
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url('/fonts/Inter-Variable-latin.woff2') format('woff2'); }
+
+:root {
+  /* Brand */
+  --su-blue: #1638A8;          /* primary: sidebar, headings, links */
+  --su-blue-hover: #12308F;
+  --su-blue-deep: #0B2A6E;     /* page titles */
+  --su-blue-soft: #2B4DBE;     /* active item on the blue sidebar */
+  --su-blue-50: #EEF2FC;
+  --su-blue-100: #DDE4F6;
+  --su-mint: #3EE6B0;          /* accent: main actions, positive states */
+  --su-mint-hover: #2BD39E;
+  --su-mint-50: #E4FBF3;
+  --su-mint-ink: #0B5C42;      /* text on mint and on mint-50 */
+  /* Neutrals */
+  --su-ink: #0F172A;
+  --su-ink-2: #334155;
+  --su-muted: #5B6677;         /* 5.8:1 on white */
+  --su-line: #E2E8F0;
+  --su-line-strong: #CBD5E1;
+  --su-bg: #F3F6FB;            /* page background */
+  --su-surface: #FFFFFF;
+  /* States */
+  --su-ok: #12805C; --su-ok-50: #E6F5EC;
+  --su-warn: #7A4A00; --su-warn-50: #FFF3DC;
+  --su-bad: #B42318; --su-bad-50: #FFF1F0;
+  --su-info: #1B3FA8; --su-info-50: #E8EEFC;
+  /* Type */
+  --su-font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --su-text-xs: .75rem; --su-text-sm: .8125rem; --su-text-md: .875rem; --su-text-base: .9375rem; --su-text-lg: 1.0625rem;
+  --su-text-xl: 1.25rem; --su-text-2xl: 1.75rem; --su-text-3xl: 2rem;
+  --su-weight-medium: 500; --su-weight-semibold: 600; --su-weight-bold: 700; --su-weight-heavy: 800;
+  /* Spacing (4px steps) */
+  --su-space-1: 4px; --su-space-2: 8px; --su-space-3: 12px; --su-space-4: 16px; --su-space-5: 20px; --su-space-6: 24px; --su-space-8: 32px; --su-space-10: 40px;
+  /* Shape */
+  --su-radius-sm: 6px; --su-radius: 8px; --su-radius-lg: 12px; --su-radius-pill: 999px;
+  --su-border: 1px solid var(--su-line);
+  --su-shadow-sm: 0 1px 2px rgba(15, 23, 42, .06);
+  --su-shadow: 0 1px 3px rgba(15, 23, 42, .08), 0 1px 2px rgba(15, 23, 42, .04);
+  --su-shadow-pop: 0 12px 32px rgba(15, 23, 42, .16);
+  /* Components */
+  --su-side-w: 248px; --su-side-w-collapsed: 76px; --su-top-h: 64px;
+  --su-banner-h: 184px; --su-control-h: 40px; --su-control-h-sm: 32px;
+  --su-content-pad: 28px; --su-content-pad-top: 24px; --su-content-max: 1440px;
+  /* Interaction */
+  --su-focus: 0 0 0 3px rgba(22, 56, 168, .35);
+  --su-focus-on-blue: 0 0 0 2px #fff;
+  --su-fast: 120ms; --su-med: 200ms; --su-ease: cubic-bezier(.2, .7, .2, 1);
+}
+/* Below desktop the page keeps style.css's 1rem padding (main.wrap), so the banner bleeds by the same amount. */
+@media (max-width: 1023px) { :root { --su-banner-h: 148px; --su-content-pad: 16px; --su-content-pad-top: 16px; } }
+@media (max-width: 639px) { :root { --su-banner-h: 124px; } }
+
+body { font-family: var(--su-font); font-feature-settings: 'cv11', 'ss01'; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+:focus-visible { outline: none; box-shadow: var(--su-focus); }
+@media (prefers-reduced-motion: reduce) { :root { --su-fast: 0ms; --su-med: 0ms; } }
+
+/* ---------- App shell: the sidebar (desktop) ---------- */
+#side { display: none; }
+@media (min-width: 1024px) {
+  html.has-side body { padding-left: var(--su-side-w); background: var(--su-bg); }
+  html.has-side.side-collapsed body { padding-left: var(--su-side-w-collapsed); }
+  #side { display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0; z-index: 50; width: var(--su-side-w); background: var(--su-blue); color: #fff;
+    transition: width var(--su-med) var(--su-ease); overflow: hidden; }
+  html.side-collapsed #side { width: var(--su-side-w-collapsed); }
+}
+.side-brand { display: flex; align-items: center; height: var(--su-top-h); padding: 0 var(--su-space-5); flex: none; text-decoration: none; }
+.side-brand .logo { height: 40px; width: auto; }
+.side-brand .side-mark { display: none; width: 40px; height: 40px; border-radius: var(--su-radius); }
+html.side-collapsed .side-brand { padding: 0; justify-content: center; }
+html.side-collapsed .side-brand .logo { display: none; }
+html.side-collapsed .side-brand .side-mark { display: block; }
+.side-nav { flex: 1; overflow-y: auto; padding: var(--su-space-3) var(--su-space-3); display: flex; flex-direction: column; gap: 2px; }
+.side-item { display: flex; align-items: center; gap: var(--su-space-3); min-height: 42px; padding: 0 var(--su-space-3); border-radius: var(--su-radius);
+  color: #fff; text-decoration: none; font-size: var(--su-text-md); font-weight: var(--su-weight-medium); white-space: nowrap; transition: background var(--su-fast); }
+.side-item:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+.side-item:focus-visible { box-shadow: var(--su-focus-on-blue); }
+.side-item.on { background: var(--su-blue-soft); font-weight: var(--su-weight-semibold); box-shadow: inset 3px 0 0 var(--su-mint); }
+.side-item svg { width: 20px; height: 20px; flex: none; }
+.side-item .badge { margin-left: auto; background: var(--su-mint); color: var(--su-mint-ink); }
+html.side-collapsed .side-item { justify-content: center; padding: 0; }
+html.side-collapsed .side-item { position: relative; }
+html.side-collapsed .side-item .side-label { display: none; }
+/* Folded: a waiting count becomes a mint dot on the icon (its number is in the item's label for screen readers). */
+html.side-collapsed .side-item .badge { position: absolute; top: 7px; right: 14px; width: 10px; height: 10px; min-width: 0; padding: 0; font-size: 0; border: 2px solid var(--su-blue); }
+.side-foot { flex: none; padding: var(--su-space-4) var(--su-space-5) var(--su-space-5); border-top: 1px solid rgba(255, 255, 255, .14); font-size: var(--su-text-sm); }
+.side-org { display: flex; gap: var(--su-space-2); align-items: flex-start; color: #fff; font-weight: var(--su-weight-medium); line-height: 1.35; }
+.side-org svg { width: 18px; height: 18px; flex: none; margin-top: 1px; opacity: .85; }
+.side-legal { margin: var(--su-space-3) 0 0; color: #C9D5F7; font-size: var(--su-text-xs); }
+.side-legal a { color: #C9D5F7; } .side-legal a:hover { color: #fff; }
+html.side-collapsed .side-foot { display: none; }
+
+/* ---------- App shell: the top bar on desktop (white) ---------- */
+.side-toggle { display: none; }
+@media (min-width: 1024px) {
+  html.has-side #top { position: sticky; top: 0; z-index: 45; background: var(--su-surface); color: var(--su-ink); border-bottom: var(--su-border); box-shadow: var(--su-shadow-sm); }
+  html.has-side #top .bar { display: flex !important; max-width: none; min-height: var(--su-top-h); padding: 0 var(--su-content-pad) 0 var(--su-space-4); gap: var(--su-space-3); flex-wrap: nowrap; }
+  html.has-side #top .hamburger, html.has-side #top .brand, html.has-side #top .env-tag-bar { display: none; }
+  html.has-side #top .side-toggle { display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: var(--su-radius); background: none; color: var(--su-ink-2); cursor: pointer; flex: none; }
+  html.has-side #top .side-toggle:hover { background: var(--su-blue-50); color: var(--su-blue); }
+  html.has-side #top .bar > .who { margin-left: auto; grid-column: auto; }
+  html.has-side #top .who-name, html.has-side #top .who .muted { color: var(--su-ink); }
+  html.has-side #top .who-menu > summary { padding: 4px 10px 4px 4px; }
+  html.has-side #top .who-menu > summary:hover { background: var(--su-blue-50); }
+  html.has-side #top .who-label { font-weight: var(--su-weight-semibold); font-size: var(--su-text-md); }
+  html.has-side #top .avatar { background: var(--su-blue); color: #fff; }
+  html.has-side .site-foot { padding-left: var(--su-content-pad); }
+  html.has-side main#app { max-width: var(--su-content-max); margin: 0; padding: var(--su-content-pad-top) var(--su-content-pad) var(--su-space-10); }
+}
+/* The DEV or STAGING label: beside the association on desktop (the logo, which carries it elsewhere, is in the sidebar). */
+.env-tag-top { display: none; }
+@media (min-width: 1024px) { html.has-side #top .env-tag-top { display: inline-flex; margin-left: 0; } }
+/* The association switcher: the current association's name, and the others to switch to. */
+.org-switch { display: none; }
+@media (min-width: 1024px) {
+  html.has-side .org-switch { display: inline-block; min-width: 0; }
+  .org-switch > summary, .org-switch > .org-switch-name { display: inline-flex; align-items: center; gap: var(--su-space-2); max-width: 32rem; padding: 6px 10px; border-radius: var(--su-radius);
+    font-size: var(--su-text-md); font-weight: var(--su-weight-semibold); color: var(--su-ink); }
+  .org-switch > summary::after { content: none; }
+  .org-switch > summary:hover { background: var(--su-blue-50); }
+  .org-switch .org-switch-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .org-switch svg { width: 16px; height: 16px; flex: none; color: var(--su-muted); }
+  .org-switch .menu-items { min-width: 18rem; }
+  .org-switch .menu-items .menu-head { font-size: var(--su-text-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--su-muted); padding: .35rem .6rem; }
+  .org-switch .menu-items button.nav-link { display: block; width: 100%; text-align: left; background: none; border: 0; font: inherit; cursor: pointer; }
+}
+
+/* ---------- The menu drawer (phone and tablet): the same blue panel as the sidebar ---------- */
+dialog.nav-drawer { background: var(--su-blue); color: #fff; }
+dialog.nav-drawer .drawer-close { color: #fff; }
+dialog.nav-drawer .drawer-close:hover { background: rgba(255, 255, 255, .12); }
+dialog.nav-drawer .drawer-head { color: #C9D5F7; }
+dialog.nav-drawer .drawer-org { color: #fff; }
+dialog.nav-drawer .drawer-item { color: #fff; }
+dialog.nav-drawer .drawer-item:hover { background: rgba(255, 255, 255, .1); }
+dialog.nav-drawer .drawer-item.on { background: var(--su-blue-soft); box-shadow: inset 3px 0 0 var(--su-mint); }
+dialog.nav-drawer .drawer-icon { color: #fff; }
+dialog.nav-drawer .drawer-rule { border-color: rgba(255, 255, 255, .14); }
+dialog.nav-drawer .drawer-legal, dialog.nav-drawer .drawer-legal a { color: #C9D5F7; }
+dialog.nav-drawer .badge { background: var(--su-mint); color: var(--su-mint-ink); }
+
+/* ---------- Photo banner (page header) ---------- */
+.su-banner { position: relative; height: var(--su-banner-h); overflow: hidden; background: var(--su-blue-50); border-bottom: var(--su-border); isolation: isolate;
+  margin: calc(-1 * var(--su-content-pad-top)) calc(-1 * var(--su-content-pad)) var(--su-space-1); }
+.su-banner > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right var(--su-banner-y, 30%); z-index: -2; }
+.su-banner::before { content: ''; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg, rgba(243, 246, 251, .96) 0%, rgba(243, 246, 251, .9) 30%, rgba(243, 246, 251, .35) 58%, rgba(243, 246, 251, 0) 72%); }
+.su-banner-text { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: var(--su-space-1); padding: 0 var(--su-content-pad); max-width: min(46rem, 62%); }
+.su-banner h1 { margin: 0; font-size: var(--su-text-3xl); line-height: 1.15; font-weight: var(--su-weight-heavy); letter-spacing: -.02em; color: var(--su-blue-deep); }
+.su-banner p { margin: 0; font-size: var(--su-text-base); color: var(--su-ink-2); font-weight: var(--su-weight-medium); }
+@media (max-width: 639px) {
+  .su-banner h1 { font-size: var(--su-text-2xl); }
+  .su-banner p { font-size: var(--su-text-md); line-height: 1.35; }
+  .su-banner-text { max-width: 66%; }
+  .su-banner::before { background: linear-gradient(90deg, rgba(243, 246, 251, .97) 0%, rgba(243, 246, 251, .88) 45%, rgba(243, 246, 251, .2) 80%, rgba(243, 246, 251, 0) 100%); }
+}
+/* The installed phone app: the banner sits flush under the top bar. */
+html.app .su-banner { margin-top: -1rem; }
+@media (max-width: 1023px) { .su-banner > img { object-position: 78% var(--su-banner-y, 30%); } }
+
+/* A toolbar under the banner: the page's sub-heading on the left, its quiet details and actions on the right. */
+.su-toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--su-space-3); flex-wrap: wrap; margin: 0; min-height: 32px; }
+.su-toolbar-sub { font-size: var(--su-text-md); font-weight: var(--su-weight-semibold); color: var(--su-ink-2); }
+.su-toolbar-note { font-size: var(--su-text-sm); color: var(--su-muted); }
+
+/* ---------- Buttons ---------- */
+.su-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--su-space-2); height: var(--su-control-h); padding: 0 var(--su-space-4);
+  border: 1px solid transparent; border-radius: var(--su-radius); font: inherit; font-size: var(--su-text-md); font-weight: var(--su-weight-semibold); line-height: 1;
+  text-decoration: none; cursor: pointer; white-space: nowrap; transition: background var(--su-fast), border-color var(--su-fast), color var(--su-fast); }
+.su-btn svg { width: 16px; height: 16px; flex: none; }
+.su-btn-primary { background: var(--su-mint); color: var(--su-mint-ink); } .su-btn-primary:hover { background: var(--su-mint-hover); color: var(--su-mint-ink); }
+.su-btn-secondary { background: var(--su-surface); color: var(--su-blue); border-color: var(--su-blue); } .su-btn-secondary:hover { background: var(--su-blue-50); color: var(--su-blue-hover); }
+.su-btn-ghost { background: none; color: var(--su-ink-2); } .su-btn-ghost:hover { background: var(--su-blue-50); color: var(--su-blue); }
+.su-btn-sm { height: var(--su-control-h-sm); padding: 0 var(--su-space-3); font-size: var(--su-text-sm); }
+.su-btn-pill { border-radius: var(--su-radius-pill); }
+.su-btn:disabled { opacity: .55; cursor: default; }
+
+/* ---------- Status chips: an icon and words, never colour alone ---------- */
+.su-status { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--su-radius-pill); font-size: var(--su-text-xs); font-weight: var(--su-weight-semibold);
+  background: #F1F4F9; color: var(--su-ink-2); white-space: nowrap; }
+.su-status svg { width: 14px; height: 14px; flex: none; }
+.su-status.ok { background: var(--su-ok-50); color: var(--su-ok); }
+.su-status.warn { background: var(--su-warn-50); color: var(--su-warn); }
+.su-status.info { background: var(--su-info-50); color: var(--su-info); }
+
+/* ---------- Section heading over a run of cards ---------- */
+.su-section-head { display: flex; align-items: baseline; gap: var(--su-space-3); flex-wrap: wrap; margin: var(--su-space-3) 0 var(--su-space-3); padding-bottom: var(--su-space-2); border-bottom: var(--su-border); }
+.su-section-head h2 { margin: 0; font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); color: var(--su-blue-deep); letter-spacing: -.01em; }
+.su-section-head .muted { font-size: var(--su-text-md); color: var(--su-muted); }
+
+/* ---------- Empty and loading states ---------- */
+.su-empty { display: flex; align-items: center; gap: var(--su-space-3); padding: var(--su-space-5); background: var(--su-surface); border: 1px dashed var(--su-line-strong); border-radius: var(--su-radius-lg); color: var(--su-muted); font-size: var(--su-text-md); }
+.su-empty svg { width: 20px; height: 20px; flex: none; color: var(--su-blue); }
+
+/* ---------- Allocate (redesigned page) ---------- */
+.alloc-home.su-redesign { gap: var(--su-space-4); }
+.alloc-home.su-redesign .week { gap: var(--su-space-3); margin: var(--su-space-2) 0 0; }
+.alloc-home.su-redesign .week-head.su-section-head { margin: var(--su-space-2) 0 0; padding-bottom: var(--su-space-2); border-bottom: var(--su-border); }
+.alloc-home.su-redesign .week-head.su-section-head h2 { font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); }
+.alloc-home.su-redesign .cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: var(--su-space-4); }
+/* A group's tile: its icon, the round's days and games, and its state; the whole tile opens the round. */
+.alloc-home.su-redesign .comp-tile { container-type: inline-size; background: var(--su-surface); border: var(--su-border); border-left: 4px solid var(--su-mint);
+  border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow); padding: var(--su-space-4) var(--su-space-5); gap: var(--su-space-3); transition: border-color var(--su-fast), box-shadow var(--su-fast); }
+.alloc-home.su-redesign .comp-tile:hover { border-color: var(--su-line-strong); border-left-color: var(--su-mint); box-shadow: var(--su-shadow), 0 4px 12px rgba(15, 23, 42, .06); }
+.alloc-home.su-redesign .comp-tile:focus-within { box-shadow: var(--su-focus); }
+.alloc-home.su-redesign .tile-body { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; column-gap: var(--su-space-4); row-gap: var(--su-space-3); }
+.alloc-home.su-redesign .tile-body:focus-visible { box-shadow: none; }
+.alloc-home.su-redesign .su-tile-icon { grid-row: span 2; align-self: start; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--su-mint-50); color: var(--su-mint-ink); }
+.alloc-home.su-redesign .su-tile-icon svg { width: 22px; height: 22px; }
+.alloc-home.su-redesign .su-tile-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.alloc-home.su-redesign .comp-tile h2 { font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); color: var(--su-blue-deep); letter-spacing: -.01em; }
+.alloc-home.su-redesign .tile-starts { font-size: var(--su-text-md); color: var(--su-ink-2); }
+.alloc-home.su-redesign .tile-starts .tile-round { font-size: var(--su-text-base); font-weight: var(--su-weight-bold); color: var(--su-ink); }
+.alloc-home.su-redesign .tile-stats { margin-top: 2px; }
+.alloc-home.su-redesign .tile-choose { display: block; padding: 0; background: none; border: 0; }
+.alloc-home.su-redesign .tile-count { font-size: var(--su-text-sm); color: var(--su-ink-2); }
+.alloc-home.su-redesign .pbar { height: 6px; border-radius: 3px; background: var(--su-blue-50); margin-top: 6px; }
+.alloc-home.su-redesign .pbar > span { background: var(--su-blue); }
+.alloc-home.su-redesign .pbar.done > span { background: var(--su-ok); }
+.alloc-home.su-redesign .tag { border-radius: var(--su-radius-pill); padding: 3px 10px; font-size: var(--su-text-xs); }
+/* Choose Grades: under the details on a narrow tile, at the right on a wide one. */
+.alloc-home.su-redesign .tile-body > .go { grid-column: 2; justify-self: start; color: var(--su-blue); font-weight: var(--su-weight-semibold); }
+.alloc-home.su-redesign .tile-body:hover > .go { background: var(--su-blue-50); }
+@container (min-width: 460px) {
+  .alloc-home.su-redesign .tile-body { grid-template-columns: 44px minmax(0, 1fr) auto; }
+  .alloc-home.su-redesign .su-tile-icon { grid-row: auto; align-self: center; }
+  .alloc-home.su-redesign .tile-body > .go { grid-column: 3; justify-self: end; }
+}
+/* Second days of two-day games from an earlier week. */
+.alloc-home.su-redesign .tile-cont { border-top: var(--su-border); padding-top: var(--su-space-3); margin: 0; }
+.alloc-home.su-redesign .tile-cont > .info-panel { display: flex; align-items: flex-start; gap: var(--su-space-2); font-size: var(--su-text-sm); color: var(--su-ink-2); background: none; border: 0; padding: 0; }
+.alloc-home.su-redesign .info-i { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; color: var(--su-blue); background: none; }
+.alloc-home.su-redesign .info-i svg { width: 18px; height: 18px; }
+.alloc-home.su-redesign .comp-tile.cont-only { border-left-color: var(--su-blue-100); }
+.alloc-home.su-redesign .comp-tile.cont-only:hover { border-left-color: var(--su-blue-100); }
+/* Notices at the top: pull-outs and player umpires. */
+.alloc-home.su-redesign .alert-bad, .alloc-home.su-redesign .pu-note { border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm); }
+.alloc-home.su-redesign .load-more { display: flex; justify-content: center; margin: var(--su-space-2) 0; }
+.alloc-home.su-redesign .home-head { margin: 0; }
