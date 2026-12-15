@@ -154,7 +154,7 @@ const WARM = [[/^\/members$/, st => [st.listUmpires(), st.getSeason()]], [/^\/av
   [/^\/settings(\/[a-z-]+)?$/, st => [st.listFixtureLists && st.listFixtureLists(), st.listOfficers && st.listOfficers()]]];
 // Pages that are tabs of one page (Allocate's Upcoming and Past, Settings' sections): moving between them swaps the
 // content in place, with no fade-in of the whole page (the banner stays as it is).
-const familyOf = p => /^\/settings(\/|$)/.test(p) ? 'settings' : /^\/(allocate(\/past)?|past)$/.test(p) ? 'allocate' : '';
+const familyOf = p => /^\/settings(\/|$)/.test(p) ? 'settings' : /^\/(allocate(\/past)?|past)$/.test(p) ? 'allocate' : p === '/availability' ? 'availability' : p === '/reports' ? 'reports' : '';
 let settingsWarmFor = '';
 // Settings: the Availability Sheet reads every fixture, which took seconds the first time. Read once the page is up.
 function warmSettingsSoon() {
