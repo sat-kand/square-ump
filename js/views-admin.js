@@ -878,7 +878,7 @@ export async function viewSeasonAvailability(ctx) {
   const NEXT = { none: 'yes', yes: 'no', no: 'none' };
   const openImport = () => popup('avail-import-pop', `Bulk upload ${compLabel(ui.comp)} availability`,
     availabilityImportCard({ store, season, comp: () => ui.comp, people: () => people, by: () => Object.values(by), reload, ui, bare: true }));
-  const draw = () => { const v = build(); keepBannerPhoto(wrap, v); setChildren(wrap, v); };
+  const draw = () => { const v = h('div', {}, build()); keepBannerPhoto(wrap, v); wrap.replaceChildren(...v.childNodes); };
   const addDates = () => openAddDates({ store, season, comp: ui.comp, onSaved: again });
   const reload = async () => {
     const [us, list] = await Promise.all([store.listUmpires(), store.listAvailability(seasonId)]);
