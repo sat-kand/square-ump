@@ -17,7 +17,7 @@ import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
 import { membershipOf } from './logic.js';
 import { newDatesAcross, totalOf, unviewed, markViewed } from './notify.js';
-import { viewReports, viewReportPreview, viewUmpireReport } from './views-reports.js';
+import { viewReports, viewReportPreview, viewUmpireReport, warmReports } from './views-reports.js';
 import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview, viewSeasonAvailability, viewReport, viewUmpires } from './views-admin.js';
 
 const S = { store: null, user: null, org: null, isAdmin: false, umpire: null };
@@ -150,7 +150,7 @@ function switchItems() {
 if (CONFIG.supabase && CONFIG.supabase.url) { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = new URL(CONFIG.supabase.url).origin; l.crossOrigin = ''; document.head.append(l); }   // start the connection to the database early
 // Warm the next page: pointing at (or touching) a menu link starts the reads that page makes first, so by the click they are in memory.
 const WARM = [[/^\/members$/, st => [st.listUmpires(), st.getSeason()]], [/^\/availability$/, st => [st.getSeason(), st.listUmpires()]],
-  [/^\/allocate$/, st => [st.listRounds(), st.getSeason()]], [/^\/(allocate\/)?past$/, st => [st.listRounds()]]];
+  [/^\/allocate$/, st => [st.listRounds(), st.getSeason()]], [/^\/reports$/, st => [warmReports(st)]], [/^\/(allocate\/)?past$/, st => [st.listRounds()]]];
 function warm(ev) {
   const a = ev.target.closest && ev.target.closest('a[href^="/"]');
   if (!a || !S.store || !S.isAdmin || S.store.mode !== 'supabase') return;
@@ -161,6 +161,7 @@ function warm(ev) {
 setupAppMode(() => render(true), async () => {
   if (!navigator.onLine) return;
   pages.clear(); if (S.store && S.store.refreshData) S.store.refreshData();
+  reportsWarmFor = '';                                              // everything is read again: the reports too, once the page is drawn
   if (routePath() === '/allocate') S.pulledAt = Date.now();         // Allocate also fetches the fixtures from PlayHQ (not more often than every 2 minutes)
   if (S.user) await loadUser(S.user);
   await render(true);
@@ -583,6 +584,19 @@ async function renderPage(quiet) {
   restoreScroll(path);
   checkNewDates();
   if (isAppMode() && !launching) setTimeout(prewarmTabs, 400);       // the other tabs, made ready while the person looks at this one
+  warmReportsSoon();
+}
+// Match Reports reads the most (every game, then the week's reports), so an officer's first visit waited the longest. Once the page
+// on screen is drawn, those reads are made quietly (once for each sign-in and association), so the tab opens at once. The list of
+// reports is checked again behind the scenes when it was read a while before the click (see views-reports.js).
+let reportsWarmFor = '';
+function warmReportsSoon() {
+  if (!S.user || !S.org || !S.isAdmin || !S.store || S.store.mode !== 'supabase' || !canOpen(S, '/reports')) return;
+  if (navigator.connection && navigator.connection.saveData) return;
+  const who = `${S.user.email}|${S.org.id}`;
+  if (reportsWarmFor === who) return;
+  reportsWarmFor = who;
+  setTimeout(() => { if (S.store) warmReports(S.store).catch(() => {}); }, 1500);
 }
 
 // Coming back to a page (Back, a back link, a menu link) returns to where it was left. Kept in memory

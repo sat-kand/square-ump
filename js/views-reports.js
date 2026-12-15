@@ -32,6 +32,25 @@ const STATUS = {
 const chip = s => h('span', { class: `chip rep-st ${STATUS[s][0]}` }, STATUS[s][1]);
 
 // ======================= the admin's Reports page =======================
+// The reads the page makes first. Run ahead of time (see app.js), they are in memory by the click; run by the page
+// itself, the reopens read goes alongside the others and not after them. Reports are read for the latest week only
+// (what opens first), and not when reports are off (the page then reads the weeks that have one).
+let warmedAt = 0;                                       // when the reports were last read ahead of time
+const WARM_FRESH_MS = 20000;                            // ahead of the click for longer than this: checked again behind the scenes
+async function firstReads(store) {
+  const [rounds, byRound, umpires, reopens] = await Promise.all([store.listRounds(), store.gamesByRound(), store.listUmpires(), store.listReopens().catch(() => [])]);
+  return { rounds, byRound, umpires, reopens };
+}
+export async function warmReports(store) {
+  const org = store.org, form = reportForm(org);
+  const { rounds, byRound } = await firstReads(store);
+  if (!form.enabled) return;
+  const weekStart = Number.isInteger(org && org.weekStart) ? org.weekStart : 1;
+  const wk = reportWeeks(appointedUmpires({ rounds, gamesByRound: byRound, allocOf: publishedAllocFor }), nowIn(orgZone(org)).date, weekStart)[0];
+  if (wk) await store.listReports(wk, addDays(wk, 6)).catch(() => {});
+  warmedAt = Date.now();
+}
+
 export async function viewReports(ctx) {
   const { store, S } = ctx;
   const form = reportForm(store.org);
@@ -44,7 +63,7 @@ export async function viewReports(ctx) {
     h('p', { class: 'muted small' }, 'Umpires are not being asked for new reports. The reports already sent are below.')),
     h('a', { class: 'btn su-btn su-btn-outline', href: '/settings/match-reports' }, 'Open settings'));
 
-  const [rounds, byRound, umpires] = await Promise.all([store.listRounds(), store.gamesByRound(), store.listUmpires()]);
+  const { rounds, byRound, umpires, reopens: firstReopens } = await firstReads(store);
   const lines = appointedUmpires({ rounds, gamesByRound: byRound, allocOf: publishedAllocFor });
   let weeks = reportWeeks(lines, today, weekStart);
   if (off && weeks.length) {                              // only the weeks that have a report in them
@@ -77,9 +96,8 @@ export async function viewReports(ctx) {
     }
     return cache.get(wk);
   };
-  let reopens = [];
+  let reopens = firstReopens;
   const loadReopens = async () => { try { reopens = await store.listReopens(); } catch { reopens = []; } };
-  await loadReopens();
   ctx.reportsReload = async () => { cache.clear(); await loadReopens(); return draw(); };
   async function draw() {
     const { list: reports, missing: tableMissing } = await reportsOf(ui.week);
@@ -160,6 +178,13 @@ export async function viewReports(ctx) {
     setChildren(cardEl, body);
   }
   await draw();
+  // Read ahead of the click a while ago: the page is shown at once, then checked against the database, and drawn again only if someone's report changed.
+  if (warmedAt && Date.now() - warmedAt > WARM_FRESH_MS && store.fromNetwork) {
+    const sig = () => JSON.stringify([(cache.get(ui.week) || {}).list, reopens]), was = sig();
+    store.fromNetwork(async () => { cache.clear(); await loadReopens(); await reportsOf(ui.week); })
+      .then(() => { if (root.isConnected && sig() !== was) return draw(); }).catch(() => { /* the page stays as shown */ });
+  }
+  warmedAt = 0;                                        // each read ahead of time is used (and checked) once
   return root;
 }
 
