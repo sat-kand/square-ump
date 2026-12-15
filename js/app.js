@@ -7,7 +7,7 @@ import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle,
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
 import { logo } from './brand.js';
-import { h, setChildren, spinner, toast, navigate, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal } from './ui.js';
+import { h, setChildren, spinner, toast, navigate, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal, keepBannerPhoto } from './ui.js';
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
 import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
@@ -525,7 +525,7 @@ async function renderPage(quiet) {
   // Only time gone by → checked behind the scenes, and a Refresh offered if another person changed it.
   if (kept && !bg && quiet !== true && kept.ver === startVer) {
     const wasFresh = main.dataset.path !== path;
-    if (sibling) main.classList.remove('enter');
+    if (sibling) { main.classList.remove('enter'); keepBannerPhoto(main, kept.view); }
     setChildren(main, kept.view); main.classList.remove('busy'); main.dataset.path = path; shownNow();
     if (wasFresh && !sibling) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
     if (isAppMode()) rememberTab(routePath(), S.isAdmin);
@@ -591,6 +591,7 @@ async function renderPage(quiet) {
     }
     return;
   }
+  if (sibling && view instanceof Node) keepBannerPhoto(main, view);
   if (sibling) main.classList.remove('enter');         // the old page's fade-in would play again on the new content
   setChildren(main, view);
   main.dataset.path = path;

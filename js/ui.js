@@ -205,6 +205,12 @@ export function pageBanner({ title, sub, photo, tabs, focus } = {}) {
     h('div', { class: 'su-banner-text' }, h('h1', {}, title), sub && h('p', {}, sub)), tabs);
 }
 
+// A page redrawn (or a sibling tab shown) keeps the photo already on screen, so the banner does not reload or flash.
+export function keepBannerPhoto(from, to) {
+  const was = from && from.querySelector && from.querySelector('.su-banner > img'), now = to && to.querySelector && to.querySelector('.su-banner > img');
+  if (was && now && was.getAttribute('src') === now.getAttribute('src') && was !== now) now.replaceWith(was);
+}
+
 // A heading over a run of cards, as "This Week" on Allocate: the name, a grey note beside it, a line under.
 export function sectionHead(title, note, cls = '') {
   return h('div', { class: ('section-head ' + cls).trim() }, h('h2', {}, title), note ? h('span', { class: 'muted' }, note) : null);

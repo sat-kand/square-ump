@@ -1,6 +1,6 @@
 // Screens for the appointments officer.
 
-import { h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, sectionHead } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, keepBannerPhoto, sectionHead } from './ui.js';
 import { ICONS } from './app-shell.js';
 import {
   fmtDay, fmtRange, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
@@ -878,7 +878,7 @@ export async function viewSeasonAvailability(ctx) {
   const NEXT = { none: 'yes', yes: 'no', no: 'none' };
   const openImport = () => popup('avail-import-pop', `Bulk upload ${compLabel(ui.comp)} availability`,
     availabilityImportCard({ store, season, comp: () => ui.comp, people: () => people, by: () => Object.values(by), reload, ui, bare: true }));
-  const draw = () => setChildren(wrap, build());
+  const draw = () => { const v = build(); keepBannerPhoto(wrap, v); setChildren(wrap, v); };
   const addDates = () => openAddDates({ store, season, comp: ui.comp, onSaved: again });
   const reload = async () => {
     const [us, list] = await Promise.all([store.listUmpires(), store.listAvailability(seasonId)]);
