@@ -13,7 +13,7 @@ import {
 // The Match Reports photo (a ball on a scorebook): on a phone, the crop keeps the ball in view.
 const REP_FOCUS = '90% 50%';
 // Wide enough for the week picker and every control along the banner's foot.
-const WEEK_IN_BANNER = matchMedia('(min-width: 1200px)');
+let WEEK_IN_BANNER = null;                               // made when the page first opens (the tests load this file without a window)
 const ui = { week: '', comps: [], rounds: [], statuses: [], mode: 'summary' };
 try { Object.assign(ui, JSON.parse(sessionStorage.getItem('tu-reports-ui') || '{}')); } catch { /* fresh */ }
 if (!Array.isArray(ui.comps)) ui.comps = []; if (!Array.isArray(ui.statuses)) ui.statuses = []; if (!Array.isArray(ui.rounds)) ui.rounds = [];
@@ -67,6 +67,7 @@ export async function viewReports(ctx) {
   const weekSlot = h('div', { class: 'rep-week-slot' }), weekRow = h('div', { class: 'rep-week-row' });
   let weekNav = null;
   const placeWeek = () => { if (!weekNav) return; const [to, from] = WEEK_IN_BANNER.matches ? [weekSlot, weekRow] : [weekRow, weekSlot]; setChildren(from); setChildren(to, weekNav); };
+  WEEK_IN_BANNER = WEEK_IN_BANNER || matchMedia('(min-width: 1200px)');
   WEEK_IN_BANNER.onchange = placeWeek;
   const cache = new Map();                              // each week's reports, read once while the page is open
   const reportsOf = async wk => {
