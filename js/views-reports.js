@@ -12,6 +12,8 @@ import {
 
 // The Match Reports photo (a ball on a scorebook): on a phone, the crop keeps the ball in view.
 const REP_FOCUS = '90% 50%';
+// Wide enough for the week picker and every control along the banner's foot.
+const WEEK_IN_BANNER = matchMedia('(min-width: 1200px)');
 const ui = { week: '', comps: [], rounds: [], statuses: [], mode: 'summary' };
 try { Object.assign(ui, JSON.parse(sessionStorage.getItem('tu-reports-ui') || '{}')); } catch { /* fresh */ }
 if (!Array.isArray(ui.comps)) ui.comps = []; if (!Array.isArray(ui.statuses)) ui.statuses = []; if (!Array.isArray(ui.rounds)) ui.rounds = [];
@@ -37,8 +39,7 @@ export async function viewReports(ctx) {
   const weekStart = Number.isInteger(store.org && store.org.weekStart) ? store.org.weekStart : 1;
   const off = !form.enabled;                              // off: no new reports are asked for, but the ones sent stay here
   // The photo banner is the page's header. Report Settings opens the questions in Settings (Full Admins, and admins who may handle reports); when reports are off the note below has its own button.
-  const banner = pageBanner({ title: 'Match Reports', photo: 'match-reports', focus: REP_FOCUS, sub: 'Who has sent their report, a week at a time' });
-  const settingsBtn = !off && can(S, 'reports') ? h('a', { class: 'btn su-btn su-btn-outline', href: '/settings/match-reports' }, 'Report Settings') : null;
+  const mayEdit = !off && can(S, 'reports');
   const offNote = off && h('section', { class: 'card rep-off-note' }, h('div', {}, h('strong', {}, 'Match Reports Are Off'),
     h('p', { class: 'muted small' }, 'Umpires are not being asked for new reports. The reports already sent are below.')),
     h('a', { class: 'btn su-btn su-btn-outline', href: '/settings/match-reports' }, 'Open settings'));
@@ -53,12 +54,20 @@ export async function viewReports(ctx) {
     weeks = weeks.filter(w => has.has(w));
   }
   if (!weeks.length) {
-    return h('div', { class: 'reports-page su-redesign' }, banner, offNote, h('section', { class: 'card su-empty-card' }, h('h2', {}, off ? 'No Reports Yet' : 'No Finished Games Yet'),
+    return h('div', { class: 'reports-page su-redesign' }, pageBanner({ title: 'Match Reports', photo: 'match-reports', focus: REP_FOCUS }), offNote, h('section', { class: 'card su-empty-card' }, h('h2', {}, off ? 'No Reports Yet' : 'No Finished Games Yet'),
       h('p', { class: 'muted' }, off ? 'Reports that umpires sent will show here, a week at a time.' : 'Reports show here, a week at a time, once a published round has been played.')));
   }
   if (!weeks.includes(ui.week)) ui.week = weeks[0];
   const uBy = new Map(umpires.map(u => [String(u.pid), u]));
   const root = h('div', { class: 'reports-page su-redesign' });
+  // The page's controls sit along the banner's foot (as Allocate's tabs do). The week picker joins them on wide screens
+  // and sits under the banner on narrower ones: there is one picker, moved as the window changes size.
+  const tools = h('div', { class: 'rep-bar' });
+  const banner = pageBanner({ title: 'Match Reports', photo: 'match-reports', focus: REP_FOCUS, tabs: tools });
+  const weekSlot = h('div', { class: 'rep-week-slot' }), weekRow = h('div', { class: 'rep-week-row' });
+  let weekNav = null;
+  const placeWeek = () => { if (!weekNav) return; const [to, from] = WEEK_IN_BANNER.matches ? [weekSlot, weekRow] : [weekRow, weekSlot]; setChildren(from); setChildren(to, weekNav); };
+  WEEK_IN_BANNER.onchange = placeWeek;
   const cache = new Map();                              // each week's reports, read once while the page is open
   const reportsOf = async wk => {
     if (!cache.has(wk)) {
@@ -107,7 +116,7 @@ export async function viewReports(ctx) {
         } }, glyph);
       return b;
     };
-    const nav = h('div', { class: 'rep-week' },
+    const nav = weekNav = h('div', { class: 'rep-week' },
       arrow('Earlier week', '\u2039', i < weeks.length - 1 ? weeks[i + 1] : null, 'No earlier weeks with games'),
       h('div', { class: 'rep-week-label' }, hint, h('strong', {}, weekLabel(ui.week))),
       arrow('Later week', '\u203a', i > 0 ? weeks[i - 1] : null, 'No later weeks with games'));
@@ -126,15 +135,28 @@ export async function viewReports(ctx) {
     const filterBtn = filterButton(nActive, openFilter);
 
     const missingEmails = off ? [] : [...new Set(inComp.filter(x => !x.rep && x.u && x.u.email).map(x => x.u.email))];
-    const mailBtn = isFullAdmin(ctx.S) && missingEmails.length > 0 && h('a', { class: 'btn su-btn su-btn-outline', href: `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Square Ump (My Appointments).\n\nThanks')}` }, `Email ${missingEmails.length} not submitted`);
+    const mailHref = `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Square Ump (My Appointments).\n\nThanks')}`;
+    const mayMail = isFullAdmin(ctx.S) && missingEmails.length > 0, mailLabel = `Email ${missingEmails.length} not submitted`;
+    const mailBtn = mayMail && h('a', { class: 'btn su-btn su-btn-outline rep-wide-only', href: mailHref }, mailLabel);
+    const settingsBtn = mayEdit && h('a', { class: 'btn su-btn su-btn-outline rep-wide-only', href: '/settings/match-reports' }, 'Report Settings');
+    // Phones: Email and Report Settings fold into one More button.
+    const moreBtn = (mayMail || mayEdit) && h('button', { type: 'button', class: 'btn su-btn su-btn-outline tools-more rep-narrow-only', 'aria-label': 'More actions', onclick: () => {
+      const p = popup('tools-menu', 'More', h('div', { class: 'menu-list' },
+        mayMail && h('a', { class: 'menu-item', href: mailHref, onclick: () => p.close() }, mailLabel),
+        mayEdit && h('a', { class: 'menu-item', href: '/settings/match-reports', onclick: () => p.close() }, 'Report Settings')));
+    } }, '\u22ef');
     const cols = detailColumns(form, reports);
 
     const body = !shown.length ? h('p', { class: 'muted rep-none' }, 'Nothing to show for this filter.')
       : detailed ? detailTable(shown, cols, x => showReport(ctx, x, form, today)) : summaryList(ctx, shown, form, today);
-    setChildren(root, banner, offNote,
-      tableMissing && h('p', { class: 'notice warn' }, 'The reports table is not set up in the database yet (migration 0011), so no reports can be sent or shown. Until then this shows who was appointed.'),
-      h('div', { class: 'rep-bar su-toolbar' }, nav, h('span', { class: 'tools-gap' }), mailBtn, toggle, filterBtn, settingsBtn),
-      h('div', { class: 'card rep-card' + (detailed ? ' wide' : '') }, body));
+    setChildren(tools, weekSlot, h('span', { class: 'tools-gap' }), toggle, filterBtn, mailBtn, settingsBtn, moreBtn);
+    placeWeek();
+    // The banner stays put between weeks (no photo reload); only what changes is drawn again.
+    if (!root.firstChild) setChildren(root, banner, offNote, h('div', { class: 'rep-notice' }), weekRow, h('div', { class: 'card rep-card' }));
+    setChildren(root.querySelector('.rep-notice'), tableMissing && h('p', { class: 'notice warn' }, 'The reports table is not set up in the database yet (migration 0011), so no reports can be sent or shown. Until then this shows who was appointed.'));
+    const cardEl = root.querySelector('.rep-card');
+    cardEl.classList.toggle('wide', detailed);
+    setChildren(cardEl, body);
   }
   await draw();
   return root;

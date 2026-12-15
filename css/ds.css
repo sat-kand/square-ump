@@ -350,18 +350,26 @@ button.su-tab { background: none; border-top: 0; border-left: 0; border-right: 0
 @media (max-width: 640px) { .su-search-wrap { flex: 1 1 5rem; } .avail-legend { gap: var(--su-space-2) var(--su-space-4); font-size: var(--su-text-sm); } }
 
 /* ---------- Match Reports ---------- */
-.reports-page.su-redesign .rep-bar { margin: var(--su-space-4) 0 var(--su-space-3); gap: var(--su-space-2) var(--su-space-3); }
+/* The controls run along the banner's foot, over the photo's light wash and the photo itself (white buttons). */
+.reports-page.su-redesign .su-banner .rep-bar { position: absolute; left: var(--su-content-pad); right: var(--su-content-pad); bottom: var(--su-space-3);
+  display: flex; align-items: center; gap: var(--su-space-2); flex-wrap: nowrap; justify-content: flex-start; margin: 0; }
 .reports-page.su-redesign .tools-gap { flex: 1 0 0; }
 .reports-page.su-redesign .su-btn { white-space: nowrap; }
+.reports-page.su-redesign .rep-week-slot:empty, .reports-page.su-redesign .rep-week-row:empty { display: none; }
+.reports-page.su-redesign .rep-week-row { margin: var(--su-space-4) 0 0; }
 .reports-page.su-redesign .rep-week { gap: var(--su-space-2); }
 .reports-page.su-redesign .rep-arrow { width: var(--su-control-h); padding: 0; font-size: 1.3rem; color: var(--su-blue); }
 .reports-page.su-redesign .rep-arrow.is-off { opacity: .45; cursor: default; }
 .reports-page.su-redesign .rep-arrow.is-off:hover { border-color: var(--su-line-strong); color: var(--su-blue); }
 .reports-page.su-redesign .rep-week-label { min-width: 12rem; }
 .reports-page.su-redesign .rep-week-label strong { font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); color: var(--su-blue-deep); }
-.reports-page.su-redesign .rep-dv { min-height: var(--su-control-h); font-size: var(--su-text-md); font-weight: var(--su-weight-semibold); color: var(--su-ink); }
+.reports-page.su-redesign .rep-dv { height: var(--su-control-h); min-height: 0; padding: 0 var(--su-space-3); border-radius: var(--su-radius); background: rgba(255, 255, 255, .94); box-shadow: var(--su-shadow-sm);
+  font-size: var(--su-text-md); font-weight: var(--su-weight-semibold); color: var(--su-ink); white-space: nowrap; }
 .reports-page.su-redesign .rep-dv input:checked + .rep-dv-track { background: var(--su-blue); }
 .reports-page.su-redesign .rep-dv input:focus-visible + .rep-dv-track { outline: none; box-shadow: var(--su-focus); }
+.reports-page.su-redesign .rep-narrow-only { display: none; }
+a.menu-item { display: block; color: var(--su-ink); text-decoration: none; }
+.reports-page.su-redesign .rep-card { margin-top: var(--su-space-4); }
 /* The list or table sits in one white card. */
 .reports-page.su-redesign .card, .reports-page.su-redesign .rep-card { background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow); }
 .reports-page.su-redesign .rep-card { padding: 0; overflow: hidden; }
@@ -390,22 +398,19 @@ button.su-tab { background: none; border-top: 0; border-left: 0; border-right: 0
 .reports-page.su-redesign .su-empty-card h2 { margin: 0 0 var(--su-space-2); color: var(--su-blue-deep); font-size: var(--su-text-lg); }
 .reports-page.su-redesign .su-empty-card p { margin: 0; }
 .reports-page.su-redesign .notice { margin: var(--su-space-4) 0 0; }
-@media (min-width: 640px) and (max-width: 1023px) {
-  /* Tablets: the week and Report Settings share the first row; the rest sit under them. */
-  .reports-page.su-redesign .rep-bar > * { order: 1; }
-  .reports-page.su-redesign .rep-bar > .rep-week, .reports-page.su-redesign .rep-bar > .tools-gap, .reports-page.su-redesign .rep-bar > a.su-btn:last-child { order: 0; }
-  .reports-page.su-redesign .rep-bar > .rep-dv { margin-left: auto; }
+/* Narrower screens: the week sits under the banner, the rest stays on it. Phones fold Email and Report Settings into More. */
+@media (max-width: 1199px) {
+  .reports-page.su-redesign .rep-week { width: 100%; max-width: 30rem; }
+  .reports-page.su-redesign .rep-week-label { flex: 1; min-width: 0; align-items: center; text-align: center; }
+}
+@media (max-width: 799px) {
+  .reports-page.su-redesign .rep-wide-only { display: none; }
+  .reports-page.su-redesign .rep-narrow-only { display: inline-flex; }
 }
 @media (max-width: 639px) {
-  /* Phones: the banner keeps just its title, as on the other pages. */
-  .reports-page.su-redesign .su-banner p { display: none; }
-  /* The week has a row to itself; then the switch and Filter; then the two links. */
-  .reports-page.su-redesign .rep-week { flex: 0 0 100%; justify-content: space-between; }
-  .reports-page.su-redesign .rep-arrow { flex: none; }
-  .reports-page.su-redesign .rep-week-label { flex: 1; min-width: 0; align-items: center; text-align: center; }
-  .reports-page.su-redesign .tools-gap { display: none; }
-  .reports-page.su-redesign .rep-dv { order: 1; margin-right: auto; }
-  .reports-page.su-redesign .rep-filter-btn { order: 2; }
-  .reports-page.su-redesign .rep-bar > a.su-btn { order: 3; flex: 1 1 auto; }
+  .reports-page.su-redesign .su-banner .rep-bar { bottom: var(--su-space-2); }
+  .reports-page.su-redesign .rep-week { max-width: none; }
+  .reports-page.su-redesign .rep-week-row { margin-top: var(--su-space-3); }
+  .reports-page.su-redesign .rep-card { margin-top: var(--su-space-3); }
   .reports-page.su-redesign .rep-row { padding: var(--su-space-3) var(--su-space-4); }
 }
