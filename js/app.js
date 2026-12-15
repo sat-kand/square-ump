@@ -150,7 +150,20 @@ function switchItems() {
 if (CONFIG.supabase && CONFIG.supabase.url) { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = new URL(CONFIG.supabase.url).origin; l.crossOrigin = ''; document.head.append(l); }   // start the connection to the database early
 // Warm the next page: pointing at (or touching) a menu link starts the reads that page makes first, so by the click they are in memory.
 const WARM = [[/^\/members$/, st => [st.listUmpires(), st.getSeason()]], [/^\/availability$/, st => [st.getSeason(), st.listUmpires()]],
-  [/^\/allocate$/, st => [st.listRounds(), st.getSeason()]], [/^\/reports$/, st => [warmReports(st)]], [/^\/(allocate\/)?past$/, st => [st.listRounds()]]];
+  [/^\/allocate$/, st => [st.listRounds(), st.getSeason()]], [/^\/reports$/, st => [warmReports(st)]], [/^\/(allocate\/)?past$/, st => [st.listRounds()]],
+  [/^\/settings(\/[a-z-]+)?$/, st => [st.listFixtureLists && st.listFixtureLists(), st.listOfficers && st.listOfficers()]]];
+// Pages that are tabs of one page (Allocate's Upcoming and Past, Settings' sections): moving between them swaps the
+// content in place, with no fade-in of the whole page (the banner stays as it is).
+const familyOf = p => /^\/settings(\/|$)/.test(p) ? 'settings' : /^\/(allocate(\/past)?|past)$/.test(p) ? 'allocate' : '';
+let settingsWarmFor = '';
+// Settings: the Availability Sheet reads every fixture, which took seconds the first time. Read once the page is up.
+function warmSettingsSoon() {
+  if (!S.user || !S.org || !S.isAdmin || !S.store || S.store.mode !== 'supabase' || !/^\/settings(\/|$)/.test(routePath())) return;
+  const key = `${S.user.email}|${S.org.id}`;
+  if (settingsWarmFor === key) return;
+  settingsWarmFor = key;
+  setTimeout(() => { for (const p of [S.store.listFixtureLists && S.store.listFixtureLists(), S.store.listOfficers && S.store.listOfficers()]) Promise.resolve(p).catch(() => {}); }, 300);
+}
 function warm(ev) {
   const a = ev.target.closest && ev.target.closest('a[href^="/"]');
   if (!a || !S.store || !S.isAdmin || S.store.mode !== 'supabase') return;
@@ -161,6 +174,7 @@ function warm(ev) {
 setupAppMode(() => render(true), async () => {
   if (!navigator.onLine) return;
   pages.clear(); if (S.store && S.store.refreshData) S.store.refreshData();
+  settingsWarmFor = '';
   reportsWarmFor = '';                                              // everything is read again: the reports too, once the page is drawn
   if (routePath() === '/allocate') S.pulledAt = Date.now();         // Allocate also fetches the fixtures from PlayHQ (not more often than every 2 minutes)
   if (S.user) await loadUser(S.user);
@@ -501,6 +515,7 @@ async function renderPage(quiet) {
   if (!bg) shownPath = null;
   // A member's page (and a person's own profile) is slow to build, so the last copy is shown at once when you come back
   // to it (another tab and back, say), then brought up to date behind the scenes. Nothing is kept once anything is saved.
+  const sibling = !!familyOf(path) && familyOf(path) === familyOf(main.dataset.path || '');
   const keepKey = isAppMode() && S.user && S.org && typeof S.store.dataVersion === 'number' && PAGE_KEEP.test(path) ? `${S.user.email}|${S.org.id}|${path}` : null;
   const startVer = S.store.dataVersion;
   const kept = keepKey && !(S.openNew && path === '/my') && pages.get(keepKey);     // Answer now: drawn fresh, with those groups open
@@ -511,7 +526,7 @@ async function renderPage(quiet) {
   if (kept && !bg && quiet !== true && kept.ver === startVer) {
     const wasFresh = main.dataset.path !== path;
     setChildren(main, kept.view); main.classList.remove('busy'); main.dataset.path = path; shownNow();
-    if (wasFresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
+    if (wasFresh && !sibling) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
     if (isAppMode()) rememberTab(routePath(), S.isAdmin);
     paintBar(); restoreScroll(path);
     checkNewDates();
@@ -552,7 +567,7 @@ async function renderPage(quiet) {
   }
   if (id !== renderId) return; // a newer navigation superseded this one
   if (view === undefined) return;                     // it went somewhere else instead
-  const fresh = main.dataset.path !== path;            // a new page fades in; redrawing the same page swaps in place
+  const fresh = main.dataset.path !== path && !sibling;            // a new page fades in; redrawing the same page swaps in place
   main.classList.remove('busy');
   // Umpires in the installed app: Sign out at the foot of the Profile tab (the top bar has no account button for them).
   if (isAppMode() && S.user && !S.isAdmin && path === '/profile' && view instanceof Node) view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut, switchTo: switchable().map(o => ({ name: o.name, onclick: () => chooseOrg(o.id) })) }));
@@ -584,7 +599,7 @@ async function renderPage(quiet) {
   restoreScroll(path);
   checkNewDates();
   if (isAppMode() && !launching) setTimeout(prewarmTabs, 400);       // the other tabs, made ready while the person looks at this one
-  warmReportsSoon();
+  warmReportsSoon(); warmSettingsSoon();
 }
 // Match Reports reads the most (every game, then the week's reports), so an officer's first visit waited the longest. Once the page
 // on screen is drawn, those reads are made quietly (once for each sign-in and association), so the tab opens at once. The list of
