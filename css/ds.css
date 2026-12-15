@@ -311,9 +311,9 @@ button.su-tab { background: none; border-top: 0; border-left: 0; border-right: 0
 .avail-page.su-redesign .page-tools input.su-search { width: 100%; height: var(--su-control-h); padding: 0 var(--su-space-3) 0 34px; border: 1px solid var(--su-line-strong); border-radius: var(--su-radius);
   background: var(--su-surface); font: inherit; font-size: var(--su-text-md); box-shadow: var(--su-shadow-sm); }
 .avail-page.su-redesign .page-tools input.su-search:focus { border-color: var(--su-blue); outline: none; box-shadow: var(--su-focus); }
-.avail-page.su-redesign .rep-filter-btn { height: var(--su-control-h); padding: 0 var(--su-space-4); border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); background: var(--su-surface);
+.avail-page.su-redesign .rep-filter-btn, .reports-page.su-redesign .rep-filter-btn { height: var(--su-control-h); padding: 0 var(--su-space-4); border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); background: var(--su-surface);
   color: var(--su-ink); font-size: var(--su-text-md); font-weight: var(--su-weight-semibold); box-shadow: var(--su-shadow-sm); }
-.avail-page.su-redesign .rep-filter-btn.on { border-color: var(--su-blue); color: var(--su-blue); }
+.avail-page.su-redesign .rep-filter-btn.on, .reports-page.su-redesign .rep-filter-btn.on { border-color: var(--su-blue); color: var(--su-blue); }
 .avail-page.su-redesign .tools-more { width: var(--su-control-h); padding: 0; font-size: 1.2rem; }
 /* The grid: a white card; names bold at the left, a soft box for every date. */
 .avail-page.su-redesign .season-card { background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow); }
@@ -348,3 +348,64 @@ button.su-tab { background: none; border-top: 0; border-left: 0; border-right: 0
 .avail-page.su-redesign .su-empty h2 { margin: 0 0 var(--su-space-2); color: var(--su-blue-deep); font-size: var(--su-text-lg); }
 .avail-page.su-redesign .su-empty p { margin: 0 0 var(--su-space-4); }
 @media (max-width: 640px) { .su-search-wrap { flex: 1 1 5rem; } .avail-legend { gap: var(--su-space-2) var(--su-space-4); font-size: var(--su-text-sm); } }
+
+/* ---------- Match Reports ---------- */
+.reports-page.su-redesign .rep-bar { margin: var(--su-space-4) 0 var(--su-space-3); gap: var(--su-space-2) var(--su-space-3); }
+.reports-page.su-redesign .tools-gap { flex: 1 0 0; }
+.reports-page.su-redesign .su-btn { white-space: nowrap; }
+.reports-page.su-redesign .rep-week { gap: var(--su-space-2); }
+.reports-page.su-redesign .rep-arrow { width: var(--su-control-h); padding: 0; font-size: 1.3rem; color: var(--su-blue); }
+.reports-page.su-redesign .rep-arrow.is-off { opacity: .45; cursor: default; }
+.reports-page.su-redesign .rep-arrow.is-off:hover { border-color: var(--su-line-strong); color: var(--su-blue); }
+.reports-page.su-redesign .rep-week-label { min-width: 12rem; }
+.reports-page.su-redesign .rep-week-label strong { font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); color: var(--su-blue-deep); }
+.reports-page.su-redesign .rep-dv { min-height: var(--su-control-h); font-size: var(--su-text-md); font-weight: var(--su-weight-semibold); color: var(--su-ink); }
+.reports-page.su-redesign .rep-dv input:checked + .rep-dv-track { background: var(--su-blue); }
+.reports-page.su-redesign .rep-dv input:focus-visible + .rep-dv-track { outline: none; box-shadow: var(--su-focus); }
+/* The list or table sits in one white card. */
+.reports-page.su-redesign .card, .reports-page.su-redesign .rep-card { background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow); }
+.reports-page.su-redesign .rep-card { padding: 0; overflow: hidden; }
+.reports-page.su-redesign .rep-list li + li { border-top: 1px solid #EEF2F7; }
+.reports-page.su-redesign .rep-row { padding: var(--su-space-3) var(--su-space-5); min-height: 56px; }
+.reports-page.su-redesign .rep-row:hover { background: var(--su-blue-50); }
+.reports-page.su-redesign .rep-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--su-blue); }
+.reports-page.su-redesign .rep-who strong { font-size: var(--su-text-base); color: var(--su-ink); }
+.reports-page.su-redesign .rep-who .muted { font-size: var(--su-text-sm); color: var(--su-muted); }
+.reports-page.su-redesign .rep-none { padding: var(--su-space-6); color: var(--su-muted); }
+/* Statuses are pills with words (and a tick or flag), as the design system's chips. */
+.rep-st.chip { height: 26px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: var(--su-radius-pill); font-size: var(--su-text-xs); font-weight: var(--su-weight-semibold); background: #F1F4F9; color: var(--su-ink-2); }
+.rep-st.chip.ok { background: var(--su-ok-50); color: var(--su-ok); }
+.rep-st.chip.warn { background: var(--su-warn-50); color: var(--su-warn); }
+.rep-st.chip.no { background: var(--su-bad-50); color: var(--su-bad); }
+/* The detailed table. */
+.reports-page.su-redesign .rep-table th { background: #F5F8FD; color: var(--su-muted); font-size: var(--su-text-xs); letter-spacing: .04em; border-bottom: 1px solid var(--su-line); }
+.reports-page.su-redesign .rep-table th.ans { background: var(--su-mint-50); color: var(--su-mint-ink); }
+.reports-page.su-redesign .rep-table td { border-bottom: 1px solid #EEF2F7; font-size: var(--su-text-md); }
+.reports-page.su-redesign .rep-table tbody tr:hover td { background: #F8FAFD; }
+.reports-page.su-redesign .rep-table tr.rep-tap:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--su-blue); }
+.reports-page.su-redesign .rep-table .stick { box-shadow: inset -1px 0 0 var(--su-line); }
+/* Notes and the empty state. */
+.reports-page.su-redesign .rep-off-note { margin: var(--su-space-4) 0 0; padding: var(--su-space-4) var(--su-space-5); }
+.reports-page.su-redesign .su-empty-card { margin-top: var(--su-space-5); padding: var(--su-space-6); }
+.reports-page.su-redesign .su-empty-card h2 { margin: 0 0 var(--su-space-2); color: var(--su-blue-deep); font-size: var(--su-text-lg); }
+.reports-page.su-redesign .su-empty-card p { margin: 0; }
+.reports-page.su-redesign .notice { margin: var(--su-space-4) 0 0; }
+@media (min-width: 640px) and (max-width: 1023px) {
+  /* Tablets: the week and Report Settings share the first row; the rest sit under them. */
+  .reports-page.su-redesign .rep-bar > * { order: 1; }
+  .reports-page.su-redesign .rep-bar > .rep-week, .reports-page.su-redesign .rep-bar > .tools-gap, .reports-page.su-redesign .rep-bar > a.su-btn:last-child { order: 0; }
+  .reports-page.su-redesign .rep-bar > .rep-dv { margin-left: auto; }
+}
+@media (max-width: 639px) {
+  /* Phones: the banner keeps just its title, as on the other pages. */
+  .reports-page.su-redesign .su-banner p { display: none; }
+  /* The week has a row to itself; then the switch and Filter; then the two links. */
+  .reports-page.su-redesign .rep-week { flex: 0 0 100%; justify-content: space-between; }
+  .reports-page.su-redesign .rep-arrow { flex: none; }
+  .reports-page.su-redesign .rep-week-label { flex: 1; min-width: 0; align-items: center; text-align: center; }
+  .reports-page.su-redesign .tools-gap { display: none; }
+  .reports-page.su-redesign .rep-dv { order: 1; margin-right: auto; }
+  .reports-page.su-redesign .rep-filter-btn { order: 2; }
+  .reports-page.su-redesign .rep-bar > a.su-btn { order: 3; flex: 1 1 auto; }
+  .reports-page.su-redesign .rep-row { padding: var(--su-space-3) var(--su-space-4); }
+}

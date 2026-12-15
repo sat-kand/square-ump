@@ -2,7 +2,7 @@
 // questions (picked from the question bank or written by the admin), and the umpire's own report after a game.
 
 import { isFullAdmin, can } from './perms.js';
-import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, filterPopup, filterButton , pageHead, sectionHead } from './ui.js';
+import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, filterPopup, filterButton , pageHead, pageBanner, sectionHead } from './ui.js';
 import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName } from './logic.js';
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
@@ -10,6 +10,8 @@ import {
   detailColumns, lastDayOf, firstDayOf, dueDate, isOverdue, dueText, gameTitle, reportKey, DEFAULT_QUESTIONS, GAME_FORMATS, optionsFor, isTwoDay,
 } from './reports.js';
 
+// The Match Reports photo (a ball on a scorebook): on a phone, the crop keeps the ball in view.
+const REP_FOCUS = '90% 50%';
 const ui = { week: '', comps: [], rounds: [], statuses: [], mode: 'summary' };
 try { Object.assign(ui, JSON.parse(sessionStorage.getItem('tu-reports-ui') || '{}')); } catch { /* fresh */ }
 if (!Array.isArray(ui.comps)) ui.comps = []; if (!Array.isArray(ui.statuses)) ui.statuses = []; if (!Array.isArray(ui.rounds)) ui.rounds = [];
@@ -34,12 +36,12 @@ export async function viewReports(ctx) {
   const today = nowIn(orgZone(store.org)).date;
   const weekStart = Number.isInteger(store.org && store.org.weekStart) ? store.org.weekStart : 1;
   const off = !form.enabled;                              // off: no new reports are asked for, but the ones sent stay here
-  // Report Settings opens the questions in Settings (Full Admins, and admins who may handle reports). When reports are off the note below has its own button.
-  const head = pageHead({ title: 'Match Reports', cls: 'rep-head',
-    actions: !off && can(S, 'reports') ? h('a', { class: 'btn small', href: '/settings/match-reports' }, 'Report Settings') : null });
+  // The photo banner is the page's header. Report Settings opens the questions in Settings (Full Admins, and admins who may handle reports); when reports are off the note below has its own button.
+  const banner = pageBanner({ title: 'Match Reports', photo: 'match-reports', focus: REP_FOCUS, sub: 'Who has sent their report, a week at a time' });
+  const settingsBtn = !off && can(S, 'reports') ? h('a', { class: 'btn su-btn su-btn-outline', href: '/settings/match-reports' }, 'Report Settings') : null;
   const offNote = off && h('section', { class: 'card rep-off-note' }, h('div', {}, h('strong', {}, 'Match Reports Are Off'),
     h('p', { class: 'muted small' }, 'Umpires are not being asked for new reports. The reports already sent are below.')),
-    h('a', { class: 'btn small', href: '/settings/match-reports' }, 'Open settings'));
+    h('a', { class: 'btn su-btn su-btn-outline', href: '/settings/match-reports' }, 'Open settings'));
 
   const [rounds, byRound, umpires] = await Promise.all([store.listRounds(), store.gamesByRound(), store.listUmpires()]);
   const lines = appointedUmpires({ rounds, gamesByRound: byRound, allocOf: publishedAllocFor });
@@ -51,12 +53,12 @@ export async function viewReports(ctx) {
     weeks = weeks.filter(w => has.has(w));
   }
   if (!weeks.length) {
-    return h('div', { class: 'reports-page' }, head, offNote, h('section', { class: 'card' }, h('h2', {}, off ? 'No Reports Yet' : 'No Finished Games Yet'),
+    return h('div', { class: 'reports-page su-redesign' }, banner, offNote, h('section', { class: 'card su-empty-card' }, h('h2', {}, off ? 'No Reports Yet' : 'No Finished Games Yet'),
       h('p', { class: 'muted' }, off ? 'Reports that umpires sent will show here, a week at a time.' : 'Reports show here, a week at a time, once a published round has been played.')));
   }
   if (!weeks.includes(ui.week)) ui.week = weeks[0];
   const uBy = new Map(umpires.map(u => [String(u.pid), u]));
-  const root = h('div', { class: 'reports-page' });
+  const root = h('div', { class: 'reports-page su-redesign' });
   const cache = new Map();                              // each week's reports, read once while the page is open
   const reportsOf = async wk => {
     if (!cache.has(wk)) {
@@ -98,7 +100,7 @@ export async function viewReports(ctx) {
     const i = weeks.indexOf(ui.week);
     const hint = h('span', { class: 'muted small rep-week-hint' }, i === 0 ? 'Latest Week' : 'Week');
     const arrow = (label, glyph, to, none) => {
-      const b = h('button', { type: 'button', class: 'btn rep-arrow' + (to == null ? ' is-off' : ''), 'aria-label': label, 'aria-disabled': to == null ? 'true' : null, title: to == null ? null : label,
+      const b = h('button', { type: 'button', class: 'btn su-btn su-btn-outline rep-arrow' + (to == null ? ' is-off' : ''), 'aria-label': label, 'aria-disabled': to == null ? 'true' : null, title: to == null ? null : label,
         onclick: () => {
           if (to == null) return;                          // nothing there: no response
           ui.week = to; redraw();
@@ -124,15 +126,14 @@ export async function viewReports(ctx) {
     const filterBtn = filterButton(nActive, openFilter);
 
     const missingEmails = off ? [] : [...new Set(inComp.filter(x => !x.rep && x.u && x.u.email).map(x => x.u.email))];
-    const mailBtn = isFullAdmin(ctx.S) && missingEmails.length > 0 && h('a', { class: 'btn small', href: `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Square Ump (My Appointments).\n\nThanks')}` }, `Email ${missingEmails.length} not submitted`);
+    const mailBtn = isFullAdmin(ctx.S) && missingEmails.length > 0 && h('a', { class: 'btn su-btn su-btn-outline', href: `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Square Ump (My Appointments).\n\nThanks')}` }, `Email ${missingEmails.length} not submitted`);
     const cols = detailColumns(form, reports);
 
     const body = !shown.length ? h('p', { class: 'muted rep-none' }, 'Nothing to show for this filter.')
       : detailed ? detailTable(shown, cols, x => showReport(ctx, x, form, today)) : summaryList(ctx, shown, form, today);
-    setChildren(root, head, offNote,
+    setChildren(root, banner, offNote,
       tableMissing && h('p', { class: 'notice warn' }, 'The reports table is not set up in the database yet (migration 0011), so no reports can be sent or shown. Until then this shows who was appointed.'),
-      h('div', { class: 'rep-bar' }, nav, filterBtn),
-      h('div', { class: 'rep-tools' }, mailBtn || h('span', {}), toggle),
+      h('div', { class: 'rep-bar su-toolbar' }, nav, h('span', { class: 'tools-gap' }), mailBtn, toggle, filterBtn, settingsBtn),
       h('div', { class: 'card rep-card' + (detailed ? ' wide' : '') }, body));
   }
   await draw();
