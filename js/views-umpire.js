@@ -955,7 +955,7 @@ async function appointmentsPage(ctx, host) {
   try { await otherOrgCards(ctx, S.user.email, todayLocal(), host); } catch (e) { console.warn('appointments in other associations', e); }   // their games there too; the cards stay on My Availability
   host.render();
   // Games played that want a match report from them (and the ones sent in the last few days), above the games to come. Older ones are on the Matches tab of Statistics.
-  // A game whose report has opened is only there, not also under Coming Up.
+  // A game whose report has opened is only there, not also under Upcoming Appointments.
   let reports = null;
   const started = new Set();
   let meetings = null;
