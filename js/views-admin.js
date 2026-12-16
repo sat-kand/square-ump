@@ -616,13 +616,8 @@ export async function viewBoard(ctx, rid) {
     // Publishing is a button, not a tick box, so the state is always readable:
     // never published → Publish; published and current → Published <when>; changed since → Re-publish.
     const pub = publishState(B.round);
-    // The button says what it does and, under it, what umpires can see now.
-    const label = (main, sub) => [h('span', { class: 'pub-main-text' }, main), h('span', { class: 'pub-sub' }, sub)];
-    const NOT_YET = 'Not published to umpires yet';
-    const WHEN = pub.label.replace(/^Published\s*/, '');
-    const SUB = pub.key === 'live' ? ('Published ' + WHEN).trim() : pub.key === 'stale' ? 'Changes not published yet' : NOT_YET;
     const publishBtn = h('button', { class: 'btn pub-main ' + (pub.key === 'live' ? '' : 'primary'), type: 'button', title: pub.label },
-      ...(pub.key === 'stale' ? label('Re-publish', 'Changes not published yet') : pub.key === 'live' ? label('Published to umpires', WHEN) : label('Publish', NOT_YET)));
+      pub.key === 'stale' ? 'Re-publish' : pub.key === 'live' ? pub.label : 'Publish');
     publishBtn.disabled = pub.key === 'live';
     publishBtn.onclick = busy(publishBtn, guard(async () => {
       publishBtn.textContent = pub.key === 'stale' ? 'Re-publishing…' : 'Publishing…';      // the tap shows at once
@@ -637,7 +632,7 @@ export async function viewBoard(ctx, rid) {
         + (left > 0 ? ` (${left} place${left === 1 ? '' : 's'} still empty)` : ''), 'ok');
       draw();
     }));
-    const draftBtn = h('button', { class: 'btn pub-main primary', type: 'button', title: 'Save these changes so other admins can see them. Umpires only see them once published.' }, ...label('Save for review', SUB));
+    const draftBtn = h('button', { class: 'btn pub-main primary', type: 'button', title: 'Save these changes so other admins can see them. Umpires only see them once published.' }, 'Save for review');
     draftBtn.onclick = busy(draftBtn, guard(async () => {
       const n = await saveDraft();
       await reloadFromCloud();
@@ -646,13 +641,16 @@ export async function viewBoard(ctx, rid) {
       draw();
     }));
     // Saved and nothing changed since (an admin who cannot publish): the button says it is done, so no action looks waiting.
-    const isSaved = !unsaved() && !!B.round.draftSavedAt && !mayPublish;
+    const isSaved = !unsaved() && !!B.round.draftSavedAt && !mayPublish && pub.key !== 'live';
     if (isSaved) {
-      draftBtn.replaceChildren(...label('\u2713 Saved for review', SUB));
+      draftBtn.textContent = '\u2713 Saved for review';
       draftBtn.classList.remove('primary');
       draftBtn.disabled = true;
       draftBtn.title = 'Saved. Other admins can see it. An admin who can publish sends it to umpires.';
     }
+    // What umpires can see, beside the button. Once published the button itself says so (Published <when>).
+    const pubStatus = pub.key === 'live' ? null
+      : h('span', { class: 'chip pub-status' + (pub.key === 'stale' ? ' warn' : '') }, pub.key === 'stale' ? 'Changes Not Published Yet' : 'Not Published to Umpires Yet');
     const unpublishBtn = h('button', { class: 'link', type: 'button' }, 'Unpublish');
     unpublishBtn.onclick = guard(async () => {
       if (!await ask('Hide these allocations from umpires again?', { ok: 'Unpublish', danger: true })) return;
@@ -744,8 +742,8 @@ export async function viewBoard(ctx, rid) {
         h('div', { class: 'actions' }, gradesBtn, clearBtn),
         // Two steps, one button at a time: with changes only on this device it is Save for review (other admins can then see them);
         // once they are saved it turns into Publish / Re-publish (umpires see them), or says when it was published.
-        h('div', { class: 'publish' }, (unsaved() || (!B.round.published && !B.round.draftSavedAt) || !mayPublish) ? draftBtn : publishBtn, mayPublish && B.round.published && unpublishBtn,
-          ),
+        h('div', { class: 'publish' }, (unsaved() || (!B.round.published && !B.round.draftSavedAt) || (!mayPublish && pub.key !== 'live')) ? draftBtn : publishBtn, mayPublish && B.round.published && unpublishBtn,
+          pubStatus),
         h('div', { class: 'fills' },
           fillRow(st.filled, st.needed, ` of ${st.needed} slots filled`),
           pools.map(p => fillRow(p.n, p.of, ` of ${p.of} Available Umpires Allocated${p.label ? ' · ' + p.label : ''}`, p)))),
