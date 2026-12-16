@@ -57,9 +57,9 @@ export class RoundPage extends AppShell {
     await expect(this.slotPicker(label)).toHaveValue(pid);
   }
 
-  /** Press Save and wait until the board offers Publish (or Re-publish): the changes are saved for other admins. */
+  /** Press Save for review and wait until the board offers Publish (or Re-publish): the changes are saved for other admins. */
   async save(): Promise<void> {
-    await expect(this.mainButton).toHaveText('Save');
+    await expect(this.mainButton).toHaveText('Save for review');
     await this.mainButton.click();
     await expect(this.toast).toContainText('Saved');
     await expect(this.mainButton).toHaveText(/^(Publish|Re-publish)$/);

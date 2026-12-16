@@ -632,12 +632,12 @@ export async function viewBoard(ctx, rid) {
         + (left > 0 ? ` (${left} place${left === 1 ? '' : 's'} still empty)` : ''), 'ok');
       draw();
     }));
-    const draftBtn = h('button', { class: 'btn pub-main primary', type: 'button', title: 'Save these changes so other admins can see them. Umpires only see them once published.' }, 'Save');
+    const draftBtn = h('button', { class: 'btn pub-main primary', type: 'button', title: 'Save these changes so other admins can see them. Umpires only see them once published.' }, 'Save for review');
     draftBtn.onclick = busy(draftBtn, guard(async () => {
       const n = await saveDraft();
       await reloadFromCloud();
       if (!B.round.draftSavedAt) { const patch = { draftSavedAt: new Date().toISOString() }; Object.assign(B.round, patch); await store.saveRound({ id: rid, ...patch }); }
-      toast('Saved: other admins can see it. Umpires will not until you publish.', 'ok');
+      toast('Saved for review: other admins can see it. Umpires will not until it is published.', 'ok');
       draw();
     }));
     const unpublishBtn = h('button', { class: 'link', type: 'button' }, 'Unpublish');
@@ -723,16 +723,20 @@ export async function viewBoard(ctx, rid) {
       p && p.todo.length ? { role: 'button', tabindex: '0', onclick: () => showTodo(p), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showTodo(p); } } } : {}),
       h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('span', { style: `width:${of ? Math.round(100 * n / of) : 0}%` })),
       h('span', {}, h('strong', {}, String(n)), text));
+    // What umpires can see, always in view: the chip next to the buttons.
+    const pubStatus = pub.key === 'live' ? h('span', { class: 'chip ok pub-status' }, 'Published to Umpires')
+      : pub.key === 'stale' ? h('span', { class: 'chip warn pub-status' }, 'Changes Not Published Yet')
+      : h('span', { class: 'chip pub-status' }, 'Not Published to Umpires Yet');
     const openOf = s => s.games.reduce((n, g) => n + (g.removed ? 0 : g.days.reduce((m, d) => m + allocFor(g, d.date).filter(a => !a).length, 0)), 0);
     return [
       pageHead({ back: { href: '/allocate', label: 'Allocate' }, title: roundHeading(B.round), sub: fmtRange(B.round.dates), cls: 'board-head' }),
       tabs(rid, '', isFullAdmin(ctx.S)),
       h('div', { class: 'board-tools' },
         h('div', { class: 'actions' }, gradesBtn, clearBtn),
-        // Two steps, one button at a time: with changes only on this device it is Save (other admins can then see them);
+        // Two steps, one button at a time: with changes only on this device it is Save for review (other admins can then see them);
         // once they are saved it turns into Publish / Re-publish (umpires see them), or says when it was published.
         h('div', { class: 'publish' }, (unsaved() || (!B.round.published && !B.round.draftSavedAt) || !mayPublish) ? draftBtn : publishBtn, mayPublish && B.round.published && unpublishBtn,
-          !mayPublish && !unsaved() && B.round.draftSavedAt && publishState(B.round).key !== 'live' && h('span', { class: 'muted small no-publish' }, 'Saved. An admin who can publish sends it to umpires.')),
+          pubStatus),
         h('div', { class: 'fills' },
           fillRow(st.filled, st.needed, ` of ${st.needed} slots filled`),
           pools.map(p => fillRow(p.n, p.of, ` of ${p.of} Available Umpires Allocated${p.label ? ' · ' + p.label : ''}`, p)))),

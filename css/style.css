@@ -1626,7 +1626,6 @@ div.admin-row { cursor: default; }
 .admin-pop .perm-full { border-bottom: 1px solid var(--line); padding-bottom: .7rem; margin-bottom: .2rem; }
 .admin-pop-btns { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1rem; }
 .admin-pop-btns .btn { flex: 1 1 8rem; }
-.no-publish { display: block; margin-top: .3rem; }
 
 /* The footer stays below the screen while a page loads, so it never shows up top and then jumps down */
 main#app { min-height: 100vh; min-height: 100dvh; }
