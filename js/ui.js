@@ -207,8 +207,10 @@ export function pageBanner({ title, sub, photo, tabs, focus } = {}) {
 
 // A page without a photo: on a wide screen its title sits in a blue bar at the top, in place of the white bar (the account
 // menu sits on it); on a phone the title is on the page as usual.
-export function titleBar(title) {
-  return [h('div', { class: 'su-bluebar' }, h('h1', {}, title)), pageHead({ title })];
+// Takes a title, or pageHead's options (a page with buttons keeps them under the bar).
+export function titleBar(opts) {
+  const o = typeof opts === 'string' ? { title: opts } : opts;
+  return [h('div', { class: 'su-bluebar' }, h('h1', {}, o.title)), pageHead(o)];
 }
 
 // A page redrawn (or a sibling tab shown) keeps the photo already on screen, so the banner does not reload or flash.

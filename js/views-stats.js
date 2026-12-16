@@ -2,7 +2,7 @@
 // because the game has started), across every association they are a member of. Three tabs (Season, Matches, Career) and a filter by season, association and grade.
 // Only what Square Ump recorded counts: games before an association started using it are not known.
 
-import { h, setChildren, todayLocal, pageHead, popup } from './ui.js';
+import { h, setChildren, todayLocal, titleBar, popup } from './ui.js';
 import { gradeShort, publishedAllocFor, gameCount } from './logic.js';
 import { loadReportStates, reportBadge } from './views-reports.js';
 import { reportOpen, nowIn, orgZone } from './reports.js';
@@ -155,7 +155,7 @@ export async function viewStats(ctx) {
         !season && bars('Games by Season', count(list, g => g.season).sort((a, b) => b[0].localeCompare(a[0]))),
         h('p', { class: 'muted small' }, 'Counts games from when your association started using Square Ump.')];
     }
-    setChildren(root, pageHead({ title: 'Statistics' }),
+    setChildren(root, ...titleBar('Statistics'),
       h('div', { class: 'stats-tabs', role: 'tablist' }, tab('season', 'Season'), tab('matches', 'Matches'), tab('career', 'Career')),
       games.length ? bar : null, body);
   };

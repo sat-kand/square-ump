@@ -158,7 +158,7 @@ export async function viewProfile(ctx) {
   const provider = providerInput(existing?.accreditationProvider || '');
   // Signing up asks only for what is needed (a name); the rest is added later from the profile.
   const btn = h('button', { class: 'btn primary', type: 'submit' }, existing ? 'Save' : 'Apply');
-  return h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
+  const form = h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
     e.preventDefault();
     const names = { firstName: first.value.trim(), lastName: last.value.trim(), name: fullName(first.value, last.value) };
     await store.saveUmpire(existing
@@ -169,7 +169,7 @@ export async function viewProfile(ctx) {
     toast('Details saved');
     go(existing ? '/profile' : S.isAdmin ? '/my' : '/');
   }) },
-  h('h1', {}, existing ? 'Your Details' : 'Welcome'),
+  !existing && h('h1', {}, 'Welcome'),
   !existing && h('p', { class: 'muted' }, `Apply to join ${(store.org && store.org.name) || 'the association'}. You can add the rest of your details later from your profile.`),
   h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
   existing && [h('label', {}, 'Date of Birth', dob),
@@ -178,11 +178,13 @@ export async function viewProfile(ctx) {
   h('div', { class: 'two-up' }, h('label', {}, 'Umpire Accreditation Number', accreditation), h('label', {}, 'Accreditation Provider', provider)),
   h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to your association.')],
   h('p', {}, btn, ' ', existing && h('a', { class: 'btn', href: '/profile' }, 'Cancel')));
+  // Changing their details: the title in the bar, as on the other pages of their own. Signing up: the form alone.
+  return existing ? h('div', { class: 'narrow-page' }, ...titleBar('Edit My Details'), form) : form;
 }
 
 // The umpire's one and only page: upcoming appointments (if any) and the
 // season's availability, answered with two buttons per day and one Save.
-const availTitle = () => pageHead({ title: 'My Availability', cls: 'avail-title' });
+const availTitle = () => titleBar({ title: 'My Availability', cls: 'avail-title' });
 
 // One "My Appointments" list for every association the umpire is in, soonest first. Each association adds its
 // own games (main = the open association, extra = the others); with more than one, each game says whose it is.
@@ -204,6 +206,9 @@ function apptHost() {
     // Where it goes when the page has no list of its own yet: above "My Availability".
     place(root) {
       if (head.isConnected) return;
+      // Under the title bar, which always stays at the top.
+      const bar = root.querySelector(':scope > .su-bluebar + .page-head');
+      if (bar) { bar.after(head, list); return; }
       const at = root.querySelector(':scope > .page-head, :scope > section');
       if (at) at.before(head, list); else root.append(head, list);
     } };
@@ -242,7 +247,7 @@ export async function viewMy(ctx, mode = 'availability') {
   if (status === 'applied' && joinSettings(store.org).membershipRequired) {
     if (mode === 'appointments') return appointmentsPage(ctx, apptHost());
     const card = pendingCard(ctx, u);
-    root.append(availTitle(), card);
+    root.append(...availTitle(), card);
     await placeOtherOrgs(ctx, root, card, u.email, undefined, null);
     return root;
   }
@@ -499,7 +504,7 @@ export async function viewMy(ctx, mode = 'availability') {
     const card = h('section', { class: 'card avail-card' },
       h('div', { class: 'avail-head' }, h('h2', {}, orgName)),
       h('p', { class: 'muted' }, 'No dates to answer yet.'));
-    root.append(availTitle(), card);
+    root.append(...availTitle(), card);
     await placeOtherOrgs(ctx, root, card, u.email, undefined, null);
     return root;
   }
@@ -690,7 +695,7 @@ export async function viewMy(ctx, mode = 'availability') {
   const mineCard = h('section', { class: 'card avail-card' },
     h('div', { class: 'avail-head head-status' }, h('h2', {}, orgName), standingChip({ officer: !!(ctx.S && ctx.S.isAdmin), u: ctx.S && ctx.S.umpire }, store.org)),
     groupCards.length ? h('ul', { class: 'plain group-list' }, groupCards.map(g => g.el), playerCard) : h('p', { class: 'muted' }, COMPS.some(c => c.closed) ? 'No availabilities are open yet. Your association will open them when the dates are ready.' : 'No dates to answer yet.'));
-  root.append(availTitle(), mineCard);
+  root.append(...availTitle(), mineCard);
   await placeOtherOrgs(ctx, root, mineCard, u.email, undefined, null);
   if (openNew) setTimeout(() => { const g = root.querySelector('.comp-section.from-answer'); if (!g || !g.scrollIntoView) return;
     const tag = [...g.querySelectorAll('.date-new')].find(t => !t.hidden);      // the first date waiting for an answer

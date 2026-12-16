@@ -4,7 +4,7 @@
 // except one card: memberships with other associations. That card shows only the membership itself
 // (association, type, active or not, since when), never another association's availability or games.
 
-import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask , pageHead, sectionHead } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask , pageHead, titleBar, sectionHead } from './ui.js';
 import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, isActiveUmpire, seasonStartOf, joinSettings } from './logic.js';
 import { feeFor, money, membershipTypes } from './views-org.js';
 import { myAssociationsList } from './views-join.js';
@@ -203,7 +203,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
 
   const meetingsCard = self ? null : await memberMeetingsCard(ctx, u);         // only with the meetings feature on, for admins with Meetings
   return h('div', { class: 'member-profile' },
-    self ? pageHead({ title: u.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') })
+    self ? titleBar({ title: u.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') })
       : pageHead({ back: manage ? { href: '/members', label: 'Members' } : can(ctx.S, 'availability') ? { href: '/availability', label: 'Availabilities' } : { href: '/allocate', label: 'Allocate' }, title: u.name || `${n.firstName} ${n.lastName}` }),
 
     h('div', { class: 'stats' },
@@ -310,7 +310,7 @@ export async function viewMyProfile(ctx) {
   const details = new Map(sections.filter(Boolean).map(d => [d.orgId, d]));
   const assocList = await myAssociationsList(ctx, details).catch(e => { console.warn('associations', e); return null; });
   return h('div', { class: 'member-profile' },
-    pageHead({ title: me.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') }),
+    ...titleBar({ title: me.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') }),
     h('section', { class: 'card' }, h('h2', {}, 'My Details'),
       row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', me.email), row('Mobile', phoneFrom(me.phone)),
       row('Date of Birth', fmtLong(me.dob)), row('Address', me.address),
@@ -336,7 +336,7 @@ export async function viewPersonProfile(ctx) {
     const row = (label, value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, value || '—'));
     if (!editing) {
       setChildren(root,
-        pageHead({ title: p.name || `${n.firstName} ${n.lastName}`.trim() || 'My Details',
+        ...titleBar({ title: p.name || `${n.firstName} ${n.lastName}`.trim() || 'My Details',
           actions: h('button', { class: 'btn primary', type: 'button', onclick: () => { editing = true; draw(); } }, 'Edit my details') }),
         h('section', { class: 'card' }, h('h2', {}, 'My Details'),
           row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', email), row('Mobile', phoneFrom(p.phone)),
@@ -353,7 +353,7 @@ export async function viewPersonProfile(ctx) {
     const last = h('input', { required: true, ...NAME_RULE, value: n.lastName, autocomplete: 'family-name' });
     const inputs = FIELDS.map(([k, label, type]) => [k, label, (k === 'accreditationProvider' ? providerInput(p[k] || '') : h('input', { type, value: p[k] || '', placeholder: 'Optional' }))]);
     const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
-    setChildren(root, pageHead({ title: 'Edit My Details' }), h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
+    setChildren(root, ...titleBar('Edit My Details'), h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
       e.preventDefault();
       const next = { email, firstName: first.value.trim(), lastName: last.value.trim(), name: `${first.value.trim()} ${last.value.trim()}`.trim() };
       for (const [k, , el] of inputs) next[k] = el.value.trim();

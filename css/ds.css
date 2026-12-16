@@ -434,10 +434,20 @@ a.menu-item { display: block; color: var(--su-ink); text-decoration: none; }
   html.has-side .su-bluebar { display: flex; align-items: center; min-height: var(--su-top-h); padding: 0 var(--su-content-pad); background: var(--su-blue);
     margin: calc(-1 * var(--su-content-pad-top)) calc(-1 * var(--su-content-pad)) var(--su-space-4); }
   html.has-side .su-bluebar h1 { margin: 0; color: #fff; font-size: var(--su-text-2xl); font-weight: var(--su-weight-heavy); letter-spacing: -.01em; }
-  html.has-side .su-bluebar + .page-head { display: none; }
+  html.has-side .su-bluebar + .page-head:not(:has(.page-actions)) { display: none; }
+  html.has-side .su-bluebar + .page-head .page-title { display: none; }
+  html.has-side .su-bluebar + .page-head:has(.page-actions) { justify-content: flex-end; }
 }
 
-/* ---------- My Appointments ---------- */
-.appts-page.su-redesign .card { background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm); }
-.appts-page.su-redesign .card h2 { color: var(--su-blue-deep); }
+/* ---------- Umpire pages (My Appointments, My Availability, Profile, Statistics): no photo, the blue title bar ---------- */
+.avail-page:not(.su-redesign) .card, .member-profile .card, .stats-page .card, .appts-page.su-redesign .card { background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm); }
+.avail-page:not(.su-redesign) .card h2, .member-profile .card h2, .stats-page .card h2, .appts-page.su-redesign .card h2 { color: var(--su-blue-deep); }
 .appts-page.su-redesign .section-head h2 { font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); color: var(--su-ink); }
+@media (min-width: 1024px) {
+  html.has-side .stats-page { max-width: none; margin: 0; }
+  html.has-side .stats-page > :not(.su-bluebar):not(.page-head) { max-width: 640px; margin-left: auto; margin-right: auto; }
+}
+@media (min-width: 1024px) {
+  html.has-side .narrow-page:has(> .su-bluebar) { max-width: none; }
+  html.has-side .narrow-page:has(> .su-bluebar) > .card.narrow { max-width: 720px; }
+}
