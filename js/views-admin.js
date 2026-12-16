@@ -859,6 +859,7 @@ export async function viewAvailabilityOverview(ctx, rid) {
 
 // The Availabilities photo (an umpire's hat on the grass): on a phone, the crop keeps the hat in view.
 const AVAIL_FOCUS = '100% 50%';
+let stayOnComp = null;                 // the group an officer added dates to: the page opens on it when it is drawn again
 export async function viewSeasonAvailability(ctx) {
   const mayEmail = isFullAdmin(ctx.S);                // emailing members is for Full Admins only
   const { store } = ctx;
@@ -882,15 +883,17 @@ export async function viewSeasonAvailability(ctx) {
   let people = umpires.slice().sort((a, b) => Number(canUmpire(b)) - Number(canUmpire(a)) || compareMembers(a, b));
   const members = () => people.filter(canUmpire);
   const comps = COMPS.filter(c => season.calendar.some(e => (e.comp || firstGroup()) === c.key));
+  const want = stayOnComp; stayOnComp = null;         // used once
   const wrap = h('div', { class: 'avail-page su-redesign' });
-  const ui = { comp: comps[0].key, past: false, q: '', on: null, ans: [], mem: [], sort: null };   // on = only umpires available that date; ans/mem = Filter choices
+  const ui = { comp: (comps.find(c => c.key === want) || comps[0]).key, past: false, q: '', on: null, ans: [], mem: [], sort: null };   // on = only umpires available that date; ans/mem = Filter choices
   const ICON = { yes: '\u2713', no: '\u2717', none: '' };
   const KLASS = { yes: 'ok', no: 'no', none: 'none' };
   const NEXT = { none: 'yes', yes: 'no', no: 'none' };
   const openImport = () => popup('avail-import-pop', `Bulk upload ${compLabel(ui.comp)} availability`,
     availabilityImportCard({ store, season, comp: () => ui.comp, people: () => people, by: () => Object.values(by), reload, ui, bare: true }));
   const draw = () => { const v = h('div', {}, build()); keepBannerPhoto(wrap, v); wrap.replaceChildren(...v.childNodes); };
-  const addDates = () => openAddDates({ store, season, comp: ui.comp, onSaved: again });
+  // After adding dates the page is drawn again: it opens on the group the dates were added to, not the first.
+  const addDates = () => openAddDates({ store, season, comp: ui.comp, onSaved: () => { stayOnComp = ui.comp; again(); } });
   const reload = async () => {
     const [us, list] = await Promise.all([store.listUmpires(), store.listAvailability(seasonId)]);
     people = us.slice().sort((a, b) => Number(canUmpire(b)) - Number(canUmpire(a)) || compareMembers(a, b));
@@ -1038,13 +1041,6 @@ export async function viewSeasonAvailability(ctx) {
               dates.map(d => cell(u, d)))),
               !rows.length && h('tr', {}, h('td', { class: 'muted', colspan: 2 }, 'Nobody matches'), dates.map(() => h('td', {})))))),
         ),
-      // The key to the boxes, then how the grid works.
-      dates.length > 0 && h('div', { class: 'avail-legend' },
-        h('span', {}, h('i', { class: 'lg ok', 'aria-hidden': 'true' }, '\u2713'), 'Available'),
-        h('span', {}, h('i', { class: 'lg no', 'aria-hidden': 'true' }, '\u2717'), 'Not available'),
-        h('span', {}, h('i', { class: 'lg none', 'aria-hidden': 'true' }), 'Blank (no answer)'),
-        h('span', {}, h('i', { class: 'lg set', 'aria-hidden': 'true' }), 'Set by an officer')),
-      h('p', { class: 'grid-hint' }, 'Tap a box to change it: available, then not available, then blank. Tap a date to sort by who is free that day, or a name to open their profile.'),
     ];
   }
   draw();

@@ -336,18 +336,10 @@ button.su-tab { background: none; border-top: 0; border-left: 0; border-right: 0
 .avail-page.su-redesign .season-grid td.av.no .avbtn { background: #FDE8E8; color: #D92D20; }
 .avail-page.su-redesign .season-grid .avbtn:hover { outline: 2px solid var(--su-blue-100); }
 .avail-page.su-redesign .season-grid .avbtn:focus-visible { outline: none; box-shadow: var(--su-focus); }
-/* The key under the grid. */
-.avail-legend { display: flex; flex-wrap: wrap; gap: var(--su-space-2) var(--su-space-6); margin: var(--su-space-4) 0 var(--su-space-1); font-size: var(--su-text-md); color: var(--su-ink-2); font-weight: var(--su-weight-medium); }
-.avail-legend span { display: inline-flex; align-items: center; gap: var(--su-space-2); }
-.avail-legend .lg { display: inline-grid; place-items: center; width: 22px; height: 20px; border-radius: 5px; font-style: normal; font-weight: var(--su-weight-bold); font-size: .8rem; }
-.avail-legend .lg.ok { background: var(--su-ok-50); color: var(--su-ok); } .avail-legend .lg.no { background: #FDE8E8; color: #D92D20; } .avail-legend .lg.none { background: #EDF1F7; }
-.avail-legend .lg.set { position: relative; background: #EDF1F7; }
-.avail-legend .lg.set::after { content: ''; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--su-muted); }
-.avail-page.su-redesign .grid-hint { margin: 0 0 var(--su-space-6); color: var(--su-muted); font-size: var(--su-text-sm); }
 .avail-page.su-redesign .su-empty { display: block; margin-top: var(--su-space-5); padding: var(--su-space-6); }
 .avail-page.su-redesign .su-empty h2 { margin: 0 0 var(--su-space-2); color: var(--su-blue-deep); font-size: var(--su-text-lg); }
 .avail-page.su-redesign .su-empty p { margin: 0 0 var(--su-space-4); }
-@media (max-width: 640px) { .su-search-wrap { flex: 1 1 5rem; } .avail-legend { gap: var(--su-space-2) var(--su-space-4); font-size: var(--su-text-sm); } }
+@media (max-width: 640px) { .su-search-wrap { flex: 1 1 5rem; } }
 
 /* ---------- Match Reports ---------- */
 /* The controls run along the banner's foot, over the photo's light wash and the photo itself (white buttons). */
