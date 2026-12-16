@@ -189,7 +189,7 @@ export async function viewMeetingSheet(ctx, mid) {
   const t = h('template'); t.innerHTML = qrSvg(checkinUrl(location.origin, S.org.id, mid, token), { size: 300 });
   const w = windowOf(m);
   return h('div', { class: 'mt-sheet-wrap' },
-    h('div', { class: 'mt-sheet-tools no-print' }, h('button', { type: 'button', class: 'btn primary', onclick: () => print() }, 'Print'),
+    h('div', { class: 'mt-sheet-tools no-print' }, h('button', { type: 'button', class: 'btn primary', onclick: () => print() }, 'Print check-in sheet'),
       h('a', { class: 'btn', href: `/meeting/${encodeURIComponent(mid)}` }, 'Back to the meeting')),
     h('article', { class: 'mt-sheet' },
       logo('horizontal', { width: 200 }),
@@ -321,7 +321,7 @@ export async function viewCheckIn(ctx, aid, mid, token) {
   const sv = store.org && store.org.id === aid ? store : store.memberView ? store.memberView(aid) : null;
   const org = sv && (sv === store ? store.org : sv.getOrg ? await sv.getOrg().catch(() => null) : null);
   const m = sv && sv.getMeeting ? await sv.getMeeting(mid).catch(() => null) : null;
-  const page = (...kids) => h('div', { class: 'narrow-page mt-checkin' }, ...kids);
+  const page = (...kids) => h('div', { class: 'narrow-page mt-checkin su-redesign' }, h('section', { class: 'card mt-checkin-card' }, ...kids));
   if (!org || !m) return page(h('div', { class: 'mt-big bad', 'aria-hidden': 'true' }, '!'), h('h1', {}, 'This meeting is not on your list'),
     h('p', { class: 'muted' }, 'Check you are signed in with the email your association knows. If you should be on the list, ask an admin.'), h('a', { class: 'btn primary block', href: '/appointments' }, 'My Appointments'));
   if (!meetingsOn(org)) return page(h('h1', {}, 'Meetings are not switched on'), h('p', { class: 'muted' }, `${org.name} does not use meetings in Square Ump yet.`));

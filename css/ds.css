@@ -699,3 +699,16 @@ dialog.pick-sheet { box-shadow: 0 -12px 40px rgba(11, 31, 92, .22); }
 .join-page.su-redesign .join-form input:not([type=checkbox]), .join-page.su-redesign .join-form select { border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); }
 .join-page.su-redesign .join-form input:focus, .join-page.su-redesign .join-form select:focus { border-color: var(--su-blue); outline: none; box-shadow: var(--su-focus); }
 @media (min-width: 1024px) { html.has-side .join-page.su-redesign { max-width: none; } html.has-side .join-page.su-redesign > :not(.su-bluebar):not(.page-head) { max-width: 720px; margin-left: auto; margin-right: auto; } }
+
+/* ---------- Meeting check-in (after scanning) and the printed check-in sheet ---------- */
+.mt-checkin.su-redesign { max-width: 480px; margin: 0 auto; padding-top: var(--su-space-8); }
+.mt-checkin-card { padding: var(--su-space-8) var(--su-space-6) var(--su-space-6); text-align: center; }
+.mt-checkin.su-redesign h1 { color: var(--su-blue-deep); font-size: var(--su-text-2xl); font-weight: var(--su-weight-heavy); margin: 0 0 var(--su-space-2); }
+.mt-checkin.su-redesign .mt-big { width: 80px; height: 80px; line-height: 80px; font-size: 40px; background: var(--su-ok-50); color: var(--su-ok); box-shadow: 0 0 0 8px rgba(18, 128, 92, .07); }
+.mt-checkin.su-redesign .mt-big.bad { background: var(--su-bad-50); color: var(--su-bad); box-shadow: 0 0 0 8px rgba(180, 35, 24, .07); }
+.mt-checkin.su-redesign .mt-rec { background: var(--su-blue-50); border: 0; box-shadow: none; padding: var(--su-space-3) var(--su-space-4); }
+.mt-checkin.su-redesign .btn.block { min-height: 44px; border-radius: var(--su-radius); }
+.mt-sheet-tools .btn { min-height: 40px; border-radius: var(--su-radius); }
+@media screen { .mt-sheet { border: var(--su-border); border-top: 6px solid var(--su-blue); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow); } }
+.mt-sheet h1, .mt-sheet h2 { color: var(--su-blue-deep); }
+.mt-sheet-qr { border-color: var(--su-blue); }
