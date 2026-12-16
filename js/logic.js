@@ -407,6 +407,23 @@ export function availStatus(availByEmail, umpire, comp, date) {
   return rec.days[availKey(comp, date)] || 'none';
 }
 
+// Umpires who gave or changed their availability, or chose a game as a player umpire, after this round was last saved or
+// published: the officer has not seen them when allocating. An officer's own edit or an import is not the umpire's answer.
+// Saving or publishing the round again clears it.
+export function newSinceSaved(round, availList) {
+  const saved = [round && round.savedAt, round && round.draftSavedAt, round && round.publishedAt].filter(Boolean).sort().pop();
+  const out = { available: [], players: [] };
+  if (!saved) return out;
+  for (const a of availList || []) {
+    if (!a || !a.updatedAt || a.updatedAt <= saved || a.updatedAt === a.officerAt) continue;
+    const name = a.name || a.email;
+    const picked = (a.picks || []).some(p => p.roundId === round.id && (p.dates || []).length);
+    if (picked) out.players.push(name);
+    else if ((round.dates || []).some(d => (a.days || {})[availKey(round.comp, d)] === 'yes')) out.available.push(name);
+  }
+  return out;
+}
+
 // Warnings for one umpire in one slot. Empty array = clean.
 // `claimOf(pid, date, comp)` gives the game a player umpire chose for that day in that competition (or
 // nothing). Their choice comes first: that day they are not given any other game of that competition.

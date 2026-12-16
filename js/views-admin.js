@@ -3,7 +3,7 @@
 import { h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, keepBannerPhoto, sectionHead } from './ui.js';
 import { ICONS, isAppMode } from './app-shell.js';
 import {
-  fmtDay, fmtRange, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
+  fmtDay, fmtRange, newSinceSaved, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
   joinFieldsFor, joinSettings,
   availStatus, availKey, seasonStartOf, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, firstGroup, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, canUmpire, isActiveUmpire,
@@ -117,12 +117,13 @@ export async function viewAdminHome(ctx) {
   const today = todayLocal();
   const wrap = h('div', { class: 'alloc-home su-redesign' });
   // Weeks loaded with "Load next week" stay loaded until the page is refreshed or the browser closed.
-  const state = { rounds: [], season: null, syncing: false, error: '', more: homeWeeks.more, dropouts: [] };
+  const state = { rounds: [], season: null, avail: [], syncing: false, error: '', more: homeWeeks.more, dropouts: [] };
 
   async function load() {
     state.dropouts = await applyWithdrawals(store);         // umpires who pulled out of a published round, until the officer says 'Got it'
     try { state.pu = await applyPlayerUmpires(store, { today, enabled: puEnabled(store) }); } catch (e) { console.error('player umpires', e); }
     [state.rounds, state.season] = await Promise.all([store.listRounds(), store.getSeason()]);
+    state.avail = state.season ? await store.listAvailability(state.season.id) : [];
   }
 
   const startDay = Number.isInteger(store.org && store.org.weekStart) ? store.org.weekStart : 1;
@@ -162,12 +163,24 @@ export async function viewAdminHome(ctx) {
           : h('div', { class: 'tile-stats tile-choose' }, h('span', { class: 'su-status' }, ICONS.notStarted(), 'No grades chosen yet'))),
         // Opens the round with its grade picker showing (the whole tile opens the round).
         !picked && h('span', { class: 'go su-btn su-btn-accent su-btn-sm su-btn-pill', onclick: () => OPEN_GRADES.add(r.id) }, 'Choose Grades', ICONS.arrow())),
+      newlyAvailable(r),
       contLines(cont, week));
   }
   // Inside a group's tile: its two-day games from an earlier week whose second day is this week.
   const contLines = (cont, week) => cont.length > 0 && h('ul', { class: 'plain tile-cont' }, cont.map(r => h('li', { class: 'info-panel' },
     h('span', { class: 'info-i', 'aria-hidden': 'true' }, ICONS.info()),
     h('span', {}, `Day 2 of the two-day games from ${fmtDay(r.start)}, allocated ${weekOf(r.start, startDay) === addDays(week, -7) ? 'last week' : `in the week of ${fmtDay(weekOf(r.start, startDay))}`}.`))));
+  // Answers that came in after the round was saved or published: the officer has not seen them while allocating.
+  const names = list => list.length < 3 ? list.join(' and ') : list.length === 3 ? `${list[0]}, ${list[1]} and ${list[2]}` : `${list.slice(0, 3).join(', ')} and ${list.length - 3} more`;
+  const newlyAvailable = r => {
+    const n = newSinceSaved(r, state.avail);
+    if (!n.available.length && !n.players.length) return null;
+    return h('ul', { class: 'plain tile-cont tile-new' },
+      n.available.length > 0 && h('li', { class: 'info-panel' }, h('span', { class: 'info-i', 'aria-hidden': 'true' }, ICONS.info()),
+        h('span', {}, `New umpire${n.available.length === 1 ? '' : 's'} available since this was saved: ${names(n.available)}.`)),
+      n.players.length > 0 && h('li', { class: 'info-panel' }, h('span', { class: 'info-i', 'aria-hidden': 'true' }, ICONS.info()),
+        h('span', {}, `${names(n.players)} chose ${n.players.length === 1 ? 'a game' : 'games'} as ${n.players.length === 1 ? 'a player umpire' : 'player umpires'} since this was saved.`)));
+  };
   // A group with only second days this week still gets its tile, so it sits with the group.
   const contTile = (comp, cont, week) => h('div', { class: 'card comp-tile cont-only' },
     h('h2', {}, compLabel(comp)), contLines(cont, week));
@@ -447,7 +460,12 @@ export async function viewBoard(ctx, rid) {
       delete drafts.games[id]; delete drafts.bases[id]; persistDraft();
       n++;
     }
-    if (n) await persistStats();
+    if (n) {
+      await persistStats();
+      const patch = { savedAt: new Date().toISOString() };       // the main Allocate page tells who answered after this
+      Object.assign(B.round, patch);
+      await store.saveRound({ id: rid, ...patch });
+    }
     return n;
   }
 
@@ -948,7 +966,8 @@ export async function viewSeasonAvailability(ctx) {
     const days = { ...(rec.days || {}) }, edited = { ...(rec.edited || {}) };
     if (value === 'none') delete days[key]; else days[key] = value;
     edited[key] = true;
-    const next = { ...rec, seasonId, email: u.email, name: u.name, days, edited, updatedAt: new Date().toISOString() };
+    const at = new Date().toISOString();
+    const next = { ...rec, seasonId, email: u.email, name: u.name, days, edited, updatedAt: at, officerAt: at };     // officerAt: not the umpire's own change
     await store.saveAvailability(next);
     by[u.email] = next;
   }

@@ -77,17 +77,21 @@ test('the officer\'s own change stands, and a withdrawn choice is taken off', as
   assert.deepEqual(store.db.games.r1[0].alloc['2026-11-21'], [null], 'removing the game and saving gives it back');
 });
 
-test('a full game gets a second place, and when that is taken too the officer is told', async () => {
-  const store = fakeStore({ picks: [pick('g1', ['2026-11-21'])], games: [G('g1', 'Senior A Grade', ['2026-11-21'], { slots: 1, alloc: { '2026-11-21': [{ p: 'p2', n: 'G Serrao' }] } })] });
-  await applyPlayerUmpires(store, { today: TODAY });
-  const g = store.db.games.r1[0];
-  assert.equal(g.slots, 2);
-  assert.deepEqual(g.alloc['2026-11-21'].map(a => a.n), ['G Serrao', 'S Kandhaswami']);
-
-  const full = fakeStore({ picks: [pick('g1', ['2026-11-21'])], games: [G('g1', 'Senior A Grade', ['2026-11-21'], { slots: 2, alloc: { '2026-11-21': [{ p: 'p2', n: 'G Serrao' }, { p: 'p9', n: 'X' }] } })] });
-  const res = await applyPlayerUmpires(full, { today: TODAY });
-  assert.equal(res.blocked.length, 1);
-  assert.match(full.db.games.r1[0].changeNote, /S Kandhaswami asked to umpire this .* both places are taken/);
+test('a game a regular umpire already holds is not given a player umpire as another; they are put in if the place is ever emptied', async () => {
+  const day = '2026-11-21';
+  for (const slots of [1, 2]) {
+    const store = fakeStore({ picks: [pick('g1', [day])], games: [G('g1', 'Senior A Grade', [day], { slots, alloc: { [day]: [{ p: 'p2', n: 'G Serrao' }] } })] });
+    const res = await applyPlayerUmpires(store, { today: TODAY });
+    const g = store.db.games.r1[0];
+    assert.equal(g.slots, slots);
+    assert.deepEqual(g.alloc[day].filter(Boolean).map(a => a.n), ['G Serrao']);
+    assert.equal(res.added.length, 0);
+    assert.equal(g.changeNote || '', '', 'the board warns about it; the round is not marked changed');
+    // the place is emptied: the next time the officer's app looks, they are put in
+    g.alloc[day] = [null, null];
+    const again = await applyPlayerUmpires(store, { today: TODAY });
+    assert.equal(again.added.length, 1);
+  }
 });
 
 import { claimsFrom } from '../js/player-umpire.js';

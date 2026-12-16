@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   fmtRange, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap,
   assignmentWarnings, slotOptions, recount, autoAllocate, applyChanges, umpireText, seasonLoads, buildCalendar, upcomingDates, byMonth,
-  compKeyOf, availKey, availStatus, roundColumns,
+  compKeyOf, availKey, availStatus, roundColumns, newSinceSaved,
 } from '../js/logic.js';
 
 const mk = (id, grade, home, away, days, slots = 1, alloc = {}, extra = {}) => ({
@@ -542,4 +542,20 @@ test('warning: someone else is given a game a player umpire chose, while the pla
   assert.deepEqual(assignmentWarnings({ game: g2, date: D1, slotIndex: 0, umpire: bob, availByEmail: yes, busy: buildBusyMap([g2]), claimants }), []);
   // no player umpire chose it: nothing extra
   assert.deepEqual(assignmentWarnings({ game: g, date: D1, slotIndex: 0, umpire: bob, availByEmail: yes, busy }), []);
+});
+
+test('new since saved: an umpire who answered after the round was saved, not an officer edit or an earlier answer', () => {
+  const key = availKey('senior', D1);
+  const round = { id: 'r1', comp: 'senior', dates: [D1], savedAt: '2026-10-05T10:00:00Z' };
+  const a = (name, updatedAt, extra = {}) => ({ name, email: name + '@x.test', updatedAt, days: { [key]: 'yes' }, ...extra });
+  const n = newSinceSaved(round, [
+    a('Ann', '2026-10-06T09:00:00Z'),                                                    // answered after: new
+    a('Bob', '2026-10-04T09:00:00Z'),                                                    // before it was saved
+    a('Cat', '2026-10-06T09:00:00Z', { officerAt: '2026-10-06T09:00:00Z' }),             // set by an officer
+    a('Dan', '2026-10-06T09:00:00Z', { days: { [key]: 'no' } }),                         // said no
+    a('Eve', '2026-10-06T09:00:00Z', { days: {}, picks: [{ roundId: 'r1', gameId: 'g', dates: [D1] }] }),   // chose a game
+  ]);
+  assert.deepEqual(n, { available: ['Ann'], players: ['Eve'] });
+  assert.deepEqual(newSinceSaved({ ...round, savedAt: undefined }, [a('Ann', '2026-10-06T09:00:00Z')]), { available: [], players: [] });
+  assert.deepEqual(newSinceSaved({ ...round, savedAt: '2026-10-07T00:00:00Z' }, [a('Ann', '2026-10-06T09:00:00Z')]), { available: [], players: [] });   // saved again since
 });

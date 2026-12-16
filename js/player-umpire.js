@@ -95,6 +95,9 @@ export async function applyPlayerUmpires(store, { today, enabled = true }) {
       }
       if (slots.some(x => x && x.p === pid)) continue;                                // already there
       if (pulled.has(`${it.email}|${gameId}|${date}`)) continue;                     // pulled out of it: the officer decides
+      // A regular umpire is already on it (saved or published): the player umpire is not added as another, and not remembered
+      // as added, so they are put in if that place is ever emptied. The board shows a warning meanwhile.
+      if (slots.some(x => x && !x.pu)) { nextApplied[it.email] = (nextApplied[it.email] || []).filter(k => k !== it.key); continue; }
       let n = Math.max(g.slots || 0, 1);
       let i = Array.from({ length: n }, (_, j) => j).find(j => !slots[j]);
       if (i === undefined && n < 2) { n = 2; i = 1; }
