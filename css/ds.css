@@ -580,3 +580,23 @@ html.app .sub-in-bar { display: none; }
 .assign-board.su-redesign > .round-tabs { margin-bottom: var(--su-space-4); }
 @media (min-width: 1024px) { html.has-side .assign-board.su-redesign > .su-bluebar { margin-bottom: var(--su-space-4); } }
 .assign-board.su-redesign > :not(.su-bluebar):not(.page-head):not(.round-tabs) { margin-bottom: var(--su-space-4); }
+
+/* ---------- Sign in (tablet and desktop; the phone has its own full-screen photo landing) ---------- */
+.si-split { position: fixed; inset: 0; z-index: 48; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(380px, 1fr); background: var(--su-surface); overflow-y: auto; }
+.si-photo { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: var(--su-space-6); padding: var(--su-space-8) var(--su-space-8) var(--su-space-6); color: #fff;
+  background: linear-gradient(180deg, rgba(8, 30, 80, .66) 0, rgba(8, 30, 80, .2) 40%, rgba(8, 30, 80, 0) 55%, rgba(5, 20, 55, .55) 80%, rgba(5, 20, 55, .85) 100%), url('/img/landing-umpire.jpg') 72% 50% / cover no-repeat, #123; }
+.si-brand .logo { width: 240px; height: auto; }
+.si-words { margin-top: auto; max-width: 30rem; }
+.si-words h2 { margin: 0 0 var(--su-space-2); color: #fff; font-size: var(--su-text-3xl); line-height: 1.15; font-weight: var(--su-weight-heavy); letter-spacing: -.02em; text-shadow: 0 1px 12px rgba(0, 0, 0, .25); }
+.si-words p { margin: 0; font-size: var(--su-text-base); color: rgba(255, 255, 255, .9); }
+.si-trust { margin: 0; font-size: var(--su-text-sm); color: rgba(255, 255, 255, .82); }
+.si-trust a { color: #fff; font-weight: var(--su-weight-semibold); }
+.si-panel { display: flex; align-items: center; justify-content: center; padding: var(--su-space-8) var(--su-space-6); }
+.si-form { width: 100%; max-width: 400px; }
+.si-form h1 { margin: 0 0 var(--su-space-4); color: var(--su-blue-deep); font-size: var(--su-text-2xl); font-weight: var(--su-weight-heavy); }
+.si-form label { font-weight: var(--su-weight-semibold); color: var(--su-ink); }
+.si-form input[type=email], .si-form input[type=password], .si-form .code-input { height: 48px; border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); font-size: var(--su-text-md); }
+.si-form input:focus { border-color: var(--su-blue); outline: none; box-shadow: var(--su-focus); }
+.si-form .btn.wide { height: 48px; border-radius: var(--su-radius); }
+.si-form .test-login { margin-top: var(--su-space-6); }
+@media (max-width: 899px) { .si-split { grid-template-columns: minmax(0, 1fr) minmax(360px, 1fr); } .si-photo { padding: var(--su-space-6); } .si-words h2 { font-size: var(--su-text-2xl); } }

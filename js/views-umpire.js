@@ -121,13 +121,18 @@ export function viewLogin(ctx) {
     show(pending && live ? emailStep : start);
     if (!live) panel.prepend(h('p', { class: 'tl-demo' }, 'Demo mode: no email is sent. Use admin@demo.test, or umpire1@demo.test … umpire10@demo.test.'));
   } else {
-    card = h('div', { class: 'card narrow signin-card' },
-    h('div', { class: 'signin-brand' }, logo('horizontal', { width: 240, eager: true })),
-    h('h1', {}, 'Sign in'),
-    problem,
-    !live && h('p', { class: 'muted' }, 'Demo mode: no email is sent. Type any address to continue. Use admin@demo.test for the appointments officer view, or umpire1@demo.test … umpire10@demo.test for sample umpires.'),
-    google ? googleBlock : live && h('p', { class: 'muted' }, 'Enter your email address and we will email you a code to sign in.'),
-    step1, msg, agreeLine());
+    // Wider screens: the same ground photo and words as the phone, on the left; the sign-in on a white panel on the right.
+    card = h('div', { class: 'si-split' },
+      h('div', { class: 'si-photo' },
+        h('div', { class: 'si-brand' }, logo('horizontal-dark', { width: 240, eager: true })),
+        h('div', { class: 'si-words' }, h('h2', {}, 'Your umpiring, in one place'), h('p', {}, 'Availability, appointments and match reports for your association.')),
+        h('p', { class: 'si-trust' }, 'No password stored · Never sold · ', h('a', { href: '/privacy' }, 'How we keep it safe'))),
+      h('div', { class: 'si-panel' }, h('div', { class: 'si-form' },
+        h('h1', {}, 'Sign in'),
+        problem,
+        !live && h('p', { class: 'muted' }, 'Demo mode: no email is sent. Type any address to continue. Use admin@demo.test for the appointments officer view, or umpire1@demo.test … umpire10@demo.test for sample umpires.'),
+        google ? googleBlock : live && h('p', { class: 'muted' }, 'Enter your email address and we will email you a code to sign in.'),
+        step1, msg, agreeLine())));
   }
   if (pending && live) showCode();
   const formOut = card;
@@ -141,7 +146,8 @@ export function viewLogin(ctx) {
     h('p', { class: 'muted small' }, 'For the automated tests. Real sign-in is by email link or Google, above.'),
     h('label', {}, 'Email', pwEmail), h('label', {}, 'Password', pwPass), pwBtn);
   if (phone) { card.append(h('div', { class: 'tl-test' }, pwForm)); return card; }      // inside the landing, below the fold
-  return h('div', {}, formOut, pwForm);
+  card.querySelector('.si-form').append(pwForm);                                          // under the sign-in, on its panel
+  return card;
 }
 
 export async function viewProfile(ctx) {
