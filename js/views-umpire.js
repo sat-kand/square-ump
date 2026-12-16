@@ -21,7 +21,7 @@ export function viewLogin(ctx) {
   if (pending && Date.now() - pending.at > 60 * 60 * 1000) pending = null;
   let last = '';
   try { last = (S && S.linkProblem && localStorage.getItem('pdca-last-email')) || ''; } catch { /* no storage */ }
-  const email = h('input', { type: 'email', required: true, placeholder: 'you@example.com', autocomplete: 'email', id: 'login-email', value: (pending && pending.email) || last });
+  const email = h('input', { type: 'email', required: true, autocomplete: 'email', id: 'login-email', value: (pending && pending.email) || last });
   const msg = h('div');
   // An old emailed link that did not work: say why; the way out is the form below.
   const problem = S && S.linkProblem ? h('p', { class: 'notice warn', role: 'alert' }, S.linkProblem) : h('span');
@@ -58,8 +58,7 @@ export function viewLogin(ctx) {
   const googleBlock = h('div', { class: 'google-block' }, google ? [google, h('div', { class: 'or-line' }, h('span', {}, 'or sign in with your email'))] : null);
   const showCode = () => {
     setChildren(msg);
-    const code = h('input', { id: 'login-code', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]*', maxlength: 10, required: true,
-      placeholder: '123456', 'aria-label': 'Code from the email', class: 'code-input' });
+    const code = h('input', { id: 'login-code', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]*', maxlength: 10, required: true, 'aria-label': 'Code from the email', class: 'code-input' });
     const verifyBtn = h('button', { class: 'btn primary wide', type: 'submit' }, 'Sign in');
     const err = h('div');
     const resend = h('button', { class: 'link', type: 'button' }, 'Send a new code');
@@ -134,7 +133,7 @@ export function viewLogin(ctx) {
   const formOut = card;
   if (!(CONFIG.passwordLogin && store.signInPassword)) return formOut;
   // Staging only: the test accounts used by the automated tests.
-  const pwEmail = h('input', { type: 'email', id: 'pw-email', autocomplete: 'username', placeholder: 'test-...@thirdumpire.test', required: true });
+  const pwEmail = h('input', { type: 'email', id: 'pw-email', autocomplete: 'username', required: true });
   const pwPass = h('input', { type: 'password', id: 'pw-password', autocomplete: 'current-password', required: true });
   const pwBtn = h('button', { class: 'btn', type: 'submit', id: 'pw-submit' }, 'Sign in with password');
   const pwForm = h('form', { class: 'card narrow test-login', onsubmit: busy(pwBtn, async e => { e.preventDefault(); await store.signInPassword(emailKey(pwEmail.value), pwPass.value); }) },
@@ -152,9 +151,9 @@ export async function viewProfile(ctx) {
   const first = h('input', { required: true, ...NAME_RULE, value: was.firstName, autocomplete: 'given-name' });
   const last = h('input', { required: true, ...NAME_RULE, value: was.lastName, autocomplete: 'family-name' });
   const dob = h('input', { type: 'date', value: existing?.dob || '' });
-  const address = h('input', { value: existing?.address || '', placeholder: 'Optional', autocomplete: 'street-address' });
-  const phone = h('input', { type: 'tel', value: existing?.phone || '', placeholder: 'Optional', autocomplete: 'tel' });
-  const accreditation = h('input', { value: existing?.accreditation || '', placeholder: 'Optional' });
+  const address = h('input', { value: existing?.address || '', autocomplete: 'street-address' });
+  const phone = h('input', { type: 'tel', value: existing?.phone || '', autocomplete: 'tel' });
+  const accreditation = h('input', { value: existing?.accreditation || '' });
   const provider = providerInput(existing?.accreditationProvider || '');
   // Signing up asks only for what is needed (a name); the rest is added later from the profile.
   const btn = h('button', { class: 'btn primary', type: 'submit' }, existing ? 'Save' : 'Apply');
@@ -173,9 +172,9 @@ export async function viewProfile(ctx) {
   !existing && h('p', { class: 'muted' }, `Apply to join ${(store.org && store.org.name) || 'the association'}. You can add the rest of your details later from your profile.`),
   h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
   existing && [h('label', {}, 'Date of Birth', dob),
-  h('label', {}, 'Address', address),
-  h('label', {}, 'Mobile', phone),
-  h('div', { class: 'two-up' }, h('label', {}, 'Umpire Accreditation Number', accreditation), h('label', {}, 'Accreditation Provider', provider)),
+  h('label', {}, 'Address (optional)', address),
+  h('label', {}, 'Mobile (optional)', phone),
+  h('div', { class: 'two-up' }, h('label', {}, 'Umpire Accreditation Number (optional)', accreditation), h('label', {}, 'Accreditation Provider', provider)),
   h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to your association.')],
   h('p', {}, btn, ' ', existing && h('a', { class: 'btn', href: '/profile' }, 'Cancel')));
   // Changing their details: the title in the bar, as on the other pages of their own. Signing up: the form alone.

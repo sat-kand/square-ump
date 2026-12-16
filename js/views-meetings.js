@@ -69,8 +69,8 @@ function meetingForm(ctx, old) {
   const { store, S, go } = ctx;
   const m = old ? { ...old } : { title: '', date: '', start: '19:30', end: '21:00', mode: 'in_person', venue: '', link: '', audience: 'all', agenda: '', askReply: false };
   const input = (k, attrs = {}) => h('input', { value: m[k] || '', oninput: e => { m[k] = e.target.value; }, ...attrs });
-  const venue = field('Where', input('venue', { placeholder: 'Clubrooms, Memorial Oval', maxlength: 200 }));
-  const link = field('Online meeting link', input('link', { type: 'url', placeholder: 'https://zoom.us/j/…', maxlength: 500 }));
+  const venue = field('Where', input('venue', { maxlength: 200 }));
+  const link = field('Online meeting link', input('link', { type: 'url', maxlength: 500 }));
   const showWhere = () => { venue.hidden = !hasVenue(m); link.hidden = m.mode === 'in_person'; };
   const err = h('p', { class: 'mt-err', role: 'alert', hidden: true });
   const save = h('button', { type: 'button', class: 'btn primary' }, old ? 'Save changes' : 'Call meeting');
@@ -85,12 +85,12 @@ function meetingForm(ctx, old) {
     } catch (e) { console.error(e); err.textContent = isNetworkError(e) ? 'No connection. Please try again.' : 'Could not save the meeting. Please try again.'; err.hidden = false; }
   });
   const pop = popup('mt-form', old ? 'Change meeting' : 'New meeting',
-    field('Title', input('title', { placeholder: 'January Monthly Meeting', maxlength: 120, required: true })),
+    field('Title', input('title', { maxlength: 120, required: true })),
     h('div', { class: 'mt-3' }, field('Date', input('date', { type: 'date', required: true })), field('Starts', input('start', { type: 'time', required: true })), field('Ends', input('end', { type: 'time', required: true }))),
     h('div', { class: 'mt-field' }, h('span', { class: 'mt-label' }, 'How'), seg([['in_person', 'In person'], ['online', 'Online'], ['both', 'Both']], m.mode, v => { m.mode = v; showWhere(); })),
     venue, link,
     h('div', { class: 'mt-field' }, h('span', { class: 'mt-label' }, "Who's invited"), seg([['all', 'All members'], ['admins', 'Admins only']], m.audience, v => { m.audience = v; })),
-    field('Agenda', h('textarea', { rows: 3, maxlength: 2000, placeholder: 'Optional', oninput: e => { m.agenda = e.target.value; } }, m.agenda || '')),
+    field('Agenda (optional)', h('textarea', { rows: 3, maxlength: 2000, oninput: e => { m.agenda = e.target.value; } }, m.agenda || '')),
     h('label', { class: 'mt-check' }, h('input', { type: 'checkbox', checked: !!m.askReply, onchange: e => { m.askReply = e.target.checked; } }),
       h('span', {}, 'Ask members to reply (in person, online or apology)', h('span', { class: 'muted small mt-check-hint' }, 'Off: members can still send an apology.'))),
     err,

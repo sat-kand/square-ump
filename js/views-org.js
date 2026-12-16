@@ -83,8 +83,8 @@ export async function viewOrgSettings(ctx, section) {
     const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Save membership');
 
     const drawRows = () => setChildren(list, rows.map((t, i) => h('div', { class: 'type-row' },
-      (() => { const n = h('input', { value: t.name, placeholder: 'e.g. Ordinary member', 'aria-label': 'Membership Type' }); n.oninput = () => { rows[i].name = n.value; }; return n; })(),
-      (() => { const f = h('input', { type: 'number', min: '0', step: '0.01', value: t.fee === '' || t.fee == null ? '' : t.fee, placeholder: 'Fee', 'aria-label': 'Membership Fee' }); f.oninput = () => { rows[i].fee = f.value; }; return f; })(),
+      (() => { const n = h('input', { value: t.name, 'aria-label': 'Membership Type' }); n.oninput = () => { rows[i].name = n.value; }; return n; })(),
+      (() => { const f = h('input', { type: 'number', min: '0', step: '0.01', value: t.fee === '' || t.fee == null ? '' : t.fee, 'aria-label': 'Membership Fee' }); f.oninput = () => { rows[i].fee = f.value; }; return f; })(),
       h('button', { class: 'link', type: 'button', onclick: () => { rows.splice(i, 1); if (!rows.length) rows.push({ name: '', fee: '' }); drawRows(); } }, 'Remove'))));
     drawRows();
 
@@ -119,11 +119,11 @@ export async function viewOrgSettings(ctx, section) {
     const qs = set.custom.map(q => ({ ...q, options: [...q.options] }));
     const qBox = h('div', { class: 'question-list' });
     const drawQs = () => setChildren(qBox, qs.map((q, i) => h('div', { class: 'question-row' },
-      h('input', { value: q.label, placeholder: 'Question, e.g. Shirt size', 'aria-label': `Question ${i + 1}`, oninput: e => { q.label = e.target.value; } }),
+      h('input', { value: q.label, 'aria-label': `Question ${i + 1}`, oninput: e => { q.label = e.target.value; } }),
       h('div', { class: 'question-opts' },
         h('select', { 'aria-label': `Answer type for question ${i + 1}`, onchange: e => { q.type = e.target.value; drawQs(); } },
           QUESTION_TYPES.map(([v, label]) => h('option', { value: v, selected: q.type === v }, label))),
-        q.type === 'choice' && h('input', { class: 'question-choices', value: q.options.join(', '), placeholder: 'Choices, separated by commas: S, M, L', 'aria-label': `Choices for question ${i + 1}`,
+        q.type === 'choice' && h('input', { class: 'question-choices', value: q.options.join(', '), 'aria-label': `Choices for question ${i + 1}`,
           oninput: e => { q.options = e.target.value.split(',').map(x => x.trim()).filter(Boolean); } }),
         h('select', { 'aria-label': `Question ${i + 1} when joining`, onchange: e => { q.level = e.target.value; } },
           JOIN_LEVELS.filter(([v]) => v !== 'off').map(([v, label]) => h('option', { value: v, selected: q.level === v }, label))),
@@ -161,10 +161,10 @@ export async function viewOrgSettings(ctx, section) {
     if (!playerUmpireAllowed(org)) return null;           // switched on per association by the platform owner
     const p = org.playerUmpire || {};
     const on = h('input', { type: 'checkbox', checked: !!p.enabled });
-    const text = h('textarea', { rows: 2, placeholder: 'e.g. Pick any round, grade or fixture you want to umpire.' }, p.description || '');
+    const text = h('textarea', { rows: 2 }, p.description || '');
     const chosen = Array.isArray(p.groups) ? p.groups : [];             // none until the officer ticks some
     const groupBoxes = COMPS.map(c => [c.key, h('input', { type: 'checkbox', checked: chosen.includes(c.key) })]);
-    const title = h('input', { value: p.title || '', placeholder: 'Player Umpire', 'aria-label': 'Name for Player Umpiring' });
+    const title = h('input', { value: p.title || '', 'aria-label': 'Name for Player Umpiring' });
     const groupErr = h('p', { class: 'notice warn', hidden: true, role: 'alert' }, 'Choose at least one group, or switch player umpires off.');
     groupBoxes.forEach(([, bx]) => bx.addEventListener('change', () => { if (groupBoxes.some(([, x]) => x.checked)) groupErr.hidden = true; }));
     // Off clears and locks the groups; on lets them be ticked (at least one is needed to save).
@@ -409,7 +409,7 @@ export async function viewOrgSettings(ctx, section) {
   // Add an admin (o null) or change one: Full Admin, or the ticked permissions.
   function adminPopup(o) {
     const isNew = !o;
-    const email = isNew ? h('input', { type: 'email', required: true, placeholder: 'admin@example.com', autocomplete: 'off' }) : null;
+    const email = isNew ? h('input', { type: 'email', required: true, autocomplete: 'off' }) : null;
     const has = new Set(o && o.perms ? o.perms : PERM_KEYS);
     const fullBox = h('input', { type: 'checkbox', checked: isNew ? false : !(o && o.perms) });
     if (isNew) has.clear();

@@ -1173,7 +1173,7 @@ export async function viewReport(ctx, rid) {
 export function availabilityImportCard({ store, season, comp, people, by, reload, ui, chooser = null, bare = false }) {
   const saved = () => (store.org && store.org.availImport) || { columns: {}, answers: {} };
   const file = h('input', { type: 'file', accept: '.xlsx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const box = h('textarea', { rows: 4, class: 'import-paste', placeholder: 'Name\tRound 1 - 20th & 27th Sep\tRound 2 - 11th & 18th Oct\nJ Smith\tDay 1, Day 2\tNot Available' });
+  const box = h('textarea', { rows: 4, class: 'import-paste' });
   const mapOut = h('div', { class: 'import-map' });
   const out = h('div', { class: 'import-out' });
   const checkBtn = h('button', { class: 'btn', type: 'button', disabled: true }, 'Check it');
@@ -1470,7 +1470,7 @@ export async function viewUmpires(ctx) {
           const removeBtn = h('button', { class: 'link map-remove', type: 'button', 'aria-label': `Do not add ${v}`,
             onclick: () => { values[f][k] = ''; input.value = ''; showChip(); drawSummary(); plan = null; importBtn.disabled = true; } }, 'Remove');
           const showChip = () => { setChildren(chip, chipFor(values[f][k])); removeBtn.hidden = !values[f][k] || isKnown(f, values[f][k]); };
-          const input = h('input', { class: 'in-sm', value: values[f][k], list: listId, 'aria-label': `${T.to} for ${v}`, placeholder: 'Leave blank',
+          const input = h('input', { class: 'in-sm', value: values[f][k], list: listId, 'aria-label': `${T.to} for ${v}`,
             oninput: e => { const val = e.target.value.trim(); const hit = known(f).find(x => headKey(x) === headKey(val)); values[f][k] = hit || val; showChip(); drawSummary(); } });
           showChip();
           return h('li', { class: 'map-row' }, h('span', { class: 'map-from' }, v), h('span', { class: 'map-arrow', 'aria-hidden': 'true' }, '→'),
@@ -1618,8 +1618,8 @@ export async function viewUmpires(ctx) {
     const fields = joinFieldsFor(store.org);
     const inp = (attrs) => h('input', { autocomplete: 'off', ...attrs });
     const first = inp({ required: true, ...NAME_RULE }), last = inp({ required: true, ...NAME_RULE }), email = inp({ type: 'email', required: true });
-    const extra = fields.map(f => ({ f, el: !f.custom ? (f.list ? providerInput('', { 'data-field': f.key }) : inp({ type: f.type, 'data-field': f.key, placeholder: f.type === 'date' ? '' : 'Optional' }))
-      : f.type === 'text' ? inp({ 'data-field': f.key, placeholder: 'Optional' })
+    const extra = fields.map(f => ({ f, el: !f.custom ? (f.list ? providerInput('', { 'data-field': f.key }) : inp({ type: f.type, 'data-field': f.key }))
+      : f.type === 'text' ? inp({ 'data-field': f.key })
       : h('select', { 'data-field': f.key }, h('option', { value: '' }, '—'), (f.type === 'yesno' ? ['Yes', 'No'] : f.options).map(o => h('option', { value: o }, o))) }));
     const type = types.length ? h('select', {}, h('option', { value: '' }, '—'), types.map(t => h('option', { value: t.name }, t.name))) : null;
     const dlg = h('dialog', { class: 'modal add-member-modal', 'aria-label': 'Add a Member' });
@@ -1649,7 +1649,7 @@ export async function viewUmpires(ctx) {
       h('h2', {}, 'Add a Member'),
       h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
       h('label', {}, 'Email', email),
-      extra.map(({ f, el }) => h('label', {}, f.label, el)),
+      extra.map(({ f, el }) => h('label', {}, f.label + ' (optional)', el)),
       type && h('label', {}, 'Membership Type', type),
       h('p', { class: 'muted small' }, 'They can sign in with this email to see their games, give their availability and fill in the rest of their details.'),
       h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), btn));

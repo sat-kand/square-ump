@@ -351,7 +351,7 @@ export async function viewPersonProfile(ctx) {
     }
     const first = h('input', { required: true, ...NAME_RULE, value: n.firstName, autocomplete: 'given-name' });
     const last = h('input', { required: true, ...NAME_RULE, value: n.lastName, autocomplete: 'family-name' });
-    const inputs = FIELDS.map(([k, label, type]) => [k, label, (k === 'accreditationProvider' ? providerInput(p[k] || '') : h('input', { type, value: p[k] || '', placeholder: 'Optional' }))]);
+    const inputs = FIELDS.map(([k, label, type]) => [k, label, (k === 'accreditationProvider' ? providerInput(p[k] || '') : h('input', { type, value: p[k] || '' }))]);
     const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
     setChildren(root, ...titleBar({ title: 'Edit My Details', center: true }), h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
       e.preventDefault();
@@ -362,7 +362,7 @@ export async function viewPersonProfile(ctx) {
       editing = false; toast('Details saved'); draw();
     }) },
     h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
-    inputs.map(([, label, el]) => h('label', {}, label, el)),
+    inputs.map(([k, label, el]) => h('label', {}, label + (k === 'accreditationProvider' ? '' : ' (optional)'), el)),
     h('p', {}, btn, ' ', h('button', { class: 'btn', type: 'button', onclick: () => { editing = false; draw(); } }, 'Cancel'))));
   };
   draw();

@@ -100,7 +100,7 @@ export const NAME_RULE = { pattern: '.*\\S.*', title: 'Please enter a name (a sp
 export const PROVIDERS = ['Cricket NSW', 'Cricket Australia', 'NSW Cricket Umpires & Scorers Association'];
 export function providerInput(value = '', attrs = {}) {
   const { required, ...rest } = attrs;
-  const other = h('input', { type: 'text', placeholder: 'Type the provider', 'aria-label': 'Other accreditation provider', autocomplete: 'off' });
+  const other = h('input', { type: 'text', 'aria-label': 'Other accreditation provider', autocomplete: 'off' });
   const sel = h('select', { 'aria-label': 'Accreditation provider', required: !!required },
     h('option', { value: '' }, required ? 'Choose…' : 'None'), PROVIDERS.map(p => h('option', { value: p }, p)), h('option', { value: '__other' }, 'Other…'));
   const wrap = h('div', { class: 'provider-pick', ...rest }, sel, other);

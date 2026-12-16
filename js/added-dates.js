@@ -36,8 +36,8 @@ export function openAddDates({ store, season, newSeason = false, comp = null, on
   const first = (ui.comp ? [...work[ui.comp], ...phq(ui.comp)] : []).filter(d => d >= today).sort()[0] || today;
   ui.y = Number(first.slice(0, 4)); ui.m = Number(first.slice(5, 7)) - 1;
 
-  const nameIn = h('input', { type: 'text', value: '', placeholder: 'e.g. 2027-28', 'aria-label': 'Season', autocomplete: 'off' });
-  const groupIn = h('input', { type: 'text', value: '', placeholder: 'e.g. Friday Night', 'aria-label': 'New group name', autocomplete: 'off', maxlength: '40' });
+  const nameIn = h('input', { type: 'text', value: '', 'aria-label': 'Season', autocomplete: 'off' });
+  const groupIn = h('input', { type: 'text', value: '', 'aria-label': 'New group name', autocomplete: 'off', maxlength: '40' });
   // A new group: named here, saved with its dates. Its grades come from PlayHQ once the competition is published.
   const makeGroup = () => {
     const name = groupIn.value.trim().replace(/\s+/g, ' ');

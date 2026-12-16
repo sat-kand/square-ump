@@ -93,8 +93,8 @@ export async function viewJoin(ctx, orgId) {
   const inputs = fields.map(f => ({ f, el: !f.custom
     ? (f.list ? providerInput(profile[f.key] || '', { 'data-field': f.key, required: f.level === 'required' })
       : h('input', { type: f.type, value: profile[f.key] || '', autocomplete: f.autocomplete || 'off', 'data-field': f.key,
-      ...(f.level === 'required' ? { required: true } : { placeholder: 'Optional' }) }))
-    : f.type === 'text' ? h('input', { type: 'text', value: had[f.key] || '', 'data-field': f.key, ...req(f), ...(f.level === 'required' ? {} : { placeholder: 'Optional' }) })
+      ...(f.level === 'required' ? { required: true } : {}) }))
+    : f.type === 'text' ? h('input', { type: 'text', value: had[f.key] || '', 'data-field': f.key, ...req(f) })
     : h('select', { 'data-field': f.key, ...req(f) }, h('option', { value: '' }, 'Choose…'),
       (f.type === 'yesno' ? ['Yes', 'No'] : f.options).map(o => h('option', { value: o, selected: had[f.key] === o }, o))) }));
 

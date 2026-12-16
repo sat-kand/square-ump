@@ -324,7 +324,7 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
     const q = orig ? structuredClone(orig) : { id: newQuestionId(form.questions.map(x => x.id)), label: '', type: 'text' };
     const fromBank = !!q.bank;
     const label = h('input', { type: 'text', value: q.label, required: true, maxlength: 80, 'aria-label': 'Question' });
-    const help = h('input', { type: 'text', value: q.help || '', maxlength: 140, placeholder: 'Optional' });
+    const help = h('input', { type: 'text', value: q.help || '', maxlength: 140 });
     const type = h('select', { disabled: fromBank }, REPORT_TYPES.map(([k, t]) => h('option', { value: k, selected: k === q.type }, t)));
     // Choices: one row each, with the games it is offered for (Outright win: two-day games only).
     const choiceRows = h('div', { class: 'rep-choices' });
@@ -339,7 +339,7 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
     if (!(q.options || []).length) choiceRows.append(choiceRow(), choiceRow());
     const addChoice = h('button', { type: 'button', class: 'btn small', onclick: () => { const r = choiceRow(); choiceRows.append(r); r.querySelector('input').focus(); } }, 'Add a choice');
     const readChoices = () => [...choiceRows.querySelectorAll('.rep-choice')].map(r => [r.querySelector('.c-text').value.trim(), r.querySelector('.c-fmt').value]).filter(([t]) => t);
-    const detail = h('input', { type: 'text', value: q.detail || '', maxlength: 80, placeholder: 'For example: Describe what happened' });
+    const detail = h('input', { type: 'text', value: q.detail || '', maxlength: 80 });
     const req = h('input', { type: 'checkbox', checked: !!q.required });
     const perDay = h('input', { type: 'checkbox', checked: !!q.perDay });
     const perTeam = h('input', { type: 'checkbox', checked: !!q.perTeam });
@@ -398,7 +398,7 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
         setQs(orig ? form.questions.map(x => (x.id === q.id ? clean : x)) : [...form.questions, clean], orig ? 'Question saved' : 'Question added');
       } },
         h('label', {}, 'Question', label),
-        h('label', {}, 'Help Text', help),
+        h('label', {}, 'Help Text (optional)', help),
         h('label', {}, 'Answer Type', type, fromBank && h('span', { class: 'muted small' }, 'Fixed for a question from the bank.')),
         choiceBox, detailBox,
         h('div', { class: 'rep-checks' },
