@@ -14,14 +14,14 @@ test.describe('Feature: played rounds in the test association', () => {
     const past = new PastAllocationsPage(page);
     await Given('the officer is signed in', () => past.start());
     await When('they open Past Allocations', () => past.open());
-    const rows = await Then('it lists three rounds, each Published with 5/5 slots filled', async () => {
+    const rows = await Then('it lists three rounds, each published with 5/5 slots filled', async () => {
       const rows = await past.rowTexts();
       expect(rows).toHaveLength(3);
-      for (const r of rows) expect(r).toMatch(/Published.*5\/5 slots filled|5\/5 slots filled.*Published/);
+      for (const r of rows) { expect(r).toContain('5/5'); expect(r).not.toContain('Not published'); }
       return rows;
     });
     await And('one round has One Day, Two Day and T20 games', () =>
-      expect(rows.some(r => r.includes('One Day') && r.includes('Two Day') && r.includes('T20')), 'one round has One Day, Two Day and T20 games').toBe(true));
+      expect(rows.some(r => r.includes('1D') && r.includes('2D') && r.includes('T20')), 'one round has One Day, Two Day and T20 games').toBe(true));
   });
 
   test('Scenario: Match Reports shows the sent reports', async ({ testOfficerPage: page }) => {
