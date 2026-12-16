@@ -574,3 +574,9 @@ html.app .sub-in-bar { display: none; }
   .round-report.su-redesign .rr-btns > .btn { flex: 1 1 100%; }
   .round-report.su-redesign .report-table th, .round-report.su-redesign .report-table td { padding: var(--su-space-2); }
 }
+/* Assign has the same spacing round its title and tabs as the round's other tabs: no gap of its own between them. */
+.assign-board.su-redesign { gap: 0; }
+.assign-board.su-redesign > .page-head { margin-bottom: .8rem; }
+.assign-board.su-redesign > .round-tabs { margin-bottom: var(--su-space-4); }
+@media (min-width: 1024px) { html.has-side .assign-board.su-redesign > .su-bluebar { margin-bottom: var(--su-space-4); } }
+.assign-board.su-redesign > :not(.su-bluebar):not(.page-head):not(.round-tabs) { margin-bottom: var(--su-space-4); }

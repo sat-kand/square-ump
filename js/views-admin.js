@@ -814,7 +814,7 @@ export async function viewBoard(ctx, rid) {
       h('span', {}, h('strong', {}, String(n)), text));
     const openOf = s => s.games.reduce((n, g) => n + (g.removed ? 0 : g.days.reduce((m, d) => m + allocFor(g, d.date).filter(a => !a).length, 0)), 0);
     return [
-      ...roundHead(B.round, rid, '', isFullAdmin(ctx.S), 'board-head'),
+      ...roundHead(B.round, rid, '', isFullAdmin(ctx.S)),
       h('div', { class: 'board-tools' },
         h('div', { class: 'actions' }, gradesBtn, clearBtn),
         // Two steps, one button at a time: with changes only on this device it is Save for review (other admins can then see them);
