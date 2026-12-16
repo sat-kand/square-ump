@@ -212,7 +212,9 @@ export function pageBanner({ title, sub, photo, tabs, focus } = {}) {
 export function titleBar(opts) {
   const o = typeof opts === 'string' ? { title: opts } : opts;
   const c = o.center ? ' title-center' : '';
-  return [h('div', { class: 'su-bluebar' + c }, h('h1', {}, o.title)), pageHead({ ...o, cls: ((o.cls || '') + c).trim() })];
+  // A page with buttons (My Profile) keeps its title and buttons side by side on the page.
+  const pc = o.actions ? '' : c;
+  return [h('div', { class: 'su-bluebar' + c }, h('h1', {}, o.title)), pageHead({ ...o, cls: ((o.cls || '') + pc).trim() })];
 }
 
 // A page redrawn (or a sibling tab shown) keeps the photo already on screen, so the banner does not reload or flash.
