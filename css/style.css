@@ -73,7 +73,6 @@ fieldset.day { border: 1px solid var(--line); border-radius: 8px; margin: .6rem 
 .grade-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .4rem .8rem; } .grade-grid select { width: auto; margin: 0; }
 
 /* tabs */
-.tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); margin: 0 0 1rem; flex-wrap: wrap; }
 .tab { background: none; border: 0; border-bottom: 3px solid transparent; padding: .5rem .9rem; color: var(--muted); text-decoration: none; font: inherit; cursor: pointer; }
 .tab.active { color: var(--green-d); border-bottom-color: var(--green); font-weight: 600; } .tab.right { margin-left: auto; }
 
@@ -961,9 +960,6 @@ html.app, html.app body { overscroll-behavior: none; }
 
 /* A row of competitions (or any tabs) on a phone: one line that scrolls sideways, never wrapped. */
 @media (max-width: 640px) {
-  .tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
-  .tabs::-webkit-scrollbar { display: none; }
-  .tabs > * { flex: none; white-space: nowrap; }
 }
 
 /* Every tap answers at once: a pressed look while the finger is down, and the tapped link or row stays marked
@@ -1020,11 +1016,6 @@ html:not(.app).working { cursor: progress; }
 .alloc-home .load-more { margin: 8px 0; }
 
 /* ---- Round tabs (new look): plain text, a blue line under the one you are on ---- */
-.tabs { border-bottom: 1px solid #E4E7EC; gap: 4px; }
-.tabs .tab { color: #475569; font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: .6rem .85rem; }
-.tabs .tab:hover { color: #0F172A; }
-.tabs .tab.active { color: #0F172A; border-bottom-color: #1F4FD8; font-weight: 600; }
-.tabs .tab.back-btn { color: #475569; font-weight: 400; font-size: .9rem; }
 
 /* ---- Assign board (new look): white sections on hairline borders, blue for progress and focus, red only for empty places ---- */
 .assign-board { --line: #E4E7EC; --soft: #5B6677; --blue: #1F4FD8; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 14px; }
@@ -1034,7 +1025,6 @@ html:not(.app).working { cursor: progress; }
 .assign-board .board-head h1 { margin: 0; }
 .assign-board .title-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
 .assign-board .publish { gap: 8px; }
-.assign-board .tabs { margin: 0; }
 .assign-board .board-tools { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
 .assign-board .board-tools .publish { margin-left: auto; }
 .assign-board .board-tools .actions { gap: 8px; align-items: center; }
@@ -1130,8 +1120,6 @@ html:not(.app).working { cursor: progress; }
 .assign-board .board tr.needs td:last-child { background: none; }
 
 @media (max-width: 640px) {
-  .tabs { flex-wrap: wrap; overflow: visible; }
-  .tabs > .back-btn { order: -1; flex: 1 1 100%; margin-left: 0; padding: .4rem 0 .2rem; }
 }
 
 /* Umpires still without a game: a window over the board, with room round it to tap and close */
@@ -1174,7 +1162,6 @@ html.app .tabbar .tab.on { color: var(--royal); background: var(--royal-l); }
 /* the board */
 .assign-board { --blue: var(--royal); --line: #D9E0F0; }
 .assign-board .board-head h1, .assign-board .sec-head h2 { color: var(--royal-d); }
-.assign-board .tabs .tab.active { color: var(--royal-d); border-bottom-color: var(--mint); border-bottom-width: 3px; }
 .assign-board .board-sec { border-top: 4px solid var(--royal); }
 .assign-board .alloc-board .chip.grade { background: var(--royal); color: #fff; }
 .assign-board .slot-face .ini { background: var(--mint-l); color: var(--mint-ink); }
@@ -1188,7 +1175,6 @@ h1, h2, h3 { color: var(--royal-d); }
 .card, .tile, .board-sec, .comp-tile { box-shadow: none; }
 .card { border-radius: 8px; border-color: var(--line); }
 .tab.active { color: var(--royal-d); border-bottom-color: var(--mint); }
-.tabs { border-bottom-color: var(--line); }
 .board th { color: var(--muted); border-bottom: 1px solid var(--line); font-weight: 600; letter-spacing: .04em; }
 .board td { border-bottom-color: #EEF0F3; }
 input:not([type=checkbox]):not([type=radio]):focus, select:focus, textarea:focus { outline: none; border-color: var(--royal); box-shadow: 0 0 0 3px rgba(22,56,168,.15); }
@@ -1540,8 +1526,6 @@ dialog.add-dates-pop { width: min(46rem, calc(100vw - 2rem)); }
 .page-head h1 { margin: 2px 0 0; font-size: 1.5rem; color: var(--royal-d); }
 .page-head .title-line .muted { text-transform: none; }
 .page-actions { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
-.page-head + .tabs { margin-top: -.2rem; }
-.tabs + .page-tools, .tabs + .board-tools { margin-top: 0; }
 .section-head { display: flex; align-items: baseline; gap: .7rem; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 6px; margin: 1.6rem 0 .7rem; }
 .section-head h2 { margin: 0; font-size: 1.05rem; font-weight: 600; color: var(--royal-d); }
 .page-head + .section-head, .page-head + section > .section-head:first-child { margin-top: .2rem; }
