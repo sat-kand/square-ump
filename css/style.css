@@ -562,8 +562,8 @@ main.enter > * { animation: page-in .18s ease-out; }
   .settings-link.active { background: none; box-shadow: none; }
   .settings-link.active strong { color: var(--ink); }
   .settings-page:not(.has-section) .settings-content { display: none; }
-  .settings-page.has-section:not(.settings-tabs) .settings-nav { display: none; }
-  .settings-page.has-section:not(.settings-tabs) > .page-head { display: none; }
+  .settings-page.has-section .settings-nav { display: none; }
+  .settings-page.has-section > .page-head { display: none; }
   .settings-back { display: inline-block; }
 }
 
@@ -1551,20 +1551,12 @@ dialog.add-dates-pop { width: min(46rem, calc(100vw - 2rem)); }
 /* The umpire's own pages use the whole width, as the officer's do */
 .appts-page, .avail-page { max-width: none; }
 /* Settings on the website: tabs, as on Availabilities */
-.settings-tabs .settings-nav { position: static; display: flex; background: none; border-radius: 0; }
-.settings-tabs .settings-link { display: inline-block; gap: 0; padding: .6rem .85rem; color: #475569; background: none; box-shadow: none; }
-.settings-tabs .settings-link:hover { background: none; color: var(--ink); }
-.settings-tabs .settings-link.active { background: none; box-shadow: none; color: var(--royal-d); border-bottom-color: var(--mint); border-bottom-width: 3px; font-weight: 600; }
-.settings-tabs .settings-content > .card:first-child { margin-top: 0; }
 @media (max-width: 640px) {
   .page-head { flex-wrap: nowrap; align-items: flex-end; margin-bottom: .8rem; }
   .page-title { flex: 1 1 auto; }
   .page-head .eyebrow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .page-actions { flex: none; }
   .page-head h1 { font-size: 1.35rem; }
-  .settings-tabs .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .settings-tabs .tabs::-webkit-scrollbar { display: none; }
-  .settings-tabs .tabs > * { flex: none; white-space: nowrap; }
 }
 .page-under { margin-top: 2px; }
 

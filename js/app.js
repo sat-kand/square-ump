@@ -29,7 +29,7 @@ if (/^#\/./.test(location.hash)) history.replaceState(null, '', location.hash.sl
 const CHECKIN_KEY = 'su-checkin-next';  // a meeting check-in opened before signing in
 const NEXT_KEY = 'pdca-join-next';      // an association's join link opened before signing in: where to go once they have
 const main = document.getElementById('app');
-if (BANNER_PATH.test(location.pathname)) document.documentElement.classList.add('has-banner');
+if (BANNER_PATH.test(location.pathname) || (/^\/settings(\/[a-z-]+)?$/.test(location.pathname) && !isAppMode())) document.documentElement.classList.add('has-banner');
 const header = document.getElementById('top');
 // Dev and staging builds carry data-env (scripts/build.mjs): a DEV or STAGING label in the top bar, so a developer always
 // knows which site this is. Production has none, so nothing is added there.
