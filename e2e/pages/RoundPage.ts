@@ -59,16 +59,16 @@ export class RoundPage extends AppShell {
 
   /** Press Save for review and wait until the board offers Publish (or Re-publish): the changes are saved for other admins. */
   async save(): Promise<void> {
-    await expect(this.mainButton).toHaveText('Save for review');
+    await expect(this.mainButton).toHaveText(/^Save for review/);
     await this.mainButton.click();
     await expect(this.toast).toContainText('Saved');
-    await expect(this.mainButton).toHaveText(/^(Publish|Re-publish)$/);
+    await expect(this.mainButton).toHaveText(/^(Publish|Re-publish)\b/);
   }
 
   /** Press Publish or Re-publish and wait for what the app says (it must match `said`, so an earlier message is never mistaken for it);
    *  the button then reads "Published <when>". */
   async publish(said: RegExp): Promise<void> {
-    await expect(this.mainButton).toHaveText(/^(Publish|Re-publish)$/);
+    await expect(this.mainButton).toHaveText(/^(Publish|Re-publish)\b/);
     await this.mainButton.click();
     await expect(this.toast).toHaveText(said);
     await expect(this.mainButton).toHaveText(/^Published/);

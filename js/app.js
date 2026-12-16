@@ -227,7 +227,9 @@ let restarting = false;
 function freshStart(to = location.pathname + location.search) { if (restarting) return; restarting = true; location.replace(to); }
 const appSignOut = async () => { if (!await ask('Sign out of Square Ump?', { ok: 'Sign out', danger: true })) return; clearOfflineData(); await S.store.signOut(); freshStart('/'); };
 let homePath = null;                                 // where '/' took this person: the page they land on
-const isLanding = path => !S.user || path === (S.isAdmin ? adminHome(S) : (homePath || '/appointments'));
+// Allocate's two tabs (Upcoming, Past Allocations) look alike in the installed app: the logo in the bar and the big title on the banner.
+const isLanding = path => !S.user || path === (S.isAdmin ? adminHome(S) : (homePath || '/appointments'))
+  || (!!S.isAdmin && adminHome(S) === '/allocate' && /^\/(allocate\/)?past$/.test(path));
 const ROUTES = [
   // Where they land: My Appointments once they are an approved member somewhere and have submitted availability
   // at least once; until then My Availability (joining, waiting for approval, or their first availability to give).

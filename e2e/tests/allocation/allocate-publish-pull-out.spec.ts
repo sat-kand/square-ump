@@ -101,7 +101,7 @@ test.describe('Feature: an umpire pulls out of a published appointment', () => {
           await board.open(`round/${roundId}`);
           await expect(board.slotPicker(slot.label), 'the slot is empty again').toHaveValue('');
           await expect(board.noteOf(slot.label)).toContainText(`${UMP1.name} is no longer available`);
-          await expect(board.mainButton).toHaveText('Re-publish');
+          await expect(board.mainButton).toHaveText(/^Re-publish/);
           const now = (await board.slots()).find(s => s.label === slot.label)!;
           expect(now.groups.find(g => g.name === 'Unavailable')?.names.some(n => n.startsWith(UMP1.name)), 'Test Umpire is listed under Unavailable').toBe(true);
           await snap(officer, 'the board ready to Re-publish');

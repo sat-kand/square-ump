@@ -1843,3 +1843,7 @@ html.lp-off #landing { display: none; }
 .env-staging { background: #B9A4FF; color: #1B1040; }
 .env-tag-bar { display: none; }
 html.app #top.titled .env-tag-bar { display: inline-flex; order: 1; margin-left: 10px; }
+
+/* The Assign board's main button: what it does, and under it what umpires can see now. */
+.publish .pub-main { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: .05rem; line-height: 1.2; }
+.publish .pub-sub { font-size: .72rem; font-weight: 400; }

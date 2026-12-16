@@ -97,7 +97,7 @@ test.describe('Feature: an umpire pulls out of one day of a two-day game', () =>
         await board.open(`round/${roundId}`);
         await expect(board.slotPicker(days.day1.label)).toHaveValue(UMP1.pid);
         await expect(board.slotPicker(days.day2.label)).toHaveValue('');
-        await expect(board.mainButton).toHaveText('Re-publish');
+        await expect(board.mainButton).toHaveText(/^Re-publish/);
         await snap(officer, 'day 2 empty');
       });
 

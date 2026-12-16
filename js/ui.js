@@ -208,7 +208,10 @@ export function pageBanner({ title, sub, photo, tabs, focus } = {}) {
 // A page redrawn (or a sibling tab shown) keeps the photo already on screen, so the banner does not reload or flash.
 export function keepBannerPhoto(from, to) {
   const was = from && from.querySelector && from.querySelector('.su-banner > img'), now = to && to.querySelector && to.querySelector('.su-banner > img');
-  if (was && now && was.getAttribute('src') === now.getAttribute('src') && was !== now) now.replaceWith(was);
+  if (was && now && was.getAttribute('src') === now.getAttribute('src') && was !== now) {
+    was.replaceWith(was.cloneNode(true));            // a page kept for later (the installed app) still has its own photo
+    now.replaceWith(was);
+  }
 }
 
 // A heading over a run of cards, as "This Week" on Allocate: the name, a grey note beside it, a line under.
