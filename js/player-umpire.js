@@ -124,7 +124,12 @@ export async function applyPlayerUmpires(store, { today, enabled = true }) {
     }
     if (touched.size) {
       for (const g of games) if (touched.has(g.id)) await store.saveGame(roundId, g);
-      await store.saveRound({ id: roundId, ...summarise(games), changedAt: new Date().toISOString() });
+      // A board that was already saved or published has changed by itself: it goes back to "Save for review" and follows the
+      // usual way (save, then publish again), instead of looking finished.
+      const changed = added.some(a => a.roundId === roundId) || removed.some(a => a.roundId === roundId);
+      const rd = changed && store.getRound ? await store.getRound(roundId) : null;
+      const wasSaved = !!(rd && (rd.savedAt || rd.draftSavedAt || rd.publishedAt));
+      await store.saveRound({ id: roundId, ...summarise(games), changedAt: new Date().toISOString(), ...(wasSaved ? { needsSave: true } : {}) });
     }
   }
   await store.saveSettings({ puApplied: nextApplied });

@@ -320,7 +320,7 @@ export async function viewBoard(ctx, rid) {
   const drafts = (DRAFTS.has(rid) ? DRAFTS : DRAFTS.set(rid, { games: {}, bases: {} })).get(rid);
   const persistDraft = () => {};
   const mineOf = g => ({ alloc: structuredClone(g.alloc || {}), slots: g.slots, changeNote: g.changeNote || '' });
-  const unsaved = () => Object.keys(drafts.games).length;
+  const unsaved = () => Object.keys(drafts.games).length || ((B && B.round && B.round.needsSave) ? 1 : 0);     // needsSave: a player umpire was put on or taken off a saved board
   // The saved games with this device's unsaved changes laid over them.
   const overlay = list => {
     for (const id of Object.keys(drafts.games)) {
@@ -460,9 +460,9 @@ export async function viewBoard(ctx, rid) {
       delete drafts.games[id]; delete drafts.bases[id]; persistDraft();
       n++;
     }
-    if (n) {
-      await persistStats();
-      const patch = { savedAt: new Date().toISOString() };       // the main Allocate page tells who answered after this
+    if (n || (B.round && B.round.needsSave)) {
+      if (n) await persistStats();
+      const patch = { savedAt: new Date().toISOString(), needsSave: false };       // the main Allocate page tells who answered after this
       Object.assign(B.round, patch);
       await store.saveRound({ id: rid, ...patch });
     }

@@ -26,6 +26,7 @@ function fakeStore({ picks = [], modes = { regular: true, player: true }, games 
     listGames: async rid => structuredClone(db.games[rid] || []),
     saveGame: async (rid, g) => { db.games[rid] = db.games[rid].map(x => (x.id === g.id ? structuredClone(g) : x)); },
     saveRound: async r => { db.rounds[r.id] = { ...(db.rounds[r.id] || {}), ...r }; },
+    getRound: async id => structuredClone(db.rounds[id] || null),
   };
 }
 const pick = (gameId, dates) => ({ roundId: 'r1', gameId, comp: 'senior', grade: 'Senior B09', label: 'x', dates });
@@ -191,4 +192,17 @@ test('a choice with a day that has no date keeps its real days, and one with non
     { gameId: 'g3', comp: 'senior', dates: ['2027-01-16', '2027-01-17'] },
   ]);
   assert.deepEqual(got.map(p => [p.gameId, p.dates]), [['g1', ['2027-01-09']], ['g3', ['2027-01-16', '2027-01-17']]]);
+});
+
+test('a player umpire put on a board that was already saved or published sends it back to Save for review', async () => {
+  for (const was of [{ savedAt: '2026-11-10T00:00:00Z' }, { draftSavedAt: '2026-11-10T00:00:00Z' }, { publishedAt: '2026-11-10T00:00:00Z', published: true }]) {
+    const store = fakeStore({ picks: [pick('g1', ['2026-11-21'])], games: [G('g1', 'Senior B09', ['2026-11-21'])] });
+    store.db.rounds.r1 = { id: 'r1', ...was };
+    await applyPlayerUmpires(store, { today: TODAY });
+    assert.equal(store.db.rounds.r1.needsSave, true);
+  }
+  // a board nobody has saved yet is still being built: nothing to send back
+  const fresh = fakeStore({ picks: [pick('g1', ['2026-11-21'])], games: [G('g1', 'Senior B09', ['2026-11-21'])] });
+  await applyPlayerUmpires(fresh, { today: TODAY });
+  assert.equal(fresh.db.rounds.r1.needsSave, undefined);
 });
