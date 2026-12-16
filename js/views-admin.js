@@ -640,6 +640,14 @@ export async function viewBoard(ctx, rid) {
       toast('Saved for review: other admins can see it. Umpires will not until it is published.', 'ok');
       draw();
     }));
+    // Saved and nothing changed since (an admin who cannot publish): the button says it is done, so no action looks waiting.
+    const isSaved = !unsaved() && !!B.round.draftSavedAt && !mayPublish;
+    if (isSaved) {
+      draftBtn.textContent = '\u2713 Saved for review';
+      draftBtn.classList.remove('primary');
+      draftBtn.disabled = true;
+      draftBtn.title = 'Saved. Other admins can see it. An admin who can publish sends it to umpires.';
+    }
     const unpublishBtn = h('button', { class: 'link', type: 'button' }, 'Unpublish');
     unpublishBtn.onclick = guard(async () => {
       if (!await ask('Hide these allocations from umpires again?', { ok: 'Unpublish', danger: true })) return;
