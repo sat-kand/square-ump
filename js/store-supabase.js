@@ -765,7 +765,7 @@ export function makeSharedFetch(base, { ttlMs = 3000, now = () => Date.now() } =
 // A phone that has been asleep keeps connections that no longer work: a request on one waits for ever, and the page waits
 // with it. So every request has a time limit. A read that gets no answer is tried once more on a fresh connection; a save
 // or a sign-in request is not repeated (it may have got through), it just fails with a message the app can show.
-export function makeTimedFetch(base = (...a) => fetch(...a), { firstMs = 10000, retryMs = 25000, writeMs = 60000, authMs = 10000 } = {}) {
+export function makeTimedFetch(base = (...a) => fetch(...a), { firstMs = 10000, retryMs = 25000, writeMs = 60000, authMs = 10000, refreshMs = 60000 } = {}) {
   const once = (input, init, ms) => new Promise((resolve, reject) => {
     const ctl = new AbortController();
     const caller = init && init.signal;
@@ -781,6 +781,10 @@ export function makeTimedFetch(base = (...a) => fetch(...a), { firstMs = 10000, 
   return (input, init = {}) => {
     const url = typeof input === 'string' ? input : input.url;
     const method = String(init.method || (typeof input === 'object' && input.method) || 'GET').toUpperCase();
+    // Renewing the session is given longer than other sign-in calls. The server swaps the refresh token for a new one the
+    // moment it gets the request; if this side gives up and asks again with the old one more than 10 seconds later,
+    // Supabase takes that for a stolen token and ends the whole session. A slow answer is better than a lost session.
+    if (/\/auth\/v1\/token\?.*grant_type=refresh_token/.test(url)) return once(input, init, refreshMs);
     if (/\/auth\/v1\//.test(url)) return once(input, init, authMs);
     if (method !== 'GET' && method !== 'HEAD') return once(input, init, writeMs);
     return once(input, init, firstMs).catch(e => { if (init.signal && init.signal.aborted) throw e; return once(input, init, retryMs); });
