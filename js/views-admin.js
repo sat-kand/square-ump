@@ -310,7 +310,8 @@ export async function viewPastAllocations(ctx) {
     const comps = [...new Set(inSeason.map(r => r.comp || ''))];
     const formats = ['One Day', 'Two Day', 'T20'].filter(f => inSeason.some(r => formatsOf(r).includes(f)))
       .concat([...new Set(inSeason.flatMap(formatsOf))].filter(f => !FORMAT_TAG[f]));
-    const roundsIn = [...new Set(inSeason.map(roundOf))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const num = x => { const m = /^round\s*(\d+)$/i.exec(x.trim()); return m ? +m[1] : Infinity; };       // numbered rounds in order, then finals and the rest
+    const roundsIn = [...new Set(inSeason.map(roundOf))].sort((a, b) => num(a) - num(b) || (inSeason.find(r => roundOf(r) === a).start || '').localeCompare(inSeason.find(r => roundOf(r) === b).start || ''));
     pastUi.round = pastUi.round.filter(x => roundsIn.includes(x));
     pastUi.comp = pastUi.comp.filter(c => comps.includes(c)); pastUi.format = pastUi.format.filter(f => formats.includes(f));
     const openFilter = () => filterPopup({
