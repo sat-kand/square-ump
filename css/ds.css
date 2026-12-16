@@ -418,14 +418,13 @@ a.menu-item { display: block; color: var(--su-ink); text-decoration: none; }
 .members-page.su-redesign .import-card > summary { color: var(--su-blue-deep); font-weight: var(--su-weight-bold); }
 @media (max-width: 639px) { .members-page.su-redesign .su-banner .mem-bar { bottom: var(--su-space-2); } }
 
-/* ---------- Settings (the website: tabs along the banner; the installed app keeps its own list) ---------- */
-.settings-page.su-redesign .su-banner .su-tab { white-space: nowrap; }
-.settings-page.su-redesign .settings-content { margin-top: var(--su-space-4); }
+/* ---------- Settings (the website: title and tabs on the page; the installed app keeps its own list) ---------- */
+.settings-page.su-redesign > .su-tabs { margin: 0 0 var(--su-space-4); border-bottom: var(--su-border); }
+.settings-page.su-redesign > .su-tabs .su-tab { white-space: nowrap; }
+.settings-page.su-redesign > .su-tabs .su-tab.on { color: var(--su-accent); border-bottom-color: var(--su-accent); }
+.settings-page.su-redesign .settings-content { margin-top: 0; }
 .settings-page.su-redesign .settings-content > .card, .settings-page.su-redesign .settings-content .card { background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm); }
 .settings-page.su-redesign .settings-content .card h2 { color: var(--su-blue-deep); font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); }
 .settings-page.su-redesign .settings-content .card h3 { color: var(--su-ink); font-size: var(--su-text-md); font-weight: var(--su-weight-bold); }
 .settings-page.su-redesign .settings-content .card input:not([type=checkbox]):not([type=radio]), .settings-page.su-redesign .settings-content .card select, .settings-page.su-redesign .settings-content .card textarea { border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); }
 .settings-page.su-redesign .settings-content .card input:focus, .settings-page.su-redesign .settings-content .card select:focus, .settings-page.su-redesign .settings-content .card textarea:focus { border-color: var(--su-blue); outline: none; box-shadow: var(--su-focus); }
-.settings-page.su-redesign .su-banner .su-tabs { gap: var(--su-space-4); }
-@media (min-width: 1024px) { .settings-page.su-redesign .su-banner .su-tabs { max-width: 66%; } }
-.settings-page.su-redesign .su-banner .su-tab { text-shadow: 0 0 6px #fff, 0 0 3px #fff, 0 0 1px #fff; }

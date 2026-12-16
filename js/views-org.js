@@ -1,7 +1,7 @@
 // Screens about associations: choosing one, creating one, and its settings.
 // Every association has its own umpires, officers, fixtures and allocations.
 
-import { h, toast, busy, copyText, setChildren, todayLocal, ask, popup, pageHead, pageBanner, sectionHead } from './ui.js';
+import { h, toast, busy, copyText, setChildren, todayLocal, ask, popup, pageHead, sectionHead } from './ui.js';
 import { syncFixtures } from './rounds.js';
 import { fixtureApi, fetchSeasons, fetchCompetitions } from './fixtures.js';
 import { playerUmpireAllowed } from './player-umpire.js';
@@ -529,11 +529,12 @@ export async function viewOrgSettings(ctx, section) {
     };
 
     if (!isAppMode()) {
-      // The website: the banner's tabs, as on Allocate. Each section has its own address.
+      // The website: the title, then a tab for each section. Each section has its own address.
       const tabsNav = h('nav', { class: 'su-tabs noprint', 'aria-label': 'Settings sections' },
         list.map(x => h('a', { href: `/settings/${x.key}`, class: 'su-tab' + (x === cur ? ' on' : ''), 'aria-current': x === cur ? 'page' : null, title: summary[x.key] || null }, x.title)));
       return h('div', { class: 'settings-page has-section su-redesign' },
-        pageBanner({ title: 'Settings', photo: 'settings-clubhouse', focus: '40% 50%', tabs: tabsNav }),
+        pageHead({ title: 'Settings' }),
+        tabsNav,
         h('div', { class: 'settings-content', 'data-section': cur.key }, await body[cur.key]()));
     }
     const nav = h('nav', { class: 'settings-nav', 'aria-label': 'Settings sections' },

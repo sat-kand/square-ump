@@ -562,8 +562,8 @@ main.enter > * { animation: page-in .18s ease-out; }
   .settings-link.active { background: none; box-shadow: none; }
   .settings-link.active strong { color: var(--ink); }
   .settings-page:not(.has-section) .settings-content { display: none; }
-  .settings-page.has-section .settings-nav { display: none; }
-  .settings-page.has-section > .page-head { display: none; }
+  .settings-page.has-section:not(.su-redesign) .settings-nav { display: none; }
+  .settings-page.has-section:not(.su-redesign) > .page-head { display: none; }
   .settings-back { display: inline-block; }
 }
 
