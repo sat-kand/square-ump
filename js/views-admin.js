@@ -911,18 +911,19 @@ export async function viewAvailabilityOverview(ctx, rid) {
       const p = pickOf(u.pid, c.date, c.comp);
       if (p) return h('td', { class: 'av pu', title: `Chose ${gradeShort(p.grade)}: ${p.label}` },
         h('span', { class: 'chip pu' }, 'Player Umpire'), h('div', { class: 'muted small' }, `${gradeShort(p.grade)} \u00b7 ${p.label}`));
-      const [t, k] = ICON[availStatus(by, u, c.comp, c.date)]; return h('td', { class: 'av ' + k }, t); }),
+      const [t, k] = ICON[availStatus(by, u, c.comp, c.date)]; return h('td', { class: 'av ' + k }, h('span', { class: 'av-ico' }, t)); }),
     h('td', {}));
   const tableBox = h('div', { class: 'table-wrap' });
   const drawTable = () => setChildren(tableBox, h('table', { class: 'board sheet' },
     h('thead', {}, h('tr', {}, sortHead('first', 'First Name'), sortHead('last', 'Last Name'), cols.map((c, i) => sortHead(i, colName(c))), h('th', {}, ''))),
     h('tbody', {}, shown().map(row))));
 
-  const card = h('div', { class: 'card' },
-      h('div', { class: 'summary' }, cols.map(c => { const n = counts(c); return h('span', { class: 'chip' }, `${colName(c)}: ${n.yes} available \u00b7 ${n.no} not available \u00b7 ${n.none} no reply${n.pu ? ` \u00b7 ${n.pu} player umpire${n.pu === 1 ? '' : 's'}` : ''}`); })),
+  // Each date: how many are available, not available and have not replied (and chose a game, as player umpires).
+  const card = h('div', { class: 'card ra-card' },
+      h('div', { class: 'ra-sum' }, cols.map(c => { const n = counts(c); return h('div', { class: 'ra-tile' }, h('strong', {}, colName(c)), h('span', {}, `${n.yes} available \u00b7 ${n.no} not available \u00b7 ${n.none} no reply${n.pu ? ` \u00b7 ${n.pu} player umpire${n.pu === 1 ? '' : 's'}` : ''}`)); })),
       tableBox);
   drawTable();
-  return h('div', {},
+  return h('div', { class: 'round-avail su-redesign' },
     ...roundHead(round, rid, '/availability', isFullAdmin(ctx.S)),
     card);
 }

@@ -508,3 +508,25 @@ html.app .sub-in-bar { display: none; }
 .mt-detail-pop .kv > .muted { flex: none; width: 4.5rem; }
 .mt-detail-agenda-h { margin: var(--su-space-4) 0 var(--su-space-2); font-size: var(--su-text-md); color: var(--su-blue-deep); }
 .mt-detail-agenda { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; line-height: 1.5; }
+
+/* ---------- A round's Availability tab ---------- */
+.round-avail.su-redesign .ra-card { background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm); padding: var(--su-space-4); }
+.round-avail.su-redesign .ra-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--su-space-3); margin: 0 0 var(--su-space-3); }
+.round-avail.su-redesign .ra-tile { display: flex; flex-direction: column; gap: 2px; padding: var(--su-space-3); border-radius: var(--su-radius); background: var(--su-blue-50); font-size: var(--su-text-sm); color: var(--su-ink-2); }
+.round-avail.su-redesign .ra-tile strong { color: var(--su-blue-deep); font-size: var(--su-text-md); }
+.round-avail.su-redesign table.sheet thead th { color: var(--su-muted); font-size: var(--su-text-xs); letter-spacing: .06em; text-transform: uppercase; border-bottom: 1px solid var(--su-line); }
+.round-avail.su-redesign .sort-btn.on .sort-arrow { color: var(--su-blue); }
+.round-avail.su-redesign table.sheet tbody td { border-bottom: 1px solid #EEF2F7; vertical-align: middle; background: none; }
+.round-avail.su-redesign table.sheet tbody tr:hover td { background: #F8FAFD; }
+.round-avail.su-redesign table.sheet td.m-first a, .round-avail.su-redesign table.sheet td.m-last { color: var(--su-ink); }
+.round-avail.su-redesign table.sheet td.av { text-align: center; padding: 4px 3px; }
+.round-avail.su-redesign .av-ico { display: inline-grid; place-items: center; width: 2.5rem; height: 2.1rem; border-radius: var(--su-radius); background: #EDF1F7; color: var(--su-muted); font-size: 1rem; }
+.round-avail.su-redesign td.av.ok .av-ico { background: var(--su-ok-50); color: var(--su-ok); }
+.round-avail.su-redesign td.av.no .av-ico { background: #FDE8E8; color: #D92D20; }
+@media (max-width: 639px) {
+  .round-avail.su-redesign .ra-card { padding: var(--su-space-3); }
+  .round-avail.su-redesign .ra-sum { grid-template-columns: 1fr; gap: var(--su-space-2); }
+  .round-avail.su-redesign .ra-tile { flex-direction: row; flex-wrap: wrap; gap: 0 var(--su-space-2); padding: var(--su-space-2) var(--su-space-3); font-size: var(--su-text-xs); }
+  .round-avail.su-redesign .ra-tile strong { font-size: var(--su-text-sm); }
+  .round-avail.su-redesign .av-ico { width: 2rem; height: 1.8rem; }
+}
