@@ -1800,7 +1800,7 @@ export async function viewUmpires(ctx) {
     const emailB = isFullAdmin(ctx.S) && emailBtn('Email these', shown);       // emailing members: Full Admins only
     if (emailB) emailB.classList.add('tools-wide');
     setChildren(wrap,
-      pageBanner({ title: 'Members', photo: 'members', focus: MEMBERS_FOCUS,
+      pageBanner({ title: 'Members', photo: 'members-hats', focus: MEMBERS_FOCUS,
         tabs: h('div', { class: 'mem-bar' }, h('button', { class: 'btn su-btn su-btn-primary add-member-btn', type: 'button', onclick: addMemberModal }, '+ Add a member')) }),
       requests.length > 0 && requestsCard(),
       requests.length > 0 && requestsBar(),
