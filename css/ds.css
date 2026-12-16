@@ -428,3 +428,11 @@ a.menu-item { display: block; color: var(--su-ink); text-decoration: none; }
 .settings-page.su-redesign .settings-content .card h3 { color: var(--su-ink); font-size: var(--su-text-md); font-weight: var(--su-weight-bold); }
 .settings-page.su-redesign .settings-content .card input:not([type=checkbox]):not([type=radio]), .settings-page.su-redesign .settings-content .card select, .settings-page.su-redesign .settings-content .card textarea { border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); }
 .settings-page.su-redesign .settings-content .card input:focus, .settings-page.su-redesign .settings-content .card select:focus, .settings-page.su-redesign .settings-content .card textarea:focus { border-color: var(--su-blue); outline: none; box-shadow: var(--su-focus); }
+/* Wide screens: the title in a blue bar at the top, in place of the white bar; the account menu sits on it. */
+.su-bluebar { display: none; }
+@media (min-width: 1024px) {
+  html.has-side .su-bluebar { display: flex; align-items: center; min-height: var(--su-top-h); padding: 0 var(--su-content-pad); background: var(--su-blue);
+    margin: calc(-1 * var(--su-content-pad-top)) calc(-1 * var(--su-content-pad)) var(--su-space-4); }
+  html.has-side .su-bluebar h1 { margin: 0; color: #fff; font-size: var(--su-text-2xl); font-weight: var(--su-weight-heavy); letter-spacing: -.01em; }
+  html.has-side .settings-page.su-redesign > .page-head { display: none; }
+}

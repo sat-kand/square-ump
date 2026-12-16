@@ -52,6 +52,7 @@ export const joinLink = id => `${location.origin}/join/${id}`;
 
 
 // Officers only: name, PlayHQ organisation, who the officers are, and the link umpires join with.
+let tabsScroll = 0;                                             // how far the Settings tabs were scrolled, kept across sections
 export async function viewOrgSettings(ctx, section) {
   const { store, S } = ctx;
   const wrap = h('div');
@@ -402,7 +403,6 @@ export async function viewOrgSettings(ctx, section) {
     { key: 'new-umpires', title: 'New Umpires', icon: '✉️', app: 'mail', tint: 'amber' },
     { key: 'player-umpires', title: 'Player Umpires', icon: '🙋', app: 'player', tint: 'purple' },
     { key: 'match-reports', title: 'Match Reports', icon: '📝', app: 'sheet', tint: 'green' },
-    { key: 'admins', title: 'Admins', icon: '🔑', app: 'association', tint: 'grey' },
   ];
 
   let officers = [];                                            // the admins, as last read (build)
@@ -471,8 +471,7 @@ export async function viewOrgSettings(ctx, section) {
     const types = membershipTypes(org), join = joinSettings(org), pu = org.playerUmpire || {};
     const nGroups = Array.isArray(org.groups) ? org.groups.length : 0;
     const summary = {
-      association: org.name || '',
-      admins: `${admins.length} admin${admins.length === 1 ? '' : 's'}`,
+      association: `${org.name || ''} · ${admins.length} admin${admins.length === 1 ? '' : 's'}`,
       groups: nGroups ? `${nGroups} group${nGroups === 1 ? '' : 's'}` : 'Group the grades',
       membership: types.length ? `${types.length} type${types.length === 1 ? '' : 's'}` : 'No types yet',
       'new-umpires': !join.open ? 'Closed to new members' : join.membershipRequired ? 'Open · you approve' : 'Open · no approval',
@@ -481,8 +480,7 @@ export async function viewOrgSettings(ctx, section) {
     };
 
     const body = {
-      association: () => [body._assoc()],
-      admins: () => [body._admins()],
+      association: () => [body._assoc(), body._admins()],                // the admins sit under the association
       groups: () => groupsCard(),
       _assoc: () => {
         const name = h('input', { required: true, value: org.name || '' });
@@ -529,10 +527,22 @@ export async function viewOrgSettings(ctx, section) {
     };
 
     if (!isAppMode()) {
-      // The website: the title, then a tab for each section. Each section has its own address.
+      // The website: the title, then a tab for each section. Each section has its own address. On a wide screen the title
+      // sits in a blue bar at the top, where the white bar is on other pages.
       const tabsNav = h('nav', { class: 'su-tabs noprint', 'aria-label': 'Settings sections' },
-        list.map(x => h('a', { href: `/settings/${x.key}`, class: 'su-tab' + (x === cur ? ' on' : ''), 'aria-current': x === cur ? 'page' : null, title: summary[x.key] || null }, x.title)));
+        list.map(x => h('a', { href: `/settings/${x.key}`, class: 'su-tab' + (x === cur ? ' on' : ''), 'aria-current': x === cur ? 'page' : null, title: summary[x.key] || null,
+          onclick: () => { tabsScroll = tabsNav.scrollLeft; } }, x.title)));
+      // On a phone the tabs scroll sideways: the row stays where it was when a tab opens, and the open tab is kept in view.
+      const keepTab = () => {
+        if (!tabsNav.isConnected) { requestAnimationFrame(keepTab); return; }
+        tabsNav.scrollLeft = tabsScroll;
+        const on = tabsNav.querySelector('.su-tab.on');
+        if (on) { const a = on.getBoundingClientRect(), b = tabsNav.getBoundingClientRect();
+          if (a.left < b.left) tabsNav.scrollLeft -= b.left - a.left + 16; else if (a.right > b.right) tabsNav.scrollLeft += a.right - b.right + 16; }
+      };
+      requestAnimationFrame(keepTab);
       return h('div', { class: 'settings-page has-section su-redesign' },
+        h('div', { class: 'su-bluebar' }, h('h1', {}, 'Settings')),
         pageHead({ title: 'Settings' }),
         tabsNav,
         h('div', { class: 'settings-content', 'data-section': cur.key }, await body[cur.key]()));
