@@ -501,7 +501,7 @@ html.app .sub-in-bar { display: none; }
   .assign-board.su-redesign .board-tools { padding: var(--su-space-3); gap: var(--su-space-3); }
 }
 /* A meeting's card on My Appointments opens its details. */
-.mt-card.tappable { cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.mt-card.tappable { cursor: pointer; -webkit-tap-highlight-color: transparent; transition: border-color .15s, box-shadow .15s; }
 .mt-card.tappable:hover { border-color: var(--su-line-strong); box-shadow: var(--su-shadow); }
 .mt-card.tappable:focus-visible { outline: none; box-shadow: var(--su-focus); }
 .mt-detail-pop .kv { display: flex; gap: var(--su-space-3); padding: var(--su-space-2) 0; border-bottom: var(--su-border); }

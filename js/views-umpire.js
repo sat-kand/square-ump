@@ -962,5 +962,6 @@ async function appointmentsPage(ctx, host) {
   try { [reports, meetings] = await Promise.all([reportsDueSection(ctx, started), myMeetingsSection(ctx, await readers(ctx))]); } catch (e) { console.warn('match reports or meetings', e); }
   host.hidden = started; host.render();
   if (reports || meetings) empty.hidden = true;
-  return h('div', { class: 'narrow-page appts-page su-redesign' }, ...titleBar({ title: 'My Appointments', center: true }), installBanner(), meetings, reports, (reports || meetings) && host.list.children.length ? sectionHead('Upcoming Appointments') : null, host.list, empty);
+  return h('div', { class: 'narrow-page appts-page su-redesign' }, ...titleBar({ title: 'My Appointments', center: true }), installBanner(), reports, (reports || meetings) && host.list.children.length ? sectionHead('Upcoming Appointments') : null, host.list, empty,
+    meetings);                                                   // meetings come after the games
 }
