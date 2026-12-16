@@ -148,7 +148,7 @@ export function afterRender(main, header, landing) {
 }
 // Pages that open with a photo banner: on desktop the account menu sits on the banner instead of in a white bar.
 // Known from the address too, so the first paint of such a page (its loading spinner) already has the right layout.
-export const BANNER_PATH = /^\/(allocate(\/past)?|past|availability|reports)$/;
+export const BANNER_PATH = /^\/(allocate(\/past)?|past|availability|reports|members)$/;
 function place(main, header, landing) {
   document.documentElement.classList.toggle('has-banner', !!main.querySelector('.su-banner'));
   const t = header.querySelector('.app-title');

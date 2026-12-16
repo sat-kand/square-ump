@@ -1345,6 +1345,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
 // Umpire list
 // ---------------------------------------------------------------------------
 
+const MEMBERS_FOCUS = '90% 50%';
 export async function viewUmpires(ctx) {
   const { store } = ctx;
   let [members, season] = await Promise.all([store.listUmpires(), store.getSeason ? store.getSeason() : null]);
@@ -1359,7 +1360,7 @@ export async function viewUmpires(ctx) {
   };
   await loadAvail();
   const statusOf = u => memberStatus(u, availBy[u.email], appointed.has(u.pid));
-  const wrap = h('div');
+  const wrap = h('div', { class: 'members-page su-redesign' });
   const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); } };
   const ui = homeMembers;                                // the filter and open cards stay while the page is open
   // The sort and filter choices are also kept on this device until they are cleared or the person signs out.
@@ -1749,6 +1750,7 @@ export async function viewUmpires(ctx) {
       return h('span', { class: 'chip ' + MEMBERSHIP_CHIP[m] }, MEMBERSHIP_LABEL[m]);
     };
     const search = h('input', { type: 'search', class: 'member-search', placeholder: 'Search name or email', value: ui.q, 'aria-label': 'Search members' });
+    search.classList.add('su-search');
     search.oninput = () => { ui.q = search.value; draw(); const s2 = wrap.querySelector('.member-search'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } };
     const COLS = ['first', 'last', 'umpiring', 'membership', 'type'];
     // People who have asked to join, with the details they gave (the list below keeps those off the page).
@@ -1798,10 +1800,11 @@ export async function viewUmpires(ctx) {
     const emailB = isFullAdmin(ctx.S) && emailBtn('Email these', shown);       // emailing members: Full Admins only
     if (emailB) emailB.classList.add('tools-wide');
     setChildren(wrap,
-      pageHead({ title: 'Members', actions: h('button', { class: 'btn primary add-member-btn', type: 'button', onclick: addMemberModal }, '+ Add a member') }),
+      pageBanner({ title: 'Members', photo: 'members', focus: MEMBERS_FOCUS,
+        tabs: h('div', { class: 'mem-bar' }, h('button', { class: 'btn su-btn su-btn-primary add-member-btn', type: 'button', onclick: addMemberModal }, '+ Add a member')) }),
       requests.length > 0 && requestsCard(),
       requests.length > 0 && requestsBar(),
-      h('div', { class: 'page-tools' }, search, filterButton(nOn, openFilter, h('span', {}, h('span', { class: 'sf-sort' }, 'Sort & '), 'Filter')), h('span', { class: 'tools-gap' }), emailB,
+      h('div', { class: 'page-tools su-toolbar' }, h('span', { class: 'su-search-wrap' }, ICONS.search(), search), filterButton(nOn, openFilter, h('span', {}, h('span', { class: 'sf-sort' }, 'Sort & '), 'Filter')), h('span', { class: 'tools-gap' }), emailB,
         emailB && h('button', { type: 'button', class: 'btn tools-more', 'aria-label': `Email these ${shown.length}`, onclick: () => emailB.click() }, mailIcon())),
       h('section', { class: 'card member-card' },
         shown.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'board members' },        // stacks into cards on a phone
