@@ -390,6 +390,14 @@ export async function viewBoard(ctx, rid) {
     touch(g, before);
     applyStats();
   }
+  // Dismissing a note is not a change to the board: it is saved on its own and the button stays as it was. (A game that already has
+  // unsaved changes just loses the note with them.)
+  async function dismissNote(g) {
+    seenNotes.delete(g.id);
+    if (!g.changeNote) return;
+    g.changeNote = '';
+    if (!drafts.games[g.id]) await store.saveGame(rid, { ...g });
+  }
   function writeGameFast(g, patch) {
     if (patch.alloc && DROPOUT.test(g.changeNote || '') && newPeople(g, patch.alloc)) patch = { ...patch, changeNote: '' };
     const before = structuredClone(g);
@@ -451,6 +459,7 @@ export async function viewBoard(ctx, rid) {
       if (!g) { delete drafts.games[id]; delete drafts.bases[id]; persistDraft(); continue; }
       let res;
       g.allocBy = { email: ctx.S.user.email, name: (ctx.S.umpire && ctx.S.umpire.name) || ctx.S.user.email, at: new Date().toISOString() };     // who saved it, so a clash can name them
+      if (DROPOUT.test(g.changeNote || '')) g.changeNote = '';
       try { res = await store.saveGame(rid, { ...g }); }
       catch (e) {
         if (e && e.reload) { delete drafts.games[id]; delete drafts.bases[id]; persistDraft(); }     // they chose the other person's version
@@ -459,6 +468,12 @@ export async function viewBoard(ctx, rid) {
       if (res && res.theirs) Object.assign(g, res.merged);
       delete drafts.games[id]; delete drafts.bases[id]; persistDraft();
       n++;
+    }
+    // "<name> is no longer available on <day>": the officer has seen it by the time the board is saved or published, so it goes.
+    for (const g of B.games) {
+      if (!DROPOUT.test(g.changeNote || '')) continue;
+      g.changeNote = ''; seenNotes.delete(g.id);
+      await store.saveGame(rid, { ...g });
     }
     if (n || (B.round && B.round.needsSave)) {
       if (n) await persistStats();
@@ -623,7 +638,7 @@ export async function viewBoard(ctx, rid) {
       h('td', { class: 'c-fix' }, h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name),
         g.puOnly && h('div', null, h('span', { class: 'chip pu', title: 'A player umpire chose this game, so it stays on the board even though its grade is not ticked' }, 'Player umpire game')),
         (g.changeNote || seenNotes.get(g.id)) && h('div', { class: 'change' }, '✎ ', g.changeNote || seenNotes.get(g.id), ' ',
-          h('button', { class: 'link', type: 'button', onclick: guard(async () => { seenNotes.delete(g.id); if (g.changeNote) await writeGame(g, { changeNote: '' }); draw(); }) }, 'dismiss'))),
+          h('button', { class: 'link', type: 'button', onclick: guard(async () => { await dismissNote(g); draw(); }) }, 'dismiss'))),
       h('td', { class: 'c-ground' }, mapsLink(g) ? h('a', { href: mapsLink(g), target: '_blank', rel: 'noopener' }, g.ground || '—') : (g.ground || '—'),
         g.days[0].time && h('span', { class: 'muted time' }, g.days[0].time)),
       // The umpires: one picker per place. The 2nd umpire's place holds a small dashed "+ person" button until
