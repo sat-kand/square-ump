@@ -4,7 +4,7 @@
 // the venue, or joining online through the app. No roll call; an admin changes a member's line only for exceptions.
 // The rules are in meetings.js; the database checks the same (supabase/migrations/0018_meetings.sql).
 
-import { h, setChildren, toast, busy, popup, ask, pageHead, sectionHead, isNetworkError } from './ui.js';
+import { h, setChildren, toast, busy, popup, ask, pageHead, pageBanner, sectionHead, isNetworkError } from './ui.js';
 import { fmtDay } from './logic.js';
 import { nowIn, orgZone } from './reports.js';
 import { can } from './perms.js';
@@ -32,6 +32,7 @@ const nowOf = org => nowIn(orgZone(org));
 // ===================================================== admins =====================================================
 
 // Meetings: the ones to come, then the ones held, newest first.
+const MEETINGS_FOCUS = '90% 50%';
 export async function viewMeetings(ctx) {
   const { store, S } = ctx;
   if (!meetingsOn(S.org)) return notOn();
@@ -48,8 +49,9 @@ export async function viewMeetings(ctx) {
       h('span', { class: 'mt-row-main' }, h('strong', {}, m.title), h('span', { class: 'muted small' }, `${whereLine(m)} · ${fmtTime(m.start)}`)),
       ph === 'open' ? chip('On now', 'ok') : ph === 'upcoming' ? chip(m.audience === 'admins' ? 'Admins only' : 'Coming up', 'blue') : chip(`${attendedBy.get(m.id) || 0} attended`)));
   };
-  return h('div', { class: 'narrow-page meetings-page' },
-    pageHead({ title: 'Meetings', actions: h('button', { type: 'button', class: 'btn primary', onclick: () => meetingForm(ctx, null) }, 'New meeting') }),
+  return h('div', { class: 'meetings-page su-redesign' },
+    pageBanner({ title: 'Meetings', photo: 'meetings', focus: MEETINGS_FOCUS,
+      tabs: h('div', { class: 'mem-bar' }, h('button', { type: 'button', class: 'btn su-btn su-btn-primary', onclick: () => meetingForm(ctx, null) }, 'New meeting')) }),
     ahead.length ? [sectionHead('Coming Up'), h('ul', { class: 'plain mt-list card' }, ahead.map(row))] : null,
     held.length ? [sectionHead('Held'), h('ul', { class: 'plain mt-list card' }, held.map(row))] : null,
     !meetings.length ? h('section', { class: 'card appts-empty' }, h('h2', {}, 'No Meetings Yet'),
@@ -58,7 +60,8 @@ export async function viewMeetings(ctx) {
 }
 
 function notOn() {
-  return h('div', { class: 'narrow-page' }, pageHead({ title: 'Meetings' }), h('section', { class: 'card' }, h('p', { class: 'muted' }, 'Meetings are not switched on for this association.')));
+  return h('div', { class: 'meetings-page su-redesign' }, pageBanner({ title: 'Meetings', photo: 'meetings', focus: MEETINGS_FOCUS }),
+    h('section', { class: 'card' }, h('p', { class: 'muted' }, 'Meetings are not switched on for this association.')));
 }
 
 // New meeting, or changing one.

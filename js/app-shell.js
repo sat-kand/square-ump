@@ -88,7 +88,7 @@ export function parentOf(path, isAdmin) {
   if (/^\/reports\//.test(path)) return '/reports';
   if (/^\/report\//.test(path)) return '/appointments';
   if (/^\/settings$/.test(path) || (['/my', '/profile', '/appointments', '/stats'].includes(path) && isAdmin)) return '/more';
-  if (/^\/(availability|reports|members|appointments|settings)(\/|$)/.test(path)) return '/allocate';
+  if (/^\/(availability|reports|members|meetings|appointments|settings)(\/|$)/.test(path)) return '/allocate';
   if (path === '/profile/edit') return '/profile';
   if (/^\/(join\/|associations$)/.test(path)) return '/my';            // joining is started from My Availability
   return '/';

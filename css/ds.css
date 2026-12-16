@@ -409,14 +409,14 @@ a.menu-item { display: block; color: var(--su-ink); text-decoration: none; }
 
 /* ---------- Members ---------- */
 .members-page.su-redesign { display: flex; flex-direction: column; gap: var(--su-space-3); }
-.members-page.su-redesign .su-banner .mem-bar { position: absolute; right: var(--su-content-pad); bottom: var(--su-space-3); }
+.members-page.su-redesign .su-banner .mem-bar, .meetings-page.su-redesign .su-banner .mem-bar { position: absolute; right: var(--su-content-pad); bottom: var(--su-space-3); }
 .members-page.su-redesign .page-tools { margin: var(--su-space-2) 0 0; }
 .members-page.su-redesign .card { background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm); margin: 0; }
 .members-page.su-redesign .join-requests h2 { color: var(--su-blue-deep); font-size: var(--su-text-lg); }
 .members-page.su-redesign table.members thead th { color: var(--su-muted); font-size: var(--su-text-xs); letter-spacing: .06em; }
 .members-page.su-redesign table.members tbody tr:hover { background: var(--su-blue-50); }
 .members-page.su-redesign .import-card > summary { color: var(--su-blue-deep); font-weight: var(--su-weight-bold); }
-@media (max-width: 639px) { .members-page.su-redesign .su-banner .mem-bar { bottom: var(--su-space-2); } }
+@media (max-width: 639px) { .members-page.su-redesign .su-banner .mem-bar, .meetings-page.su-redesign .su-banner .mem-bar { bottom: var(--su-space-2); } }
 
 /* ---------- Settings (the website: title and tabs on the page; the installed app keeps its own list) ---------- */
 .settings-page.su-redesign > .su-tabs { margin: 0 0 var(--su-space-4); border-bottom: var(--su-border); }
@@ -460,3 +460,11 @@ a.menu-item { display: block; color: var(--su-ink); text-decoration: none; }
 .comp-section .group-foot { position: sticky; bottom: 0; z-index: 3; background: var(--su-surface); padding-bottom: var(--su-space-3);
   box-shadow: 0 -8px 12px -10px rgba(11, 31, 92, .25); }
 html.app.has-tabs .comp-section .group-foot { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); }
+
+/* ---------- Meetings ---------- */
+.meetings-page.su-redesign > :not(.su-banner) { max-width: 960px; }
+.meetings-page.su-redesign > .su-banner { margin-bottom: var(--su-space-4); }
+.meetings-page.su-redesign .card { background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm); }
+.meetings-page.su-redesign .card h2 { color: var(--su-blue-deep); }
+.meetings-page.su-redesign .section-head h2 { font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); color: var(--su-ink); }
+.meetings-page.su-redesign .mt-row:hover { background: var(--su-blue-50); }
