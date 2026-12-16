@@ -22,6 +22,11 @@ export function setPlayerUmpireGroups(org, groupKeys) {
   PLAYER_UMPIRE_COMPS.splice(0, PLAYER_UMPIRE_COMPS.length, ...wanted.filter(k => groupKeys.includes(k)));
 }
 
+// A choice keeps only real days (YYYY-MM-DD) and needs a game: a day with no date, left from a fixture that had no day 2 yet,
+// would show as "Invalid Date" and could never match a day on the board.
+export const validDay = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
+export const cleanPicks = picks => (picks || []).filter(p => p && p.gameId).map(p => ({ ...p, dates: (p.dates || []).filter(validDay) })).filter(p => p.dates.length);
+
 export const pickKey = (roundId, gameId, date) => `${roundId}|${gameId}|${date}`;
 const splitKey = k => { const [roundId, gameId, date] = k.split('|'); return { roundId, gameId, date }; };
 
@@ -136,7 +141,7 @@ export function claimsFrom(availList, umpires, enabled = true) {
     for (const a of availList || []) {
       const pid = pidOf.get(a.email);
       if (!pid) continue;
-      for (const p of a.picks || []) {
+      for (const p of cleanPicks(a.picks)) {
         if (!PLAYER_UMPIRE_COMPS.includes(p.comp)) continue;
         for (const d of p.dates || []) byDay.set(`${pid}|${p.comp}|${d}`, p);
       }

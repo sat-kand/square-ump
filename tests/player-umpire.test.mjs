@@ -181,3 +181,14 @@ test('player umpiring is off unless the platform owner has switched it on for th
   setPlayerUmpireGroups({ flags: { player_umpire: true }, playerUmpire: { enabled: true, groups: ['senior'] } }, ['senior']);
   assert.deepEqual([...PLAYER_UMPIRE_COMPS], ['senior']);
 });
+
+import { cleanPicks } from '../js/player-umpire.js';
+test('a choice with a day that has no date keeps its real days, and one with none left is dropped', () => {
+  const got = cleanPicks([
+    { gameId: 'g1', comp: 'senior', dates: ['2027-01-09', null] },
+    { dates: [null] },
+    { gameId: 'g2', comp: 'senior', dates: [null, 'TBC'] },
+    { gameId: 'g3', comp: 'senior', dates: ['2027-01-16', '2027-01-17'] },
+  ]);
+  assert.deepEqual(got.map(p => [p.gameId, p.dates]), [['g1', ['2027-01-09']], ['g3', ['2027-01-16', '2027-01-17']]]);
+});

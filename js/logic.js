@@ -417,7 +417,7 @@ export function newSinceSaved(round, availList) {
   for (const a of availList || []) {
     if (!a || !a.updatedAt || a.updatedAt <= saved || a.updatedAt === a.officerAt) continue;
     const name = a.name || a.email;
-    const picked = (a.picks || []).some(p => p.roundId === round.id && (p.dates || []).length);
+    const picked = (a.picks || []).some(p => p.roundId === round.id && (p.dates || []).some(d => /^\d{4}-\d{2}-\d{2}$/.test(d)));
     if (picked) out.players.push(name);
     else if ((round.dates || []).some(d => (a.days || {})[availKey(round.comp, d)] === 'yes')) out.available.push(name);
   }

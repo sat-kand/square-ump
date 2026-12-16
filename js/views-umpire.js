@@ -8,7 +8,7 @@ import { logo } from './brand.js';
 import { agreeLine } from './legal.js';
 import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, sectionHead } from './ui.js';
 import { recordWithdrawal } from './withdrawals.js';
-import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed } from './player-umpire.js';
+import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
 import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, allocFor, publishedAllocFor, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings } from './logic.js';
 import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn } from './views-join.js';
@@ -270,7 +270,7 @@ export async function viewMy(ctx, mode = 'availability') {
     const answered = ALL_COMPS.filter(k => Object.keys((existing && existing.days) || {}).some(x => x.startsWith(k + ':')));
     modes.comps = answered.length ? answered : [...ALL_COMPS];
   }
-  let savedPicks = ((existing && existing.picks) || []).filter(p => PLAYER_UMPIRE_COMPS.includes(p.comp));
+  let savedPicks = cleanPicks(existing && existing.picks).filter(p => PLAYER_UMPIRE_COMPS.includes(p.comp));
   // A group the association added after this member last saved, which they have not answered yet.
   let lastSaved = existing;                     // seen as of their last save: a group added after it is new to them
   const isNewGroup = k => isNewFor(COMPS.find(c => c.key === k), lastSaved);
@@ -282,7 +282,7 @@ export async function viewMy(ctx, mode = 'availability') {
   try {
     const d = DRAFT && JSON.parse(localStorage.getItem(DRAFT) || 'null');
     if (d && d.days) for (const [x, v] of Object.entries(d.days)) { if (v) days[x] = v; else delete days[x]; }
-    if (d && Array.isArray(d.picks)) picks = d.picks.filter(p => PLAYER_UMPIRE_COMPS.includes(p.comp));
+    if (d && Array.isArray(d.picks)) picks = cleanPicks(d.picks).filter(p => PLAYER_UMPIRE_COMPS.includes(p.comp));
   } catch { /* no draft, or private mode */ }
 
   const keysFor = comp => [...new Set([...Object.keys(days), ...Object.keys(savedDays)].filter(x => x.startsWith(comp + ':')))];
@@ -403,6 +403,8 @@ export async function viewMy(ctx, mode = 'availability') {
   const takenOn = (comp, date, gameId) => picks.find(p => p.comp === comp && p.gameId !== gameId && p.dates.includes(date));
 
   function choosePick(list, g, dates) {
+    dates = dates.filter(validDay);
+    if (!dates.length) return;
     picks = picks.filter(p => p.gameId !== g.id);
     picks.push({ roundId: list.roundId, gameId: g.id, comp: list.comp, grade: g.grade, label: `${g.home.name} v ${g.away.name}`, ground: g.ground || '', dates });
     picks.sort((a, b) => a.dates[0].localeCompare(b.dates[0]));
