@@ -724,3 +724,50 @@ dialog.pick-sheet { box-shadow: 0 -12px 40px rgba(11, 31, 92, .22); }
 /* The installed app's More tab: the same card corners and colours as the rest */
 .more-page .list { border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm); }
 .more-page .list-title { color: var(--su-muted); letter-spacing: .06em; }
+
+/* ---------- My Appointments: a card a game ---------- */
+.su-redesign .plain > li.appt-game, .appts-page .plain > li.appt-game { background: var(--su-surface); border: var(--su-border); border-left: 4px solid var(--su-blue); border-radius: var(--su-radius-lg);
+  box-shadow: var(--su-shadow-sm); padding: var(--su-space-4); margin: 0 0 var(--su-space-3); gap: var(--su-space-1); }
+.appt-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.appt-title { color: var(--su-blue-deep); font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); line-height: 1.3; margin-top: 2px; }
+.appt-ground { font-size: var(--su-text-sm); }
+.appt-ground a { color: var(--su-ink-2); text-decoration: underline; text-decoration-color: var(--su-line-strong); text-underline-offset: 3px; }
+.appt-ground a:hover { color: var(--su-blue); }
+.appt-days { margin-top: var(--su-space-2); border-top: var(--su-border); padding-top: var(--su-space-1); gap: 0; }
+.appt-days .appt { padding: var(--su-space-2) 0; }
+.appt-days .appt + .appt { border-top-color: var(--su-line); padding-top: var(--su-space-2); }
+.appt-date strong { color: var(--su-ink); }
+.appt-action .btn.small { min-height: 34px; padding: 0 var(--su-space-3); border-radius: var(--su-radius); border-color: var(--su-line-strong); font-weight: var(--su-weight-semibold); color: var(--su-ink-2); }
+.appt-action .btn.small:hover { border-color: var(--su-bad); color: var(--su-bad); background: var(--su-bad-50); }
+
+/* ---------- Statistics: the Season, Matches and Career tabs as the app's tabs ---------- */
+.stats-page .stats-tabs { background: none; border: 0; border-bottom: var(--su-border); border-radius: 0; box-shadow: none; display: flex; gap: var(--su-space-6); justify-content: center; }
+.stats-page .stats-tab { flex: 0 0 auto; padding: var(--su-space-3) 2px; color: var(--su-ink-2); font-weight: var(--su-weight-semibold); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.stats-page .stats-tab:hover { color: var(--su-ink); }
+.stats-page .stats-tab.on { color: var(--su-accent); border-bottom-color: var(--su-accent); }
+.stats-page .stats-bar strong { color: var(--su-blue-deep); }
+.stats-page .stats-filter-btn { border-color: var(--su-line-strong); color: var(--su-ink); border-radius: var(--su-radius); }
+.stats-page .stats-matches .card, .stats-page ul.card { border-radius: var(--su-radius-lg); }
+
+/* ---------- My Availability: choosing a game as a player umpire ---------- */
+.comp-section select { border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); min-height: 40px; }
+.comp-section select:focus { border-color: var(--su-blue); outline: none; box-shadow: var(--su-focus); }
+.game-pick { border-radius: var(--su-radius); }
+.game-pick.chosen { background: var(--su-blue-50); box-shadow: inset 3px 0 0 var(--su-blue); }
+
+
+/* ---------- Shared small pieces: notices, file pickers, the Refresh bar, the install card ---------- */
+.notice { border-radius: var(--su-radius); padding: var(--su-space-3) var(--su-space-4); background: var(--su-info-50); color: var(--su-ink); border: 1px solid rgba(22, 56, 168, .12); font-size: var(--su-text-sm); line-height: 1.5; }
+.notice.ok { background: var(--su-ok-50); color: var(--su-ok); border-color: rgba(18, 128, 92, .2); }
+.notice.warn { background: var(--su-warn-50); color: var(--su-warn); border-color: #F5D9A8; }
+.notice.err { background: var(--su-bad-50); color: var(--su-bad); border-color: #F7D4D0; }
+input[type=file] { font: inherit; font-size: var(--su-text-sm); color: var(--su-ink-2); }
+input[type=file]::file-selector-button { font: inherit; font-weight: var(--su-weight-semibold); color: var(--su-ink); background: var(--su-surface); border: 1px solid var(--su-line-strong);
+  border-radius: var(--su-radius); padding: 0 var(--su-space-4); min-height: 38px; margin-right: var(--su-space-3); cursor: pointer; box-shadow: var(--su-shadow-sm); }
+input[type=file]::file-selector-button:hover { border-color: var(--su-blue); color: var(--su-blue); }
+details.import-card > summary { color: var(--su-blue-deep); font-weight: var(--su-weight-bold); font-size: var(--su-text-md); }
+.refresh-bar { background: var(--su-blue-deep); border-radius: var(--su-radius-lg); box-shadow: 0 12px 28px -8px rgba(11, 31, 92, .4); }
+.refresh-bar .refresh-go { color: var(--su-blue); border-radius: var(--su-radius); }
+.install-card.card { border-radius: 16px; border: var(--su-border); box-shadow: 0 24px 48px -12px rgba(11, 31, 92, .28); }
+.install-card .install-points svg { color: var(--su-ok); }
+.install-card .install-go { border-radius: var(--su-radius); }

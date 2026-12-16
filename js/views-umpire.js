@@ -376,8 +376,9 @@ export async function viewMy(ctx, mode = 'availability') {
       const link = mapsLink(g);
       return h('li', { class: 'appt-game', 'data-org': (store.org && store.org.id) || '', 'data-game': g.id, 'data-sort': `${days[0].d.date} ${days[0].d.time || ''}` },
         apptOrgLine(store.org && store.org.name),
-        h('div', {}, h('span', { class: 'chip' }, compLabel(compKeyOf(g))), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null, ' ', `${g.home.name} v ${g.away.name}`),
-        h('div', { class: 'muted' }, link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, g.ground || 'Ground TBC') : (g.ground || 'Ground TBC')),
+        h('div', { class: 'appt-tags' }, h('span', { class: 'chip' }, compLabel(compKeyOf(g))), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null),
+        h('div', { class: 'appt-title' }, `${g.home.name} v ${g.away.name}`),
+        h('div', { class: 'muted appt-ground' }, link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, g.ground || 'Ground TBC') : (g.ground || 'Ground TBC')),
         h('div', { class: 'appt-days' }, days.map(({ d, r }) => {
           // Turned down, and the officer has not published the round again since (if they have, and the
           // umpire is still on the game, the officer has put them back on it).
@@ -907,8 +908,9 @@ async function addOrgAppointments({ host, sv, org, groups, umpire, today, season
     list.sort((a, b) => a.d.date.localeCompare(b.d.date));
     const { g } = list[0], link = mapsLink(g), k = keyOf(g);
     const li = h('li', { class: 'appt-game', 'data-org': org.id, 'data-game': g.id, 'data-sort': `${list[0].d.date} ${list[0].d.time || ''}` }, apptOrgLine(org.name),
-      h('div', {}, h('span', { class: 'chip' }, nameOf(k)), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null, ' ', `${g.home.name} v ${g.away.name}`),
-      h('div', { class: 'muted' }, link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, g.ground || 'Ground TBC') : (g.ground || 'Ground TBC')),
+      h('div', { class: 'appt-tags' }, h('span', { class: 'chip' }, nameOf(k)), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null),
+      h('div', { class: 'appt-title' }, `${g.home.name} v ${g.away.name}`),
+      h('div', { class: 'muted appt-ground' }, link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, g.ground || 'Ground TBC') : (g.ground || 'Ground TBC')),
       h('div', { class: 'appt-days' }, list.map(({ d, r }) => {
         const btn = h('button', { class: 'btn small', type: 'button' }, "I can't do this");
         const row = h('div', { class: 'appt row-between', 'data-date': d.date },
