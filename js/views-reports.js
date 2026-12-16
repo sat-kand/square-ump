@@ -2,7 +2,7 @@
 // questions (picked from the question bank or written by the admin), and the umpire's own report after a game.
 
 import { isFullAdmin, can } from './perms.js';
-import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, filterPopup, filterButton , pageHead, pageBanner, sectionHead } from './ui.js';
+import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead } from './ui.js';
 import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName } from './logic.js';
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
@@ -504,7 +504,7 @@ export function reportBadge(states, roundId, g) {
 export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
   const { store, S } = ctx;
   const x = (await readers(ctx)).find(r => r.id === orgId);
-  const nope = msg => h('div', { class: 'narrow-page' }, h('section', { class: 'card' }, h('h2', {}, 'Match Report'), h('p', { class: 'muted' }, msg)));
+  const nope = msg => h('div', { class: 'narrow-page rep-fill su-redesign' }, ...titleBar({ title: 'Match Report', center: true }), h('section', { class: 'card' }, h('p', { class: 'muted' }, msg)));
   if (!x) return nope('You are not a member of that association.');
   const form = reportForm(x.org);
   if (!form.enabled) return nope('This association is not asking for match reports.');
@@ -542,7 +542,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
 
   const head = h('section', { class: 'card rep-game' },
     h('div', { class: 'muted small' }, `${dates(g)} · ${gradeShort(g.grade)}${roundOf(g, round) ? ' · ' + roundOf(g, round) : ''}${x.id !== (store.org && store.org.id) ? ' · ' + x.org.name : ''}`),
-    h('h1', { class: 'keep-h1', 'data-bar': 'Match Report' }, gameTitle(g)),
+    h('h2', { class: 'rep-game-title' }, gameTitle(g)),
     h('div', { class: 'muted small' }, venue(g), line.partners.length ? ` · With ${line.partners.join(', ')}` : '', line.player ? ' · Player umpire game' : ''),
     preview && h('div', { class: 'small rep-game-due' }, h('span', { class: 'chip new' }, 'Preview'), h('span', { class: 'muted' }, ' This is how umpires see the form for a ' + (preview === 'two' ? 'two-day' : 'one-day') + ' game. Nothing is saved.')),
     !preview && h('div', { class: 'small rep-game-due' }, had ? h('span', { class: 'chip ok' }, `✓ Sent ${fmtWhen(had.updatedAt || had.submittedAt)}`) : null,
@@ -554,7 +554,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
   // After the due date the report is closed: what they sent (if they did) can be read, not changed, unless an admin opens it again.
   if (closed && !preview) {
     const aq = had && had.questions && had.questions.length ? had.questions : qs;
-    return h('div', { class: 'narrow-page rep-fill' }, head, h('section', { class: 'card' },
+    return h('div', { class: 'narrow-page rep-fill su-redesign' }, ...titleBar({ title: 'Match Report', center: true }), head, h('section', { class: 'card' },
       h('h2', {}, had ? 'Your Report' : 'Report Closed'),
       had && h('dl', { class: 'rep-answers' }, aq.filter(q => !isHidden(q, had.answers, aq, g)).map(q => {
         const ls = answerLines(q, had.answers, g);
@@ -657,7 +657,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
     // Appointments, it steps back to it; opened from anywhere else (Statistics, a link), it is replaced by Appointments.
     if (history.state && history.state.from === '/appointments') history.back(); else ctx.go('/appointments', { replace: true });
   });
-  return h('div', { class: 'narrow-page rep-fill' }, head, list, err,
+  return h('div', { class: 'narrow-page rep-fill su-redesign' }, ...titleBar({ title: 'Match Report', center: true }), head, list, err,
     h('div', { class: 'savebar rep-send' }, send, clear, preview ? h('p', { class: 'muted small' }, 'Preview: nothing is saved or sent.') : null));
 }
 

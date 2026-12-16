@@ -684,3 +684,9 @@ dialog.pick-sheet { box-shadow: 0 -12px 40px rgba(11, 31, 92, .22); }
   .alloc-home.su-redesign .past-fill { grid-area: fill; } .alloc-home.su-redesign .past-row .su-status { grid-area: status; justify-self: end; }
   .alloc-home.su-redesign .past-go { grid-area: go; }
 }
+
+/* ---------- Match report form (umpires) and its preview (admins) ---------- */
+@media (min-width: 1024px) { html.has-side .rep-fill.su-redesign:has(> .su-bluebar) > :not(.su-bluebar):not(.page-head) { max-width: 720px; margin-left: auto; margin-right: auto; } }
+.rep-fill.su-redesign .card { margin: 0 0 var(--su-space-4); }
+.rep-fill.su-redesign .rep-game-title { color: var(--su-blue-deep); font-size: var(--su-text-xl); font-weight: var(--su-weight-heavy); letter-spacing: -.01em; }
+.rep-fill.su-redesign .savebar.rep-send { border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: 0 -8px 20px -12px rgba(11, 31, 92, .25); }

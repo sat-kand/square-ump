@@ -1265,7 +1265,7 @@ dialog.rep-pop[open] { display: flex; }
 .plain > li.rep-due.sent, .rep-due.sent { border: 1px solid var(--line); }
 .rep-due-title { font-size: 1.05rem; color: var(--royal-d); }
 .rep-due-go { margin-top: .5rem; text-align: center; min-height: 2.75rem; display: flex; align-items: center; justify-content: center; }
-.rep-fill .rep-game h1 { margin: .2rem 0; font-size: 1.3rem; }
+.rep-fill .rep-game-title { margin: .2rem 0; font-size: 1.3rem; }
 .rep-game-due { margin-top: .4rem; }
 .rep-qbox { border: 1px solid var(--line); margin: 0 0 .7rem; min-width: 0; }
 .rep-qbox legend { float: left; width: 100%; padding: 0; margin: 0 0 .5rem; font-weight: 700; font-size: 1rem; color: var(--ink); }
