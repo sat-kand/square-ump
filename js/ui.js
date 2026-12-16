@@ -208,9 +208,11 @@ export function pageBanner({ title, sub, photo, tabs, focus } = {}) {
 // A page without a photo: on a wide screen its title sits in a blue bar at the top, in place of the white bar (the account
 // menu sits on it); on a phone the title is on the page as usual.
 // Takes a title, or pageHead's options (a page with buttons keeps them under the bar).
+// `center`: the title in the middle (an umpire's own pages).
 export function titleBar(opts) {
   const o = typeof opts === 'string' ? { title: opts } : opts;
-  return [h('div', { class: 'su-bluebar' }, h('h1', {}, o.title)), pageHead(o)];
+  const c = o.center ? ' title-center' : '';
+  return [h('div', { class: 'su-bluebar' + c }, h('h1', {}, o.title)), pageHead({ ...o, cls: ((o.cls || '') + c).trim() })];
 }
 
 // A page redrawn (or a sibling tab shown) keeps the photo already on screen, so the banner does not reload or flash.

@@ -155,7 +155,7 @@ export async function viewStats(ctx) {
         !season && bars('Games by Season', count(list, g => g.season).sort((a, b) => b[0].localeCompare(a[0]))),
         h('p', { class: 'muted small' }, 'Counts games from when your association started using Square Ump.')];
     }
-    setChildren(root, ...titleBar('Statistics'),
+    setChildren(root, ...titleBar({ title: 'Statistics', center: true }),
       h('div', { class: 'stats-tabs', role: 'tablist' }, tab('season', 'Season'), tab('matches', 'Matches'), tab('career', 'Career')),
       games.length ? bar : null, body);
   };

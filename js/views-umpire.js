@@ -179,12 +179,12 @@ export async function viewProfile(ctx) {
   h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to your association.')],
   h('p', {}, btn, ' ', existing && h('a', { class: 'btn', href: '/profile' }, 'Cancel')));
   // Changing their details: the title in the bar, as on the other pages of their own. Signing up: the form alone.
-  return existing ? h('div', { class: 'narrow-page' }, ...titleBar('Edit My Details'), form) : form;
+  return existing ? h('div', { class: 'narrow-page' }, ...titleBar({ title: 'Edit My Details', center: true }), form) : form;
 }
 
 // The umpire's one and only page: upcoming appointments (if any) and the
 // season's availability, answered with two buttons per day and one Save.
-const availTitle = () => titleBar({ title: 'My Availability', cls: 'avail-title' });
+const availTitle = () => titleBar({ title: 'My Availability', cls: 'avail-title', center: true });
 
 // One "My Appointments" list for every association the umpire is in, soonest first. Each association adds its
 // own games (main = the open association, extra = the others); with more than one, each game says whose it is.
@@ -963,5 +963,5 @@ async function appointmentsPage(ctx, host) {
   try { [reports, meetings] = await Promise.all([reportsDueSection(ctx, started), myMeetingsSection(ctx, await readers(ctx))]); } catch (e) { console.warn('match reports or meetings', e); }
   host.hidden = started; host.render();
   if (reports || meetings) empty.hidden = true;
-  return h('div', { class: 'narrow-page appts-page su-redesign' }, ...titleBar('My Appointments'), installBanner(), meetings, reports, (reports || meetings) && host.list.children.length ? sectionHead('Coming Up') : null, host.list, empty);
+  return h('div', { class: 'narrow-page appts-page su-redesign' }, ...titleBar({ title: 'My Appointments', center: true }), installBanner(), meetings, reports, (reports || meetings) && host.list.children.length ? sectionHead('Coming Up') : null, host.list, empty);
 }

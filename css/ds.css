@@ -451,3 +451,7 @@ a.menu-item { display: block; color: var(--su-ink); text-decoration: none; }
   html.has-side .narrow-page:has(> .su-bluebar) { max-width: none; }
   html.has-side .narrow-page:has(> .su-bluebar) > .card.narrow { max-width: 720px; }
 }
+/* An umpire's own pages: the title in the middle, in the blue bar and on a phone. */
+.su-bluebar.title-center { justify-content: center; }
+.page-head.title-center { flex-direction: column; align-items: center; text-align: center; gap: var(--su-space-2); }
+.page-head.title-center .title-line { justify-content: center; }
