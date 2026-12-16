@@ -433,6 +433,12 @@ a.menu-item { display: block; color: var(--su-ink); text-decoration: none; }
 @media (min-width: 1024px) {
   html.has-side .su-bluebar { display: flex; align-items: center; min-height: var(--su-top-h); padding: 0 var(--su-content-pad); background: var(--su-blue);
     margin: calc(-1 * var(--su-content-pad-top)) calc(-1 * var(--su-content-pad)) var(--su-space-4); }
+  html.has-side .su-bluebar.with-back { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; padding-top: 6px; padding-bottom: 6px; }
+  html.has-side .su-bluebar-back { color: rgba(255, 255, 255, .78); font-size: var(--su-text-xs); font-weight: var(--su-weight-semibold); text-decoration: none; }
+  html.has-side .su-bluebar-back:hover { color: #fff; }
+  html.has-side .su-bluebar-title { display: flex; align-items: baseline; gap: var(--su-space-3); min-width: 0; }
+  html.has-side .su-bluebar-sub { color: rgba(255, 255, 255, .78); font-size: var(--su-text-sm); font-weight: var(--su-weight-semibold); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+  html.has-side .su-bluebar.with-back h1 { font-size: var(--su-text-xl); line-height: 1.2; }
   html.has-side .su-bluebar h1 { margin: 0; color: #fff; font-size: var(--su-text-2xl); font-weight: var(--su-weight-heavy); letter-spacing: -.01em; }
   html.has-side .su-bluebar + .page-head:not(:has(.page-actions)) { display: none; }
   html.has-side .su-bluebar + .page-head .page-title { display: none; }
@@ -468,3 +474,30 @@ html.app.has-tabs .comp-section .group-foot { bottom: calc(var(--tab-h) + env(sa
 .meetings-page.su-redesign .card h2 { color: var(--su-blue-deep); }
 .meetings-page.su-redesign .section-head h2 { font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); color: var(--su-ink); }
 .meetings-page.su-redesign .mt-row:hover { background: var(--su-blue-50); }
+
+/* ---------- A round's pages (Assign, Availability, Report) ---------- */
+.round-tabs { margin: 0 0 var(--su-space-4); }
+@media (min-width: 1024px) { html.has-side .su-bluebar.with-back { margin-bottom: var(--su-space-2); } }
+.round-tabs .su-tab.on { color: var(--su-accent); border-bottom-color: var(--su-accent); }
+/* Assign: one panel with the actions, the publish button and how full the round is; then a card for each grade. */
+.assign-board.su-redesign .board-tools { background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm);
+  padding: var(--su-space-4); gap: var(--su-space-4); margin: 0 0 var(--su-space-4); }
+.assign-board.su-redesign .board-tools .actions .btn { background: var(--su-surface); border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); box-shadow: var(--su-shadow-sm); }
+.assign-board.su-redesign .fills { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--su-space-3); padding-top: var(--su-space-4); border-top: var(--su-border); }
+.assign-board.su-redesign .fills .summary.fill { display: flex; flex-direction: column-reverse; align-items: stretch; gap: 8px; max-width: none; min-width: 0; white-space: normal; padding: var(--su-space-3); border-radius: var(--su-radius); background: var(--su-blue-50);
+  font-size: var(--su-text-sm); color: var(--su-ink-2); }
+.assign-board.su-redesign .fills .summary.fill strong { font-size: var(--su-text-lg); color: var(--su-blue-deep); margin-right: 2px; }
+.assign-board.su-redesign .fills .summary.fill.tappable:hover { background: var(--su-blue-100); }
+.assign-board.su-redesign .fills .pbar { flex: none; height: 6px; border-radius: 3px; background: #fff; margin: 0; }
+.assign-board.su-redesign .fills .pbar > span { background: var(--su-blue); border-radius: 3px; }
+.assign-board.su-redesign .fills .summary.fill.done .pbar > span { background: var(--su-ok); }
+.assign-board.su-redesign details.warns { border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm); margin: 0 0 var(--su-space-4); }
+.assign-board.su-redesign .board-sec { border: var(--su-border); border-left: 4px solid var(--su-blue); border-top: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm); margin: 0 0 var(--su-space-4); }
+.assign-board.su-redesign .sec-head { background: var(--su-surface); border-radius: var(--su-radius-lg) var(--su-radius-lg) 0 0; }
+.assign-board.su-redesign .sec-head h2 { font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); color: var(--su-blue-deep); }
+.assign-board.su-redesign .sec-head .muted { font-size: var(--su-text-sm); }
+.assign-board.su-redesign table.alloc-board thead th { color: var(--su-muted); font-size: var(--su-text-xs); letter-spacing: .06em; text-transform: uppercase; }
+@media (max-width: 639px) {
+  .assign-board.su-redesign .board-tools { padding: var(--su-space-3); gap: var(--su-space-3); }
+  .assign-board.su-redesign .fills { grid-template-columns: 1fr; gap: var(--su-space-2); padding-top: var(--su-space-3); }
+}

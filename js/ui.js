@@ -214,7 +214,11 @@ export function titleBar(opts) {
   const c = o.center ? ' title-center' : '';
   // A page with buttons (My Profile) keeps its title and buttons side by side on the page.
   const pc = o.actions ? '' : c;
-  return [h('div', { class: 'su-bluebar' + c }, h('h1', {}, o.title)), pageHead({ ...o, cls: ((o.cls || '') + pc).trim() })];
+  // `back` and `sub` show in the bar too: a way back on its left, the dates (or such) after the title.
+  const bar = h('div', { class: 'su-bluebar' + c + (o.back ? ' with-back' : '') },
+    o.back && h('a', { class: 'su-bluebar-back', href: o.back.href }, '\u2190 ', o.back.label),
+    h('div', { class: 'su-bluebar-title' }, h('h1', {}, o.title), o.sub ? h('span', { class: 'su-bluebar-sub' }, o.sub) : null));
+  return [bar, pageHead({ ...o, cls: ((o.cls || '') + pc).trim() })];
 }
 
 // A page redrawn (or a sibling tab shown) keeps the photo already on screen, so the banner does not reload or flash.

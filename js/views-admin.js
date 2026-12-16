@@ -1,6 +1,6 @@
 // Screens for the appointments officer.
 
-import { h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, keepBannerPhoto, sectionHead } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, sectionHead } from './ui.js';
 import { ICONS, isAppMode } from './app-shell.js';
 import {
   fmtDay, fmtRange, newSinceSaved, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
@@ -33,9 +33,13 @@ const roundHeading = r => `${r.comp ? compLabel(r.comp) + ' · ' : ''}${r.title}
 // Every round, finished or not, stays open: an admin can change its umpires and save or publish it again at any time.
 function tabs(rid, active, email = true) {
   const t = [['', 'Assign'], ['/availability', 'Availability'], ['/report', email ? 'Report & email' : 'Report']];
-  return h('nav', { class: 'tabs noprint' }, t.map(([p, label]) =>
-    h('a', { class: 'tab' + (active === p ? ' active' : ''), href: `/round/${rid}${p}` }, label)));
+  return h('nav', { class: 'su-tabs round-tabs noprint', 'aria-label': 'Round' }, t.map(([p, label]) =>
+    h('a', { class: 'su-tab' + (active === p ? ' on' : ''), 'aria-current': active === p ? 'page' : null, href: `/round/${rid}${p}` }, label)));
 }
+// A round's pages (Assign, Availability, Report): the round in the title bar, with the way back to Allocate, then its tabs.
+const roundHead = (round, rid, active, email, cls = '') => [
+  ...titleBar({ back: { href: '/allocate', label: 'Allocate' }, title: roundHeading(round), sub: fmtRange(round.dates), cls }),
+  tabs(rid, active, email)];
 
 // ---------------------------------------------------------------------------
 // Allocate: one tile per competition showing its next round
@@ -344,7 +348,7 @@ export async function viewBoard(ctx, rid) {
     try { carried.push(...(await store.listGames(r.id)).filter(g => !g.removed && (g.days || []).some(d => myDates.has(d.date)))); } catch (e) { console.error('earlier round', e); }
   }
   const otherStats = rounds.filter(r => r.id !== rid && r.season && round.season && r.season.id === round.season.id).map(r => r.stats);
-  const wrap = h('div', { class: 'assign-board' });
+  const wrap = h('div', { class: 'assign-board su-redesign' });
   const FIXTURE_NOTE = /^(Teams changed|Ground:|Date\/time:)/, seenNotes = new Map(), seenSave = [];
 
   // Every change to the allocation is stamped, so the board can say whether what umpires can see is current.
@@ -808,8 +812,7 @@ export async function viewBoard(ctx, rid) {
       h('span', {}, h('strong', {}, String(n)), text));
     const openOf = s => s.games.reduce((n, g) => n + (g.removed ? 0 : g.days.reduce((m, d) => m + allocFor(g, d.date).filter(a => !a).length, 0)), 0);
     return [
-      pageHead({ back: { href: '/allocate', label: 'Allocate' }, title: roundHeading(B.round), sub: fmtRange(B.round.dates), cls: 'board-head' }),
-      tabs(rid, '', isFullAdmin(ctx.S)),
+      ...roundHead(B.round, rid, '', isFullAdmin(ctx.S), 'board-head'),
       h('div', { class: 'board-tools' },
         h('div', { class: 'actions' }, gradesBtn, clearBtn),
         // Two steps, one button at a time: with changes only on this device it is Save for review (other admins can then see them);
@@ -920,8 +923,7 @@ export async function viewAvailabilityOverview(ctx, rid) {
       tableBox);
   drawTable();
   return h('div', {},
-    pageHead({ back: { href: '/allocate', label: 'Allocate' }, title: roundHeading(round), sub: fmtRange(round.dates) }),
-    tabs(rid, '/availability', isFullAdmin(ctx.S)),
+    ...roundHead(round, rid, '/availability', isFullAdmin(ctx.S)),
     card);
 }
 
@@ -1150,8 +1152,7 @@ export async function viewReport(ctx, rid) {
   } }, 'Open email draft');
 
   return h('div', {},
-    pageHead({ back: { href: '/allocate', label: 'Allocate' }, title: roundHeading(round), sub: fmtRange(round.dates), cls: 'noprint' }),
-    tabs(rid, '/report', isFullAdmin(ctx.S)),
+    ...roundHead(round, rid, '/report', isFullAdmin(ctx.S), 'noprint'),
     h('div', { class: 'card noprint' },
       !round.published && h('p', { class: 'notice' }, 'This round is not published yet, so umpires cannot see it in the app. Publish it from the Assign tab.'),
       isFullAdmin(ctx.S) ? [h('p', {}, save, ' ', copyEmails, ' ', draft),
