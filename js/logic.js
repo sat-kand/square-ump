@@ -458,7 +458,7 @@ export function slotOptions({ game, date, slotIndex, umpires, availByEmail, busy
       : st === 'yes' ? (days.length > 1 ? (bothDays ? 'both' : 'ok') : 'ok') : 'none';
     rows.push({ umpire: u, status: st, busy: others.length > 0, dup, chosen, elsewhere, group, bothDays, okDays, member, load: (loads && loads[u.pid]) || 0 });
   }
-  // By last name; in the "Already allocated" group: those already on a game that day come before player umpires
+  // By first name; in the "Already allocated" group: those already on a game that day come before player umpires
   // who chose another game.
   const taken = r => (r.busy || r.dup ? 0 : 1);
   rows.sort((a, b) => (a.group === 'allocated' && b.group === 'allocated' ? taken(a) - taken(b) : 0) || compareMembers(a.umpire, b.umpire));
@@ -780,10 +780,10 @@ export function nameParts(u = {}) {
   return { firstName: bits.shift() || '', lastName: bits.join(' ') };
 }
 export const fullName = (first, last) => `${(first || '').trim()} ${(last || '').trim()}`.trim();
-// Sort a member list by last name, then first name.
+// Sort a member list by first name, then last name (A to Z, ignoring capitals).
 export function compareMembers(a, b) {
-  const x = nameParts(a), y = nameParts(b);
-  return (x.lastName || '').localeCompare(y.lastName || '') || (x.firstName || '').localeCompare(y.firstName || '');
+  const x = nameParts(a), y = nameParts(b), base = { sensitivity: 'base' };
+  return (x.firstName || '').localeCompare(y.firstName || '', undefined, base) || (x.lastName || '').localeCompare(y.lastName || '', undefined, base);
 }
 
 export function newPid() {

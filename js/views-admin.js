@@ -785,7 +785,7 @@ export async function viewAvailabilityOverview(ctx, rid) {
   const counts = c => { const n = { yes: 0, no: 0, none: 0, pu: 0 }; active.forEach(u => { n[pickOf(u.pid, c.date, c.comp) ? 'pu' : availStatus(by, u, c.comp, c.date)]++; }); return n; };
   // Available every day of the round, then some days, then non-members who gave availability (they are not on the
   // Members list, but they are available: above everyone below), then player umpires (chose a game here), then
-  // not available, then no answer; by last name within each, members before non-members.
+  // not available, then no answer; by first name within each, members before non-members.
   const rank = u => {
     if (cols.some(c => pickOf(u.pid, c.date, c.comp))) return 2;
     const s = cols.map(c => availStatus(by, u, c.comp, c.date));
@@ -923,7 +923,7 @@ export async function viewSeasonAvailability(ctx) {
     const inAns = u => !ui.ans.length || ui.ans.includes(ansOf(u));
     const inMem = u => !ui.mem.length || ui.mem.includes(memOf(u));
     const filtered = shownPeople.filter(u => (!q || u.name.toLowerCase().includes(q)) && (!ui.on || st(u, ui.on) === 'yes') && inAns(u) && inMem(u));
-    // Default order is the one the Assign board uses: last name, then first name. A heading's sort button sorts by that
+    // Default order is the one the Assign board uses: first name, then last name. A heading's sort button sorts by that
     // column (A to Z or available first, then the reverse on the next tap); people with no answer stay at the end.
     const RANK = { yes: 0, no: 1 };
     const dirOf = key => (ui.sort && ui.sort.key === key ? ui.sort.dir : '');
@@ -1579,7 +1579,7 @@ export async function viewUmpires(ctx) {
     first.focus();
   }
 
-  // The list: waiting for approval first, then everyone else, by last name. Approving and rejecting is done in the
+  // The list: waiting for approval first, then everyone else, by first name. Approving and rejecting is done in the
   // Join requests card above it (or on the member's profile); so is suspending.
   // Three filters, all about the person's place here: umpiring (active / inactive this season), membership (where they
   // stand) and membership type. With the membership filter on "All", rejected people and non-members stay off the list.
@@ -1613,7 +1613,7 @@ export async function viewUmpires(ctx) {
     ui.mship = ui.mship.filter(v => mshipOpts.some(o => o[0] === v));
     ui.mtype = ui.mtype.filter(v => typeOpts.some(o => o[0] === v));
     const q = ui.q.trim().toLowerCase();
-    // Default order: people waiting for approval first, then by last name. Clicking a column heading sorts by it
+    // Default order: people waiting for approval first, then by first name. Clicking a column heading sorts by it
     // (A to Z, then Z to A on the next click); empty values stay at the end either way, and ties go by last then first name.
     const SORTS = {
       first: { label: 'First Name', val: u => nameParts(u).firstName },
