@@ -160,7 +160,7 @@ test('a player umpire who pulled out: their game (only on for them) leaves the b
   assert.ok(!g.puOnly && !g.puGame);
 });
 
-test('choosing again a game they pulled out of does not put them back on the board', async () => {
+test('a game they pulled out of stays off the board when the choice is older than the pull-out', async () => {
   const s = fakeStore({ picks: [pick('g1', ['2026-11-21'])], games: [G('g1', 'Senior B09', ['2026-11-21'])] });
   s.listWithdrawals = async () => [{ email: 'sk@x.test', games: [{ roundId: 'r1', gameId: 'g1', date: '2026-11-21' }] }];
   await applyPlayerUmpires(s, { today: TODAY });
@@ -205,4 +205,41 @@ test('a player umpire put on a board that was already saved or published sends i
   const fresh = fakeStore({ picks: [pick('g1', ['2026-11-21'])], games: [G('g1', 'Senior B09', ['2026-11-21'])] });
   await applyPlayerUmpires(fresh, { today: TODAY });
   assert.equal(fresh.db.rounds.r1.needsSave, undefined);
+});
+
+test('choosing a game again after pulling out of it puts them back on the board', async () => {
+  const day = '2026-11-21';
+  const w = { email: 'sk@x.test', createdAt: '2026-11-10T10:00:00Z', games: [{ roundId: 'r1', gameId: 'g1', date: day }] };
+  // chosen again after the pull-out: a new request
+  const again = fakeStore({ picks: [{ ...pick('g1', [day]), at: '2026-11-10T10:05:00Z' }], games: [G('g1', 'Senior B09', [day])] });
+  again.listWithdrawals = async () => [w];
+  await applyPlayerUmpires(again, { today: TODAY });
+  assert.equal(again.db.games.r1[0].alloc[day][0].p, 'p1');
+  assert.equal(again.db.rounds.r1.needsSave, undefined);
+  // an older choice (or one with no time, saved before the pull-out) stays off
+  for (const at of ['2026-11-10T09:00:00Z', undefined]) {
+    const old = fakeStore({ picks: [{ ...pick('g1', [day]), ...(at ? { at } : {}) }], games: [G('g1', 'Senior B09', [day])] });
+    old.db.avail[0].updatedAt = '2026-11-10T09:30:00Z';
+    old.listWithdrawals = async () => [w];
+    await applyPlayerUmpires(old, { today: TODAY });
+    assert.ok(!(old.db.games.r1[0].alloc || {})[day]?.some(Boolean));
+  }
+  // saved with no pick time (before this was recorded) but after the pull-out: counts as chosen again
+  const noAt = fakeStore({ picks: [pick('g1', [day])], games: [G('g1', 'Senior B09', [day])] });
+  noAt.db.avail[0].updatedAt = '2026-11-10T10:30:00Z';
+  noAt.listWithdrawals = async () => [w];
+  await applyPlayerUmpires(noAt, { today: TODAY });
+  assert.equal(noAt.db.games.r1[0].alloc[day][0].p, 'p1');
+});
+
+test('a chosen game ticked off before, whose place is empty, is put back once the choice is changed', async () => {
+  const day = '2026-11-21';
+  const s = fakeStore({ picks: [pick('g1', [day])], games: [G('g1', 'Senior B09', [day])] });
+  await applyPlayerUmpires(s, { today: TODAY });
+  s.db.games.r1[0].alloc[day] = [null];                                   // emptied since
+  await applyPlayerUmpires(s, { today: TODAY });                          // nothing new: stays empty
+  assert.ok(!s.db.games.r1[0].alloc[day].some(Boolean));
+  s.db.avail[0].picks = [{ ...pick('g1', [day]), at: new Date(Date.now() + 5000).toISOString() }];
+  await applyPlayerUmpires(s, { today: TODAY });                          // chosen again: back on
+  assert.equal(s.db.games.r1[0].alloc[day][0].p, 'p1');
 });

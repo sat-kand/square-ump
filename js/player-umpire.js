@@ -45,6 +45,9 @@ export async function applyPlayerUmpires(store, { today, enabled = true }) {
   const [availList, umpires, settings] = await Promise.all([store.listAvailability(season.id), store.listUmpires(), store.getSettings()]);
   const byEmail = new Map(umpires.map(u => [u.email, u]));
   const applied = { ...((settings && settings.puApplied) || {}) };
+  const appliedAt = { ...((settings && settings.puAppliedAt) || {}) };       // when each member's choices were last put on the boards
+  const stamp = new Date().toISOString();
+  const seen = {};
 
   // What to add and take off, grouped by round so each round's games are read once.
   const work = new Map();
@@ -56,16 +59,23 @@ export async function applyPlayerUmpires(store, { today, enabled = true }) {
     const u = byEmail.get(email);
     const want = new Set(u ? wantedKeys(a, today) : []);
     const had = new Set(applied[email] || []);
-    for (const k of want) if (!had.has(k)) job(splitKey(k).roundId).push({ op: 'add', key: k, email, u });
+    // When they chose it: a game they pulled out of is only kept off the board for a choice made before they pulled out.
+    const chosenAt = k => { const { gameId, date } = splitKey(k); const pk = cleanPicks(a && a.picks).find(x => x.gameId === gameId && x.dates.includes(date)); return (pk && pk.at) || (a && a.updatedAt) || ''; };
+    // A choice they changed since it was last put on the board is tried again, even for a game already ticked off before
+    // (the place may have been emptied since). Not repeated for an old choice, so an officer who clears a place stays cleared.
+    for (const k of want) {
+      const fresh = had.has(k) && chosenAt(k) > (appliedAt[email] || '');
+      if (!had.has(k) || fresh) { job(splitKey(k).roundId).push({ op: 'add', key: k, email, u, at: chosenAt(k) }); if (fresh) seen[email] = stamp; }
+    }
     for (const k of had) if (!want.has(k) && splitKey(k).date >= today) job(splitKey(k).roundId).push({ op: 'remove', key: k, email, u });
     nextApplied[email] = [...want];
   }
   if (!work.size) return { added: [], removed: [], blocked: [] };
 
   // A game they pulled out of after it was published is never handed back to them automatically.
-  const pulled = new Set();
+  const pulled = new Map();
   for (const w of (store.listWithdrawals ? await store.listWithdrawals() : []))
-    for (const r of w.games || []) pulled.add(`${w.email}|${r.gameId}|${r.date}`);
+    for (const r of w.games || []) { const k = `${w.email}|${r.gameId}|${r.date}`; if (!pulled.has(k) || (w.createdAt || '') > pulled.get(k)) pulled.set(k, w.createdAt || ''); }
 
   const added = [], removed = [], blocked = [];
   for (const [roundId, items] of work) {
@@ -99,7 +109,9 @@ export async function applyPlayerUmpires(store, { today, enabled = true }) {
         continue;
       }
       if (slots.some(x => x && x.p === pid)) continue;                                // already there
-      if (pulled.has(`${it.email}|${gameId}|${date}`)) continue;                     // pulled out of it: the officer decides
+      // Pulled out of it, and not chosen again since: the officer decides. Choosing it again is a new request, so they go back on.
+      const pulledAt = pulled.get(`${it.email}|${gameId}|${date}`);
+      if (pulledAt !== undefined && !(pulledAt && it.at && it.at > pulledAt)) continue;
       // A regular umpire is already on it (saved or published): the player umpire is not added as another, and not remembered
       // as added, so they are put in if that place is ever emptied. The board shows a warning meanwhile.
       if (slots.some(x => x && !x.pu)) { nextApplied[it.email] = (nextApplied[it.email] || []).filter(k => k !== it.key); continue; }
@@ -132,7 +144,8 @@ export async function applyPlayerUmpires(store, { today, enabled = true }) {
       await store.saveRound({ id: roundId, ...summarise(games), changedAt: new Date().toISOString(), ...(wasSaved ? { needsSave: true } : {}) });
     }
   }
-  await store.saveSettings({ puApplied: nextApplied });
+  for (const e of Object.keys(nextApplied)) appliedAt[e] = seen[e] || appliedAt[e] || stamp;
+  await store.saveSettings({ puApplied: nextApplied, puAppliedAt: appliedAt });
   return { added, removed, blocked };
 }
 

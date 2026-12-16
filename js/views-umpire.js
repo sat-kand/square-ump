@@ -406,7 +406,7 @@ export async function viewMy(ctx, mode = 'availability') {
     dates = dates.filter(validDay);
     if (!dates.length) return;
     picks = picks.filter(p => p.gameId !== g.id);
-    picks.push({ roundId: list.roundId, gameId: g.id, comp: list.comp, grade: g.grade, label: `${g.home.name} v ${g.away.name}`, ground: g.ground || '', dates });
+    picks.push({ roundId: list.roundId, gameId: g.id, comp: list.comp, grade: g.grade, label: `${g.home.name} v ${g.away.name}`, ground: g.ground || '', dates, at: new Date().toISOString() });
     picks.sort((a, b) => a.dates[0].localeCompare(b.dates[0]));
     drawPlayer();
     drawStatus();
