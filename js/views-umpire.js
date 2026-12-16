@@ -455,7 +455,7 @@ export async function viewMy(ctx, mode = 'availability') {
       const choices = future.length > 1
         ? [...future.map(d => btn(`Day ${d.day}`, [d.date])), btn('Both Days', future.map(d => d.date))]
         : future.length ? [btn(mine ? 'Chosen' : 'Choose', [future[0].date])] : [];
-      return h('li', { class: 'pick-row' + (mine ? ' chosen' : '') },
+      return h('li', { class: 'game-pick' + (mine ? ' chosen' : '') },
         h('div', {}, h('span', { class: 'chip grade' }, gradeShort(g.grade)), ` ${g.home.name} v ${g.away.name}`),
         h('div', { class: 'muted' }, [g.ground, g.days[0].time, g.matchType].filter(Boolean).join(' \u00b7 ')),
         h('div', { class: 'opts' }, choices, mine && h('button', { class: 'link', type: 'button', onclick: () => release(mine) }, 'Remove')));
