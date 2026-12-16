@@ -4,7 +4,7 @@
 // except one card: memberships with other associations. That card shows only the membership itself
 // (association, type, active or not, since when), never another association's availability or games.
 
-import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask , pageHead, titleBar, sectionHead } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask, titleBar, sectionHead } from './ui.js';
 import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, isActiveUmpire, seasonStartOf, joinSettings } from './logic.js';
 import { feeFor, money, membershipTypes } from './views-org.js';
 import { myAssociationsList } from './views-join.js';
@@ -202,9 +202,9 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   const stat = (big, label) => h('div', { class: 'stat' }, h('strong', {}, big), h('span', { class: 'muted' }, label));
 
   const meetingsCard = self ? null : await memberMeetingsCard(ctx, u);         // only with the meetings feature on, for admins with Meetings
-  return h('div', { class: 'member-profile' },
+  return h('div', { class: 'member-profile su-redesign' + (self ? '' : ' member-admin') },
     self ? titleBar({ center: true, title: u.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') })
-      : pageHead({ back: manage ? { href: '/members', label: 'Members' } : can(ctx.S, 'availability') ? { href: '/availability', label: 'Availabilities' } : { href: '/allocate', label: 'Allocate' }, title: u.name || `${n.firstName} ${n.lastName}` }),
+      : titleBar({ title: u.name || `${n.firstName} ${n.lastName}` }),
 
     h('div', { class: 'stats' },
       stat(String(gamesUmpired), gamesUmpired === 1 ? 'Game Umpired Here' : 'Games Umpired Here'),
