@@ -117,7 +117,19 @@ export function providerInput(value = '', attrs = {}) {
 // A confirmation. In the website: the browser's own. In the installed app: a sheet from the bottom, like a native one
 // (iPhone action sheet, Android dialog): the question, a clear action button (red when it removes something) and Cancel.
 export function ask(message, { ok = 'OK', cancel = 'Cancel', danger = false, title = '' } = {}) {
-  if (!document.documentElement.classList.contains('app')) return Promise.resolve(window.confirm(message));
+  // On the website: the app's own confirm box (the same look as every other pop-up), not the browser's.
+  if (!document.documentElement.classList.contains('app')) return new Promise(resolve => {
+    const [first, ...rest] = String(message).split('\n\n');
+    const dlg = h('dialog', { class: 'modal su-confirm', role: 'alertdialog', 'aria-label': title || first });
+    let answer = false;
+    const okBtn = h('button', { type: 'button', class: 'btn ' + (danger ? 'su-danger' : 'primary') + ' su-confirm-ok', onclick: () => { answer = true; dlg.close(); } }, ok);
+    dlg.append(
+      h('div', { class: 'su-confirm-text' }, h('h2', {}, title || first), title ? h('p', {}, first) : null, ...rest.map(t => h('p', { class: 'muted' }, t))),
+      h('div', { class: 'modal-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, cancel), okBtn));
+    dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener('close', () => { dlg.remove(); resolve(answer); });
+    document.body.append(dlg); dlg.showModal(); okBtn.focus();
+  });
   return new Promise(resolve => {
     const prev = document.activeElement;
     const done = v => { back.classList.remove('in'); setTimeout(() => back.remove(), 180); document.removeEventListener('keydown', onKey); if (prev && prev.focus) try { prev.focus({ preventScroll: true }); } catch { /* gone */ } resolve(v); };

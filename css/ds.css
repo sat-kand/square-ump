@@ -600,3 +600,46 @@ html.app .sub-in-bar { display: none; }
 .si-form .btn.wide { height: 48px; border-radius: var(--su-radius); }
 .si-form .test-login { margin-top: var(--su-space-6); }
 @media (max-width: 899px) { .si-split { grid-template-columns: minmax(0, 1fr) minmax(360px, 1fr); } .si-photo { padding: var(--su-space-6); } .si-words h2 { font-size: var(--su-text-2xl); } }
+
+/* ---------- Pop-ups, the confirm box and messages: one frame for every pop-up in the app ---------- */
+dialog.modal { border: 0; border-radius: 16px; background: var(--su-surface); color: var(--su-ink); box-shadow: 0 24px 48px -12px rgba(11, 31, 92, .28), 0 2px 6px rgba(15, 23, 42, .08); }
+dialog.modal::backdrop, dialog.pick-sheet::backdrop { background: rgba(11, 31, 92, .42); backdrop-filter: blur(2px); }
+dialog.modal:not(.rep-pop):not(.todo-pop) { padding: var(--su-space-5) var(--su-space-6); }
+dialog.modal h2 { color: var(--su-blue-deep); font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); }
+.rep-pop-head, .todo-head { padding: var(--su-space-4) var(--su-space-3) var(--su-space-4) var(--su-space-6); border-bottom: var(--su-border); gap: var(--su-space-2); }
+.rep-pop-head h2, .todo-head h2 { color: var(--su-blue-deep); font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); line-height: 1.3; }
+.rep-pop-body { padding: var(--su-space-5) var(--su-space-6) var(--su-space-6); }
+.todo-x { width: 36px; height: 36px; border-radius: var(--su-radius); color: var(--su-muted); font-size: 1.4rem; transition: background var(--su-fast), color var(--su-fast); }
+.todo-x:hover { background: var(--su-blue-50); color: var(--su-ink); }
+.todo-x:focus-visible { outline: none; box-shadow: var(--su-focus); }
+dialog.modal label { color: var(--su-ink); font-weight: var(--su-weight-semibold); font-size: var(--su-text-sm); }
+dialog.modal input:not([type=checkbox]):not([type=radio]):not([type=file]), dialog.modal select, dialog.modal textarea,
+dialog.pick-sheet input[type=search] { border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); background: var(--su-surface); font-size: var(--su-text-md); }
+dialog.modal input:focus, dialog.modal select:focus, dialog.modal textarea:focus, dialog.pick-sheet input:focus { border-color: var(--su-blue); outline: none; box-shadow: var(--su-focus); }
+dialog.modal .muted { color: var(--su-ink-2); }
+.modal-actions, .mt-foot, .admin-pop-btns { display: flex; justify-content: flex-end; gap: var(--su-space-2); margin: var(--su-space-5) 0 0; padding-top: var(--su-space-4); border-top: var(--su-border); }
+dialog.modal .btn { min-height: 40px; border-radius: var(--su-radius); }
+dialog.modal .btn:not(.primary):not(.su-danger) { border-color: var(--su-line-strong); }
+.btn.su-danger { background: var(--su-bad); border-color: var(--su-bad); color: #fff; font-weight: var(--su-weight-semibold); }
+.btn.su-danger:hover { background: #912018; border-color: #912018; color: #fff; }
+/* The confirm box */
+dialog.su-confirm { width: min(420px, calc(100vw - 2rem)); }
+.su-confirm-text h2 { margin: 0 0 var(--su-space-2); }
+.su-confirm-text p { margin: 0 0 var(--su-space-2); line-height: 1.5; }
+.su-confirm .modal-actions { border-top: 0; padding-top: 0; }
+/* The umpire picker on the board: the same frame, as a sheet from the bottom on a phone */
+dialog.pick-sheet { box-shadow: 0 -12px 40px rgba(11, 31, 92, .22); }
+/* The installed app's confirm sheet: the same colours as the rest */
+.ask-btn { color: var(--su-blue); } .ask-btn.danger { color: var(--su-bad); } .ask-back.in { background: rgba(11, 31, 92, .42); }
+/* Messages (saved, could not save) */
+.toast { background: var(--su-blue-deep); border-radius: var(--su-radius-lg); padding: var(--su-space-3) var(--su-space-4); font-size: var(--su-text-sm); font-weight: var(--su-weight-semibold);
+  box-shadow: 0 12px 28px -8px rgba(11, 31, 92, .35); border-left: 4px solid var(--su-mint); }
+.toast.ok { background: var(--su-blue-deep); border-left-color: var(--su-mint); }
+.toast.err { background: var(--su-bad); border-left-color: #FDA29B; }
+.toast.warn { background: var(--su-warn-50); color: var(--su-warn); border-left-color: #F5B43C; }
+@media (max-width: 639px) {
+  dialog.modal:not(.rep-pop):not(.todo-pop) { padding: var(--su-space-4); }
+  .rep-pop-head, .todo-head { padding: var(--su-space-3) var(--su-space-2) var(--su-space-3) var(--su-space-4); }
+  .rep-pop-body { padding: var(--su-space-4); }
+  .modal-actions > .btn, .mt-foot > .btn { flex: 1 1 0; }
+}

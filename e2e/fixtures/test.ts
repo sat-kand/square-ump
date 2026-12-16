@@ -33,7 +33,12 @@ const person = (who: Who, inTestAssociation = false, screen?: ViewportSize) =>
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(String(e)));
-    page.on('dialog', d => void d.accept());              // the app asks with the browser's own box when it is not installed (Remove, Clear all, I can't do this)
+    page.on('dialog', d => void d.accept());              // any box the browser itself shows
+    // The app asks with its own confirm box (Remove, Clear all, I can't do this): answered yes as soon as it opens.
+    await page.addInitScript(() => {
+      new MutationObserver(() => { const b = document.querySelector('dialog.su-confirm[open] .su-confirm-ok') as HTMLButtonElement | null; if (b) b.click(); })
+        .observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+    });
     await use(page);
     await context.close();
     expect(errors, `no script errors on the ${who}'s pages`).toEqual([]);
