@@ -36,9 +36,9 @@ function tabs(rid, active, email = true) {
   return h('nav', { class: 'su-tabs round-tabs noprint', 'aria-label': 'Round' }, t.map(([p, label]) =>
     h('a', { class: 'su-tab' + (active === p ? ' on' : ''), 'aria-current': active === p ? 'page' : null, href: `/round/${rid}${p}` }, label)));
 }
-// A round's pages (Assign, Availability, Report): the round in the title bar, with the way back to Allocate, then its tabs.
+// A round's pages (Assign, Availability, Report): the round and its dates in the title bar, then its tabs.
 const roundHead = (round, rid, active, email, cls = '') => [
-  ...titleBar({ back: { href: '/allocate', label: 'Allocate' }, title: roundHeading(round), sub: fmtRange(round.dates), cls }),
+  ...titleBar({ title: roundHeading(round), sub: fmtRange(round.dates), cls }),
   tabs(rid, active, email)];
 
 // ---------------------------------------------------------------------------
@@ -1155,8 +1155,7 @@ export async function viewReport(ctx, rid) {
     ...roundHead(round, rid, '/report', isFullAdmin(ctx.S), 'noprint'),
     h('div', { class: 'card noprint' },
       !round.published && h('p', { class: 'notice' }, 'This round is not published yet, so umpires cannot see it in the app. Publish it from the Assign tab.'),
-      isFullAdmin(ctx.S) ? [h('p', {}, save, ' ', copyEmails, ' ', draft),
-        h('p', { class: 'muted' }, 'Download the PDF, then attach it to the email draft.')] : h('p', {}, save)),
+      isFullAdmin(ctx.S) ? [h('p', {}, save, ' ', copyEmails, ' ', draft)] : h('p', {}, save)),
     h('div', { class: 'report' }, sections.map(s => h('section', { class: 'report-section' },
       h('h2', {}, `${s.label} – ${fmtRange(s.dates)}`),
       h('div', { class: 'table-wrap' }, h('table', { class: 'report-table' },
