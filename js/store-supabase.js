@@ -579,6 +579,7 @@ export function withReadCache(store, who = () => '') {
   const emailOfPid = pid => { for (const [k, u] of bases) if (k.startsWith(org() + '|u|') && String(u.pid) === String(pid)) return u.email; return ''; };
   const people = (alloc, date) => new Set(((alloc || {})[date] || []).filter(a => a && a.p).map(a => String(a.p)));
   const gameName = g => [g.grade, g.home && g.away && `${g.home.name} v ${g.away.name}`].filter(Boolean).join(': ');
+  const byOf = g => (g && g.allocBy && g.allocBy.name) || 'Another admin';       // the admin who saved that game last
   const GUARDED = {
     saveAvailability: {
       kind: 'availability',
@@ -642,10 +643,10 @@ export function withReadCache(store, who = () => '') {
       if (!latest) return write(...args);
       const mine = name === 'saveGame' ? args[1] : args[0];
       const { merged, conflicts, theirs } = merge3(base, mine, latest);
-      const lines = [...conflicts.map(c => describe(gd.kind, c, nameOfPid)), ...(gd.extra ? await gd.extra(args, base, merged) : [])];
+      const lines = [...conflicts.map(c => describe(gd.kind, c, nameOfPid, gd.kind === 'game' ? { by: byOf(latest), fixture: gameName(latest) } : {})), ...(gd.extra ? await gd.extra(args, base, merged) : [])];
       const uniq = [...new Set(lines.filter(Boolean))];
       if (uniq.length) {
-        const go = store.onConflict ? await store.onConflict({ kind: gd.kind, lines: uniq }) : true;
+        const go = store.onConflict ? await store.onConflict({ kind: gd.kind, lines: uniq, by: gd.kind === 'game' ? byOf(latest) : '' }) : true;
         if (!go) {
           cache.clear(); store.dataVersion++;
           const e = new Error(''); e.name = ''; e.quiet = true; e.reload = true;
@@ -787,7 +788,7 @@ export function makeTimedFetch(base = (...a) => fetch(...a), { firstMs = 10000, 
 }
 
 // One line for each thing both changed, in words.
-function describe(kind, c, nameOfPid) {
+function describe(kind, c, nameOfPid, ctx = {}) {
   const v = x => x === 'yes' ? 'Available' : x === 'no' ? 'Not Available' : x == null || x === '' ? 'blank' : String(x);
   const day = d => { try { return new Date(d + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }); } catch { return d; } };
   const parts = c.path.split('/').slice(1);
@@ -798,9 +799,11 @@ function describe(kind, c, nameOfPid) {
   if (kind === 'game' && parts[0] === 'alloc') {
     const [, date, i, field] = parts;
     if (field && field !== 'p') return '';                                  // the name next to the person: same slot, said once
-    const slot = `${day(date)}, umpire ${Number(i) + 1}`;
-    return c.theirs == null ? `${slot}: someone else has emptied it.` : `${slot}: someone else has put ${field ? nameOfPid(c.theirs) : 'someone'} there.`;
+    const slot = `${ctx.fixture ? ctx.fixture + ', ' : ''}${day(date)}, umpire ${Number(i) + 1}`;
+    const who = ctx.by || 'Another admin';
+    return c.theirs == null ? `${slot}: ${who} has emptied it.` : `${slot}: ${who} put ${field ? nameOfPid(c.theirs) : 'someone'} there.`;
   }
+  if (kind === 'game' && parts[0] === 'allocBy') return '';                  // who saved it last is only a note, never a clash
   const label = parts.join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, x => x.toUpperCase());
   return `${label}: someone else changed it to ${v(c.theirs)}; you have ${v(c.mine)}.`;
 }

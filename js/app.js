@@ -653,8 +653,8 @@ async function umpireCatchUp() {
 }
 
 // Saving over someone else's change (see withReadCache in store-supabase.js).
-function askConflict({ lines }) {
-  const msg = ['Someone else changed this after you opened it.', ...lines,
+function askConflict({ lines, by }) {
+  const msg = [`${by || 'Someone else'} changed this after you opened it.`, ...lines,
     isAppMode() ? 'Save yours anyway, or reload to see theirs?' : 'OK saves yours anyway. Cancel reloads the page to show theirs.'].join('\n\n');
   return ask(msg, { ok: 'Save anyway', cancel: 'Reload', title: 'Changed by someone else' }).then(go => {
     if (!go) setTimeout(() => { pages.clear(); if (S.store.refreshData) S.store.refreshData(); render(true); }, 0);

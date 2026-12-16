@@ -1,7 +1,7 @@
 // Screens for the appointments officer.
 
 import { h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, keepBannerPhoto, sectionHead } from './ui.js';
-import { ICONS } from './app-shell.js';
+import { ICONS, isAppMode } from './app-shell.js';
 import {
   fmtDay, fmtRange, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
@@ -397,6 +397,38 @@ export async function viewBoard(ctx, rid) {
     B.availByEmail = Object.fromEntries(av.map(a => [a.email, a]));
     B.umpires = um.filter(u => !barred(u));
   }
+  // Before Publish or Re-publish: has another admin changed the allocation since this board was opened? Their changes would go to
+  // umpires too, so they are listed (fixture, day, slot, who put whom there) first, and the officer chooses.
+  async function othersChanges() {
+    const fresh = await (store.fromNetwork ? store.fromNetwork(() => store.listGames(rid)) : store.listGames(rid));
+    const out = [];
+    let by = '';
+    for (const f of fresh) {
+      const g = B.games.find(x => x.id === f.id);
+      if (!g || f.removed || !isPicked(f)) continue;
+      const who = (f.allocBy && f.allocBy.name) || 'Another admin';
+      const dates = new Set([...Object.keys(g.alloc || {}), ...Object.keys(f.alloc || {})]);
+      for (const date of [...dates].sort()) {
+        const a = (g.alloc || {})[date] || [], b = (f.alloc || {})[date] || [];
+        for (let i = 0; i < Math.max(a.length, b.length); i++) {
+          const x = a[i] && a[i].p, y = b[i] && b[i].p;
+          if (x === y) continue;
+          by = by || who;
+          out.push(`${gradeShort(f.grade)} ${f.home.name} v ${f.away.name}, ${fmtDay(date)}, umpire ${i + 1}: ${who} ${y ? `put ${b[i].n} there` : 'emptied it'}.`);
+        }
+      }
+    }
+    return { lines: out, by };
+  }
+  async function confirmOthersChanges() {
+    const { lines, by } = await othersChanges();
+    if (!lines.length) return true;
+    const go = await ask([`${by} changed this board after you opened it.`, ...lines,
+      isAppMode() ? 'Publish with their changes, or look at them first?' : 'OK publishes with their changes. Cancel shows them on the board first.'].join('\n\n'),
+      { ok: 'Publish anyway', cancel: 'Review changes', title: 'Changed by someone else' });
+    if (!go) { await reloadFromCloud(); draw(); }
+    return go;
+  }
   // Save: send this device's changes to the cloud, checking each game against what others have saved since it was read.
   // Only a field both people changed asks anything. Returns how many games were saved.
   async function saveDraft() {
@@ -405,6 +437,7 @@ export async function viewBoard(ctx, rid) {
       const g = B.games.find(x => x.id === id);
       if (!g) { delete drafts.games[id]; delete drafts.bases[id]; persistDraft(); continue; }
       let res;
+      g.allocBy = { email: ctx.S.user.email, name: (ctx.S.umpire && ctx.S.umpire.name) || ctx.S.user.email, at: new Date().toISOString() };     // who saved it, so a clash can name them
       try { res = await store.saveGame(rid, { ...g }); }
       catch (e) {
         if (e && e.reload) { delete drafts.games[id]; delete drafts.bases[id]; persistDraft(); }     // they chose the other person's version
@@ -621,6 +654,7 @@ export async function viewBoard(ctx, rid) {
     publishBtn.disabled = pub.key === 'live';
     publishBtn.onclick = busy(publishBtn, guard(async () => {
       publishBtn.textContent = pub.key === 'stale' ? 'Re-publishing…' : 'Publishing…';      // the tap shows at once
+      if (!await confirmOthersChanges()) { publishBtn.textContent = pub.key === 'stale' ? 'Re-publish' : 'Publish'; return; }
       await saveDraft();                         // this device's changes are checked against others' and saved first
       await reloadFromCloud();                   // ...and what others changed comes in, so it is in what gets published
       // Umpires see this copy until the next publish; the officer can keep working on the board meanwhile.
@@ -654,8 +688,10 @@ export async function viewBoard(ctx, rid) {
     const unpublishBtn = h('button', { class: 'link', type: 'button' }, 'Unpublish');
     unpublishBtn.onclick = guard(async () => {
       if (!await ask('Hide these allocations from umpires again?', { ok: 'Unpublish', danger: true })) return;
-      Object.assign(B.round, { published: false, draftSavedAt: '' });      // back to step 1: Save, then Publish
-      await store.saveRound({ id: rid, published: false, draftSavedAt: '' });
+      // Still saved for review (nothing changed): the button goes back to Publish, or Saved for review for an admin who cannot publish.
+      const patch = { published: false, draftSavedAt: B.round.draftSavedAt || new Date().toISOString() };
+      Object.assign(B.round, patch);
+      await store.saveRound({ id: rid, ...patch });
       toast('Unpublished: umpires can no longer see this round');
       draw();
     });
