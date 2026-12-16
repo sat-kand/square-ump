@@ -460,6 +460,9 @@ export async function viewBoard(ctx, rid) {
   }
 
 
+  // The player umpires who chose this game for this day.
+  const claimantsOf = (g, date) => B.umpires.filter(u => claimOf(u.pid, date, compKeyOf(g)) === g.id);
+
   function collectWarnings() {
     const busy = buildBusyMap([...B.games, ...carried]), out = [];
     for (const g of visible()) {
@@ -469,7 +472,7 @@ export async function viewBoard(ctx, rid) {
           if (!a) return;
           const u = B.umpires.find(x => x.pid === a.p);
           if (!u) { out.push({ g, d, text: `${a.n}: umpire not found in the umpire list` }); return; }
-          const w = assignmentWarnings({ game: g, date: d.date, slotIndex: i, umpire: u, availByEmail: B.availByEmail, busy, claimOf });
+          const w = assignmentWarnings({ game: g, date: d.date, slotIndex: i, umpire: u, availByEmail: B.availByEmail, busy, claimOf, claimants: claimantsOf(g, d.date) });
           if (w.length) out.push({ g, d, text: `${u.name}: ${w.join('; ')}` });
         });
       }
@@ -574,7 +577,7 @@ export async function viewBoard(ctx, rid) {
     if (cur) sel.title = cur.n;                                    // the full name, when a long one is cut short
     const warn = cur ? (() => {
       const u = B.umpires.find(x => x.pid === cur.p);
-      return u ? assignmentWarnings({ game: g, date, slotIndex: i, umpire: u, availByEmail: B.availByEmail, busy: busyMap, claimOf }) : ['Umpire not in list'];
+      return u ? assignmentWarnings({ game: g, date, slotIndex: i, umpire: u, availByEmail: B.availByEmail, busy: busyMap, claimOf, claimants: claimantsOf(g, date) }) : ['Umpire not in list'];
     })() : [];
     // What shows is a plain field with the person's initials and name; the phone's own list still opens on a tap,
     // because the real picker lies invisibly over it.

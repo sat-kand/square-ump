@@ -527,3 +527,19 @@ test('first-seen stamps: a season stamped the first time is all old; dates that 
   assert.ok(fs['senior:2027-02-13'] > '2026');
   assert.deepEqual(stampDates(cal), { 'senior:2027-02-06': '1970-01-01T00:00:00.000Z' });
 });
+
+test('warning: someone else is given a game a player umpire chose, while the player umpire is not in it', () => {
+  const g = mk('1', 'Senior A Grade', 'A', 'B', [D1], 2, { [D1]: [{ p: 'u2', n: 'Bob' }, null] });
+  const busy = buildBusyMap([g]);
+  const bob = U('u2', 'Bob'), sam = U('u3', 'Sam');
+  const yes = avail({ u2: { [D1]: 'yes' }, u3: { [D1]: 'yes' } }, compKeyOf(g));
+  const claimants = [sam];
+  assert.deepEqual(assignmentWarnings({ game: g, date: D1, slotIndex: 0, umpire: bob, availByEmail: yes, busy, claimants }),
+    ['Sam chose this game as a player umpire and is not in it']);
+  // the player umpire themselves, or once they are in the game, brings no warning
+  assert.deepEqual(assignmentWarnings({ game: g, date: D1, slotIndex: 1, umpire: sam, availByEmail: yes, busy, claimants }), []);
+  const g2 = { ...g, alloc: { [D1]: [{ p: 'u2', n: 'Bob' }, { p: 'u3', n: 'Sam', pu: true }] } };
+  assert.deepEqual(assignmentWarnings({ game: g2, date: D1, slotIndex: 0, umpire: bob, availByEmail: yes, busy: buildBusyMap([g2]), claimants }), []);
+  // no player umpire chose it: nothing extra
+  assert.deepEqual(assignmentWarnings({ game: g, date: D1, slotIndex: 0, umpire: bob, availByEmail: yes, busy }), []);
+});

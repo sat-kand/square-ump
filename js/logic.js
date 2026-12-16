@@ -410,7 +410,9 @@ export function availStatus(availByEmail, umpire, comp, date) {
 // Warnings for one umpire in one slot. Empty array = clean.
 // `claimOf(pid, date, comp)` gives the game a player umpire chose for that day in that competition (or
 // nothing). Their choice comes first: that day they are not given any other game of that competition.
-export function assignmentWarnings({ game, date, slotIndex, umpire, availByEmail, busy, chosen = false, claimOf }) {
+// `claimants` are the player umpires who chose this game for this day: a slot given to anyone else, while one of them is
+// not in the game, says so.
+export function assignmentWarnings({ game, date, slotIndex, umpire, availByEmail, busy, chosen = false, claimOf, claimants = [] }) {
   const w = [];
   if (!canUmpire(umpire)) w.push(notAppointableReason(umpire));
   const comp = compKeyOf(game);
@@ -425,6 +427,11 @@ export function assignmentWarnings({ game, date, slotIndex, umpire, availByEmail
   if (others.length) w.push(`Already umpiring another ${compLabel(comp)} game this day`);
   const here = allocFor(game, date).filter((a, i) => a && a.p === umpire.pid && i !== slotIndex);
   if (here.length) w.push('Already in this game');
+  const inGame = new Set(allocFor(game, date).filter(Boolean).map(a => a.p));
+  const left = claimants.filter(c => c.pid !== umpire.pid && !inGame.has(c.pid));
+  if (claimants.length && !claimants.some(c => c.pid === umpire.pid) && left.length) {
+    w.push(`${left.map(c => c.name).join(' and ')} chose this game as a player umpire and ${left.length === 1 ? 'is' : 'are'} not in it`);
+  }
   return w;
 }
 
