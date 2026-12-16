@@ -690,3 +690,12 @@ dialog.pick-sheet { box-shadow: 0 -12px 40px rgba(11, 31, 92, .22); }
 .rep-fill.su-redesign .card { margin: 0 0 var(--su-space-4); }
 .rep-fill.su-redesign .rep-game-title { color: var(--su-blue-deep); font-size: var(--su-text-xl); font-weight: var(--su-weight-heavy); letter-spacing: -.01em; }
 .rep-fill.su-redesign .savebar.rep-send { border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: 0 -8px 20px -12px rgba(11, 31, 92, .25); }
+
+/* ---------- Joining (a new umpire's first pages) ---------- */
+.join-page.su-redesign { max-width: 720px; margin-left: auto; margin-right: auto; }
+.join-page.su-redesign .card { margin: 0 0 var(--su-space-4); }
+.join-page.su-redesign .org-row { padding: var(--su-space-3) 0; border-top-color: var(--su-line); }
+.join-page.su-redesign .org-row .assoc-name { color: var(--su-blue-deep); font-weight: var(--su-weight-bold); }
+.join-page.su-redesign .join-form input:not([type=checkbox]), .join-page.su-redesign .join-form select { border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); }
+.join-page.su-redesign .join-form input:focus, .join-page.su-redesign .join-form select:focus { border-color: var(--su-blue); outline: none; box-shadow: var(--su-focus); }
+@media (min-width: 1024px) { html.has-side .join-page.su-redesign { max-width: none; } html.has-side .join-page.su-redesign > :not(.su-bluebar):not(.page-head) { max-width: 720px; margin-left: auto; margin-right: auto; } }
