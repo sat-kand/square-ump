@@ -280,9 +280,15 @@ export async function viewPastAllocations(ctx) {
     h('section', { class: 'card past-rounds' },
       !past.length && h('p', { class: 'muted' }, 'Nothing here yet. A round moves here once its last day has passed, if it was published or had umpires allocated.'),
       h('ul', { class: 'plain' }, past.map(r => { const st = r.stats || { needed: 0, filled: 0 };
+        // One row a round: when, which group, how full it was (a bar, as on the tiles), whether it was published; the row opens it.
+        const pct = st.needed ? Math.round(100 * st.filled / st.needed) : 0;
         return h('li', {}, h('a', { class: 'past-row', href: `/round/${r.id}` },
-          h('strong', {}, fmtRange(r.dates || [r.start, r.end])), h('span', {}, r.comp ? compLabel(r.comp) : (r.title || '')), h('span', { class: 'muted' }, r.formats || ''),
-          h('span', { class: 'chip' }, `${st.filled}/${st.needed} slots filled`), h('span', { class: 'chip ' + (r.published ? 'ok' : 'warn') }, r.published ? 'Published' : 'Not published'))); }))));
+          h('strong', { class: 'past-date' }, fmtRange(r.dates || [r.start, r.end])),
+          h('span', { class: 'past-what' }, h('span', {}, r.comp ? compLabel(r.comp) : (r.title || '')), r.formats ? h('span', { class: 'muted' }, r.formats) : null),
+          h('span', { class: 'past-fill' }, h('span', { class: 'pbar' + (st.needed && st.filled >= st.needed ? ' done' : ''), 'aria-hidden': 'true' }, h('span', { style: `width:${pct}%` })),
+            h('span', { class: 'muted' }, `${st.filled} of ${st.needed} slots`)),
+          h('span', { class: 'su-status ' + (r.published ? 'ok' : 'warn') }, r.published ? 'Published' : 'Not published'),
+          h('span', { class: 'past-go', 'aria-hidden': 'true' }, ICONS.chevron()))); }))));
 }
 
 // ---------------------------------------------------------------------------
