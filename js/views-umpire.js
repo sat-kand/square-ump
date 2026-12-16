@@ -6,7 +6,7 @@ import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
 import { logo } from './brand.js';
 import { agreeLine } from './legal.js';
-import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, sectionHead } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead } from './ui.js';
 import { recordWithdrawal } from './withdrawals.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
@@ -958,5 +958,5 @@ async function appointmentsPage(ctx, host) {
   try { [reports, meetings] = await Promise.all([reportsDueSection(ctx, started), myMeetingsSection(ctx, await readers(ctx))]); } catch (e) { console.warn('match reports or meetings', e); }
   host.hidden = started; host.render();
   if (reports || meetings) empty.hidden = true;
-  return h('div', { class: 'narrow-page appts-page' }, installBanner(), pageHead({ title: 'My Appointments' }), meetings, reports, (reports || meetings) && host.list.children.length ? sectionHead('Coming Up') : null, host.list, empty);
+  return h('div', { class: 'narrow-page appts-page su-redesign' }, ...titleBar('My Appointments'), installBanner(), meetings, reports, (reports || meetings) && host.list.children.length ? sectionHead('Coming Up') : null, host.list, empty);
 }

@@ -205,6 +205,12 @@ export function pageBanner({ title, sub, photo, tabs, focus } = {}) {
     h('div', { class: 'su-banner-text' }, h('h1', {}, title), sub && h('p', {}, sub)), tabs);
 }
 
+// A page without a photo: on a wide screen its title sits in a blue bar at the top, in place of the white bar (the account
+// menu sits on it); on a phone the title is on the page as usual.
+export function titleBar(title) {
+  return [h('div', { class: 'su-bluebar' }, h('h1', {}, title)), pageHead({ title })];
+}
+
 // A page redrawn (or a sibling tab shown) keeps the photo already on screen, so the banner does not reload or flash.
 export function keepBannerPhoto(from, to) {
   const was = from && from.querySelector && from.querySelector('.su-banner > img'), now = to && to.querySelector && to.querySelector('.su-banner > img');

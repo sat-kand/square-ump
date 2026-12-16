@@ -1,7 +1,7 @@
 // Screens about associations: choosing one, creating one, and its settings.
 // Every association has its own umpires, officers, fixtures and allocations.
 
-import { h, toast, busy, copyText, setChildren, todayLocal, ask, popup, pageHead, sectionHead } from './ui.js';
+import { h, toast, busy, copyText, setChildren, todayLocal, ask, popup, pageHead, titleBar, sectionHead } from './ui.js';
 import { syncFixtures } from './rounds.js';
 import { fixtureApi, fetchSeasons, fetchCompetitions } from './fixtures.js';
 import { playerUmpireAllowed } from './player-umpire.js';
@@ -542,8 +542,7 @@ export async function viewOrgSettings(ctx, section) {
       };
       requestAnimationFrame(keepTab);
       return h('div', { class: 'settings-page has-section su-redesign' },
-        h('div', { class: 'su-bluebar' }, h('h1', {}, 'Settings')),
-        pageHead({ title: 'Settings' }),
+        ...titleBar('Settings'),
         tabsNav,
         h('div', { class: 'settings-content', 'data-section': cur.key }, await body[cur.key]()));
     }

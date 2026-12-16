@@ -88,7 +88,7 @@ export function parentOf(path, isAdmin) {
   if (/^\/reports\//.test(path)) return '/reports';
   if (/^\/report\//.test(path)) return '/appointments';
   if (/^\/settings$/.test(path) || (['/my', '/profile', '/appointments', '/stats'].includes(path) && isAdmin)) return '/more';
-  if (/^\/(availability|reports|members|settings)(\/|$)/.test(path)) return '/allocate';
+  if (/^\/(availability|reports|members|appointments|settings)(\/|$)/.test(path)) return '/allocate';
   if (path === '/profile/edit') return '/profile';
   if (/^\/(join\/|associations$)/.test(path)) return '/my';            // joining is started from My Availability
   return '/';
@@ -148,7 +148,7 @@ export function afterRender(main, header, landing) {
 }
 // Pages that open with a photo banner: on desktop the account menu sits on the banner instead of in a white bar.
 // Known from the address too, so the first paint of such a page (its loading spinner) already has the right layout.
-export const BANNER_PATH = /^\/(allocate(\/past)?|past|availability|reports|members|settings(\/[a-z-]+)?)$/;
+export const BANNER_PATH = /^\/(allocate(\/past)?|past|availability|reports|members|appointments|settings(\/[a-z-]+)?)$/;
 function place(main, header, landing) {
   document.documentElement.classList.toggle('has-banner', !!main.querySelector('.su-banner, .su-bluebar'));
   const t = header.querySelector('.app-title');

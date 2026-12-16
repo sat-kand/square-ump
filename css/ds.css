@@ -434,5 +434,10 @@ a.menu-item { display: block; color: var(--su-ink); text-decoration: none; }
   html.has-side .su-bluebar { display: flex; align-items: center; min-height: var(--su-top-h); padding: 0 var(--su-content-pad); background: var(--su-blue);
     margin: calc(-1 * var(--su-content-pad-top)) calc(-1 * var(--su-content-pad)) var(--su-space-4); }
   html.has-side .su-bluebar h1 { margin: 0; color: #fff; font-size: var(--su-text-2xl); font-weight: var(--su-weight-heavy); letter-spacing: -.01em; }
-  html.has-side .settings-page.su-redesign > .page-head { display: none; }
+  html.has-side .su-bluebar + .page-head { display: none; }
 }
+
+/* ---------- My Appointments ---------- */
+.appts-page.su-redesign .card { background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm); }
+.appts-page.su-redesign .card h2 { color: var(--su-blue-deep); }
+.appts-page.su-redesign .section-head h2 { font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); color: var(--su-ink); }
