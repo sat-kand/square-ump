@@ -1774,12 +1774,10 @@ html.lp-off #landing { display: none; }
 .mt-person .mt-chip { margin: 0; } .mt-change { flex: none; font-size: .88rem; }
 .mt-change-opts { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0 .8rem; }
 .mt-link { word-break: break-all; font-size: .9rem; }
-.mt-notice { display: flex; align-items: flex-start; gap: .8rem; justify-content: space-between; background: var(--royal-l); border: 1px solid #C9D6F7; border-radius: 12px; padding: .75rem .9rem; margin: 0 0 .9rem; }
-.mt-notice strong { color: var(--royal-d); }
 .mt-mine { margin: 0 0 1rem; } .mt-mine-list { display: flex; flex-direction: column; gap: .7rem; }
 .mt-card { margin: 0; border-radius: 12px; border: 2px solid var(--royal); } .mt-card.on { border-color: var(--mint-d); }
 .mt-card h3 { margin: .55rem 0 .2rem; color: var(--royal-d); font-size: 1.15rem; }
-.mt-card p { margin: .15rem 0; } .mt-card-agenda { margin-top: .4rem !important; }
+.mt-card p { margin: .15rem 0; }
 .mt-replies { display: flex; gap: .5rem; margin-top: .7rem; } .mt-replies .btn { flex: 1; }
 .btn.mint-on { background: var(--mint-l); border-color: var(--mint-d); color: var(--mint-ink); font-weight: 700; }
 .btn.amber-on { background: var(--amber-l); border-color: #E7C66B; color: var(--amber); font-weight: 700; }

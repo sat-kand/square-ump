@@ -216,9 +216,6 @@ export async function memberMeetingsCard(ctx, u) {
 
 // ===================================================== members ====================================================
 
-const SEEN_KEY = 'su-meetings-seen';
-const seen = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')); } catch { return new Set(); } };
-const markSeen = keys => { try { const s = seen(); keys.forEach(k => s.add(k)); localStorage.setItem(SEEN_KEY, JSON.stringify([...s].slice(-200))); } catch { /* not kept */ } };
 
 // My Appointments: the meetings to come in every association they are in (with the meetings flag on), each with
 // Send apology (or In person / Online / Apology when asked) and, while it is on, Join online meeting.
@@ -240,12 +237,7 @@ export async function myMeetingsSection(ctx, readers) {
   if (!items.length) return null;
   items.sort((a, b) => (a.m.date + a.m.start).localeCompare(b.m.date + b.m.start));
   const multi = new Set(items.map(i => i.x.id)).size > 1;
-  const fresh = items.filter(i => !seen().has(`${i.x.id}|${i.m.id}`));
-  const notice = fresh.length ? h('div', { class: 'mt-notice', role: 'status' },
-    h('div', {}, h('strong', {}, fresh.length === 1 ? 'New meeting' : `${fresh.length} new meetings`), h('br'),
-      fresh.length === 1 ? `${fresh[0].m.title}, ${fmtDay(fresh[0].m.date)} at ${fmtTime(fresh[0].m.start)}` : fresh.map(i => i.m.title).join(', ')),
-    h('button', { type: 'button', class: 'todo-x', 'aria-label': 'Dismiss', onclick: e => { markSeen(fresh.map(i => `${i.x.id}|${i.m.id}`)); e.currentTarget.parentElement.remove(); } }, '×')) : null;
-  return h('section', { class: 'mt-mine' }, notice, sectionHead('Meetings'), h('div', { class: 'mt-mine-list' }, items.map(i => meetingCard(ctx, i, email, multi))));
+  return h('section', { class: 'mt-mine' }, sectionHead('Meetings'), h('div', { class: 'mt-mine-list' }, items.map(i => meetingCard(ctx, i, email, multi))));
 }
 
 function meetingCard(ctx, { x, m, ph, row }, email, multi) {
@@ -282,11 +274,29 @@ function meetingCard(ctx, { x, m, ph, row }, email, multi) {
       h('h3', {}, m.title),
       h('p', { class: 'mt-card-when' }, h('strong', {}, fmtDay(m.date)), ' ', h('span', { class: 'muted' }, fmtSpan(m))),
       h('p', { class: 'mt-card-where' }, hasVenue(m) ? m.venue : 'Online', m.mode === 'both' ? h('span', { class: 'muted' }, ' · or online') : null),
-      m.agenda ? h('p', { class: 'muted small mt-card-agenda' }, 'Agenda: ', m.agenda) : null,
       actions);
   };
   draw();
+  // The card is kept short: a tap on it (not on its buttons) opens the whole meeting, agenda included.
+  card.classList.add('tappable');
+  card.setAttribute('role', 'button'); card.tabIndex = 0;
+  card.setAttribute('aria-label', `${m.title}, ${fmtDay(m.date)}. Open the details`);
+  const open = e => { if (!e.target.closest('button, a')) meetingDetails(x, m, multi); };
+  card.addEventListener('click', open);
+  card.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === card) { e.preventDefault(); meetingDetails(x, m, multi); } });
   return card;
+}
+
+// A meeting in full, in a pop-up (as a match report opens): when, where, how to join, and the agenda.
+function meetingDetails(x, m, multi) {
+  const row = (label, ...value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, ...value));
+  popup('mt-detail-pop', m.title,
+    multi ? h('p', {}, chip(x.org.name)) : null,
+    row('When', fmtDay(m.date), ' · ', fmtSpan(m)),
+    row('Where', hasVenue(m) ? m.venue : 'Online', m.mode === 'both' ? ' · or online' : ''),
+    m.audience === 'admins' ? row('Who', 'Admins only') : null,
+    h('h3', { class: 'mt-detail-agenda-h' }, 'Agenda'),
+    m.agenda ? h('p', { class: 'mt-detail-agenda' }, m.agenda) : h('p', { class: 'muted' }, 'No agenda yet.'));
 }
 
 const errText = (e, m) => {
