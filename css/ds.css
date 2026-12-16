@@ -530,3 +530,23 @@ html.app .sub-in-bar { display: none; }
   .round-avail.su-redesign .ra-tile strong { font-size: var(--su-text-sm); }
   .round-avail.su-redesign .av-ico { width: 2rem; height: 1.8rem; }
 }
+
+/* ---------- A meeting's page (admins) ---------- */
+.meeting-page.su-redesign .card { background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm); }
+.meeting-page.su-redesign .card h2 { color: var(--su-blue-deep); font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); }
+.meeting-page.su-redesign .mt-facts { padding: var(--su-space-2) var(--su-space-4); margin: 0 0 var(--su-space-4); }
+.meeting-page.su-redesign .mt-facts .kv { display: flex; gap: var(--su-space-4); padding: var(--su-space-2) 0; border-bottom: var(--su-border); }
+.meeting-page.su-redesign .mt-facts .kv:last-child { border-bottom: 0; }
+.meeting-page.su-redesign .mt-facts .kv > .muted { flex: none; width: 5rem; }
+.meeting-page.su-redesign .mt-facts-agenda { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.meeting-page.su-redesign .mt-tiles { gap: var(--su-space-3); margin: 0 0 var(--su-space-4); }
+.meeting-page.su-redesign .mt-tile { padding: var(--su-space-3) var(--su-space-4); }
+.meeting-page.su-redesign .mt-tile-label { color: var(--su-muted); font-size: var(--su-text-xs); letter-spacing: .06em; text-transform: uppercase; }
+.meeting-page.su-redesign .mt-tile strong { font-size: var(--su-text-2xl); font-weight: var(--su-weight-heavy); }
+.meeting-page.su-redesign .mt-tile.royal strong { color: var(--su-blue); }
+.meeting-page.su-redesign .mt-search { height: 36px; border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); padding: 0 var(--su-space-3); }
+@media (max-width: 639px) {
+  .meeting-page.su-redesign .mt-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--su-space-2); }
+  .meeting-page.su-redesign .mt-tile { padding: var(--su-space-2) var(--su-space-3); }
+  .meeting-page.su-redesign .mt-tile strong { font-size: var(--su-text-xl); }
+}

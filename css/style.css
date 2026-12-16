@@ -1761,7 +1761,6 @@ html.lp-off #landing { display: none; }
 .mt-check-hint { display: block; }
 .mt-err { color: var(--red); margin: 0 0 .7rem; }
 .mt-foot { display: flex; justify-content: flex-end; gap: .6rem; }
-.mt-agenda { margin: 0 0 1rem; }
 .mt-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; margin: 0 0 1rem; }
 .mt-tile { display: flex; flex-direction: column; margin: 0; } .mt-tile strong { font-size: 1.8rem; line-height: 1.2; color: #334155; }
 .mt-tile.royal strong { color: var(--royal); } .mt-tile.amber strong { color: var(--amber); } .mt-tile.red strong { color: var(--red); } .mt-tile.ok strong { color: var(--ok); }

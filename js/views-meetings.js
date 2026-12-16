@@ -4,7 +4,7 @@
 // the venue, or joining online through the app. No roll call; an admin changes a member's line only for exceptions.
 // The rules are in meetings.js; the database checks the same (supabase/migrations/0018_meetings.sql).
 
-import { h, setChildren, toast, busy, popup, ask, pageHead, pageBanner, sectionHead, isNetworkError } from './ui.js';
+import { h, setChildren, toast, busy, popup, ask, pageBanner, titleBar, sectionHead, isNetworkError } from './ui.js';
 import { fmtDay } from './logic.js';
 import { nowIn, orgZone } from './reports.js';
 import { can } from './perms.js';
@@ -103,7 +103,7 @@ export async function viewMeeting(ctx, mid) {
   const { store, S, go } = ctx;
   if (!meetingsOn(S.org)) return notOn();
   const m = (await store.listMeetings()).find(x => x.id === mid);
-  if (!m) return h('div', { class: 'narrow-page' }, pageHead({ title: 'Meeting', back: { href: '/meetings', label: 'Meetings' } }), h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
+  if (!m) return h('div', { class: 'narrow-page meeting-page su-redesign' }, ...titleBar('Meeting'), h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
   const [umpires, admins, rows] = await Promise.all([store.listUmpires(), store.listAdmins(), store.listMeetingAttendance(mid)]);
   const ph = phase(m, nowOf(S.org));
   const people = invitedMembers(m, umpires, admins);
@@ -160,12 +160,16 @@ export async function viewMeeting(ctx, mid) {
     if (!(await ask(`Delete “${m.title}”?\n\nIt goes from your members' appointments, with its attendance.`, { ok: 'Delete', danger: true }))) return;
     try { await store.deleteMeeting(mid); toast('Meeting deleted', 'ok'); go('/meetings', { replace: true }); } catch (e) { console.error(e); toast('Could not delete it. Please try again.', 'err'); }
   };
-  return h('div', { class: 'meeting-page' },
-    pageHead({ back: { href: '/meetings', label: 'Meetings' }, title: m.title, sub: m.audience === 'admins' ? 'Admins only' : '', under: `${whenLine(m)} · ${whereLine(m)}`,
+  // The meeting's facts in one card (when, where, who, the agenda), then the counts, then the attendance list.
+  const kv = (label, ...value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, ...value));
+  return h('div', { class: 'meeting-page su-redesign' },
+    ...titleBar({ title: m.title,
       actions: [h('button', { type: 'button', class: 'btn', onclick: () => meetingForm(ctx, m) }, 'Edit'),
         h('button', { type: 'button', class: 'btn', onclick: () => download(`${m.title} ${m.date}.csv`.replace(/[^\w .-]+/g, ''), attendanceCsv(m, lines)) }, 'Export'),
         h('button', { type: 'button', class: 'btn danger-text', onclick: del }, 'Delete')] }),
-    m.agenda ? h('p', { class: 'mt-agenda' }, h('strong', {}, 'Agenda: '), m.agenda) : null,
+    h('section', { class: 'card mt-facts' },
+      kv('When', whenLine(m)), kv('Where', whereLine(m)), kv('Who', m.audience === 'admins' ? 'Admins only' : 'All members'),
+      m.agenda ? kv('Agenda', h('span', { class: 'mt-facts-agenda' }, m.agenda)) : null),
     tiles,
     h('div', { class: 'mt-cols' },
       h('section', { class: 'card mt-att' }, h('div', { class: 'row-between' }, h('h2', {}, 'Attendance'),
