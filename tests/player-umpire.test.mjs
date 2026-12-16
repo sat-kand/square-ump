@@ -243,3 +243,15 @@ test('a chosen game ticked off before, whose place is empty, is put back once th
   await applyPlayerUmpires(s, { today: TODAY });                          // chosen again: back on
   assert.equal(s.db.games.r1[0].alloc[day][0].p, 'p1');
 });
+
+test('a board opened again with nothing new saves nothing (a choice still waiting for its place included)', async () => {
+  const day = '2026-11-21';
+  const g = G('g1', 'Senior B09', [day]);
+  g.alloc = { [day]: [{ p: 'p9', n: 'Regular' }] }; g.slots = 1;              // a regular umpire holds it: the choice waits
+  const s = fakeStore({ picks: [pick('g1', [day])], games: [g] });
+  await applyPlayerUmpires(s, { today: TODAY });
+  let saves = 0; const save = s.saveSettings; s.saveSettings = async x => { saves++; return save(x); };
+  await applyPlayerUmpires(s, { today: TODAY });
+  await applyPlayerUmpires(s, { today: TODAY });
+  assert.equal(saves, 0);
+});

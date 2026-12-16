@@ -550,3 +550,27 @@ html.app .sub-in-bar { display: none; }
   .meeting-page.su-redesign .mt-tile { padding: var(--su-space-2) var(--su-space-3); }
   .meeting-page.su-redesign .mt-tile strong { font-size: var(--su-text-xl); }
 }
+
+/* ---------- A round's Report & email tab (on screen; the PDF and printing keep their own look) ---------- */
+@media screen {
+  .round-report.su-redesign .rr-actions { background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm); padding: var(--su-space-4); margin: 0 0 var(--su-space-4); }
+  .round-report.su-redesign .rr-actions .notice { margin: 0 0 var(--su-space-3); border-radius: var(--su-radius); }
+  .round-report.su-redesign .rr-btns { display: flex; flex-wrap: wrap; gap: var(--su-space-2); }
+  .round-report.su-redesign .rr-btns .btn:not(.primary) { background: var(--su-surface); border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); box-shadow: var(--su-shadow-sm); }
+  .round-report.su-redesign .report-section { background: var(--su-surface); border: var(--su-border); border-left: 4px solid var(--su-blue); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm);
+    margin: 0 0 var(--su-space-4); overflow: hidden; }
+  .round-report.su-redesign .report-section h2 { text-align: left; background: none; padding: var(--su-space-3) var(--su-space-4); margin: 0; border-bottom: var(--su-border);
+    color: var(--su-blue-deep); font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); }
+  .round-report.su-redesign .report-table { width: 100%; border-collapse: collapse; font-size: var(--su-text-sm); }
+  .round-report.su-redesign .report-table th { background: none; border: 0; border-bottom: 1px solid var(--su-line); padding: var(--su-space-2) var(--su-space-4);
+    color: var(--su-muted); font-size: var(--su-text-xs); letter-spacing: .06em; font-weight: var(--su-weight-semibold); }
+  .round-report.su-redesign .report-table td { border: 0; border-bottom: 1px solid #EEF2F7; padding: var(--su-space-2) var(--su-space-4); color: var(--su-ink); }
+  .round-report.su-redesign .report-table tbody tr:last-child td { border-bottom: 0; }
+  .round-report.su-redesign .report-table td:first-child { font-weight: var(--su-weight-bold); color: var(--su-blue-deep); }
+  .round-report.su-redesign .report-table td.gap { background: var(--su-bad-50); color: var(--su-bad); }
+}
+@media screen and (max-width: 639px) {
+  .round-report.su-redesign .rr-actions { padding: var(--su-space-3); }
+  .round-report.su-redesign .rr-btns > .btn { flex: 1 1 100%; }
+  .round-report.su-redesign .report-table th, .round-report.su-redesign .report-table td { padding: var(--su-space-2); }
+}

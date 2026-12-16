@@ -294,12 +294,14 @@ const DRAFTS = new Map();                         // round id → unsaved board 
 export async function viewBoard(ctx, rid) {
   const { store } = ctx;
   const mayPublish = can(ctx.S, 'publish');                    // without it: allocate and save; an admin who can publish sends it out
+  // What does not change when the board is brought up to date is read at the same time, so the page is ready sooner.
+  const early = Promise.all([store.listUmpires(), store.listRounds()]);
   try { await applyWithdrawals(store); } catch (e) { console.error('dropouts', e); }               // anyone who pulled out, first
   try { await applyPlayerUmpires(store, { today: todayLocal(), enabled: puEnabled(store) }); } catch (e) { console.error('player umpires', e); }   // games members chose themselves
   const round = await store.getRound(rid);
   if (!round) return h('p', { class: 'notice warn' }, 'Round not found.');
-  const [games, umpires, availList, rounds, settings] = await Promise.all([
-    store.listGames(rid), store.listUmpires(), store.listAvailability((round.season && round.season.id) || 'manual'), store.listRounds(), store.getSettings(),
+  const [games, [umpires, rounds], availList, settings] = await Promise.all([
+    store.listGames(rid), early, store.listAvailability((round.season && round.season.id) || 'manual'), store.getSettings(),
   ]);
   // Anyone with availability can be picked (non-members in a group of their own); suspended or rejected
   // people are never offered, whatever their availability says.
@@ -1152,11 +1154,11 @@ export async function viewReport(ctx, rid) {
     else location.href = url;
   } }, 'Open email draft');
 
-  return h('div', {},
+  return h('div', { class: 'round-report su-redesign' },
     ...roundHead(round, rid, '/report', isFullAdmin(ctx.S), 'noprint'),
-    h('div', { class: 'card noprint' },
+    h('div', { class: 'card rr-actions noprint' },
       !round.published && h('p', { class: 'notice' }, 'This round is not published yet, so umpires cannot see it in the app. Publish it from the Assign tab.'),
-      isFullAdmin(ctx.S) ? [h('p', {}, save, ' ', copyEmails, ' ', draft)] : h('p', {}, save)),
+      h('div', { class: 'rr-btns' }, save, isFullAdmin(ctx.S) && [copyEmails, draft])),
     h('div', { class: 'report' }, sections.map(s => h('section', { class: 'report-section' },
       h('h2', {}, `${s.label} – ${fmtRange(s.dates)}`),
       h('div', { class: 'table-wrap' }, h('table', { class: 'report-table' },

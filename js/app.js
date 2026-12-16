@@ -151,10 +151,12 @@ if (CONFIG.supabase && CONFIG.supabase.url) { const l = document.createElement('
 // Warm the next page: pointing at (or touching) a menu link starts the reads that page makes first, so by the click they are in memory.
 const WARM = [[/^\/members$/, st => [st.listUmpires(), st.getSeason()]], [/^\/availability$/, st => [st.getSeason(), st.listUmpires()]],
   [/^\/allocate$/, st => [st.listRounds(), st.getSeason()]], [/^\/reports$/, st => [warmReports(st)]], [/^\/(allocate\/)?past$/, st => [st.listRounds()]],
-  [/^\/settings(\/[a-z-]+)?$/, st => [st.listFixtureLists && st.listFixtureLists(), st.listOfficers && st.listOfficers()]]];
+  [/^\/settings(\/[a-z-]+)?$/, st => [st.listFixtureLists && st.listFixtureLists(), st.listOfficers && st.listOfficers()]],
+  // A round's tabs: the reads all three make (its games, the people, the rounds), ready before the tap lands.
+  [/^\/round\/[^/]+(\/(availability|report))?$/, (st, href) => { const rid = decodeURIComponent(href.split('/')[2]); return [st.listGames(rid), st.listUmpires(), st.listRounds(), st.getRound(rid)]; }]];
 // Pages that are tabs of one page (Allocate's Upcoming and Past, Settings' sections): moving between them swaps the
 // content in place, with no fade-in of the whole page (the banner stays as it is).
-const familyOf = p => /^\/settings(\/|$)/.test(p) ? 'settings' : /^\/(allocate(\/past)?|past)$/.test(p) ? 'allocate' : p === '/availability' ? 'availability' : p === '/reports' ? 'reports' : '';
+const familyOf = p => /^\/settings(\/|$)/.test(p) ? 'settings' : /^\/round\/([^/]+)(\/(availability|report))?$/.test(p) ? 'round:' + p.split('/')[2] : /^\/(allocate(\/past)?|past)$/.test(p) ? 'allocate' : p === '/availability' ? 'availability' : p === '/reports' ? 'reports' : '';
 let settingsWarmFor = '';
 // Settings: the Availability Sheet reads every fixture, which took seconds the first time. Read once the page is up.
 function warmSettingsSoon() {
@@ -168,7 +170,7 @@ function warm(ev) {
   const a = ev.target.closest && ev.target.closest('a[href^="/"]');
   if (!a || !S.store || !S.isAdmin || S.store.mode !== 'supabase') return;
   const hit = WARM.find(([re]) => re.test(a.getAttribute('href')));
-  if (hit) for (const p of hit[1](S.store)) Promise.resolve(p).catch(() => {});
+  if (hit) for (const p of hit[1](S.store, a.getAttribute('href'))) Promise.resolve(p).catch(() => {});
 }
 // Staging and dev say so in the header, so test data is never mistaken for the real thing.
 setupAppMode(() => render(true), async () => {

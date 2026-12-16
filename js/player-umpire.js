@@ -145,7 +145,11 @@ export async function applyPlayerUmpires(store, { today, enabled = true }) {
     }
   }
   for (const e of Object.keys(nextApplied)) appliedAt[e] = seen[e] || appliedAt[e] || stamp;
-  await store.saveSettings({ puApplied: nextApplied, puAppliedAt: appliedAt });
+  // Saved only when something changed: a save empties the copies held in memory, so saving the same again on every open
+  // of a board (a choice still waiting for its place, say) would make every page read everything from the database again.
+  const same = (a, b) => JSON.stringify(Object.keys(a).sort().map(k => [k, [].concat(a[k]).sort()])) === JSON.stringify(Object.keys(b).sort().map(k => [k, [].concat(b[k]).sort()]));
+  if (!same(nextApplied, (settings && settings.puApplied) || {}) || !same(appliedAt, (settings && settings.puAppliedAt) || {}))
+    await store.saveSettings({ puApplied: nextApplied, puAppliedAt: appliedAt });
   return { added, removed, blocked };
 }
 
