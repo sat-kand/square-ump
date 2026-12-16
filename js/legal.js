@@ -1,7 +1,7 @@
 // Terms of Use and Privacy Policy: the pages, and the line that links them wherever people agree.
 // SAMPLE TEXT: a draft to review with a lawyer. To publish the final version, replace TERMS and PRIVACY below,
 // set DRAFT to false and change LEGAL_VERSION and LEGAL_DATE.
-import { h, pageHead } from './ui.js';
+import { h, titleBar } from './ui.js';
 
 export const LEGAL_VERSION = '2026-12-07';
 export const LEGAL_DATE = '7 December 2026';
@@ -41,12 +41,13 @@ function render(md) {
 // /terms and /privacy: readable signed in or not.
 export function viewLegal(path) {
   const terms = path === '/terms';
-  return h('div', { class: 'legal-page narrow-page' },
-    pageHead({ title: terms ? 'Terms of Use' : 'Privacy Policy' }),
-    DRAFT ? h('p', { class: 'legal-draft', role: 'note' }, 'Draft: sample text for review. The final version will replace it.') : null,
-    h('p', { class: 'muted small' }, `Last updated ${LEGAL_DATE}`),
-    h('div', { class: 'legal-body' }, render(terms ? TERMS : PRIVACY)),
-    h('p', { class: 'legal-other' }, 'See also the ', terms ? h('a', { href: '/privacy' }, 'Privacy Policy') : h('a', { href: '/terms' }, 'Terms of Use'), '.'));
+  return h('div', { class: 'legal-page narrow-page su-redesign' },
+    ...titleBar(terms ? 'Terms of Use' : 'Privacy Policy'),
+    h('article', { class: 'card legal-card' },
+      DRAFT ? h('p', { class: 'legal-draft', role: 'note' }, 'Draft: sample text for review. The final version will replace it.') : null,
+      h('p', { class: 'muted small' }, `Last updated ${LEGAL_DATE}`),
+      h('div', { class: 'legal-body' }, render(terms ? TERMS : PRIVACY)),
+      h('p', { class: 'legal-other' }, 'See also the ', terms ? h('a', { href: '/privacy' }, 'Privacy Policy') : h('a', { href: '/terms' }, 'Terms of Use'), '.')));
 }
 
 // "By continuing you agree to …", under a sign-in or join button.
