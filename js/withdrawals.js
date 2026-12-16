@@ -98,7 +98,7 @@ export async function applyWithdrawals(store) {
     }
     for (const [roundId, refs] of byRound) {
       const games = await store.listGames(roundId);
-      let touched = false;
+      let touched = false, freedNow = false;
       for (const ref of refs) {
         if (ref.restored || ref.refilled) continue;
         const game = games.find(x => x.id === ref.gameId);
@@ -108,7 +108,7 @@ export async function applyWithdrawals(store) {
           game.alloc[ref.date] = slots.map(a => (a && a.p === w.pid ? null : a));
           game.changeNote = `${w.name} is no longer available on ${fmtDay(ref.date)}`;
           ref.freed = true;
-          touched = true;
+          touched = true; freedNow = true;
           continue;
         }
         if (ref.freed && game) {
@@ -124,7 +124,11 @@ export async function applyWithdrawals(store) {
       }
       if (touched) {
         for (const g of games) if (refs.some(r => r.gameId === g.id)) await store.saveGame(roundId, g);
-        await store.saveRound({ id: roundId, ...summarise(games), changedAt: new Date().toISOString() });
+        // A place freed on a board that was already saved or published is a change nobody has reviewed: the board goes back to
+        // "Save for review" and then Re-publish, like any other edit. (The officer filling the place again is their own change.)
+        const rd = freedNow && store.getRound ? await store.getRound(roundId) : null;
+        const wasSaved = !!(rd && (rd.savedAt || rd.draftSavedAt || rd.publishedAt));
+        await store.saveRound({ id: roundId, ...summarise(games), changedAt: new Date().toISOString(), ...(wasSaved ? { needsSave: true } : {}) });
       }
     }
     if (!w.handled) { w.handled = true; w.handledAt = new Date().toISOString(); }
