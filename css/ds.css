@@ -693,9 +693,11 @@ dialog.pick-sheet { box-shadow: 0 -12px 40px rgba(11, 31, 92, .22); }
 .past-page .past-go { display: grid; place-items: center; color: var(--su-muted); }
 .past-page .past-go svg { width: 16px; height: 16px; }
 @media (max-width: 639px) {
-  .past-page .past-row { grid-template-columns: 3.5rem 4.75rem minmax(0, 1fr) auto 14px; gap: var(--su-space-2); padding: 9px var(--su-space-3); font-size: var(--su-text-md); }
+  .past-page .past-row { grid-template-columns: 3.4rem 5.6rem minmax(0, 1fr) auto 14px; gap: var(--su-space-2); padding: 9px var(--su-space-3); font-size: var(--su-text-md); }
   .past-page .past-month { padding: var(--su-space-3) var(--su-space-3) var(--su-space-1); }
   .past-page .past-slots { display: none; }
+  .past-page .past-what { flex-direction: column; gap: 0; align-items: flex-start; }
+  .past-page .past-what .past-group { max-width: 100%; }
   .past-page .past-tools { margin-bottom: var(--su-space-2); }
   .past-page .past-season { flex: 1; max-width: none; min-width: 0; }
 }
