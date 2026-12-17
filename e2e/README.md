@@ -75,9 +75,10 @@ run sees exactly the same screens.
 They run on GitHub after every push to dev or staging (`.github/workflows/visual-checks.yml`). When a picture differs, the
 report (artifact `visual-report`) shows the saved picture, the new one and the difference.
 
-**After a change to the look that was meant:** run *Visual checks* by hand (Actions → Visual checks → Run workflow) with
-*Update pictures* ticked, download the `visual-screens` artifact and commit its files into `e2e/visual/screens/`. The saved
-pictures are always made on GitHub, never on your own computer, because each computer draws fonts slightly differently.
+**After a change to the look that was meant:** run *Visual checks* by hand on dev (Actions → Visual checks → Run workflow)
+with *Update pictures* ticked. It makes new pictures and commits them to dev itself (never to main); pull them before pushing
+again. The saved pictures are always made on GitHub, never on your own computer, because each computer draws fonts slightly
+differently.
 
 Running them on your own computer (any differences in fonts make the picture checks fail there; the accessibility scan is the same):
 

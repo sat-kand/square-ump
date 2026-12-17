@@ -1,8 +1,9 @@
 # Pictures of the key screens and an accessibility scan, on the demo copy of the site (data in the browser, a fixed date),
 # after every push to dev or staging. Nothing here touches Supabase or staging. See e2e/README.md, "Visual checks".
 #
-# Making new saved pictures (after a change to the look that was meant): run this workflow by hand with
-# "update pictures" ticked, download the "visual-screens" artifact and commit it into e2e/visual/screens/.
+# Making new saved pictures (after a change to the look that was meant): run this workflow by hand on dev with
+# "update pictures" ticked. It makes them here (fonts are drawn the same way every run) and commits them to that branch.
+# It never commits to main.
 name: Visual checks
 
 on:
@@ -23,6 +24,8 @@ concurrency:
 jobs:
   visual:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write                 # only to commit new pictures, when run by hand to update them
     timeout-minutes: 20
     defaults:
       run:
@@ -36,8 +39,17 @@ jobs:
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Compare the screens and scan them for accessibility
-        # A screen with no saved picture yet gets one (and is listed in the artifact); every other screen must match.
-        run: npx playwright test -c visual.config.ts --update-snapshots=${{ inputs.update && 'all' || 'missing' }}
+        # Every screen must match its saved picture (a screen with none fails until they are made with "update pictures").
+        run: npx playwright test -c visual.config.ts --update-snapshots=${{ inputs.update && 'all' || 'none' }}
+      - name: Commit the new pictures
+        if: inputs.update && github.ref_name != 'main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add visual/screens
+          git diff --cached --quiet && { echo "The pictures are unchanged"; exit 0; }
+          git commit -m "Visual checks: new saved pictures [skip ci]"
+          git push origin HEAD:${{ github.ref_name }}
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@v4
