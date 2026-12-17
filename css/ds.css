@@ -180,7 +180,13 @@ dialog.nav-drawer .badge { background: var(--su-mint); color: var(--su-mint-ink)
   .su-banner::before { background: linear-gradient(90deg, rgba(243, 246, 251, .95) 0%, rgba(243, 246, 251, .88) 40%, rgba(243, 246, 251, .3) 62%, rgba(243, 246, 251, 0) 74%); }
 }
 /* The installed phone app: the banner sits flush under the top bar. */
-html.app .su-banner { margin-top: -1rem; }
+/* The installed app has no photo: its title is in the top bar, so the banner is just a plain strip holding the page's tabs and buttons. */
+html.app .su-banner { margin-top: -1rem; height: auto; background: none; border-bottom: 0; overflow: visible; display: flex; flex-direction: column; gap: var(--su-space-2); padding: var(--su-space-3) var(--su-content-pad) 0; }
+html.app .su-banner > img, html.app .su-banner::before { display: none; }
+html.app .su-banner-text { height: auto; max-width: none; padding: 0; }
+html.app .su-banner-text:not(:has(p)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }     /* the title stays in the page for the top bar to read */
+html.app .su-banner .su-tabs, html.app .reports-page.su-redesign .su-banner .rep-bar, html.app .members-page.su-redesign .su-banner .mem-bar, html.app .meetings-page.su-redesign .su-banner .mem-bar { position: static; left: auto; right: auto; bottom: auto; max-width: none; }
+html.app .su-banner .su-tabs { margin: 0 calc(-1 * var(--su-content-pad)); padding: 0 var(--su-content-pad); border-bottom: var(--su-border); }
 /* A page with tabs (Allocate): the title near the top, the tabs along the banner's foot. */
 .su-banner-tabs .su-banner-text { justify-content: flex-start; padding-top: var(--su-space-4); }
 .su-banner .su-tabs { position: absolute; left: var(--su-content-pad); right: var(--su-content-pad); bottom: 0; border-bottom: 0; }
