@@ -126,8 +126,11 @@ export function tabBar({ path, isAdmin, pending, newDates = 0, go, allowed = () 
 
 export function backButton(path, go, isAdmin) {
   return h('button', { type: 'button', class: 'app-back', 'aria-label': 'Back', onclick: () => {
-    // Back is the screen they came from. Only a page the app was opened straight onto (nothing before it) goes up to its parent.
-    if (history.state && history.state.inApp) history.back(); else go(parentOf(path, isAdmin));
+    // Back goes to the page this one belongs under (a member opened from Availability goes back to Availability), not simply
+    // one step back through every tab and form visited on the way. A page opened straight onto goes up to its parent.
+    const st = history.state;
+    if (st && st.inApp && Number.isInteger(st.idx) && Number.isInteger(st.anchor) && st.anchor < st.idx) history.go(st.anchor - st.idx);
+    else go(parentOf(path, isAdmin));
   } }, ICONS.back());
 }
 

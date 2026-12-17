@@ -85,9 +85,20 @@ export function mapsLink(g) {
 export const routePath = () => location.pathname.replace(/\/+$/, '') || '/';
 // Pages only an officer can open.
 export const OFFICER_PATH = /^\/(allocate|availability|reports|members|member|settings|past|round|meetings|meeting)(\/|$)/;
+// Pages that sit side by side (a round's tabs, a settings section, a profile and its edit form) share a parent. The app says
+// which pages those are, so Back can skip over them.
+let sameGroup = () => false;
+export const setSameGroup = fn => { sameGroup = fn; };
 export function navigate(path, { replace = false } = {}) {
   // inApp marks pages reached from inside the app, so the installed app's Back arrow knows it can go back.
-  if (location.pathname + location.search !== path) history[replace ? 'replaceState' : 'pushState'](replace ? history.state : { inApp: true, from: location.pathname }, '', path);     // from: the page it was opened from
+  // idx numbers each history entry; anchor is the entry of the page this one belongs under (the page it was opened from, or
+  // that page's own anchor when it only sits beside it). Back goes to the anchor, not simply one step back.
+  if (location.pathname + location.search !== path) {
+    const cur = history.state || {}, idx = Number.isInteger(cur.idx) ? cur.idx : 0;
+    const beside = sameGroup(location.pathname, path.split('?')[0]);
+    const anchor = beside ? (Number.isInteger(cur.anchor) ? cur.anchor : null) : idx;
+    history[replace ? 'replaceState' : 'pushState'](replace ? history.state : { inApp: true, from: location.pathname, idx: idx + 1, anchor }, '', path);     // from: the page it was opened from
+  }
   window.dispatchEvent(new Event('route'));
 }
 

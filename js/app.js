@@ -7,7 +7,7 @@ import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle,
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
 import { logo } from './brand.js';
-import { h, setChildren, spinner, toast, navigate, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal, keepBannerPhoto } from './ui.js';
+import { h, setChildren, spinner, toast, navigate, setSameGroup, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal, keepBannerPhoto } from './ui.js';
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
 import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
@@ -157,6 +157,7 @@ const WARM = [[/^\/members$/, st => [st.listUmpires(), st.getSeason()]], [/^\/av
 // Pages that are tabs of one page (Allocate's Upcoming and Past, Settings' sections): moving between them swaps the
 // content in place, with no fade-in of the whole page (the banner stays as it is).
 const familyOf = p => /^\/settings(\/|$)/.test(p) ? 'settings' : /^\/round\/([^/]+)(\/(availability|report))?$/.test(p) ? 'round:' + p.split('/')[2] : /^\/(allocate(\/past)?|past)$/.test(p) ? 'allocate' : p === '/availability' ? 'availability' : p === '/reports' ? 'reports' : '';
+setSameGroup((a, b) => (!!familyOf(a) && familyOf(a) === familyOf(b)) || (/^\/profile(\/edit)?$/.test(a) && /^\/profile(\/edit)?$/.test(b)));
 let settingsWarmFor = '';
 // Settings: the Availability Sheet reads every fixture, which took seconds the first time. Read once the page is up.
 function warmSettingsSoon() {
