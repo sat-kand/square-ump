@@ -288,8 +288,11 @@ export async function viewPastAllocations(ctx) {
   const body = h('div', {});
   wrap.append(body);
   const roundOf = r => r.title || '';
+  // A group can play two round numbers on one date (Women's Round 6 beside Round 7): the round's `other` lists them as "Women: Round 6".
+  const alsoOf = r => (r.other || '').split(' \u00b7 ').map(x => x.trim()).filter(Boolean);
+  const roundNames = r => [...new Set([roundOf(r), ...alsoOf(r).map(x => x.replace(/^[^:]*:\s*/, ''))].filter(Boolean))];
   const passes = (r, ui = pastUi) => (!ui.comp.length || ui.comp.includes(r.comp || ''))
-    && (!ui.round.length || ui.round.includes(roundOf(r)));
+    && (!ui.round.length || roundNames(r).some(x => ui.round.includes(x)));
   const toggleIn = (list, k) => { const at = list.indexOf(k); if (at >= 0) list.splice(at, 1); else list.push(k); };
   const dayOf = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
   const monthOf = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('en-AU', { month: 'long', year: 'numeric' });
@@ -299,13 +302,14 @@ export async function viewPastAllocations(ctx) {
     const cnt = (k, test) => inSeason.filter(r => passes(r, { ...pastUi, [k]: [] }) && test(r)).length;
     const comps = [...new Set(inSeason.map(r => r.comp || ''))];
     const num = x => { const m = /^round\s*(\d+)$/i.exec(x.trim()); return m ? +m[1] : Infinity; };       // numbered rounds in order, then finals and the rest
-    const roundsIn = [...new Set(inSeason.map(roundOf))].sort((a, b) => num(a) - num(b) || (inSeason.find(r => roundOf(r) === a).start || '').localeCompare(inSeason.find(r => roundOf(r) === b).start || ''));
+    const firstStart = x => inSeason.filter(r => roundNames(r).includes(x)).map(r => r.start || '').sort()[0] || '';
+    const roundsIn = [...new Set(inSeason.flatMap(roundNames))].sort((a, b) => num(a) - num(b) || firstStart(a).localeCompare(firstStart(b)));
     pastUi.round = pastUi.round.filter(x => roundsIn.includes(x));
     pastUi.comp = pastUi.comp.filter(c => comps.includes(c));
     const openFilter = () => filterPopup({
       groups: () => [
         { title: 'Group', items: comps.map(c => ({ label: c ? compLabel(c) : 'Other', n: cnt('comp', r => (r.comp || '') === c), on: pastUi.comp.includes(c), toggle: () => toggleIn(pastUi.comp, c) })) },
-        { title: 'Round', items: roundsIn.map(x => ({ label: x || 'No round', n: cnt('round', r => roundOf(r) === x), on: pastUi.round.includes(x), toggle: () => toggleIn(pastUi.round, x) })) }],
+        { title: 'Round', items: roundsIn.map(x => ({ label: x || 'No round', n: cnt('round', r => roundNames(r).includes(x)), on: pastUi.round.includes(x), toggle: () => toggleIn(pastUi.round, x) })) }],
       hint: '', onChange: draw, onClear: () => { pastUi.comp = []; pastUi.round = []; } });
     const pick = h('select', { class: 'su-select past-season', 'aria-label': 'Season', onchange: e => { pastUi.season = e.target.value; draw(); } },
       seasons.map(x => h('option', { value: x.key, selected: x.key === pastUi.season }, x.name)));
@@ -318,7 +322,7 @@ export async function viewPastAllocations(ctx) {
         h('span', { class: 'past-date' }, dayOf(r.start)),
         h('span', { class: 'past-tag' }, roundOf(r) || '\u2014'),
         h('span', { class: 'past-what' }, h('span', { class: 'past-group' }, r.comp ? compLabel(r.comp) : '\u2014'),
-          r.published ? null : h('span', { class: 'past-note' }, 'Not published')),
+          (alsoOf(r).length || !r.published) ? h('span', { class: 'past-note' }, [...alsoOf(r), ...(r.published ? [] : ['Not published'])].join(' \u00b7 ')) : null),
         h('span', { class: 'past-n' }, `${st.filled || 0}/${st.needed || 0}`, h('span', { class: 'past-slots' }, ' slots')),
         h('span', { class: 'past-go', 'aria-hidden': 'true' }, ICONS.chevron()))); };
     setChildren(body,
