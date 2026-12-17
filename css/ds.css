@@ -799,3 +799,22 @@ details.import-card > summary { color: var(--su-blue-deep); font-weight: var(--s
 .install-card.card { border-radius: 16px; border: var(--su-border); box-shadow: 0 24px 48px -12px rgba(11, 31, 92, .28); }
 .install-card .install-points svg { color: var(--su-ok); }
 .install-card .install-go { border-radius: var(--su-radius); }
+
+/* Round Report & email on phones and in the installed app: one card a game instead of the table (computers and printing keep the table). */
+.round-report .rr-cards { display: none; list-style: none; margin: 0; padding: 0; }
+@media screen and (max-width: 639px) { .round-report .rr-cards { display: block; } .round-report .rr-cards + .table-wrap { display: none; } }
+@media screen { html.app .round-report .rr-cards { display: block; } html.app .round-report .rr-cards + .table-wrap { display: none; } }
+.rr-game { padding: var(--su-space-3) var(--su-space-4); border-bottom: 1px solid #EEF2F7; }
+.rr-game:last-child { border-bottom: 0; }
+.rr-top { display: flex; align-items: center; gap: var(--su-space-2); min-width: 0; font-size: var(--su-text-xs); color: var(--su-muted); }
+.rr-grade { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; height: 1.25rem; padding: 0 .3rem; border-radius: 4px; background: var(--su-blue); color: #fff; font-size: .7rem; font-weight: var(--su-weight-bold); }
+.rr-ground { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rr-teams { margin: .3rem 0 .4rem; color: var(--su-ink); font-size: var(--su-text-md); font-weight: var(--su-weight-semibold); line-height: 1.35; }
+.rr-v { margin: 0 .3rem; color: var(--su-muted); font-weight: 400; }
+.rr-umps { display: grid; gap: .25rem; list-style: none; margin: 0; padding: 0; font-size: var(--su-text-sm); }
+.rr-umps > li { display: flex; align-items: baseline; gap: .5rem; }
+.rr-day { flex: none; width: 3.2rem; color: var(--su-muted); font-size: var(--su-text-xs); font-weight: var(--su-weight-semibold); }
+.rr-name { color: var(--su-blue-deep); font-weight: var(--su-weight-semibold); }
+.rr-amp { color: var(--su-muted); }
+.rr-none { display: inline-flex; align-items: center; gap: .3rem; padding: .05rem .45rem; border-radius: 999px; background: var(--su-bad-50); color: var(--su-bad); font-size: var(--su-text-xs); font-weight: var(--su-weight-semibold); }
+.rr-none > span { display: inline-flex; align-items: center; justify-content: center; width: .9rem; height: .9rem; border-radius: 50%; background: var(--su-bad); color: #fff; font-size: .6rem; }

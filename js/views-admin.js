@@ -1214,6 +1214,19 @@ export async function viewReport(ctx, rid) {
       h('div', { class: 'rr-btns' }, save, isFullAdmin(ctx.S) && [copyEmails, draft])),
     h('div', { class: 'report' }, sections.map(s => h('section', { class: 'report-section' },
       h('h2', {}, `${s.label} – ${fmtRange(s.dates)}`),
+      // Phones and the installed app: one card a game (the Umpires column would be off the screen). Computers, printing and
+      // the PDF keep the table.
+      h('ul', { class: 'rr-cards' }, s.games.map(g => {
+        const per = g.days.map(d => allocFor(g, d.date).map(a => (a && a.n ? a.n + (a.pu ? ' (Player umpire)' : '') : null)));
+        const same = per.every(p => JSON.stringify(p) === JSON.stringify(per[0]));
+        const lines = (g.days.length === 1 || same) ? [[null, per[0]]] : per.map((p, i) => [`Day ${g.days[i].day}`, p]);
+        const none = () => h('span', { class: 'rr-none' }, h('span', { 'aria-hidden': 'true' }, '!'), 'No umpire yet');
+        return h('li', { class: 'rr-game' },
+          h('div', { class: 'rr-top' }, h('span', { class: 'rr-grade' }, gradeShort(g.grade)), h('span', { class: 'rr-ground' }, g.ground)),
+          h('div', { class: 'rr-teams' }, g.home.name, h('span', { class: 'rr-v' }, 'v'), g.away.name),
+          slotCount(g) > 0 && h('ul', { class: 'rr-umps' }, lines.map(([day, names]) => h('li', {}, day && h('span', { class: 'rr-day' }, day),
+            h('span', {}, names.map((n, i) => [i > 0 && h('span', { class: 'rr-amp' }, ' & '), n ? h('span', { class: 'rr-name' }, n) : none()]))))));
+      })),
       h('div', { class: 'table-wrap' }, h('table', { class: 'report-table' },
         h('thead', {}, h('tr', {}, ['', 'HOME TEAM', 'AWAY TEAM', 'GROUND', 'UMPIRES'].map(c => h('th', {}, c)))),
         h('tbody', {}, s.games.map(g => h('tr', {}, h('td', {}, gradeShort(g.grade)), h('td', {}, g.home.name.toUpperCase()), h('td', {}, g.away.name.toUpperCase()),
