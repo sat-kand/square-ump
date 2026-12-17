@@ -102,7 +102,8 @@ const tabsFor = isAdmin => isAdmin
   : [['/appointments', /^\/(appointments$|report\/)/], ['/my', /^\/(my)?$/], ['/stats', /^\/stats$/], ['/profile', /^\/profile/]];
 export function rememberTab(path, isAdmin) {
   const t = tabsFor(isAdmin).find(([, re]) => re.test(path));
-  if (t) lastIn.set(t[0], path + location.search);
+  // A member's profile is never what the Members tab returns to (it may have been opened from Availability or a round): that tab opens on the list.
+  if (t) { if (t[0] === '/members' && path !== '/members') lastIn.delete('/members'); else lastIn.set(t[0], path + location.search); }
 }
 
 export function tabBar({ path, isAdmin, pending, newDates = 0, go, allowed = () => true }) {
