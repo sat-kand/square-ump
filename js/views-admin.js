@@ -272,15 +272,9 @@ function allocHead(on) {
 }
 
 // Past Allocations: one season at a time (picked at the top, newest first), rounds under month headings, one slim row a round:
-// the date, a short format tag, the group and how many slots were filled. The Filter pop-up narrows by group, format and status.
+// the date, the round, the group and how many slots were filled. The Filter pop-up narrows by group and round.
 // The choice is kept while the app is open, so coming back from a round shows the same list.
-const pastUi = { season: '', comp: [], round: [], format: [], status: [] };
-const FORMAT_TAG = { 'One Day': '1D', 'Two Day': '2D', T20: 'T20' };
-const formatTag = f => (f || '').split(' & ').filter(Boolean).map(x => FORMAT_TAG[x] || x).join(' \u00b7 ');
-function pastStatusOf(r) {
-  const st = r.stats || { needed: 0, filled: 0 };
-  return { published: !!r.published, gaps: (st.filled || 0) < (st.needed || 0) };
-}
+const pastUi = { season: '', comp: [], round: [] };
 export async function viewPastAllocations(ctx) {
   const { store } = ctx;
   const today = todayLocal();
@@ -293,34 +287,26 @@ export async function viewPastAllocations(ctx) {
   const wrap = h('div', { class: 'alloc-home su-redesign past-page' }, ...allocHead('past'));
   const body = h('div', {});
   wrap.append(body);
-  const STATUS = [['published', 'Published', r => pastStatusOf(r).published], ['unpublished', 'Not published', r => !pastStatusOf(r).published], ['gaps', 'Has empty slots', r => pastStatusOf(r).gaps]];
-  const formatsOf = r => (r.formats || '').split(' & ').filter(Boolean);
   const roundOf = r => r.title || '';
   const passes = (r, ui = pastUi) => (!ui.comp.length || ui.comp.includes(r.comp || ''))
-    && (!ui.round.length || ui.round.includes(roundOf(r)))
-    && (!ui.format.length || formatsOf(r).some(f => ui.format.includes(f)))
-    && (!ui.status.length || STATUS.some(([k, , t]) => ui.status.includes(k) && t(r)));
+    && (!ui.round.length || ui.round.includes(roundOf(r)));
   const toggleIn = (list, k) => { const at = list.indexOf(k); if (at >= 0) list.splice(at, 1); else list.push(k); };
   const dayOf = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
   const monthOf = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('en-AU', { month: 'long', year: 'numeric' });
   const draw = () => {
     const inSeason = past.filter(r => seasonKey(r) === pastUi.season);
-    const nOn = pastUi.comp.length + pastUi.round.length + pastUi.format.length + pastUi.status.length;
+    const nOn = pastUi.comp.length + pastUi.round.length;
     const cnt = (k, test) => inSeason.filter(r => passes(r, { ...pastUi, [k]: [] }) && test(r)).length;
     const comps = [...new Set(inSeason.map(r => r.comp || ''))];
-    const formats = ['One Day', 'Two Day', 'T20'].filter(f => inSeason.some(r => formatsOf(r).includes(f)))
-      .concat([...new Set(inSeason.flatMap(formatsOf))].filter(f => !FORMAT_TAG[f]));
     const num = x => { const m = /^round\s*(\d+)$/i.exec(x.trim()); return m ? +m[1] : Infinity; };       // numbered rounds in order, then finals and the rest
     const roundsIn = [...new Set(inSeason.map(roundOf))].sort((a, b) => num(a) - num(b) || (inSeason.find(r => roundOf(r) === a).start || '').localeCompare(inSeason.find(r => roundOf(r) === b).start || ''));
     pastUi.round = pastUi.round.filter(x => roundsIn.includes(x));
-    pastUi.comp = pastUi.comp.filter(c => comps.includes(c)); pastUi.format = pastUi.format.filter(f => formats.includes(f));
+    pastUi.comp = pastUi.comp.filter(c => comps.includes(c));
     const openFilter = () => filterPopup({
       groups: () => [
         { title: 'Group', items: comps.map(c => ({ label: c ? compLabel(c) : 'Other', n: cnt('comp', r => (r.comp || '') === c), on: pastUi.comp.includes(c), toggle: () => toggleIn(pastUi.comp, c) })) },
-        { title: 'Round', items: roundsIn.map(x => ({ label: x || 'No round', n: cnt('round', r => roundOf(r) === x), on: pastUi.round.includes(x), toggle: () => toggleIn(pastUi.round, x) })) },
-        { title: 'Format', items: formats.map(f => ({ label: f, n: cnt('format', r => formatsOf(r).includes(f)), on: pastUi.format.includes(f), toggle: () => toggleIn(pastUi.format, f) })) },
-        { title: 'Status', items: STATUS.map(([k, l, t]) => ({ label: l, n: cnt('status', t), on: pastUi.status.includes(k), toggle: () => toggleIn(pastUi.status, k) })) }],
-      onChange: draw, onClear: () => { pastUi.comp = []; pastUi.round = []; pastUi.format = []; pastUi.status = []; } });
+        { title: 'Round', items: roundsIn.map(x => ({ label: x || 'No round', n: cnt('round', r => roundOf(r) === x), on: pastUi.round.includes(x), toggle: () => toggleIn(pastUi.round, x) })) }],
+      hint: '', onChange: draw, onClear: () => { pastUi.comp = []; pastUi.round = []; } });
     const pick = h('select', { class: 'su-select past-season', 'aria-label': 'Season', onchange: e => { pastUi.season = e.target.value; draw(); } },
       seasons.map(x => h('option', { value: x.key, selected: x.key === pastUi.season }, x.name)));
     const shown = inSeason.filter(r => passes(r));
@@ -330,8 +316,8 @@ export async function viewPastAllocations(ctx) {
     const row = r => { const st = r.stats || { needed: 0, filled: 0 };
       return h('li', {}, h('a', { class: 'past-row', href: `/round/${r.id}` },
         h('span', { class: 'past-date' }, dayOf(r.start)),
-        h('span', { class: 'past-tag' }, formatTag(r.formats) || '\u2014'),
-        h('span', { class: 'past-what' }, h('span', { class: 'past-group' }, r.comp ? compLabel(r.comp) : (r.title || '')),
+        h('span', { class: 'past-tag' }, roundOf(r) || '\u2014'),
+        h('span', { class: 'past-what' }, h('span', { class: 'past-group' }, r.comp ? compLabel(r.comp) : '\u2014'),
           r.published ? null : h('span', { class: 'past-note' }, 'Not published')),
         h('span', { class: 'past-n' }, `${st.filled || 0}/${st.needed || 0}`, h('span', { class: 'past-slots' }, ' slots')),
         h('span', { class: 'past-go', 'aria-hidden': 'true' }, ICONS.chevron()))); };
@@ -340,7 +326,7 @@ export async function viewPastAllocations(ctx) {
       h('section', { class: 'card past-rounds' },
         !past.length && h('p', { class: 'muted past-empty' }, 'Nothing here yet. A round moves here once its last day has passed, if it was published or had umpires allocated.'),
         past.length && !shown.length && h('div', { class: 'past-empty' }, h('p', { class: 'muted' }, 'No rounds match the filter.'),
-          h('button', { type: 'button', class: 'btn small', onclick: () => { pastUi.comp = []; pastUi.round = []; pastUi.format = []; pastUi.status = []; draw(); } }, 'Clear filter')),
+          h('button', { type: 'button', class: 'btn small', onclick: () => { pastUi.comp = []; pastUi.round = []; draw(); } }, 'Clear filter')),
         months.map(({ m, rounds }) => [h('h3', { class: 'past-month' }, sameYear ? m.replace(/ \d{4}$/, '') : m),
           h('ul', { class: 'plain' }, rounds.map(row))])));
   };
