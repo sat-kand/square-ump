@@ -3,7 +3,7 @@
   --bg: #EDF1FB; --card: #fff; --ink: #0F172A; --muted: #5B6677; --line: #D9E0F0;
   --royal: #1638A8; --royal-d: #0B2A6E; --royal-l: #DDE4F6; --mint: #3EE6B0; --mint-d: #24C996; --mint-l: #D2F8EA; --mint-ink: #0B5C42;
   --green: var(--royal); --green-d: var(--royal-d); --green-l: #E8EDFB;
-  --ok: #12805C; --ok-l: #E6F5EC;
+  --ok: #0F7A57; --ok-l: #E6F5EC;
   --amber: #8a5a00; --amber-l: #fff3d6; --red: #a12622; --red-l: #fde8e7;
   --radius: 10px;
 }
@@ -129,7 +129,7 @@ td.av { text-align: center; font-weight: 700; } td.av.ok { color: var(--ok); bac
   .wrap { padding: .6rem; } .grid2 { grid-template-columns: 1fr; } select.slot { min-width: 10rem; }
   /* Brand and account menu share the top row; the officer's links wrap underneath. */
   .bar { gap: .4rem 1rem; } .who { order: 2; } .nav { order: 3; flex-basis: 100%; }
-  .who-label { display: none; }
+  .who-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }      /* hidden, but still read out */
 }
 
 @media print {
@@ -773,7 +773,7 @@ html.app #top .brand { order: 0; } html.app #top .who { order: 2; margin-left: a
 html.app #top.titled .app-title { display: block; }
 html.app #top.titled .brand { display: none; }
 html.app main h1.in-bar, html.app .page-head.bar-only { display: none !important; }
-html.app #top .who-label { display: none; }
+html.app #top .who-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 html.app .demo-banner { font-size: .78rem; padding: .25rem .8rem; }
 
 /* The landing page keeps its big title (the others have theirs in the top bar). */

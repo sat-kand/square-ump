@@ -1162,7 +1162,7 @@ export async function viewSeasonAvailability(ctx) {
                 dates.map(d => { const [w, n] = dayHead(d);
                   const on = dirOf(d);
                   return h('th', { class: d < today ? 'past' : '', 'aria-sort': on === 'asc' ? 'ascending' : on === 'desc' ? 'descending' : 'none' },
-                    h('button', { type: 'button', class: 'sort-btn datebtn' + (on ? ' on' : ''), 'data-sort': d, title: 'Sort by ' + fmtDay(d), 'aria-label': 'Sort by ' + fmtDay(d), onclick: () => sortOn(d) },
+                    h('button', { type: 'button', class: 'sort-btn datebtn' + (on ? ' on' : ''), 'data-sort': d, title: 'Sort by ' + fmtDay(d), onclick: () => sortOn(d) },
                       h('span', { class: 'sub' }, w), h('span', {}, n), h('span', { class: 'sort-arrow', 'aria-hidden': 'true' }, on === 'asc' ? '\u25b2' : on === 'desc' ? '\u25bc' : '\u21c5'))); })),
             ),
             h('tbody', {}, rows.map(u => h('tr', { class: canUmpire(u) ? '' : 'nonmember' },

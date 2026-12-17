@@ -29,7 +29,7 @@
   --su-bg: #F3F6FB;            /* page background */
   --su-surface: #FFFFFF;
   /* States */
-  --su-ok: #12805C; --su-ok-50: #E6F5EC;
+  --su-ok: #0F7A57; --su-ok-50: #E6F5EC;
   --su-warn: #7A4A00; --su-warn-50: #FFF3DC;
   --su-bad: #B42318; --su-bad-50: #FFF1F0;
   --su-info: #1B3FA8; --su-info-50: #E8EEFC;
@@ -732,7 +732,7 @@ dialog.pick-sheet { box-shadow: 0 -12px 40px rgba(11, 31, 92, .22); }
 .mt-checkin.su-redesign { max-width: 480px; margin: 0 auto; padding-top: var(--su-space-8); }
 .mt-checkin-card { padding: var(--su-space-8) var(--su-space-6) var(--su-space-6); text-align: center; }
 .mt-checkin.su-redesign h1 { color: var(--su-blue-deep); font-size: var(--su-text-2xl); font-weight: var(--su-weight-heavy); margin: 0 0 var(--su-space-2); }
-.mt-checkin.su-redesign .mt-big { width: 80px; height: 80px; line-height: 80px; font-size: 40px; background: var(--su-ok-50); color: var(--su-ok); box-shadow: 0 0 0 8px rgba(18, 128, 92, .07); }
+.mt-checkin.su-redesign .mt-big { width: 80px; height: 80px; line-height: 80px; font-size: 40px; background: var(--su-ok-50); color: var(--su-ok); box-shadow: 0 0 0 8px rgba(15, 122, 87, .07); }
 .mt-checkin.su-redesign .mt-big.bad { background: var(--su-bad-50); color: var(--su-bad); box-shadow: 0 0 0 8px rgba(180, 35, 24, .07); }
 .mt-checkin.su-redesign .mt-rec { background: var(--su-blue-50); border: 0; box-shadow: none; padding: var(--su-space-3) var(--su-space-4); }
 .mt-checkin.su-redesign .btn.block { min-height: 44px; border-radius: var(--su-radius); }
@@ -786,7 +786,7 @@ dialog.pick-sheet { box-shadow: 0 -12px 40px rgba(11, 31, 92, .22); }
 
 /* ---------- Shared small pieces: notices, file pickers, the Refresh bar, the install card ---------- */
 .notice { border-radius: var(--su-radius); padding: var(--su-space-3) var(--su-space-4); background: var(--su-info-50); color: var(--su-ink); border: 1px solid rgba(22, 56, 168, .12); font-size: var(--su-text-sm); line-height: 1.5; }
-.notice.ok { background: var(--su-ok-50); color: var(--su-ok); border-color: rgba(18, 128, 92, .2); }
+.notice.ok { background: var(--su-ok-50); color: var(--su-ok); border-color: rgba(15, 122, 87, .2); }
 .notice.warn { background: var(--su-warn-50); color: var(--su-warn); border-color: #F5D9A8; }
 .notice.err { background: var(--su-bad-50); color: var(--su-bad); border-color: #F7D4D0; }
 input[type=file] { font: inherit; font-size: var(--su-text-sm); color: var(--su-ink-2); }

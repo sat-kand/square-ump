@@ -375,7 +375,7 @@ function drawHeader() {
         const initials = name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
         return h('div', { class: 'who' },
           h('details', { class: 'menu who-menu' },
-            h('summary', { class: 'who-name', 'aria-label': 'Account menu' }, h('span', { class: 'avatar' }, initials), h('span', { class: 'who-label' }, name)),
+            h('summary', { class: 'who-name' }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials), h('span', { class: 'who-label' }, name), h('span', { class: 'sr-only' }, ', account menu')),     // read out as "<name>, account menu", the same words that show
             h('div', { class: 'menu-items' },
               h('div', { class: 'menu-head' }, h('strong', {}, name), name !== S.user.email && h('span', { class: 'muted small' }, S.user.email)),
               link('/profile', 'My Profile'), S.isAdmin && link('/appointments', 'My Appointments'), S.isAdmin && link('/my', 'My Availability'), S.isAdmin && link('/stats', 'My Statistics'), // what they are in is on their profile; what they can join is on My availability

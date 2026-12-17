@@ -76,7 +76,7 @@ export const ICONS = {
 };
 
 // The tabs: officers get Allocate, Availability, Members and More; umpires get Availability and Profile.
-const TOP_ADMIN = { '/allocate': 1, '/allocate/past': 1, '/availability': 1, '/reports': 1, '/members': 1, '/more': 1 };
+const TOP_ADMIN = { '/allocate': 1, '/allocate/past': 1, '/past': 1, '/availability': 1, '/reports': 1, '/members': 1, '/more': 1 };
 const TOP_UMPIRE = { '/': 1, '/appointments': 1, '/my': 1, '/stats': 1, '/profile': 1 };
 export const isTopPage = (path, isAdmin) => !!(isAdmin ? TOP_ADMIN : TOP_UMPIRE)[path];
 
@@ -255,8 +255,9 @@ export function navDrawer({ path, groups, go }) {
     h('p', { class: 'drawer-legal', onclick: e => { if (e.target.closest('a')) close(); } }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy')));
   dlg.addEventListener('click', e => { if (e.target === dlg) close(); });            // a tap on the dimmed page closes it
   dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });              // Escape
-  const btn = h('button', { type: 'button', class: 'hamburger', 'aria-label': 'Open menu', 'aria-haspopup': 'dialog',
+  const shown = waiting > 9 ? '9+' : String(waiting);
+  const btn = h('button', { type: 'button', class: 'hamburger', 'aria-label': waiting > 0 ? `Open menu, ${shown} waiting` : 'Open menu', 'aria-haspopup': 'dialog',
     onclick: () => { for (const d of document.querySelectorAll('dialog.nav-drawer')) if (d !== dlg) d.remove(); if (!dlg.isConnected) document.body.append(dlg); dlg.showModal(); requestAnimationFrame(() => dlg.classList.add('shown')); } }, ICONS.menu(),
-    waiting > 0 && h('span', { class: 'hamburger-badge', 'aria-label': `${waiting} waiting` }, waiting > 9 ? '9+' : String(waiting)));
+    waiting > 0 && h('span', { class: 'hamburger-badge', 'aria-hidden': 'true' }, shown));      // read out in the button's name
   return btn;
 }

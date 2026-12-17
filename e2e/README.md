@@ -44,7 +44,7 @@ npx playwright show-report playwright-report
 |---|---|
 | `tests/smoke/officer.spec.ts` | Parramatta officer: menu, Staging header, Allocate, installable app, Settings grades, Members |
 | `tests/smoke/umpire.spec.ts` | Parramatta umpire on a phone: landing page, My availability, profile, editing their mobile |
-| `tests/allocation/allocate-publish-pull-out.spec.ts` | Given/When/Then scenario: the officer publishes an umpire, the umpire sees the card and pulls out, the officer is told and the board is ready to Re-publish, another umpire is published and sees the card |
+| `tests/allocation/allocate-publish-pull-out.spec.ts` | Given/When/Then scenario: the officer publishes an umpire, the umpire sees the card and pulls out, the officer is told and the board goes back to Save for review, another umpire is published and sees the card |
 | `tests/allocation/two-day-pull-out.spec.ts` | The same, for a Two Day game: the umpire pulls out of day 2 only, stays on day 1, and another umpire takes day 2 |
 | `tests/reports/match-reports.spec.ts` | Match reports: the officer previews the form and edits the questions; a closed report is opened for 24 hours and closed again; an umpire sends and edits a report and the officer sees it (list, Filter, Detailed View); reports turned off keep the past ones |
 | `tests/availability/availability-and-assign.spec.ts` | An umpire's answers show on Availabilities and on the Assign board under Available / Unavailable |
@@ -60,3 +60,29 @@ Nothing else ever runs against production. `.github/workflows/security-scan.yml`
 bundled libraries (`vendor/package.json`) for known security holes.
 
 Every test is a BDD scenario: a `Feature:` (`test.describe`) with `Scenario:` tests, written with `Given` / `When` / `Then` / `And` / `But` from `support/bdd.ts`. Each is a named step, so the report reads as the scenario. The setup (`fixtures/*.setup.ts`) is written as `Background:` scenarios the same way.
+
+## Visual checks
+
+`visual/` holds a second set of tests that never touch staging or Supabase. They build the demo copy of the site (data in the
+browser) with `scripts/demo-site.mjs`, sign in to it, load the sample data and fix the date to Wednesday 16 Dec 2026, so every
+run sees exactly the same screens.
+
+| File | What it checks |
+|---|---|
+| `visual/screens.spec.ts` | A picture of each key screen (Allocate, Past Allocations, a round's Assign / Availability / Report, Availabilities, Reports, Members, a member, Meetings, Settings, the umpire's pages, the home page and sign-in) on a computer, a phone and in the installed app, compared with the saved one in `visual/screens/` |
+| `visual/accessibility.spec.ts` | An axe scan of the same screens for WCAG 2.2 AA problems (contrast, names of buttons and links, labels, structure), on a computer and a phone |
+
+They run on GitHub after every push to dev or staging (`.github/workflows/visual-checks.yml`). When a picture differs, the
+report (artifact `visual-report`) shows the saved picture, the new one and the difference.
+
+**After a change to the look that was meant:** run *Visual checks* by hand (Actions → Visual checks → Run workflow) with
+*Update pictures* ticked, download the `visual-screens` artifact and commit its files into `e2e/visual/screens/`. The saved
+pictures are always made on GitHub, never on your own computer, because each computer draws fonts slightly differently.
+
+Running them on your own computer (any differences in fonts make the picture checks fail there; the accessibility scan is the same):
+
+```sh
+cd e2e
+npx playwright test -c visual.config.ts accessibility       # just the accessibility scan
+npx playwright test -c visual.config.ts                     # everything
+```
