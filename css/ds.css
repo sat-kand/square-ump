@@ -859,7 +859,7 @@ details.import-card > summary { color: var(--su-blue-deep); font-weight: var(--s
 .btn.su-danger-outline:hover { background: var(--su-bad-50); color: var(--su-bad); }
 .fx-manual .btn { align-self: flex-start; }
 /* The two pop-ups */
-dialog.fx-pop { width: min(46rem, calc(100vw - 2rem)); }
+dialog.fx-pop { width: min(46rem, calc(100vw - 2rem)); margin-top: clamp(1rem, 5vh, 4rem); margin-bottom: auto; }   /* top held still: rows added grow it downwards, no jump */
 dialog.fx-add-pop { width: min(52rem, calc(100vw - 2rem)); }
 .fx-up, .fx-add { display: flex; flex-direction: column; gap: var(--su-space-4); }
 .fx-up > p, .fx-add > p { margin: 0; line-height: 1.5; }

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gamesFromReport, fixtureSource, syncsFromPlayhq, mergeFixtures } from '../js/fixtures.js';
-import { planUpload, uploadSeason, seasonIdOf, gamesFromSections } from '../js/own-fixtures.js';
+import { planUpload, uploadSeason, seasonIdOf, gamesFromSections, seasonGames } from '../js/own-fixtures.js';
 
 // The columns of PlayHQ's Advanced Fixture Report, with made-up clubs.
 const HEAD = '"Game Date","Game Type","Grade","Round","Game Status","Venue","Playing Surface","Time","Toss Winner","Elected To","Home Team","Home Team Score","Away Team","Away Team Score","Bye","Competition","Season","Game Code","Game ID"';
@@ -119,4 +119,15 @@ test('games added by hand: several grades, each with its own details', () => {
   assert.deepEqual(games[0].days.map(d => d.date), ['2027-01-02', '2027-01-09']);
   assert.equal(games[2].matchType, 'One Day');
   assert.deepEqual(games[2].days, [{ day: 1, date: '2027-01-02', time: '08:15' }]);   // day 2 ignored for a one-day game
+});
+
+test("the season's stored games are read by round id, as the real store reads them", async () => {
+  const rounds = [{ id: 'senior-2026-12-19', season: { id: 's1' } }, { id: 'junior-2026-12-19', season: { id: 's1' } }, { id: 'old', season: { id: 's0' } }];
+  const games = { 'senior-2026-12-19': [{ id: 'g1' }, { id: 'g2' }], 'junior-2026-12-19': [{ id: 'g3' }], old: [{ id: 'g9' }] };
+  const store = {                                          // like store-supabase: a list of round ids, anything else finds nothing
+    listRounds: async () => rounds,
+    gamesByRound: async ids => new Map(ids.filter(id => typeof id === 'string' && games[id]).map(id => [id, games[id]])),
+  };
+  const got = await seasonGames(store, 's1');
+  assert.deepEqual(got.map(g => [g.id, g.roundId]), [['g1', 'senior-2026-12-19'], ['g2', 'senior-2026-12-19'], ['g3', 'junior-2026-12-19']]);
 });

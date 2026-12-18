@@ -18,7 +18,7 @@ const sameGame = (a, b) => norm(a.grade) === norm(b.grade) && norm(a.home.name) 
 export async function seasonGames(store, seasonId) {
   const rounds = (await store.listRounds()).filter(r => r.season && r.season.id === seasonId);
   if (!rounds.length) return [];
-  const by = await store.gamesByRound(rounds);
+  const by = await store.gamesByRound(rounds.map(r => r.id));          // the real store takes round ids
   const ids = new Set(rounds.map(r => r.id));
   return [...by].filter(([rid]) => ids.has(rid)).flatMap(([rid, gs]) => gs.map(g => ({ ...g, roundId: rid })));
 }
