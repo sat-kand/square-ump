@@ -13,6 +13,12 @@ export async function wipeTestAssociation(officer: Page): Promise<void> {
     expect(r.status, `cleared ${t}`).toBeLessThan(300);
   }
   await api(officer, 'PATCH', `availability?association_id=eq.${A}`, { data: {} });   // availability has no delete rule: emptied instead
+  // Fixtures come from (fake) PlayHQ, whatever someone trying Settings › Fixtures left it on.
+  const cfg = (await api<{ config: Record<string, unknown> }[]>(officer, 'GET', `associations?select=config&id=eq.${A}`)).body?.[0]?.config || {};
+  if (cfg.fixtureSource !== 'playhq') {
+    const r = await api(officer, 'PATCH', `associations?id=eq.${A}`, { config: { ...cfg, fixtureSource: 'playhq' } });
+    expect(r.status, 'fixtures set to sync from PlayHQ').toBeLessThan(300);
+  }
 }
 
 /** The members on the played games who have no sign-in of their own. */
