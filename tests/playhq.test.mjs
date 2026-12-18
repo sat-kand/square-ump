@@ -166,7 +166,7 @@ test('an association\'s own PlayHQ link comes before the shared key', () => {
 });
 
 test('a typed PlayHQ link is checked before PlayHQ is asked', () => {
-  assert.deepEqual(cleanLink(` ${ORG.toUpperCase()} `, ' abcdefgh-1234 '), { org: ORG, key: 'abcdefgh-1234' });
+  assert.deepEqual(cleanLink(` ${ORG.toUpperCase()} `, ' test-key-aaaa '), { org: ORG, key: 'test-key-aaaa' });
   assert.match(cleanLink('not-an-id', 'abcdefgh-1234').error, /organisation ID/);
   assert.match(cleanLink(ORG, 'short').error, /API key/);
   assert.match(cleanLink(ORG, 'has a space in it').error, /API key/);
