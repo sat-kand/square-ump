@@ -4,7 +4,7 @@
 import { h, toast, setChildren, busy, popup, ask, todayLocal } from './ui.js';
 import { gamesFromReport, fixtureSource } from './fixtures.js';
 import { planUpload, saveUpload, uploadSeason, seasonGames, gamesFromSections, saveHandGames, seasonIdOf } from './own-fixtures.js';
-import { COMPS, fmtDay } from './logic.js';
+import { COMPS, fmtDay, groupKeyOf, suggestGroupName } from './logic.js';
 import { seasonIsOver } from './added-dates.js';
 
 const narrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
@@ -171,7 +171,7 @@ export async function fixturesSection(ctx, { redraw }) {
 export function openUploadFixtures({ store, onSaved }) {
   const today = todayLocal();
   const body = h('div', { class: 'fx-up' });
-  const state = { report: null, file: '', plan: null, season: null, existing: [], keepMissing: true, compGroups: {}, all: false };
+  const state = { report: null, file: '', plan: null, season: null, existing: [], keepMissing: true, compGroups: {}, newNames: {}, all: false };
   const p = popup('fx-pop', 'Upload fixtures', body);
 
   const fileIn = h('input', { type: 'file', accept: '.csv,text/csv', class: 'sr-only', 'aria-label': 'Choose PlayHQ’s fixture report' });
@@ -187,7 +187,7 @@ export function openUploadFixtures({ store, onSaved }) {
     state.report = report; state.file = file.name;
     const org = store.org || {};
     // Each competition goes in the group most of its grades are in now, else the group its name suggests.
-    state.compGroups = {};
+    state.compGroups = {}; state.newNames = {};
     for (const c of report.comps) {
       const grades = [...new Set(report.games.filter(g => g.comp === c.name).map(g => g.grade))];
       const now = grades.map(gr => (org.gradeGroups || {})[gr]).filter(k => COMPS.some(x => x.key === k));
@@ -212,7 +212,7 @@ export function openUploadFixtures({ store, onSaved }) {
     drop.addEventListener('dragleave', () => drop.classList.remove('over'));
     drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); read(e.dataTransfer.files[0]); });
     setChildren(body,
-      h('p', {}, 'Bring in your games from PlayHQ. You’ll see what changes before anything is saved.'),
+      h('p', {}, 'Bring in your games from PlayHQ.'),
       h('div', { class: 'fx-steps' }, h('strong', {}, 'Get the File From PlayHQ'),
         h('ol', {},
           h('li', {}, 'Open ', h('b', {}, 'Reports'), ' › ', h('b', {}, 'Competitions'), ' › ', h('b', {}, 'Advanced fixture report'), '.'),
@@ -223,12 +223,49 @@ export function openUploadFixtures({ store, onSaved }) {
       h('div', { class: 'fx-foot' }, h('span'), h('button', { type: 'button', class: 'btn', onclick: () => p.close() }, 'Cancel')));
   }
 
+  // One competition and the group its games go into: one of the association's groups, or a new one named here.
+  const NEW = '__new';
+  function compRow(c, groups) {
+    const isNew = state.compGroups[c.name] === NEW;
+    const name = h('input', { type: 'text', value: state.newNames[c.name] || '', maxlength: '40', autocomplete: 'off',
+      'aria-label': `New group name for ${c.name}`, placeholder: 'New group name', oninput: e => { state.newNames[c.name] = e.target.value; } });
+    const pick = h('select', { 'aria-label': `Group for ${c.name}`, onchange: e => {
+      state.compGroups[c.name] = e.target.value;
+      if (e.target.value === NEW && !state.newNames[c.name]) state.newNames[c.name] = suggestGroupName(c.name, (store.org || {}).name || '');
+      drawCheck();
+      if (e.target.value === NEW) body.querySelector(`input[aria-label="New group name for ${CSS.escape(c.name)}"]`)?.focus();
+    } },
+    groups.map(g => h('option', { value: g.key, selected: state.compGroups[c.name] === g.key }, g.name)),
+    h('option', { value: NEW, selected: isNew }, '+ New group…'));
+    return h('div', { class: 'fx-comp' },
+      h('span', {}, c.name, h('span', { class: 'muted' }, ` · ${plural(state.plan.upcomingByComp[c.name], 'upcoming game')}`)),
+      h('div', { class: 'fx-comp-pick' }, pick, isNew && name));
+  }
+  // The groups to make for competitions given a new one (the same name twice is one group; an existing name is that group).
+  function newGroupsFor(comps) {
+    const groups = (store.org && store.org.groups) || [];
+    const compGroups = {}, newGroups = [];
+    for (const c of comps) {
+      if (state.compGroups[c.name] !== NEW) { compGroups[c.name] = state.compGroups[c.name]; continue; }
+      const nm = String(state.newNames[c.name] || '').trim().replace(/\s+/g, ' ');
+      if (!nm) { toast(`Give the new group for ${c.name} a name.`, 'err'); return null; }
+      const same = [...groups, ...newGroups].find(g => g.name.toLowerCase() === nm.toLowerCase());
+      if (same) { compGroups[c.name] = same.key; continue; }
+      let key = groupKeyOf(nm), n = 2;
+      while ([...groups, ...newGroups].some(g => g.key === key)) key = `${groupKeyOf(nm)}-${n++}`;
+      newGroups.push({ key, name: nm });
+      compGroups[c.name] = key;
+    }
+    return { compGroups, newGroups };
+  }
+
   function drawCheck() {
     const { plan: pl, report } = state;
-    const notIn = pl.byes + pl.played + pl.errors.length;
     const nothing = !pl.added.length && !pl.changed.length && !pl.replaced.length && !(pl.missing.length && !state.keepMissing);
     const groups = (store.org && store.org.groups) || [];
-    const tile = (n, label, cls) => h('div', { class: 'fx-tile ' + cls }, h('strong', {}, String(n)), h('span', {}, label));
+    const comps = report.comps.filter(c => pl.upcomingByComp[c.name]);              // only competitions with games still to play
+    const fresh = pl.added.length + pl.replaced.length;
+    const tile = (n, label, cls, sub) => h('div', { class: 'fx-tile ' + cls }, h('strong', {}, String(n)), h('span', {}, label), sub && h('small', {}, sub));
     const row = (cls, title, text, extra) => h('li', { class: 'fx-row ' + cls }, h('strong', {}, title), h('span', {}, text), extra);
     const gameLine = g => `${g.home.name} v ${g.away.name} (${g.grade}, ${g.roundName}, ${fmtDay(g.days[0].date)})`;
     const rows = [
@@ -246,34 +283,31 @@ export function openUploadFixtures({ store, onSaved }) {
           h('label', {}, h('input', { type: 'radio', name: 'fx-miss', checked: state.keepMissing === v, onchange: () => { state.keepMissing = v; plan(); drawCheck(); } }), t))));
     const save = h('button', { type: 'button', class: 'btn primary', disabled: nothing }, 'Save fixtures');
     save.onclick = busy(save, async () => {
-      await saveUpload(store, state.plan, { season: state.season, compGroups: groups.length ? state.compGroups : null, today });
+      const made = groups.length ? newGroupsFor(comps) : { compGroups: null, newGroups: [] };
+      if (!made) return;
+      await saveUpload(store, state.plan, { season: state.season, compGroups: made.compGroups, newGroups: made.newGroups, today });
       p.close();
       const n = pl.added.length + pl.replaced.length;
       toast(n || pl.changed.length ? `Fixtures saved: ${plural(n, 'new game')}${pl.changed.length ? `, ${pl.changed.length} changed` : ''}` : 'Fixtures saved', 'ok');
       if (onSaved) await onSaved();
     });
     setChildren(body,
-      h('p', { class: 'fx-file' }, FX_ICONS.file(), h('span', {}, h('b', {}, state.file), ` · ${plural(report.games.length, 'game')}${state.season.name ? ` · ${state.season.name}` : ''}`),
+      h('p', { class: 'fx-file' }, FX_ICONS.file(), h('span', {}, h('b', {}, state.file), ` · ${plural(pl.upcoming, 'upcoming game')}${state.season.name ? ` · ${state.season.name}` : ''}`),
         h('button', { type: 'button', class: 'link', onclick: () => { state.report = null; drawPick(); } }, 'Choose another file')),
       !state.season.same && state.existing.length === 0 && h('p', { class: 'notice' }, `This starts a new season, ${state.season.name}.`),
-      h('div', { class: 'fx-tiles' }, tile(pl.added.length + pl.replaced.length, 'New Games', 'new'), tile(pl.changed.length, 'Changed', 'chg'),
-        tile(pl.missing.length, 'Not in This File', 'miss'), tile(notIn, 'Not Brought In', 'out')),
-      report.comps.length > 0 && h('section', { class: 'fx-sec' },
+      h('div', { class: 'fx-tiles' },
+        tile(pl.upcoming, 'Upcoming Games', 'new', fresh && fresh < pl.upcoming ? `${fresh} new` : ''),
+        tile(pl.changed.length, 'Changed', 'chg'), tile(pl.missing.length, 'Not in This File', 'miss')),
+      comps.length > 0 && h('section', { class: 'fx-sec' },
         h('h3', {}, 'Competitions and Groups'),
         groups.length
-          ? [h('p', { class: 'muted small' }, 'Each PlayHQ competition goes into one of your groups.'),
-            h('div', { class: 'fx-comps' }, report.comps.map(c => h('label', {},
-              h('span', {}, c.name, h('span', { class: 'muted' }, ` · ${plural(c.n, 'game')}`)),
-              h('select', { 'aria-label': `Group for ${c.name}`, onchange: e => { state.compGroups[c.name] = e.target.value; } },
-                groups.map(g => h('option', { value: g.key, selected: state.compGroups[c.name] === g.key }, g.name)))))) ]
-          : h('p', { class: 'muted small' }, 'Your groups are set up from these competitions: ', report.comps.map(c => c.name).join(', '), '. You can rename or regroup them in Settings.')),
+          ? [h('p', { class: 'muted small' }, 'Each PlayHQ competition goes into one of your groups, or a new one.'),
+            h('div', { class: 'fx-comps' }, comps.map(c => compRow(c, groups))) ]
+          : h('p', { class: 'muted small' }, 'Your groups are set up from these competitions: ', comps.map(c => c.name).join(', '), '. You can rename or regroup them in Settings.')),
       h('section', { class: 'fx-sec' },
         h('h3', {}, 'What Changes'),
         nothing && !rows.length && !missing && h('p', { class: 'muted' }, 'Everything in this file is already here.'),
-        h('ul', { class: 'plain fx-rows' }, shown, missing,
-          notIn > 0 && row('out', `Not brought in · ${plural(notIn, 'row')}`,
-            [pl.byes && plural(pl.byes, 'bye'), pl.played && `${plural(pl.played, 'game')} already played`, pl.errors.length && plural(pl.errors.length, 'row') + ' with a date it can’t read']
-              .filter(Boolean).join(', ') + '. Past rounds stay as they are.')),
+        h('ul', { class: 'plain fx-rows' }, shown, missing),
         rows.length > 6 && h('button', { type: 'button', class: 'link', onclick: () => { state.all = !state.all; drawCheck(); } }, state.all ? 'Show fewer' : `Show all ${rows.length} changes`)),
       h('div', { class: 'fx-foot' }, h('span'), h('span', { class: 'fx-btns' }, h('button', { type: 'button', class: 'btn', onclick: () => p.close() }, 'Cancel'), save)));
     p.dlg.querySelector('.rep-pop-head h2').textContent = 'Check the fixtures';

@@ -42,10 +42,11 @@ export function planUpload(report, existing, today, { keepMissing = true } = {})
   const inFile = new Set(report.games.map(g => g.id));
   const handMade = existing.filter(g => g.manual && !g.removed);
   const added = [], changed = [], replaced = [], replacedIds = new Set();
-  let played = 0;
+  const upcomingByComp = {};
   const games = report.games.map(f => {
     const old = byId.get(f.id);
-    if (lastDay(f) < today) { played++; return old ? { ...f, address: old.address || f.address, lat: old.lat ?? f.lat, lng: old.lng ?? f.lng } : f; }
+    if (lastDay(f) < today) return old ? { ...f, address: old.address || f.address, lat: old.lat ?? f.lat, lng: old.lng ?? f.lng } : f;
+    upcomingByComp[f.comp] = (upcomingByComp[f.comp] || 0) + 1;
     if (old) {
       const g = { ...f, address: f.address || old.address || '', lat: f.lat ?? old.lat ?? null, lng: f.lng ?? old.lng ?? null };
       const notes = old.removed ? [] : changeNotes(old, g);
@@ -67,7 +68,8 @@ export function planUpload(report, existing, today, { keepMissing = true } = {})
     ...existing.filter(g => live(g) && !g.manual && lastDay(g) < today),       // past games: their dates stay in the list
     ...(keepMissing ? missing : []),
   ].map(({ roundId, ...g }) => g);
-  return { games: [...games, ...keep], added, changed, replaced, missing, played, byes: report.byes, errors: report.errors };
+    const upcoming = Object.values(upcomingByComp).reduce((a, b) => a + b, 0);
+  return { games: [...games, ...keep], upcoming, upcomingByComp, added, changed, replaced, missing, errors: report.errors };
 }
 
 // Grades go into the groups chosen for their competition (compGroups: competition name -> group key); a grade already
@@ -87,8 +89,22 @@ async function placeGrades(store, games, compGroups) {
   applyOrg(store.org);
 }
 
+// Groups made while uploading ([{ key, name }]): added to the association's groups, and members told they're open.
+async function addGroups(store, made) {
+  const org = store.org;
+  if (!org || !store.saveOrg || !made || !made.length) return [];
+  const have = new Set((org.groups || []).map(g => g.key));
+  const at = new Date().toISOString();
+  const add = made.filter(g => !have.has(g.key)).map(g => ({ key: g.key, name: g.name, own: true, addedAt: at }));
+  if (!add.length) return [];
+  await store.saveOrg({ groups: [...(org.groups || []), ...add], updatedAt: at });
+  applyOrg(store.org);
+  return add.map(g => g.key);
+}
+
 // Save an upload planned above.
-export async function saveUpload(store, plan, { season, compGroups, today }) {
+export async function saveUpload(store, plan, { season, compGroups, newGroups, today }) {
+  const opened = await addGroups(store, newGroups);
   await placeGrades(store, plan.games, compGroups);
   for (const { was } of plan.replaced) {                                   // the copy added by hand gives way to PlayHQ's
     await store.saveGames(was.roundId, [{ ...(({ roundId, ...g }) => g)(was), removed: true, changeNote: 'Replaced by the uploaded fixtures' }]);
@@ -96,6 +112,10 @@ export async function saveUpload(store, plan, { season, compGroups, today }) {
   const at = new Date().toISOString();
   await saveSeasonAndRounds(store, { season: { id: season.id, name: season.name, ...(season.playhqId ? { playhqId: season.playhqId } : {}) },
     games: plan.games, today, source: { type: 'upload' } });
+  if (opened.length && store.getSeason && store.saveSeason) {      // as Settings does for a new group: members see it's open
+    const s = await store.getSeason();
+    if (s) await store.saveSeason({ ...s, notices: [...(s.notices || []), { id: 'n' + Date.now().toString(36), at, groups: opened, newGroups: opened }].slice(-20) });
+  }
   return at;
 }
 

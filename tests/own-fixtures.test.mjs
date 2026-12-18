@@ -20,7 +20,6 @@ const REPORT = [HEAD,
 test('PlayHQ report: two-day games, byes, PlayHQ game IDs and grounds', () => {
   const r = gamesFromReport(REPORT);
   assert.equal(r.games.length, 4);
-  assert.equal(r.byes, 1);
   assert.equal(r.season, 'Summer 2026/27');
   assert.deepEqual(r.comps, [{ name: 'Riverside Senior Competition', n: 3 }, { name: 'Riverside Sunday T20', n: 1 }]);
   const [two, , other, t20] = r.games;
@@ -62,7 +61,7 @@ test('an upload goes into the season PlayHQ named the same way', () => {
   assert.equal(uploadSeason(null, 'Summer 2026/27').same, false);
 });
 
-test('an upload: new, changed, missing, replaced and played games', () => {
+test('an upload: new, changed, missing, replaced and played games, counting upcoming games only', () => {
   const report = gamesFromReport(REPORT);
   const today = '2026-12-18';
   const [, cv, hw] = report.games;
@@ -78,8 +77,8 @@ test('an upload: new, changed, missing, replaced and played games', () => {
       days: [{ day: 1, date: '2026-10-17', time: '13:30' }], home: { name: 'A' }, away: { name: 'B' }, ground: '' },                // played
   ];
   const plan = planUpload(report, existing, today, { keepMissing: true });
-  assert.equal(plan.played, 1);
-  assert.equal(plan.byes, 1);
+  assert.equal(plan.upcoming, 3);                                                      // the September game is played; the bye is no game
+  assert.deepEqual(plan.upcomingByComp, { 'Riverside Senior Competition': 2, 'Riverside Sunday T20': 1 });
   assert.deepEqual(plan.added.map(g => g.id), [ID(3)]);
   assert.equal(plan.changed.length, 1);
   assert.match(plan.changed[0].notes[0], /Ground: Old Ground/);

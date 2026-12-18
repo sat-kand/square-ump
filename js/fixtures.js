@@ -154,11 +154,11 @@ export function gamesFromReport(text) {
   }
   const col = k => head.indexOf(k);
   const games = [], errors = [], comps = new Map();
-  let byes = 0, season = '';
+  let season = '';
   rows.slice(1).forEach((r, i) => {
     const get = k => (col(k) >= 0 ? (r[col(k)] || '') : '');
     const home = get('home team'), away = get('away team');
-    if (!home.trim() || !away.trim()) { byes++; return; }          // a bye: one team, no game
+    if (!home.trim() || !away.trim()) return;                     // a bye: one team, no game
     const dates = get('game date').split(',').map(parseDate).filter(Boolean);
     if (!dates.length) { errors.push(`Row ${i + 2}: the date isn’t understood ("${get('game date').trim()}")`); return; }
     const time = /^\d{1,2}:\d{2}/.test(get('time').trim()) ? get('time').trim().padStart(5, '0').slice(0, 5) : '';
@@ -177,7 +177,7 @@ export function gamesFromReport(text) {
       address: '', lat: null, lng: null,
     });
   });
-  return { games, errors, byes, season, comps: [...comps].map(([name, n]) => ({ name, n })) };
+  return { games, errors, season, comps: [...comps].map(([name, n]) => ({ name, n })) };
 }
 
 function simpleHash(s) {
