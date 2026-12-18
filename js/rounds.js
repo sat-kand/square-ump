@@ -236,9 +236,9 @@ export function seasonRecord(stored, season) {
   return { ...season };
 }
 
-export async function saveSeasonAndRounds(store, { season, games, comps = [], today, source = undefined }) {
+export async function saveSeasonAndRounds(store, { season, games, groupGames = games, comps = [], today, source = undefined }) {
   const stored = store.getSeason ? await store.getSeason().catch(() => null) : null;
-  await ensureGroups(store, games, comps, stored && stored.added);
+  await ensureGroups(store, groupGames, comps, stored && stored.added);
   const rec = seasonRecord(stored, season);
   const at = new Date().toISOString();
   if (!rec) {

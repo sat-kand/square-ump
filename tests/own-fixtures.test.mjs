@@ -90,6 +90,8 @@ test('an upload: new, changed, missing, replaced and played games, counting upco
   const ids = plan.games.map(g => g.id);
   assert.ok(ids.includes(ID(50)) && ids.includes('hand-2') && ids.includes(ID(60)));  // kept: missing, by hand, played
   assert.ok(!ids.includes('hand-1'));
+  const grouped = plan.groupGames.map(g => g.id);
+  assert.ok(grouped.includes('hand-2') && grouped.includes(ID(50)) && !grouped.includes(ID(60)), 'an earlier game no longer in any fixture makes no group');
   assert.ok(plan.games.every(g => !('roundId' in g)));
   const flag = planUpload(report, existing, today, { keepMissing: false });
   assert.ok(!flag.games.some(g => g.id === ID(50)));                                 // left out, so it is flagged

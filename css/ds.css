@@ -859,7 +859,10 @@ details.import-card > summary { color: var(--su-blue-deep); font-weight: var(--s
 .btn.su-danger-outline:hover { background: var(--su-bad-50); color: var(--su-bad); }
 .fx-manual .btn { align-self: flex-start; }
 /* The two pop-ups */
-dialog.fx-pop { width: min(46rem, calc(100vw - 2rem)); margin-top: clamp(1rem, 5vh, 4rem); margin-bottom: auto; }   /* top held still: rows added grow it downwards, no jump */
+/* Top held still (rows added grow it downwards, no jump), and the whole pop-up inside what the phone really shows:
+   100dvh leaves out the browser's own bars, so the buttons at the bottom stay on screen. */
+dialog.fx-pop { --fx-top: clamp(.75rem, 5vh, 4rem); width: min(46rem, calc(100vw - 2rem)); margin-top: var(--fx-top); margin-bottom: auto;
+  max-height: calc(100vh - var(--fx-top) - .75rem); max-height: calc(100dvh - var(--fx-top) - .75rem); }
 dialog.fx-add-pop { width: min(52rem, calc(100vw - 2rem)); }
 .fx-up, .fx-add { display: flex; flex-direction: column; gap: var(--su-space-4); }
 .fx-up > p, .fx-add > p { margin: 0; line-height: 1.5; }
@@ -929,7 +932,6 @@ dialog.modal .fx-diff, dialog.modal .fx-seg.fx-diff { border-color: var(--su-blu
 .fx-icon-btn:focus-visible { outline: none; box-shadow: var(--su-focus); }
 .fx-add-row { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; text-decoration: none; font-weight: var(--su-weight-semibold); color: var(--su-blue); }
 .fx-add-grade { justify-content: center; min-height: 48px; border-style: dashed !important; color: var(--su-blue); display: flex; align-items: center; gap: 6px; }
-.fx-note { margin: 0; }
 .fx-grade-shut { display: flex; align-items: center; gap: var(--su-space-2); padding: 6px 4px 6px var(--su-space-4); }
 .fx-grade-sum { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 0; }
 .fx-grade-sum strong { color: var(--su-blue-deep); }

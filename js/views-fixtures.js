@@ -70,7 +70,7 @@ export async function fixturesSection(ctx, { redraw }) {
   }
 
   function connectForm(replacing) {
-    const orgIn = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', inputmode: 'text', class: 'fx-mono', 'data-1p-ignore': 'true', 'data-lpignore': 'true', placeholder: 'e.g. 1a2b3c4d-1111-2222-3333-444455556666' });
+    const orgIn = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', inputmode: 'text', class: 'fx-mono', 'data-1p-ignore': 'true', 'data-lpignore': 'true' });
     const keyIn = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', 'data-1p-ignore': 'true', 'data-lpignore': 'true' });
     const show = h('button', { type: 'button', class: 'fx-show', 'aria-pressed': 'false', 'aria-label': 'Show the API key' }, 'Show');
     show.onclick = () => { const on = keyIn.type === 'password'; keyIn.type = on ? 'text' : 'password'; show.textContent = on ? 'Hide' : 'Show'; show.setAttribute('aria-pressed', String(on)); };
@@ -228,7 +228,7 @@ export function openUploadFixtures({ store, onSaved }) {
   function compRow(c, groups) {
     const isNew = state.compGroups[c.name] === NEW;
     const name = h('input', { type: 'text', value: state.newNames[c.name] || '', maxlength: '40', autocomplete: 'off',
-      'aria-label': `New group name for ${c.name}`, placeholder: 'New group name', oninput: e => { state.newNames[c.name] = e.target.value; } });
+      'aria-label': `New group name for ${c.name}`, oninput: e => { state.newNames[c.name] = e.target.value; } });
     const pick = h('select', { 'aria-label': `Group for ${c.name}`, onchange: e => {
       state.compGroups[c.name] = e.target.value;
       if (e.target.value === NEW && !state.newNames[c.name]) state.newNames[c.name] = suggestGroupName(c.name, (store.org || {}).name || '');
@@ -395,7 +395,7 @@ export async function openAddGames({ store, onSaved }) {
       h('div', { class: 'fx-game-head', 'aria-hidden': 'true' }, h('span'), h('span', {}, 'Home Team'), h('span', {}, 'Away Team'), h('span', {}, 'Ground'), h('span')),
       s.games.map((x, j) => {
         const cell = (k, ph) => {
-          const el = h('input', { value: x[k], placeholder: ph, 'aria-label': `Game ${j + 1} ${ph.toLowerCase()}` });
+          const el = h('input', { value: x[k], 'aria-label': `Game ${j + 1} ${ph.toLowerCase()}` });
           el.oninput = () => {
             x[k] = el.value;
             // A new empty row appears as the last one is filled.
@@ -415,28 +415,26 @@ export async function openAddGames({ store, onSaved }) {
         h('div', { class: 'fx-row3' },
           h('label', {}, 'Group', group),
           h('label', {}, 'Grade', input('grade', { list: 'fx-grades', required: true, autocomplete: 'off' })),
-          h('label', {}, 'Round', input('round', { placeholder: 'e.g. Round 8', autocomplete: 'off' }))),
+          h('label', {}, 'Round', input('round', { autocomplete: 'off' }))),
         h('div', { class: 'fx-row4' },
           h('div', { class: 'fx-field' }, h('span', {}, 'Format'), seg),
           h('label', {}, s.twoDay ? 'Day 1' : 'Date', input('day1', { type: 'date' })),
           s.twoDay && h('label', {}, 'Day 2', input('day2', { type: 'date', min: s.day1 || null })),
-          h('label', {}, 'Start Time', input('time', { type: 'time' }))),
+          h('label', {}, 'Start Time', input('time', { type: 'time', required: true }))),
         s.from && h('p', { class: 'muted small fx-copied' }, `Copied from ${state.sections[i - 1].grade.trim() || 'the grade above'}. Fields in blue were changed for this grade.`),
         gamesBox));
   }
 
   function draw() {
-    const nameIn = needSeason && h('input', { value: state.season, placeholder: 'e.g. Summer 2027/28', oninput: e => { state.season = e.target.value; } });
+    const nameIn = needSeason && h('input', { value: state.season, oninput: e => { state.season = e.target.value; } });
     setChildren(body,
-      h('p', {}, 'For games that aren’t in PlayHQ yet, or aren’t in PlayHQ at all. Add one grade at a time. Each new grade starts with the details of the one above, so you only change what’s different.'),
       list,
       needSeason && h('label', { class: 'fx-season' }, 'Season', nameIn, h('span', { class: 'muted small' }, 'Your current season has no dates left, so these games start a new one.')),
       state.sections.map(section),
       h('button', { type: 'button', class: 'btn fx-add-grade', onclick: () => {
         state.sections.push(newSection(state.sections[state.sections.length - 1])); state.open = state.sections.length - 1; draw();
         const last = body.querySelector(`[data-sec="${state.open}"] input[list]`); if (last) last.focus();
-      } }, FX_ICONS.plus(), ' Add another grade'),
-      h('p', { class: 'notice fx-note' }, 'They show on the board like any other game, tagged ', h('b', {}, 'Added By Hand'), '. If a later upload has the same game, PlayHQ’s copy replaces it and keeps its umpires.'));
+      } }, FX_ICONS.plus(), ' Add another grade'));
     drawFoot();
   }
 
@@ -451,6 +449,7 @@ export async function openAddGames({ store, onSaved }) {
       if (!s.grade.trim()) return fail('Type the grade for each set of games');
       if (!s.round.trim()) return fail(`Type the round for ${where}`);
       if (!s.day1) return fail(`Choose the date for ${where}`);
+      if (!s.time) return fail(`Choose the start time for ${where}`);
       if (s.twoDay && (!s.day2 || s.day2 <= s.day1)) return fail(`Choose day 2 for ${where}, after day 1`);
       if (games.some(x => !x.home || !x.away)) return fail(`Each ${where} game needs a home and an away team`);
       secs.push({ group: s.group, grade: s.grade.trim(), round: s.round.trim(), twoDay: s.twoDay, day1: s.day1, day2: s.day2, time: s.time, games });

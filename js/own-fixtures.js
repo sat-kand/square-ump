@@ -63,13 +63,17 @@ export function planUpload(report, existing, today, { keepMissing = true } = {})
   });
   const live = g => !g.removed && !inFile.has(g.id);
   const missing = existing.filter(g => live(g) && !g.manual && lastDay(g) >= today);
-  const keep = [
+  const strip = list => list.map(({ roundId, ...g }) => g);
+  const current = strip([
     ...handMade.filter(g => !replacedIds.has(g.id) && !inFile.has(g.id)),      // games added by hand are never flagged
-    ...existing.filter(g => live(g) && !g.manual && lastDay(g) < today),       // past games: their dates stay in the list
     ...(keepMissing ? missing : []),
-  ].map(({ roundId, ...g }) => g);
+  ]);
+  const past = strip(existing.filter(g => live(g) && !g.manual && lastDay(g) < today));   // their dates stay in the list
+  const keep = [...current, ...past];
     const upcoming = Object.values(upcomingByComp).reduce((a, b) => a + b, 0);
-  return { games: [...games, ...keep], upcoming, upcomingByComp, added, changed, replaced, missing, errors: report.errors };
+  // groupGames: what the groups are set from. Not the earlier games no longer in any fixture, or their old
+  // competitions would come back as groups.
+  return { games: [...games, ...keep], groupGames: [...games, ...current], upcoming, upcomingByComp, added, changed, replaced, missing, errors: report.errors };
 }
 
 // Grades go into the groups chosen for their competition (compGroups: competition name -> group key); a grade already
@@ -111,7 +115,7 @@ export async function saveUpload(store, plan, { season, compGroups, newGroups, t
   }
   const at = new Date().toISOString();
   await saveSeasonAndRounds(store, { season: { id: season.id, name: season.name, ...(season.playhqId ? { playhqId: season.playhqId } : {}) },
-    games: plan.games, today, source: { type: 'upload' } });
+    games: plan.games, groupGames: plan.groupGames, today, source: { type: 'upload' } });
   if (opened.length && store.getSeason && store.saveSeason) {      // as Settings does for a new group: members see it's open
     const s = await store.getSeason();
     if (s) await store.saveSeason({ ...s, notices: [...(s.notices || []), { id: 'n' + Date.now().toString(36), at, groups: opened, newGroups: opened }].slice(-20) });
@@ -156,7 +160,7 @@ export async function saveHandGames(store, games, sections, { season, today }) {
   if (moved && store.saveOrg) { await store.saveOrg({ gradeGroups, gradeComps, updatedAt: new Date().toISOString() }); applyOrg(store.org); }
   const existing = season.same ? (await seasonGames(store, season.id)).filter(g => !g.removed).map(({ roundId, ...g }) => g) : [];
   await saveSeasonAndRounds(store, { season: { id: season.id, name: season.name, ...(season.playhqId ? { playhqId: season.playhqId } : {}), ...(season.manual ? { manual: true } : {}) },
-    games: [...existing, ...games], today, source: { type: 'manual' } });
+    games: [...existing, ...games], groupGames: [], today, source: { type: 'manual' } });   // grades were placed above: nothing else is regrouped
 }
 
 
@@ -168,5 +172,5 @@ export async function regroupStored(store, today) {
   const games = (await seasonGames(store, season.id)).filter(g => !g.removed).map(({ roundId, ...g }) => g);
   if (!games.length) return;
   await saveSeasonAndRounds(store, { season: { id: season.id, name: season.name, ...(season.playhqId ? { playhqId: season.playhqId } : {}) },
-    games, today, source: { type: 'manual' } });
+    games, groupGames: [], today, source: { type: 'manual' } });      // the groups were just saved in Settings: keep them as they are
 }
