@@ -1,6 +1,12 @@
-// Fixture import: the PlayHQ service (through the app's `playhq` Edge Function), plus a CSV fallback.
+// Fixtures: from PlayHQ (through the app's `playhq` Edge Function), or from PlayHQ's fixture report uploaded as a file.
 
 import { sectionKey } from './logic.js';
+
+// Where an association's fixtures come from: its own choice in Settings › Fixtures, else PlayHQ when it is connected.
+export const fixtureSource = org => (org && org.fixtureSource) || (org && (org.playhqLinked || org.playhqOrgId) ? 'playhq' : 'manual');
+// Whether this association's fixtures are fetched from PlayHQ (on Allocate, and when grades move in Settings).
+export const syncsFromPlayhq = store => !!(store && store.playhq && store.org && fixtureSource(store.org) === 'playhq'
+  && (store.org.playhqLinked || store.org.playhqOrgId));
 
 // Live back-end: the app asks the `playhq` Edge Function (which holds the PlayHQ key and reads the
 // association's organisation ID itself). The function answers in the same shape as the paths below.
@@ -47,7 +53,7 @@ export function normaliseMatch(m, grade, comp) {
   const away = (m.teams || []).find(t => t !== home);
   const v = m.venue || {};
   const surface = v.playingSurface && v.playingSurface.name;
-  const ground = !surface ? (v.name || '') : (!v.name || surface.toLowerCase().startsWith(v.name.toLowerCase()) ? surface : `${v.name} – ${surface}`);
+  const ground = groundOf(v.name, surface);
   const team = t => ({ name: (t && t.displayName) || 'TBC', org: (t && t.owningOrganisation && t.owningOrganisation.name) || '' });
   return {
     id: m.id,
@@ -94,7 +100,7 @@ export async function loadFixtures({ api, comps, from, to, onProgress }) {
   return lists.flat().filter(g => g.days[0].date >= from && g.days[0].date <= to);
 }
 
-// ---------- CSV fallback --------------------------------------------------
+// ---------- fixtures uploaded as a file ------------------------------------
 
 export function parseCsv(text) {
   const rows = [];
@@ -131,48 +137,47 @@ export function parseDate(s) {
   return null;
 }
 
-const HEADERS = {
-  grade: ['grade'], home: ['home', 'home team'], away: ['away', 'away team'],
-  ground: ['ground', 'venue'], date1: ['date', 'day 1', 'day1', 'date 1', 'date1'],
-  date2: ['day 2', 'day2', 'date 2', 'date2'], time: ['time', 'start'], round: ['round'], comp: ['competition', 'comp'],
-};
-
-// CSV columns: grade, home, away, ground, date [, day 2 date, time, round, competition]
-export function gamesFromCsv(text) {
+// PlayHQ's Advanced Fixture Report (Reports › Competitions › Advanced fixture report, downloaded as CSV): one row per
+// game, both days of a two-day game in one "Game Date" cell ("19/09/2026, 26/09/2026"), byes as rows with no teams.
+// Games keep PlayHQ's own game ID, so an upload matches games fetched from PlayHQ earlier (and the next upload).
+// Names are kept exactly as PlayHQ writes them, so they match what PlayHQ's own connection brings in.
+const REPORT_NEEDS = ['game date', 'grade', 'round', 'home team', 'away team'];
+const REPORT_STATUS = { FINAL: 'COMPLETED' };
+export function groundOf(venue, surface) {
+  return !surface ? (venue || '') : (!venue || surface.toLowerCase().startsWith(venue.toLowerCase()) ? surface : `${venue} – ${surface}`);
+}
+export function gamesFromReport(text) {
   const rows = parseCsv(text);
-  if (rows.length < 2) throw new Error('The file needs a header row and at least one fixture.');
-  const head = rows[0].map(h => h.trim().toLowerCase());
-  const col = {};
-  for (const [k, names] of Object.entries(HEADERS)) col[k] = head.findIndex(h => names.includes(h));
-  for (const need of ['grade', 'home', 'away', 'date1']) {
-    if (col[need] < 0) throw new Error(`Missing column: ${need === 'date1' ? 'date' : need}`);
+  const head = (rows[0] || []).map(x => x.trim().toLowerCase());
+  if (rows.length < 2 || REPORT_NEEDS.some(k => !head.includes(k))) {
+    throw new Error('This isn’t PlayHQ’s Advanced Fixture Report. In PlayHQ, open Reports › Competitions › Advanced fixture report and download it as a CSV.');
   }
-  const games = [];
-  const errors = [];
+  const col = k => head.indexOf(k);
+  const games = [], errors = [], comps = new Map();
+  let byes = 0, season = '';
   rows.slice(1).forEach((r, i) => {
-    const get = k => (col[k] >= 0 ? (r[col[k]] || '').trim() : '');
-    const d1 = parseDate(get('date1'));
-    if (!d1) { errors.push(`Row ${i + 2}: date not understood ("${get('date1')}")`); return; }
-    const d2 = get('date2') ? parseDate(get('date2')) : null;
-    const time = /^\d{1,2}:\d{2}/.test(get('time')) ? get('time').padStart(5, '0').slice(0, 5) : '';
-    const days = [{ day: 1, date: d1, time }];
-    if (d2) days.push({ day: 2, date: d2, time });
-    const home = get('home'), away = get('away'), grade = get('grade');
+    const get = k => (col(k) >= 0 ? (r[col(k)] || '') : '');
+    const home = get('home team'), away = get('away team');
+    if (!home.trim() || !away.trim()) { byes++; return; }          // a bye: one team, no game
+    const dates = get('game date').split(',').map(parseDate).filter(Boolean);
+    if (!dates.length) { errors.push(`Row ${i + 2}: the date isn’t understood ("${get('game date').trim()}")`); return; }
+    const time = /^\d{1,2}:\d{2}/.test(get('time').trim()) ? get('time').trim().padStart(5, '0').slice(0, 5) : '';
+    const grade = get('grade'), comp = get('competition') || 'Imported';
+    const status = get('game status').trim().toUpperCase();
+    season = season || get('season').trim();
+    comps.set(comp, (comps.get(comp) || 0) + 1);
     games.push({
-      id: 'csv-' + simpleHash([grade, home, away, d1].join('|')),
-      comp: get('comp') || 'Imported',
-      grade,
-      roundName: get('round') || 'Round',
-      matchType: d2 ? 'Two Day' : 'One Day',
-      status: '',
-      days,
-      home: { name: home, org: '' },
-      away: { name: away, org: '' },
-      ground: get('ground'),
+      id: get('game id').trim() || 'csv-' + simpleHash([grade, home, away, dates[0]].join('|')),
+      comp, grade, roundName: get('round'),
+      matchType: get('game type') || (dates.length > 1 ? 'Two Day' : 'One Day'),
+      status: REPORT_STATUS[status] || status,
+      days: dates.map((date, n) => ({ day: n + 1, date, time })),
+      home: { name: home, org: '' }, away: { name: away, org: '' },
+      ground: groundOf(get('venue'), get('playing surface')),
       address: '', lat: null, lng: null,
     });
   });
-  return { games, errors };
+  return { games, errors, byes, season, comps: [...comps].map(([name, n]) => ({ name, n })) };
 }
 
 function simpleHash(s) {
@@ -185,7 +190,7 @@ function simpleHash(s) {
 
 const FIXTURE_FIELDS = ['comp', 'grade', 'roundName', 'matchType', 'status', 'days', 'home', 'away', 'ground', 'address', 'lat', 'lng'];
 
-function changeNotes(old, neu) {
+export function changeNotes(old, neu) {
   const notes = [];
   if (old.ground !== neu.ground) notes.push(`Ground: ${old.ground || '?'} → ${neu.ground || '?'}`);
   const od = old.days.map(d => d.date + ' ' + d.time).join(', ');
@@ -211,7 +216,7 @@ export function mergeFixtures(existing, fresh, defaultSlots = () => 1) {
     seen.add(f.id);
     const old = byId.get(f.id);
     if (!old) {
-      out.push({ ...f, slots: defaultSlots(f), alloc: {} });
+      out.push({ ...f, slots: f.slots ?? defaultSlots(f), alloc: f.alloc || {} });   // a game added by hand that this replaces passes its own on
       added++;
       continue;
     }

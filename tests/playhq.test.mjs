@@ -1,7 +1,7 @@
 // The PlayHQ Edge Function's logic (supabase/functions/playhq/phq.js), against PlayHQ-shaped data.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupSeasons, legacySeasons, legacyCompetitions, legacyMatches, localStamp, matchTypeOf, run, makePhq, cachedPhq, PhqError, isUuid } from '../supabase/functions/playhq/phq.js';
+import { groupSeasons, legacySeasons, legacyCompetitions, legacyMatches, localStamp, matchTypeOf, run, makePhq, cachedPhq, PhqError, isUuid, pickCreds, cleanLink, tryLink } from '../supabase/functions/playhq/phq.js';
 import { normaliseMatch, makePlayhqApi, fixtureApi, loadFixtures } from '../js/fixtures.js';
 
 const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -155,4 +155,28 @@ test('matchesMany: all grades in one request, checked once, and nothing foreign 
   await assert.rejects(run('matchesMany', { gradeIds: [`${S_SEN}.${U(78)}`] }, phqFake(), ORG), /not in this association/);
   await assert.rejects(run('matchesMany', { gradeIds: [] }, phqFake(), ORG), /not valid/);
   await assert.rejects(run('matchesMany', { gradeIds: ['x'] }, phqFake(), ORG), /not valid/);
+});
+
+test('an association\'s own PlayHQ link comes before the shared key', () => {
+  const own = { org: ORG.toUpperCase(), key: 'own-key-1234' };
+  assert.deepEqual(pickCreds({ own, sharedKey: 'shared', sharedOrg: U(2) }), { key: 'own-key-1234', org: ORG, tenant: 'ca', shared: false });
+  assert.deepEqual(pickCreds({ own: null, sharedKey: 'shared', sharedOrg: U(2) }), { key: 'shared', org: U(2), tenant: 'ca', shared: true });
+  assert.equal(pickCreds({ own: null, sharedKey: '', sharedOrg: U(2) }), null);           // the shared key removed
+  assert.equal(pickCreds({ own: null, sharedKey: 'shared', sharedOrg: '' }), null);       // no organisation set up for it
+});
+
+test('a typed PlayHQ link is checked before PlayHQ is asked', () => {
+  assert.deepEqual(cleanLink(` ${ORG.toUpperCase()} `, ' abcdefgh-1234 '), { org: ORG, key: 'abcdefgh-1234' });
+  assert.match(cleanLink('not-an-id', 'abcdefgh-1234').error, /organisation ID/);
+  assert.match(cleanLink(ORG, 'short').error, /API key/);
+  assert.match(cleanLink(ORG, 'has a space in it').error, /API key/);
+});
+
+test('a link PlayHQ refuses is not accepted', async () => {
+  const refuse = { seasons: async () => { throw new PhqError('no', 401); } };
+  assert.equal((await tryLink(refuse, ORG)).ok, false);
+  const fine = { seasons: async () => seasons };
+  const r = await tryLink(fine, ORG);
+  assert.equal(r.ok, true);
+  assert.equal(r.name, 'Parramatta District Cricket Association');
 });

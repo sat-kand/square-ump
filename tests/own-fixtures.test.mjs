@@ -1,0 +1,122 @@
+// Fixtures an association brings in itself: PlayHQ's fixture report uploaded on Allocate, and games added by hand.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { gamesFromReport, fixtureSource, syncsFromPlayhq, mergeFixtures } from '../js/fixtures.js';
+import { planUpload, uploadSeason, seasonIdOf, gamesFromSections } from '../js/own-fixtures.js';
+
+// The columns of PlayHQ's Advanced Fixture Report, with made-up clubs.
+const HEAD = '"Game Date","Game Type","Grade","Round","Game Status","Venue","Playing Surface","Time","Toss Winner","Elected To","Home Team","Home Team Score","Away Team","Away Team Score","Bye","Competition","Season","Game Code","Game ID"';
+const row = (date, type, grade, round, status, venue, surface, time, home, away, bye, comp, id) =>
+  [date, type, grade, round, status, venue, surface, time, '', '', home, '', away, '', bye, comp, 'Summer 2026/27', '', id].map(x => `"${x}"`).join(',');
+const ID = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const REPORT = [HEAD,
+  row('19/09/2026, 26/09/2026', 'Two Day', 'Senior B01', 'Round 1', 'Final', 'Redgum Oval', 'Redgum Oval - Field 2', '13:30', 'Redgum', 'Stonebridge', '', 'Riverside Senior Competition', ID(1)),
+  row('09/01/2027', 'One Day', 'Senior B01', 'Round 8', 'Upcoming', 'Cedar Vale Reserve', 'Cedar Vale Reserve', '13:30', 'Cedar Vale', 'Wattle Park', '', 'Riverside Senior Competition', ID(2)),
+  row('09/01/2027', 'One Day', 'Senior B03', 'Round 8', 'Upcoming', 'Harbour Park', 'Oval 1', '13:30', 'Harbour West', 'Millbrook Rovers', '', 'Riverside Senior Competition', ID(3)),
+  row('16/01/2027', '', 'Senior B03', 'Round 9', '', '', '', '', '', '', 'Redgum', 'Riverside Senior Competition', ''),
+  row('30/01/2027', 'T20', 'Sunday  T20 Spring', 'Round 2', 'Upcoming', 'Millbrook Oval', '', '07:45', 'Millbrook Rovers', 'Redgum', '', 'Riverside Sunday T20', ID(4)),
+].join('\r\n');
+
+test('PlayHQ report: two-day games, byes, PlayHQ game IDs and grounds', () => {
+  const r = gamesFromReport(REPORT);
+  assert.equal(r.games.length, 4);
+  assert.equal(r.byes, 1);
+  assert.equal(r.season, 'Summer 2026/27');
+  assert.deepEqual(r.comps, [{ name: 'Riverside Senior Competition', n: 3 }, { name: 'Riverside Sunday T20', n: 1 }]);
+  const [two, , other, t20] = r.games;
+  assert.equal(two.id, ID(1));
+  assert.deepEqual(two.days, [{ day: 1, date: '2026-09-19', time: '13:30' }, { day: 2, date: '2026-09-26', time: '13:30' }]);
+  assert.equal(two.matchType, 'Two Day');
+  assert.equal(two.status, 'COMPLETED');                  // PlayHQ's "Final", as its connection says it
+  assert.equal(two.ground, 'Redgum Oval - Field 2');      // the playing surface already names the venue
+  assert.equal(other.ground, 'Harbour Park – Oval 1');    // as PlayHQ's connection writes it
+  assert.equal(t20.grade, 'Sunday  T20 Spring');          // kept exactly as PlayHQ writes it
+  assert.equal(t20.ground, 'Millbrook Oval');
+});
+
+test('PlayHQ report: a different file is refused clearly, a bad date is reported by row', () => {
+  assert.throws(() => gamesFromReport('Grade,Home,Away\nA,B,C\n'), /Advanced Fixture Report/);
+  const r = gamesFromReport([HEAD, row('TBC', 'One Day', 'B1', 'Round 3', 'Upcoming', 'X', '', '', 'A', 'B', '', 'C', ID(9))].join('\n'));
+  assert.equal(r.games.length, 0);
+  assert.match(r.errors[0], /Row 2/);
+});
+
+test('where fixtures come from', () => {
+  assert.equal(fixtureSource({ playhqOrgId: 'x' }), 'playhq');
+  assert.equal(fixtureSource({ playhqLinked: true }), 'playhq');
+  assert.equal(fixtureSource({}), 'manual');
+  assert.equal(fixtureSource({ playhqLinked: true, fixtureSource: 'manual' }), 'manual');
+  const playhq = async () => ({});
+  assert.equal(syncsFromPlayhq({ playhq, org: { playhqLinked: true } }), true);
+  assert.equal(syncsFromPlayhq({ playhq, org: { playhqLinked: true, fixtureSource: 'manual' } }), false);
+  assert.equal(syncsFromPlayhq({ playhq, org: { fixtureSource: 'playhq' } }), false);   // chosen, but not connected yet
+  assert.equal(syncsFromPlayhq({ org: { playhqLinked: true } }), false);                 // the demo has no PlayHQ
+});
+
+test('an upload goes into the season PlayHQ named the same way', () => {
+  assert.equal(seasonIdOf('Summer 2026/27'), 'summer-2026-27');
+  assert.deepEqual(uploadSeason({ id: 'summer-2026-27', name: 'Summer 2026/27' }, 'Summer 2026/27'), { id: 'summer-2026-27', name: 'Summer 2026/27', same: true });
+  assert.equal(uploadSeason({ id: 'own-x', name: 'Next', manual: true }, 'Summer 2026/27').id, 'own-x');   // started in Add dates
+  assert.deepEqual(uploadSeason({ id: 'winter-2026', name: 'Winter 2026' }, 'Summer 2026/27'), { id: 'summer-2026-27', name: 'Summer 2026/27', same: false });
+  assert.equal(uploadSeason({ id: 'demo-1', name: 'Summer 2026/27' }, 'Summer 2026/27').id, 'demo-1');            // the same name
+  assert.equal(uploadSeason(null, 'Summer 2026/27').same, false);
+});
+
+test('an upload: new, changed, missing, replaced and played games', () => {
+  const report = gamesFromReport(REPORT);
+  const today = '2026-12-18';
+  const [, cv, hw] = report.games;
+  const existing = [
+    { ...cv, ground: 'Old Ground', roundId: 'senior-2027-01-04', slots: 2, alloc: { '2027-01-09': [{ p: '7', n: 'Ann' }] } },
+    { ...hw, id: ID(50), roundId: 'senior-2027-01-04' },                                                           // not in the file
+    { id: 'hand-1', manual: true, roundId: 't20-2027-01-25', grade: 'Sunday  T20 Spring', comp: 'T20', roundName: 'Round 2', matchType: 'T20',
+      days: [{ day: 1, date: '2027-01-30', time: '07:45' }], home: { name: 'millbrook rovers' }, away: { name: 'Redgum ' }, ground: '', slots: 1,
+      alloc: { '2027-01-30': [{ p: '9', n: 'Bo' }] } },
+    { id: 'hand-2', manual: true, roundId: 'senior-2027-01-04', grade: 'Senior B05', comp: 'x', roundName: 'Round 8', matchType: 'One Day',
+      days: [{ day: 1, date: '2027-01-09', time: '13:30' }], home: { name: 'A' }, away: { name: 'B' }, ground: '' },
+    { id: ID(60), roundId: 'senior-2026-10-12', grade: 'Senior B01', comp: 'x', roundName: 'Round 3', matchType: 'One Day',
+      days: [{ day: 1, date: '2026-10-17', time: '13:30' }], home: { name: 'A' }, away: { name: 'B' }, ground: '' },                // played
+  ];
+  const plan = planUpload(report, existing, today, { keepMissing: true });
+  assert.equal(plan.played, 1);
+  assert.equal(plan.byes, 1);
+  assert.deepEqual(plan.added.map(g => g.id), [ID(3)]);
+  assert.equal(plan.changed.length, 1);
+  assert.match(plan.changed[0].notes[0], /Ground: Old Ground/);
+  assert.deepEqual(plan.missing.map(g => g.id), [ID(50)]);
+  assert.equal(plan.replaced.length, 1);
+  assert.equal(plan.replaced[0].was.id, 'hand-1');
+  const t20 = plan.games.find(g => g.id === ID(4));
+  assert.deepEqual(t20.alloc, { '2027-01-30': [{ p: '9', n: 'Bo' }] });             // the umpire stays on
+  const ids = plan.games.map(g => g.id);
+  assert.ok(ids.includes(ID(50)) && ids.includes('hand-2') && ids.includes(ID(60)));  // kept: missing, by hand, played
+  assert.ok(!ids.includes('hand-1'));
+  assert.ok(plan.games.every(g => !('roundId' in g)));
+  const flag = planUpload(report, existing, today, { keepMissing: false });
+  assert.ok(!flag.games.some(g => g.id === ID(50)));                                 // left out, so it is flagged
+  assert.ok(flag.games.some(g => g.id === 'hand-2'));                               // games added by hand never are
+});
+
+test('a game replacing one added by hand brings its umpires when it is merged in', () => {
+  const r = mergeFixtures([], [{ id: 'x', slots: 1, alloc: { d: [{ p: '1' }] }, days: [] }], () => 0);
+  assert.deepEqual(r.games[0].alloc, { d: [{ p: '1' }] });
+  assert.equal(r.games[0].slots, 1);
+  assert.equal(mergeFixtures([], [{ id: 'y', days: [] }], () => 2).games[0].slots, 2);
+});
+
+test('games added by hand: several grades, each with its own details', () => {
+  const games = gamesFromSections([
+    { group: 'senior', grade: 'Senior B01', round: 'Round 8', twoDay: true, day1: '2027-01-02', day2: '2027-01-09', time: '12:30',
+      games: [{ home: 'Cedar Vale', away: 'Wattle Park', ground: 'Cedar Vale Reserve' }, { home: 'Redgum', away: 'Stonebridge', ground: '' }] },
+    { group: 'junior', grade: 'U14 Division 1', round: 'Round 4', twoDay: false, day1: '2027-01-02', day2: '2027-01-09', time: '08:15',
+      games: [{ home: 'Stonebridge', away: 'Cedar Vale', ground: 'Stonebridge Park' }] },
+  ], { gradeComps: { 'Senior B01': 'Riverside Senior Competition' } });
+  assert.equal(games.length, 3);
+  assert.ok(games.every(g => g.manual && g.id.startsWith('hand-')));
+  assert.equal(new Set(games.map(g => g.id)).size, 3);
+  assert.equal(games[0].comp, 'Riverside Senior Competition');      // with the grade's other games
+  assert.equal(games[0].matchType, 'Two Day');
+  assert.deepEqual(games[0].days.map(d => d.date), ['2027-01-02', '2027-01-09']);
+  assert.equal(games[2].matchType, 'One Day');
+  assert.deepEqual(games[2].days, [{ day: 1, date: '2027-01-02', time: '08:15' }]);   // day 2 ignored for a one-day game
+});

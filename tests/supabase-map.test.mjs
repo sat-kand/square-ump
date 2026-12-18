@@ -55,7 +55,8 @@ test('association: known columns split from the rest of its settings', () => {
   assert.equal(row.playhq_org_id, 'org-1');
   assert.equal(row.notify_email, 'a@b.c');
   assert.deepEqual(row.config.groups, [{ key: 'senior' }]);
-  assert.deepEqual(rowToOrg(row), o);
+  assert.deepEqual(rowToOrg(row), { ...o, playhqLinked: false });
+  assert.equal(rowToOrg({ ...row, playhq_linked: true }).playhqLinked, true);   // connected in Settings › Fixtures
 });
 
 test('umpire splits into person and membership and joins back', () => {

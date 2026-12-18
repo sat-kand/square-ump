@@ -346,7 +346,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     async saveOrg(patch) {
       const next = { ...org, ...patch };
-      const { id, createdBy, plan, flags, playhqOrgId, ...rest } = next;   // the plan, flags and PlayHQ organisation are the platform owner's to change
+      const { id, createdBy, plan, flags, playhqOrgId, playhqLinked, ...rest } = next;   // the plan, flags and PlayHQ link are not the admins' to write here
       const row = orgToRow(rest); delete row.created_by;
       await ok(sb.from('associations').update(row).eq('id', org.id));
       org = next;

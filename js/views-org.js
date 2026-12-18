@@ -3,7 +3,9 @@
 
 import { h, toast, busy, copyText, setChildren, todayLocal, ask, popup, pageHead, titleBar, sectionHead } from './ui.js';
 import { syncFixtures } from './rounds.js';
-import { fixtureApi, fetchSeasons, fetchCompetitions } from './fixtures.js';
+import { regroupStored } from './own-fixtures.js';
+import { fixturesSection, fixturesSummary } from './views-fixtures.js';
+import { fixtureApi, fetchSeasons, fetchCompetitions, syncsFromPlayhq } from './fixtures.js';
 import { playerUmpireAllowed } from './player-umpire.js';
 import { emailKey, joinSettings, JOIN_FIELDS, JOIN_LEVELS, QUESTION_TYPES, customQuestions, COMPS, DEFAULT_GROUPS, guessGroup, groupKeyOf, suggestGroupName, suggestGroups, compareGrades, gradeShort } from './logic.js';
 import { applyOrg } from './org-setup.js';
@@ -331,7 +333,7 @@ export async function viewOrgSettings(ctx, section) {
         await store.saveSeason(season);
       }
       if (bgSync) await bgSync.catch(() => {});                 // let the background update finish first
-      if (store.playhq && store.mode !== 'demo') {                // the demo's made-up fixtures are rebuilt when Allocate opens
+      if (syncsFromPlayhq(store) && store.mode !== 'demo') {     // the demo's made-up fixtures are rebuilt when Allocate opens
         // A status line that stays until the update finishes, so it never looks done while it is still working.
         const label = h('span', {}, 'Updating the availability dates from PlayHQ…');
         const status = h('p', { class: 'notice sync-status', role: 'status', 'aria-live': 'polite' }, h('span', { class: 'spin-dot', 'aria-hidden': 'true' }), label);
@@ -345,6 +347,10 @@ export async function viewOrgSettings(ctx, section) {
           if (season) await store.saveSeason({ ...season, updatedAt: '1970-01-01T00:00:00.000Z' });
           toast('Saved, but the dates could not be updated now. They will be next time Allocate opens.', 'warn');
         } finally { status.remove(); }
+      } else if (store.playhq && store.mode !== 'demo') {         // fixtures uploaded or added by hand: regrouped from what is stored
+        saveBtn.textContent = 'Updating…';
+        try { await regroupStored(store, todayLocal()); toast('Availability dates and Allocate are up to date.', 'ok'); }
+        catch (err) { console.error(err); toast('Saved, but Allocate could not be regrouped just now. Save again to retry.', 'warn'); }
       } else {
         if (season) await store.saveSeason({ ...season, updatedAt: '1970-01-01T00:00:00.000Z' });
         toast('Saved. Allocate will regroup the fixtures next time it opens.', 'ok');
@@ -365,11 +371,11 @@ export async function viewOrgSettings(ctx, section) {
   // requests. Only when the grades or competitions have changed, or the fixtures are more than a few minutes old,
   // are all the fixtures read again; the list is then redrawn (or, if something has been changed here, a line says so).
   async function checkPlayhq(seen, line, saveBtn, card) {
-    if (!store.playhq || store.mode === 'demo' || !store.org.playhqOrgId) return;
+    if (!syncsFromPlayhq(store) || store.mode === 'demo') return;
     const say = (t, spin) => { line.hidden = !t; setChildren(line, spin && h('span', { class: 'spin-dot', 'aria-hidden': 'true' }), t || ''); };
     say('Checking PlayHQ for the latest grades…', true);
     try {
-      const api = fixtureApi(store), pc = store.org.playhqOrgId;
+      const api = fixtureApi(store), pc = store.org.playhqOrgId || 'own';
       const seasons = await fetchSeasons(api, pc);
       const cur = seasons.find(x => x.current) || seasons[0];
       if (!cur) throw new Error('No season found');
@@ -399,6 +405,7 @@ export async function viewOrgSettings(ctx, section) {
   // first; tapping a section opens it, with a way back. Each list item says what is set now.
   const SECTIONS = [
     { key: 'association', title: 'Association', icon: '🏏', app: 'association', tint: 'green' },
+    { key: 'fixtures', title: 'Fixtures', icon: '📅', app: 'allocate', tint: 'blue' },
     { key: 'groups', title: 'Availability Sheet', icon: '🗂', app: 'sheet', tint: 'blue' },
     { key: 'new-umpires', title: 'New Umpires', icon: '✉️', app: 'mail', tint: 'amber' },
     { key: 'player-umpires', title: 'Player Umpires', icon: '🙋', app: 'player', tint: 'purple' },
@@ -464,7 +471,6 @@ export async function viewOrgSettings(ctx, section) {
       .sort((a, b) => (b.email === S.user.email) - (a.email === S.user.email) || a.email.localeCompare(b.email));
     const admins = officers.map(o => o.email);
     const link = joinLink(org.id);
-    const live = !!store.playhq;                                 // only the live store reads PlayHQ; demo mode has made-up fixtures
     const full = isFullAdmin(S);
     const list = SECTIONS.filter(x => (x.key !== 'player-umpires' || playerUmpireAllowed(org)) && (full || (x.key === 'match-reports' && can(S, 'reports'))));
     const cur = list.find(x => x.key === section) || list[0];
@@ -472,6 +478,7 @@ export async function viewOrgSettings(ctx, section) {
     const nGroups = Array.isArray(org.groups) ? org.groups.length : 0;
     const summary = {
       association: `${org.name || ''} · ${admins.length} admin${admins.length === 1 ? '' : 's'}`,
+      fixtures: fixturesSummary(org),
       groups: nGroups ? `${nGroups} group${nGroups === 1 ? '' : 's'}` : 'Group the grades',
       membership: types.length ? `${types.length} type${types.length === 1 ? '' : 's'}` : 'No types yet',
       'new-umpires': !join.open ? 'Closed to new members' : join.membershipRequired ? 'Open · you approve' : 'Open · no approval',
@@ -482,6 +489,7 @@ export async function viewOrgSettings(ctx, section) {
     const body = {
       association: () => [body._assoc(), body._admins()],                // the admins sit under the association
       groups: () => groupsCard(),
+      fixtures: () => fixturesSection(ctx, { redraw: () => { const el = document.querySelector('.settings-link.active .settings-text .muted, .su-tab.on'); if (el && el.matches('.muted')) el.textContent = fixturesSummary(store.org); } }),
       _assoc: () => {
         const name = h('input', { required: true, value: org.name || '' });
         const zone = orgZone(org);
@@ -499,7 +507,6 @@ export async function viewOrgSettings(ctx, section) {
         h('h2', {}, 'Association'),
         h('label', {}, 'Name', name),
         h('label', {}, 'Time Zone', tz, h('span', { class: 'muted small' }, 'Where your grounds are. It decides when a game starts and when a match report is due.')),
-        live && !org.playhqOrgId && h('p', { class: 'muted small' }, 'Your PlayHQ link has not been set up yet. Contact Square Ump to connect your fixtures.'),
         save), save, 'assoc');
       },
       _admins: () => {

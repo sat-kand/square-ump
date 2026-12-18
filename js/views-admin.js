@@ -22,6 +22,8 @@ import { readXlsx } from './xlsx-read.js';
 import { parseTable } from './import-availability.js';
 import { openAddDates, openGroupChoice, seasonIsOver } from './added-dates.js';
 import { syncFixtures, visibleRounds, needsSync, pullNeedsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
+import { syncsFromPlayhq } from './fixtures.js';
+import { openUploadFixtures, openAddGames, FX_ICONS } from './views-fixtures.js';
 
 // Suspended or rejected: not offered for games and left off availability sheets.
 const barred = u => ['suspended', 'rejected'].includes(membershipOf(u));
@@ -216,12 +218,13 @@ export async function viewAdminHome(ctx) {
     setChildren(wrap,
       ...allocHead('upcoming'),
       h('div', { class: 'su-toolbar home-head' }, h('span', { class: 'su-toolbar-sub' }, state.season && state.season.name),
-        h('span', { class: 'home-sync su-toolbar-note' }, state.syncing ? 'Updating fixtures…' : state.season && state.season.updatedAt ? `Fixtures updated ${ago(state.season.updatedAt)}` : '')),
+        h('span', { class: 'home-sync su-toolbar-note' }, state.syncing ? 'Updating fixtures…' : state.season && Date.parse(state.season.updatedAt || 0) > 0 ? `Fixtures updated ${ago(state.season.updatedAt)}` : ''),
+        fixtureButtons()),
       state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync() }, 'Try again')),
       // A new PlayHQ competition on the dates of more than one of the officer's own groups: which one it joins.
       ((store.org && store.org.groupChoices) || []).map(ch => h('div', { class: 'notice warn added-conflicts' },
         h('span', {}, `PlayHQ has a new competition, ${ch.comp}. Choose its group.`), ' ',
-        h('button', { class: 'btn small', type: 'button', onclick: () => openGroupChoice({ store, choice: ch, onSaved: () => (store.playhq ? sync() : draw()) }) }, 'Choose'))),
+        h('button', { class: 'btn small', type: 'button', onclick: () => openGroupChoice({ store, choice: ch, onSaved: () => (syncsFromPlayhq(store) ? sync() : draw()) }) }, 'Choose'))),
       state.dropouts.length > 0 && h('section', { class: 'dropouts alert-bad' },
         h('button', { class: 'alert-head', type: 'button', 'aria-expanded': String(!!state.dropsOpen), onclick: () => { state.dropsOpen = !state.dropsOpen; draw(); } },
           h('strong', {}, `${state.dropouts.length} ${state.dropouts.length === 1 ? 'umpire has' : 'umpires have'} pulled out of published games`),
@@ -242,8 +245,18 @@ export async function viewAdminHome(ctx) {
         h('div', { class: 'cards' }, weekTiles(set)))),
       // A group with nothing coming up has no tile; its tile appears once PlayHQ publishes its games. Only when no group
       // has any games at all does the page say so, so it is never left blank.
-      !shown.sets.length && h('div', { class: 'su-empty' }, ICONS.info(), state.syncing ? 'Loading fixtures…' : 'No upcoming games yet. They appear here once PlayHQ publishes them.'),
+      !shown.sets.length && h('div', { class: 'su-empty' }, ICONS.info(), state.syncing ? 'Loading fixtures…'
+        : syncsFromPlayhq(store) ? 'No upcoming games yet. They appear here once PlayHQ publishes them.'
+          : 'No upcoming games yet. Upload PlayHQ’s fixture report, or add games by hand.'),
       shown.hasMore && h('div', { class: 'load-more' }, h('button', { class: 'su-btn su-btn-secondary', type: 'button', onclick: () => { state.more = ++homeWeeks.more; draw(); } }, 'Load next week')));
+  }
+
+  // Upload fixtures (when they don't come from PlayHQ) and Add games, beside the season.
+  function fixtureButtons() {
+    const after = async () => { await load(); draw(); };
+    return h('span', { class: 'fx-bar' },
+      h('button', { type: 'button', class: 'su-btn su-btn-secondary su-btn-sm', onclick: () => openAddGames({ store, onSaved: after }) }, FX_ICONS.plus(), 'Add games'),
+      !syncsFromPlayhq(store) && h('button', { type: 'button', class: 'su-btn su-btn-primary su-btn-sm', onclick: () => openUploadFixtures({ store, onSaved: after }) }, FX_ICONS.upload(), 'Upload fixtures'));
   }
 
   async function sync() {
@@ -259,7 +272,7 @@ export async function viewAdminHome(ctx) {
   // First visit, or fixtures more than half a day old, or a competition has no round yet: fetch in the background.
   // A pull to refresh on this page (set by the app, see app.js) also fetches, unless that was done a moment ago.
   const pulled = !!S.pulledAt && Date.now() - S.pulledAt < 10000; S.pulledAt = 0;
-  if (store.playhq && (needsSync(state.season, state.rounds, today, Date.now(), store.org) || (pulled && pullNeedsSync(state.season)))) sync();
+  if (syncsFromPlayhq(store) && (needsSync(state.season, state.rounds, today, Date.now(), store.org) || (pulled && pullNeedsSync(state.season)))) sync();
   return wrap;
 }
 
@@ -694,7 +707,8 @@ export async function viewBoard(ctx, rid) {
     const n = slotCount(g);
     return h('tr', { class: (g.removed ? 'removed ' : '') + (gradeShort(g.grade).length > 3 ? 'long-grade ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
       h('td', { class: 'c-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
-      h('td', { class: 'c-fix' }, h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name),
+      h('td', { class: 'c-fix' }, h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name,
+        g.manual && h('span', { class: 'chip hand', title: 'Added in Square Ump, not from PlayHQ' }, 'Added By Hand')),
         g.puOnly && h('div', null, h('span', { class: 'chip pu', title: 'A player umpire chose this game, so it stays on the board even though its grade is not ticked' }, 'Player umpire game')),
         (g.changeNote || seenNotes.get(g.id)) && h('div', { class: 'change' }, '✎ ', g.changeNote || seenNotes.get(g.id), ' ',
           h('button', { class: 'link', type: 'button', onclick: guard(async () => { await dismissNote(g); draw(); }) }, 'dismiss'))),
