@@ -229,10 +229,10 @@ export async function viewOrgSettings(ctx, section) {
     grades = grades.sort((a, b) => gi(groupOf(a)) - gi(groupOf(b)) || (seen.get(a) || '').localeCompare(seen.get(b) || '') || compareGrades(a, b));
     const box = h('div');
     // Groups named from the competitions themselves, each grade in its competition's group.
-    // Groups named after the PlayHQ competitions, each grade in its competition's group. Which grades need
+    // Groups named after the competitions, each grade in its competition's group. Which grades need
     // umpires is left exactly as it is.
     const useSuggestions = async () => {
-      if (!await ask('Put every grade back in the group of its PlayHQ competition? Grades you moved go back, and groups left empty are removed. Which grades need umpires stays as it is. Nothing changes until you tap Save.', { ok: 'Use PlayHQ groups' })) return;
+      if (!await ask('Put every grade back in the group of its competition? Grades you moved go back, and groups left empty are removed. Which grades need umpires stays as it is. Nothing changes until you tap Save.', { ok: 'Use competition groups' })) return;
       const sug = suggestGroups([...new Set(seen.values())].filter(Boolean), org.name || '',
         ui.groups);
       if (!sug.groups.length) return;
@@ -311,7 +311,7 @@ export async function viewOrgSettings(ctx, section) {
         h('button', { class: 'btn small', type: 'button', onclick: () => { ui.groups.push({ key: 'g' + Date.now().toString(36), name: 'New group', own: true, addedAt: new Date().toISOString() }); draw2(); } }, 'Add group'),
         !grades.length && h('p', { class: 'muted' }, 'Grades appear here once fixtures have been loaded on Allocate.'),
         h('p', { class: 'row-gap' },
-          h('button', { class: 'link', type: 'button', onclick: useSuggestions }, 'Regroup by PlayHQ competition')));
+          h('button', { class: 'link', type: 'button', onclick: useSuggestions }, 'Regroup by competition')));
     };
     draw2();
     const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');

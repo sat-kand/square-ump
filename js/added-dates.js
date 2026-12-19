@@ -87,15 +87,13 @@ export function openAddDates({ store, season, newSeason = false, comp = null, on
     if (mk.length) summary.textContent = `New group ${mk.map(g => g.label).join(', ')} · ` + summary.textContent;
     const sm = shownMonths();
     setChildren(box,
-      newSeason && h('label', { class: 'field add-season' }, h('span', {}, 'Season'), nameIn,
-        h('span', { class: 'muted small' }, 'Joins the PlayHQ season once PlayHQ publishes it.')),
+      newSeason && h('label', { class: 'field add-season' }, h('span', {}, 'Season'), nameIn),
       h('div', { class: 'rep-pills', role: 'group', 'aria-label': 'Group' }, groups.map(g => h('button', { type: 'button', class: 'rep-pill' + (g.key === ui.comp && !ui.naming ? ' on' : ''), 'aria-pressed': String(g.key === ui.comp && !ui.naming),
         onclick: () => { ui.comp = g.key; ui.naming = false; draw(); } }, g.label, work[g.key].size ? h('span', { class: 'rep-pill-n' }, String(work[g.key].size)) : null)),
         h('button', { type: 'button', class: 'rep-pill add-group' + (ui.naming ? ' on' : ''), 'aria-pressed': String(ui.naming), onclick: () => { ui.naming = true; draw(); setTimeout(() => groupIn.focus(), 0); } }, '+ New group')),
       ui.naming && h('div', { class: 'new-group' },
         h('label', { class: 'field add-season' }, h('span', {}, 'New Group Name'), groupIn),
-        h('button', { type: 'button', class: 'btn', onclick: makeGroup }, 'Add group'),
-        h('p', { class: 'muted small' }, 'For a new competition, such as a Friday night league. Its grades and games come from PlayHQ once it is published there.')),
+        h('button', { type: 'button', class: 'btn', onclick: makeGroup }, 'Add group')),
       !ui.naming && h('div', { class: 'cal-tools' },
         !newSeason && ui.comp && phq(ui.comp).size > 0 && h('span', { class: 'cal-key muted small' }, h('span', { class: 'cal-swatch phq', 'aria-hidden': 'true' }), 'From PlayHQ', h('span', { class: 'cal-swatch on', 'aria-hidden': 'true' }), 'Added')),
       ui.naming ? null :
