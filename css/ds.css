@@ -964,17 +964,10 @@ dialog.modal .fx-diff, dialog.modal .fx-seg.fx-diff { border-color: var(--su-blu
 
 /* Add games: group shown not chosen, round stepper, grade suggestion, boxes still needed after Add games */
 .fx-group-name { display: flex; align-items: center; height: var(--su-control-h); font-weight: var(--su-weight-semibold); font-size: var(--su-text-base, 1rem); color: var(--su-ink); }
-.fx-roundbox { display: flex; align-items: center; gap: var(--su-space-2); height: var(--su-control-h); box-sizing: border-box; border-radius: var(--su-radius); }
-.fx-roundval { flex: 1; height: 100%; display: flex; align-items: center; justify-content: center; border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); background: var(--su-surface); font-weight: var(--su-weight-heavy); box-sizing: border-box; min-width: 0; }
-.fx-step { flex: none; width: var(--su-control-h); height: 100%; border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); background: var(--su-surface); font: inherit; font-size: 1.1rem; font-weight: var(--su-weight-semibold); cursor: pointer; }
-.fx-chips { display: flex; flex-wrap: wrap; gap: var(--su-space-2); }
-.fx-chip { height: 32px; padding: 0 12px; border: 1px solid var(--su-line-strong); border-radius: 999px; background: var(--su-surface); color: var(--su-ink-2); font: inherit; font-size: var(--su-text-sm); font-weight: var(--su-weight-semibold); cursor: pointer; }
-.fx-chip.on { background: var(--su-info-50); border-color: var(--su-blue); color: var(--su-blue); }
 .fx-sug:empty { display: none; }
 .fx-sug { display: flex; flex-wrap: wrap; align-items: center; gap: var(--su-space-2); background: var(--su-warn-50); color: var(--su-warn); border-radius: var(--su-radius); padding: 8px 10px; font-weight: var(--su-weight-medium, 500); font-size: var(--su-text-xs); }
 .fx-needs { margin-left: .5rem; color: var(--su-bad); font-size: var(--su-text-xs); font-weight: var(--su-weight-semibold); }
 dialog.modal .fx-add .fx-bad, .fx-add .fx-bad { border-color: var(--su-bad) !important; background: var(--su-bad-50) !important; box-shadow: 0 0 0 1px var(--su-bad); }
-.fx-roundbox.fx-bad .fx-roundval { border-color: var(--su-bad); }
 .fx-names { display: flex; flex-direction: column; }
 .fx-name { display: grid; grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1.1fr); gap: var(--su-space-3); align-items: center; padding: 10px 0; border-top: var(--su-border); font-size: var(--su-text-sm); }
 .fx-name select { height: 36px; width: 100%; min-width: 0; }

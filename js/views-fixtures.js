@@ -365,25 +365,19 @@ function guessGroupKey(name) {
 const gradeKey = n => String(n || '').toLowerCase().replace(/\bunder\b/g, 'u').replace(/\bgrade\b/g, '').replace(/[^a-z0-9]+/g, '');
 const tidy = n => String(n || '').trim().replace(/\s+/g, ' ');
 const sameName = (a, b) => tidy(a).toLowerCase() === tidy(b).toLowerCase();
-const FINALS = ['Quarter Final', 'Semi Final', 'Grand Final'];
-const roundNo = r => { const m = /^round\s*(\d+)\s*$/i.exec(String(r || '')); return m ? +m[1] : 0; };
 
 // `group`: the group of the board it is opened from. The form is the same as on Allocate, but the group is shown, not chosen.
 export async function openAddGames({ store, onSaved, group = null }) {
   const today = todayLocal();
   const org = store.org || {};
   const stored = store.getSeason ? await store.getSeason().catch(() => null) : null;
-  const rounds = (store.listRounds ? await store.listRounds().catch(() => []) : []).filter(r => !stored || !r.season || r.season.id === stored.id);
   const needSeason = seasonIsOver(stored, today);
   const knownGrades = Object.keys(org.gradeGroups || {}).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const gradesOf = key => knownGrades.filter(g => (org.gradeGroups || {})[g] === key);
-  // The round after the group's latest one, and the finals' names this association's fixtures already use.
-  const nextRound = key => `Round ${Math.max(0, ...rounds.filter(r => r.comp === key).map(r => roundNo(r.title))) + 1}`;
-  const finalsOf = key => { const own = [...new Set(rounds.filter(r => r.comp === key && r.title && !roundNo(r.title) && !/^next round$/i.test(r.title)).map(r => r.title))]; return own.length ? own : FINALS; };
   const blankGame = () => ({ home: '', away: '', ground: '' });
   const newSection = from => from
     ? { ...from, grade: '', gradeNew: false, games: [blankGame()], from: { group: from.group, round: from.round, twoDay: from.twoDay, day1: from.day1, day2: from.day2, time: from.time } }
-    : { group: group || (COMPS[0] || {}).key, grade: '', gradeNew: false, round: nextRound(group || (COMPS[0] || {}).key), twoDay: false, day1: '', day2: '', time: '', games: [blankGame()], from: null };
+    : { group: group || (COMPS[0] || {}).key, grade: '', gradeNew: false, round: '', twoDay: false, day1: '', day2: '', time: '', games: [blankGame()], from: null };
   const state = { sections: [newSection(null)], open: 0, season: '', miss: new Set() };
   const body = h('div', { class: 'fx-add' });
   const foot = h('div', { class: 'fx-foot fx-dock' });
@@ -438,9 +432,7 @@ export async function openAddGames({ store, onSaved, group = null }) {
       : (() => {
         const sel = h('select', { class: changedCls(s, 'group').trim() || null }, COMPS.map(c => h('option', { value: c.key, selected: c.key === s.group }, c.label)));
         sel.onchange = () => {
-          const was = roundNo(s.round) && s.round === nextRound(s.group);
           s.group = sel.value; s.grade = ''; s.gradeNew = false;
-          if (was || !s.round) s.round = nextRound(s.group);
           draw();
         };
         return sel;
@@ -483,18 +475,7 @@ export async function openAddGames({ store, onSaved, group = null }) {
     const gradeField = h('label', {}, 'Grade', gradeEl, sug,
       typing && here.length > 0 && h('button', { type: 'button', class: 'link small', onclick: () => { s.gradeNew = false; s.grade = ''; draw(); } }, 'Choose from your grades'));
 
-    // Round: a number to step through, or one of the finals.
-    const finals = finalsOf(s.group), no = roundNo(s.round), next = nextRound(s.group);
-    const setRound = v => { s.round = v; clearBad(roundBox, i, 'round'); draw(); };
-    const roundBox = h('div', { class: 'fx-roundbox' + changedCls(s, 'round') },
-      h('button', { type: 'button', class: 'fx-step', 'aria-label': 'Previous round', onclick: () => setRound(`Round ${Math.max(1, (no || roundNo(next)) - 1)}`) }, '−'),
-      h('div', { class: 'fx-roundval', role: 'status' }, s.round || 'Choose the round'),
-      h('button', { type: 'button', class: 'fx-step', 'aria-label': 'Next round', onclick: () => setRound(`Round ${(no || roundNo(next) - 1) + 1}`) }, '+'));
-    mark(roundBox, i, 'round');
-    const roundField = h('div', { class: 'fx-field' }, h('span', {}, 'Round'), roundBox,
-      h('div', { class: 'fx-chips' }, finals.map(f => h('button', { type: 'button', class: 'fx-chip' + (s.round === f ? ' on' : ''), 'aria-pressed': String(s.round === f),
-        onclick: () => setRound(s.round === f ? next : f) }, f))));
-
+    // Round: typed as the person likes (8, R8, Round-8); it is saved as PlayHQ names it, Round 8.
     const seg = h('div', { class: 'fx-seg' + changedCls(s, 'twoDay'), role: 'radiogroup', 'aria-label': 'Format' },
       [[false, 'One day'], [true, 'Two day']].map(([v, t]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(s.twoDay === v), class: s.twoDay === v ? 'on' : null,
         onclick: () => { s.twoDay = v; draw(); } }, t)));
@@ -523,7 +504,7 @@ export async function openAddGames({ store, onSaved, group = null }) {
         h('div', { class: 'fx-row3' },
           h('label', {}, 'Group', groupBox),
           gradeField,
-          roundField),
+          h('label', {}, 'Round', input('round', { autocomplete: 'off', required: true }))),
         h('div', { class: 'fx-row4' },
           h('div', { class: 'fx-field' }, h('span', {}, 'Format'), seg),
           h('label', {}, s.twoDay ? 'Day 1' : 'Date', input('day1', { type: 'date' })),
