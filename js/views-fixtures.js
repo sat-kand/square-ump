@@ -175,15 +175,31 @@ export function openUploadFixtures({ store, onSaved }) {
   const p = popup('fx-pop', 'Upload fixtures', body);
 
   const fileIn = h('input', { type: 'file', accept: '.csv,text/csv', class: 'sr-only', 'aria-label': 'Choose PlayHQ’s fixture report' });
+  // While a file is read and checked against the games already here, the drop box says so (same size: nothing jumps).
+  const reading = name => {
+    const dz = body.querySelector('.fx-drop');
+    if (!dz) return;
+    dz.style.minHeight = dz.offsetHeight + 'px';
+    dz.classList.add('reading'); dz.setAttribute('aria-busy', 'true');
+    setChildren(dz, h('span', { class: 'fx-drop-icon fx-spin', 'aria-hidden': 'true' }),
+      h('strong', { role: 'status' }, `Reading ${name}…`),
+      h('span', { class: 'muted small' }, 'Checking it against your games'), fileIn);
+  };
+  const failRead = msg => { drawPick(); toast(msg, 'err'); };
   const read = async file => {
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) { toast('That file is too big for a fixture report', 'err'); return; }
+    reading(file.name);
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r)));     // let it show before the work starts
     let report;
-    try { report = gamesFromReport(await file.text()); } catch (e) { toast(e.message, 'err'); return; }
-    if (!report.games.length) { toast('That report has no games in it', 'err'); return; }
-    const stored = store.getSeason ? await store.getSeason().catch(() => null) : null;
-    state.season = uploadSeason(stored, report.season);
-    state.existing = state.season.same ? await seasonGames(store, state.season.id) : [];
+    try { report = gamesFromReport(await file.text()); } catch (e) { failRead(e.message); return; }
+    if (!report.games.length) { failRead('That report has no games in it'); return; }
+    let stored;
+    try {
+      stored = store.getSeason ? await store.getSeason().catch(() => null) : null;
+      state.season = uploadSeason(stored, report.season);
+      state.existing = state.season.same ? await seasonGames(store, state.season.id) : [];
+    } catch (e) { failRead('Couldn’t check it against your games. Try again.'); return; }
     state.report = report; state.file = file.name;
     const org = store.org || {};
     // Each competition goes in the group most of its grades are in now, else the group its name suggests.
@@ -281,10 +297,13 @@ export function openUploadFixtures({ store, onSaved }) {
       h('div', { class: 'fx-radios', role: 'radiogroup', 'aria-label': 'Games not in this file' },
         [[true, 'Leave them as they are'], [false, 'Flag them as no longer in the fixture']].map(([v, t]) =>
           h('label', {}, h('input', { type: 'radio', name: 'fx-miss', checked: state.keepMissing === v, onchange: () => { state.keepMissing = v; plan(); drawCheck(); } }), t))));
-    const save = h('button', { type: 'button', class: 'btn primary', disabled: nothing }, 'Save fixtures');
+    const save = h('button', { type: 'button', class: 'btn primary' }, 'Save fixtures');
     save.onclick = busy(save, async () => {
       const made = groups.length ? newGroupsFor(comps) : { compGroups: null, newGroups: [] };
       if (!made) return;
+      const gg = (store.org && store.org.gradeGroups) || {};
+      const regroup = made.newGroups.length || (made.compGroups && pl.games.some(g => made.compGroups[g.comp] && gg[g.grade] !== made.compGroups[g.comp]));
+      if (nothing && !regroup) { p.close(); toast('Nothing to change: everything in this file is already here', 'ok'); return; }
       await saveUpload(store, state.plan, { season: state.season, compGroups: made.compGroups, newGroups: made.newGroups, today });
       p.close();
       const n = pl.added.length + pl.replaced.length;
