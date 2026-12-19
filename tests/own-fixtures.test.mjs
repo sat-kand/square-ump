@@ -132,3 +132,18 @@ test("the season's stored games are read by round id, as the real store reads th
   const got = await seasonGames(store, 's1');
   assert.deepEqual(got.map(g => [g.id, g.roundId]), [['g1', 'senior-2026-12-19'], ['g2', 'senior-2026-12-19'], ['g3', 'junior-2026-12-19']]);
 });
+
+test('a game added by hand with another grade or round name meets the file’s copy once the officer accepts the file’s names', () => {
+  const report = gamesFromReport(REPORT);
+  const hand = (grade, round) => ({ ...gamesFromSections([{ group: 'senior', grade, round, twoDay: false, day1: '2027-01-09', day2: '', time: '13:30', games: [{ home: 'Cedar Vale', away: 'Wattle Park', ground: '' }] }], {})[0], id: 'hand-1', roundId: 'r1' });
+  const mine = hand('Senior B-01', 'R8');
+  const plain = planUpload(report, [mine], '2026-12-19');
+  assert.equal(plain.replaced.length, 1, 'the same teams on the same day are the same game');
+  assert.deepEqual(plain.nameMatches.map(m => [m.kind, m.from, m.to]), [['grade', 'Senior B-01', 'Senior B01'], ['round', 'R8', 'Round 8']]);
+  const kept = planUpload(report, [hand('Under 14', 'Round 8')], '2026-12-19', { skipNames: new Set(['g:under 14']) });
+  assert.equal(kept.replaced.length, 0, 'kept as typed: the hand game stays beside the file’s');
+  assert.equal(kept.nameMatches[0].skipped, true);
+  const same = planUpload(report, [hand('Senior B01', 'Round 8')], '2026-12-19');
+  assert.equal(same.replaced.length, 1);
+  assert.equal(same.nameMatches.length, 0, 'nothing to match when the names already agree');
+});

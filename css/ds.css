@@ -911,11 +911,10 @@ dialog.fx-add-pop { width: min(52rem, calc(100vw - 2rem)); }
 .fx-grade-head h3 { margin: 0; font-size: var(--su-text-base); color: var(--su-blue-deep); }
 .fx-grade-head h3 .muted { font-weight: var(--su-weight-medium); font-size: var(--su-text-sm); }
 .fx-grade-body { padding: var(--su-space-3) var(--su-space-4) var(--su-space-4); display: flex; flex-direction: column; gap: var(--su-space-3); }
-.fx-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--su-space-3); }
-.fx-row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--su-space-3); }
+.fx-row3 { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.1fr) minmax(0, 1.3fr); gap: var(--su-space-3); }
 .fx-row4 { display: grid; grid-template-columns: 1.3fr 1fr 1fr .9fr; gap: var(--su-space-3); }
-.fx-row2 label, .fx-row3 label, .fx-row4 label, .fx-field, .fx-season { display: flex; flex-direction: column; gap: 6px; font-weight: var(--su-weight-semibold); font-size: var(--su-text-sm); min-width: 0; }
-.fx-row2 input, .fx-row3 input, .fx-row3 select, .fx-row4 input, .fx-season input { height: var(--su-control-h); width: 100%; box-sizing: border-box; min-width: 0; }
+.fx-row3 label, .fx-row4 label, .fx-field, .fx-season { display: flex; flex-direction: column; gap: 6px; font-weight: var(--su-weight-semibold); font-size: var(--su-text-sm); min-width: 0; }
+.fx-row3 input, .fx-row3 select, .fx-row4 input, .fx-season input { height: var(--su-control-h); width: 100%; box-sizing: border-box; min-width: 0; }
 dialog.modal .fx-diff, dialog.modal .fx-seg.fx-diff { border-color: var(--su-blue); box-shadow: 0 0 0 1px var(--su-blue); }
 .fx-seg { display: flex; gap: 3px; padding: 2px; border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); background: var(--su-surface); height: var(--su-control-h); box-sizing: border-box; }
 .fx-seg button { flex: 1; border: 0; border-radius: 6px; background: none; color: var(--su-ink-2); font: inherit; font-weight: var(--su-weight-semibold); font-size: var(--su-text-sm); cursor: pointer; padding: 0 6px; }
@@ -943,7 +942,7 @@ dialog.modal .fx-diff, dialog.modal .fx-seg.fx-diff { border-color: var(--su-blu
   .fx-kv { grid-template-columns: minmax(0, 8rem) minmax(0, 1fr); }
   .fx-comp { grid-template-columns: minmax(0, 1fr); gap: 4px; font-weight: var(--su-weight-semibold); }
   .fx-row3, .fx-row4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .fx-row4 .fx-field { grid-column: 1 / -1; }
+  .fx-row4 .fx-field, .fx-row3 .fx-field { grid-column: 1 / -1; }
   .fx-row3, .fx-row4 { gap: var(--su-space-2) var(--su-space-3); }
   .fx-game-head { display: none; }
   .fx-game { grid-template-columns: repeat(2, minmax(0, 1fr)); border: var(--su-border); border-radius: var(--su-radius-lg); padding: 4px var(--su-space-3) var(--su-space-3); gap: var(--su-space-2) var(--su-space-2); position: relative; }
@@ -962,3 +961,20 @@ dialog.modal .fx-diff, dialog.modal .fx-seg.fx-diff { border-color: var(--su-blu
 }
 .fx-add label, .fx-up label, .fx-settings label { margin: 0; }
 .fx-file span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* Add games: group shown not chosen, round stepper, grade suggestion, boxes still needed after Add games */
+.fx-locked { background: var(--su-surface-2, #F3F6FB); color: var(--su-ink-2); cursor: default; opacity: 1; -webkit-text-fill-color: var(--su-ink-2); }
+.fx-roundbox { display: flex; align-items: center; gap: var(--su-space-2); height: var(--su-control-h); box-sizing: border-box; border-radius: var(--su-radius); }
+.fx-roundval { flex: 1; height: 100%; display: flex; align-items: center; justify-content: center; border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); background: var(--su-surface); font-weight: var(--su-weight-heavy); box-sizing: border-box; min-width: 0; }
+.fx-step { flex: none; width: var(--su-control-h); height: 100%; border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); background: var(--su-surface); font: inherit; font-size: 1.1rem; font-weight: var(--su-weight-semibold); cursor: pointer; }
+.fx-chips { display: flex; flex-wrap: wrap; gap: var(--su-space-2); }
+.fx-chip { height: 32px; padding: 0 12px; border: 1px solid var(--su-line-strong); border-radius: 999px; background: var(--su-surface); color: var(--su-ink-2); font: inherit; font-size: var(--su-text-sm); font-weight: var(--su-weight-semibold); cursor: pointer; }
+.fx-chip.on { background: var(--su-info-50); border-color: var(--su-blue); color: var(--su-blue); }
+.fx-sug:empty { display: none; }
+.fx-sug { display: flex; flex-wrap: wrap; align-items: center; gap: var(--su-space-2); background: var(--su-warn-50); color: var(--su-warn); border-radius: var(--su-radius); padding: 8px 10px; font-weight: var(--su-weight-medium, 500); font-size: var(--su-text-xs); }
+.fx-needs { margin-left: .5rem; color: var(--su-bad); font-size: var(--su-text-xs); font-weight: var(--su-weight-semibold); }
+dialog.modal .fx-add .fx-bad, .fx-add .fx-bad { border-color: var(--su-bad) !important; background: var(--su-bad-50) !important; box-shadow: 0 0 0 1px var(--su-bad); }
+.fx-roundbox.fx-bad .fx-roundval { border-color: var(--su-bad); }
+.fx-names { display: flex; flex-direction: column; }
+.fx-name { display: grid; grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1.1fr); gap: var(--su-space-3); align-items: center; padding: 10px 0; border-top: var(--su-border); font-size: var(--su-text-sm); }
+.fx-name select { height: 36px; width: 100%; min-width: 0; }

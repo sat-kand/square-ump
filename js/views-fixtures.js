@@ -3,7 +3,7 @@
 
 import { h, toast, setChildren, busy, popup, ask, todayLocal } from './ui.js';
 import { gamesFromReport, fixtureSource } from './fixtures.js';
-import { planUpload, saveUpload, uploadSeason, seasonGames, gamesFromSections, saveHandGames, seasonIdOf } from './own-fixtures.js';
+import { planUpload, saveUpload, uploadSeason, seasonGames, gamesFromSections, saveHandGames, seasonIdOf, nameKey } from './own-fixtures.js';
 import { COMPS, fmtDay, groupKeyOf, suggestGroupName } from './logic.js';
 import { seasonIsOver } from './added-dates.js';
 
@@ -22,6 +22,7 @@ export const FX_ICONS = {
   check: () => svg('M5 12l4 4 10-10'),
   bin: () => svg('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', 18),
   x: () => svg('M6 6l12 12M18 6L6 18'),
+  arrow: () => svg('M5 12h14M13 6l6 6-6 6', 18),
   file: () => svg('M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6', 18),
 };
 
@@ -171,7 +172,7 @@ export async function fixturesSection(ctx, { redraw }) {
 export function openUploadFixtures({ store, onSaved }) {
   const today = todayLocal();
   const body = h('div', { class: 'fx-up' });
-  const state = { report: null, file: '', plan: null, season: null, existing: [], keepMissing: true, compGroups: {}, newNames: {}, all: false };
+  const state = { report: null, file: '', plan: null, season: null, existing: [], keepMissing: true, skipNames: new Set(), compGroups: {}, newNames: {}, all: false };
   const p = popup('fx-pop', 'Upload fixtures', body);
 
   const fileIn = h('input', { type: 'file', accept: '.csv,text/csv', class: 'sr-only', 'aria-label': 'Choose PlayHQ’s fixture report' });
@@ -214,7 +215,7 @@ export function openUploadFixtures({ store, onSaved }) {
     drawCheck();
   };
   fileIn.onchange = () => read(fileIn.files[0]).finally(() => { fileIn.value = ''; });
-  const plan = () => { state.plan = planUpload(state.report, state.existing, today, { keepMissing: state.keepMissing }); };
+  const plan = () => { state.plan = planUpload(state.report, state.existing, today, { keepMissing: state.keepMissing, skipNames: state.skipNames }); };
 
   function drawPick() {
     const drop = h('div', { class: 'fx-drop' },
@@ -320,7 +321,18 @@ export function openUploadFixtures({ store, onSaved }) {
       !state.season.same && state.existing.length === 0 && h('p', { class: 'notice' }, `This starts a new season, ${state.season.name}.`),
       h('div', { class: 'fx-tiles' },
         tile(fresh, 'New Upcoming Games', 'new'),
-        tile(pl.changed.length, 'Changed', 'chg'), tile(pl.missing.length, 'Not in This File', 'miss')),
+        tile(pl.changed.length, 'Changed', 'chg'), tile(pl.missing.length, 'Upcoming Games Not in This File', 'miss')),
+      pl.nameMatches.length > 0 && h('section', { class: 'fx-sec' },
+        h('h3', {}, 'Match Names'),
+        h('p', { class: 'muted small' }, 'Games you added by hand use names this file doesn’t. Match them so they join the file’s games instead of sitting beside them.'),
+        h('div', { class: 'fx-names' }, pl.nameMatches.map(m => {
+          const key = nameKey(m.kind === 'grade' ? 'g' : 'r', m.from);
+          const pick = h('select', { 'aria-label': `${m.kind === 'grade' ? 'Grade' : 'Round'} ${m.from}`, onchange: e => {
+            if (e.target.value === 'mine') state.skipNames.add(key); else state.skipNames.delete(key);
+            plan(); drawCheck();
+          } }, h('option', { value: 'file', selected: !m.skipped }, m.to), h('option', { value: 'mine', selected: m.skipped }, `Keep ${m.from}`));
+          return h('div', { class: 'fx-name' }, h('span', {}, m.kind === 'grade' ? 'Grade ' : 'Round ', h('b', {}, m.from)), FX_ICONS.arrow(), pick);
+        }))),
       comps.length > 0 && h('section', { class: 'fx-sec' },
         h('h3', {}, 'Competitions and Groups'),
         groups.length
@@ -349,23 +361,34 @@ function guessGroupKey(name) {
 // Add games
 // ======================================================================================================
 
-// `group`: the group of the board it is opened from. Games then go into that group only, and there is no second grade.
+// Grades written differently by hand and by PlayHQ ("Under 14 Blue", "U14 Blue") read the same here.
+const gradeKey = n => String(n || '').toLowerCase().replace(/\bunder\b/g, 'u').replace(/\bgrade\b/g, '').replace(/[^a-z0-9]+/g, '');
+const tidy = n => String(n || '').trim().replace(/\s+/g, ' ');
+const sameName = (a, b) => tidy(a).toLowerCase() === tidy(b).toLowerCase();
+const FINALS = ['Quarter Final', 'Semi Final', 'Grand Final'];
+const roundNo = r => { const m = /^round\s*(\d+)\s*$/i.exec(String(r || '')); return m ? +m[1] : 0; };
+
+// `group`: the group of the board it is opened from. The form is the same as on Allocate, but the group is shown, not chosen.
 export async function openAddGames({ store, onSaved, group = null }) {
   const today = todayLocal();
   const org = store.org || {};
   const stored = store.getSeason ? await store.getSeason().catch(() => null) : null;
+  const rounds = (store.listRounds ? await store.listRounds().catch(() => []) : []).filter(r => !stored || !r.season || r.season.id === stored.id);
   const needSeason = seasonIsOver(stored, today);
-  const knownGrades = Object.keys(org.gradeGroups || {}).filter(g => !group || org.gradeGroups[g] === group).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const knownGrades = Object.keys(org.gradeGroups || {}).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const gradesOf = key => knownGrades.filter(g => (org.gradeGroups || {})[g] === key);
+  // The round after the group's latest one, and the finals' names this association's fixtures already use.
+  const nextRound = key => `Round ${Math.max(0, ...rounds.filter(r => r.comp === key).map(r => roundNo(r.title))) + 1}`;
+  const finalsOf = key => { const own = [...new Set(rounds.filter(r => r.comp === key && r.title && !roundNo(r.title) && !/^next round$/i.test(r.title)).map(r => r.title))]; return own.length ? own : FINALS; };
   const blankGame = () => ({ home: '', away: '', ground: '' });
   const newSection = from => from
-    ? { ...from, grade: '', games: [blankGame()], from: { group: from.group, round: from.round, twoDay: from.twoDay, day1: from.day1, day2: from.day2, time: from.time } }
-    : { group: group || (COMPS[0] || {}).key, grade: '', round: '', twoDay: false, day1: '', day2: '', time: '', games: [blankGame()], from: null };
-  const state = { sections: [newSection(null)], open: 0, season: '' };
+    ? { ...from, grade: '', gradeNew: false, games: [blankGame()], from: { group: from.group, round: from.round, twoDay: from.twoDay, day1: from.day1, day2: from.day2, time: from.time } }
+    : { group: group || (COMPS[0] || {}).key, grade: '', gradeNew: false, round: nextRound(group || (COMPS[0] || {}).key), twoDay: false, day1: '', day2: '', time: '', games: [blankGame()], from: null };
+  const state = { sections: [newSection(null)], open: 0, season: '', miss: new Set() };
   const body = h('div', { class: 'fx-add' });
   const foot = h('div', { class: 'fx-foot fx-dock' });
   const p = popup('fx-pop fx-add-pop', 'Add games', body);
   p.dlg.append(foot);                                   // the buttons stay in view while the games scroll
-  const list = h('datalist', { id: 'fx-grades' }, knownGrades.map(g => h('option', { value: g })));
 
   const filled = x => x.home.trim() || x.away.trim() || x.ground.trim();
   const counts = () => {
@@ -380,16 +403,21 @@ export async function openAddGames({ store, onSaved, group = null }) {
     setChildren(foot, h('span', { class: 'muted small' }, c.games ? `${plural(c.grades, 'grade')} · ${plural(c.games, 'game')}` : ''),
       h('span', { class: 'fx-btns' }, h('button', { type: 'button', class: 'btn', onclick: () => p.close() }, 'Cancel'), addBtn));
   };
+  // A box that still needs filling after Add games is pressed is marked until the person fills it.
+  const isBad = (i, k) => state.miss.has(`${i}|${k}`);
+  const mark = (el, i, k) => { if (isBad(i, k)) { el.classList.add('fx-bad'); el.setAttribute('aria-invalid', 'true'); } return el; };
+  const clearBad = (el, i, k) => { state.miss.delete(`${i}|${k}`); el.classList.remove('fx-bad'); el.removeAttribute('aria-invalid'); };
 
   function section(s, i) {
     const label = s.grade.trim() || 'New grade';
     const n = s.games.filter(filled).length;
+    const needs = [...state.miss].some(k => k.startsWith(`${i}|`));
     const remove = state.sections.length > 1 && h('button', { type: 'button', class: 'fx-icon-btn', 'aria-label': `Remove ${label} and its games`, onclick: () => {
-      state.sections.splice(i, 1); state.open = Math.min(state.open, state.sections.length - 1); draw();
+      state.sections.splice(i, 1); state.miss = new Set(); state.open = Math.min(state.open, state.sections.length - 1); draw();
     } }, FX_ICONS.bin());
     if (narrow() && i !== state.open) {
       return h('section', { class: 'fx-grade fx-grade-shut', 'aria-label': label },
-        h('div', { class: 'fx-grade-sum' }, h('strong', {}, label, h('span', { class: 'muted' }, ` · ${plural(n, 'game')}`)),
+        h('div', { class: 'fx-grade-sum' }, h('strong', {}, label, h('span', { class: 'muted' }, ` · ${plural(n, 'game')}`), needs && h('span', { class: 'fx-needs' }, 'Needs details')),
           h('span', { class: 'muted small' }, [groupLabel(s.group), s.round, s.twoDay ? 'Two day' : 'One day'].filter(Boolean).join(' · ')),
           h('span', { class: 'muted small' }, [s.day1 && fmtDay(s.day1), s.twoDay && s.day2 && fmtDay(s.day2)].filter(Boolean).join(' & ') + (s.time ? ` · ${s.time}` : ''))),
         h('button', { type: 'button', class: 'btn fx-edit', onclick: () => { state.open = i; draw(); } }, 'Edit'));
@@ -397,48 +425,105 @@ export async function openAddGames({ store, onSaved, group = null }) {
     const input = (k, attrs = {}) => {
       const el = h('input', { value: s[k] || '', ...attrs, class: (attrs.class || '') + changedCls(s, k) });
       el.oninput = () => {
-        s[k] = el.value;
-        if (k === 'grade') {                                       // a grade already here goes in its own group
-          const g = (org.gradeGroups || {})[el.value.trim()];
-          if (g && g !== s.group && !group) { s.group = g; draw(); el.focus(); return; }
-          head.firstChild.textContent = el.value.trim() || 'New grade';
-          const sec = el.closest('.fx-grade'); if (sec) sec.setAttribute('aria-label', el.value.trim() || 'New grade');
-        }
+        s[k] = el.value; clearBad(el, i, k);
         el.classList.toggle('fx-diff', !!(s.from && s.from[k] !== s[k]));
       };
-      return el;
+      return mark(el, i, k);
     };
-    const groupPick = h('select', { class: changedCls(s, 'group').trim() || null }, COMPS.map(c => h('option', { value: c.key, selected: c.key === s.group }, c.label)));
-    groupPick.onchange = () => { s.group = groupPick.value; groupPick.classList.toggle('fx-diff', !!(s.from && s.from.group !== s.group)); };
+    const head = h('h3', {}, label, h('span', { class: 'muted' }, ` · ${plural(n, 'game')}`));
+
+    // Group: chosen on Allocate, shown (not changeable) on a group's board.
+    const groupBox = group
+      ? h('input', { value: groupLabel(s.group), disabled: true, 'aria-label': 'Group', class: 'fx-locked' })
+      : (() => {
+        const sel = h('select', { class: changedCls(s, 'group').trim() || null }, COMPS.map(c => h('option', { value: c.key, selected: c.key === s.group }, c.label)));
+        sel.onchange = () => {
+          const was = roundNo(s.round) && s.round === nextRound(s.group);
+          s.group = sel.value; s.grade = ''; s.gradeNew = false;
+          if (was || !s.round) s.round = nextRound(s.group);
+          draw();
+        };
+        return sel;
+      })();
+
+    // Grade: one of the grades already in this group (PlayHQ's names), or a new one typed here.
+    const here = gradesOf(s.group);
+    const typing = s.gradeNew || !here.length;
+    const sug = h('div', { class: 'fx-sug' });
+    const showSug = () => {
+      const v = tidy(s.grade), near = v && here.find(g => !sameName(g, v) && gradeKey(g) === gradeKey(v));
+      if (!near || s.keepMine === v.toLowerCase()) { setChildren(sug); return; }
+      setChildren(sug, h('span', {}, 'This group already has ', h('b', {}, near), '. Use that so the games stay together?'),
+        h('button', { type: 'button', class: 'btn small', onclick: () => { s.grade = near; s.gradeNew = false; clearBad(gradeEl, i, 'grade'); draw(); } }, `Use ${near}`),
+        h('button', { type: 'button', class: 'btn small', onclick: () => { s.keepMine = v.toLowerCase(); showSug(); } }, 'Keep my name'));
+    };
+    let gradeEl;
+    if (typing) {
+      gradeEl = h('input', { value: s.grade, autocomplete: 'off', required: true, 'aria-label': 'Grade' });
+      gradeEl.oninput = () => {
+        s.grade = gradeEl.value; clearBad(gradeEl, i, 'grade');
+        const known = (org.gradeGroups || {})[tidy(s.grade)];
+        if (known && known !== s.group && !group) { s.group = known; draw(); gradeEl.focus(); return; }   // on Allocate a grade already in a group goes in that group
+        head.firstChild.textContent = tidy(s.grade) || 'New grade';
+        const sec = gradeEl.closest('.fx-grade'); if (sec) sec.setAttribute('aria-label', tidy(s.grade) || 'New grade');
+        showSug();
+      };
+    } else {
+      gradeEl = h('select', { 'aria-label': 'Grade' },
+        h('option', { value: '', selected: !s.grade }, 'Choose'),
+        here.map(g => h('option', { value: g, selected: s.grade === g }, g)),
+        h('option', { value: '__new' }, '+ New grade…'));
+      gradeEl.onchange = () => {
+        if (gradeEl.value === '__new') { s.gradeNew = true; s.grade = ''; draw(); const f = body.querySelector(`[data-sec="${i}"] input[aria-label="Grade"]`); if (f) f.focus(); return; }
+        s.grade = gradeEl.value; clearBad(gradeEl, i, 'grade'); draw();
+      };
+    }
+    mark(gradeEl, i, 'grade');
+    showSug();
+    const gradeField = h('label', {}, 'Grade', gradeEl, sug,
+      typing && here.length > 0 && h('button', { type: 'button', class: 'link small', onclick: () => { s.gradeNew = false; s.grade = ''; draw(); } }, 'Choose from your grades'));
+
+    // Round: a number to step through, or one of the finals.
+    const finals = finalsOf(s.group), no = roundNo(s.round), next = nextRound(s.group);
+    const setRound = v => { s.round = v; clearBad(roundBox, i, 'round'); draw(); };
+    const roundBox = h('div', { class: 'fx-roundbox' + changedCls(s, 'round') },
+      h('button', { type: 'button', class: 'fx-step', 'aria-label': 'Previous round', onclick: () => setRound(`Round ${Math.max(1, (no || roundNo(next)) - 1)}`) }, '−'),
+      h('div', { class: 'fx-roundval', role: 'status' }, s.round || 'Choose the round'),
+      h('button', { type: 'button', class: 'fx-step', 'aria-label': 'Next round', onclick: () => setRound(`Round ${(no || roundNo(next) - 1) + 1}`) }, '+'));
+    mark(roundBox, i, 'round');
+    const roundField = h('div', { class: 'fx-field' }, h('span', {}, 'Round'), roundBox,
+      h('div', { class: 'fx-chips' }, finals.map(f => h('button', { type: 'button', class: 'fx-chip' + (s.round === f ? ' on' : ''), 'aria-pressed': String(s.round === f),
+        onclick: () => setRound(s.round === f ? next : f) }, f))));
+
     const seg = h('div', { class: 'fx-seg' + changedCls(s, 'twoDay'), role: 'radiogroup', 'aria-label': 'Format' },
       [[false, 'One day'], [true, 'Two day']].map(([v, t]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(s.twoDay === v), class: s.twoDay === v ? 'on' : null,
         onclick: () => { s.twoDay = v; draw(); } }, t)));
-    const head = h('h3', {}, label, h('span', { class: 'muted' }, ` · ${plural(n, 'game')}`));
     const gamesBox = h('div', { class: 'fx-games' },
       h('div', { class: 'fx-game-head', 'aria-hidden': 'true' }, h('span'), h('span', {}, 'Home Team'), h('span', {}, 'Away Team'), h('span', {}, 'Ground'), h('span')),
       s.games.map((x, j) => {
         const cell = (k, ph) => {
           const el = h('input', { value: x[k], 'aria-label': `Game ${j + 1} ${ph.toLowerCase()}` });
           el.oninput = () => {
-            x[k] = el.value;
+            x[k] = el.value; clearBad(el, i, `g${j}${k}`);
             // A new empty row appears as the last one is filled.
             if (j === s.games.length - 1 && filled(x)) { s.games.push(blankGame()); draw(); const again = body.querySelectorAll(`[data-sec="${i}"] .fx-game`)[j]; if (again) { const f = again.querySelectorAll('input')[['home', 'away', 'ground'].indexOf(k)]; f.focus(); f.setSelectionRange(f.value.length, f.value.length); } return; }
             drawFoot();
           };
+          if (k !== 'ground') mark(el, i, `g${j}${k}`);
           return h('label', { class: 'fx-cell' }, h('span', { class: 'fx-cell-label' }, ph), el);
         };
         return h('div', { class: 'fx-game' }, h('span', { class: 'fx-n' }, narrow() ? `Game ${j + 1}` : String(j + 1)),
           cell('home', 'Home Team'), cell('away', 'Away Team'), cell('ground', 'Ground'),
-          s.games.length > 1 && (filled(x) || j < s.games.length - 1) ? h('button', { type: 'button', class: 'fx-icon-btn', 'aria-label': `Remove game ${j + 1}`, onclick: () => { s.games.splice(j, 1); draw(); } }, FX_ICONS.x()) : h('span'));
+          s.games.length > 1 && (filled(x) || j < s.games.length - 1) ? h('button', { type: 'button', class: 'fx-icon-btn', 'aria-label': `Remove game ${j + 1}`, onclick: () => { s.games.splice(j, 1); state.miss = new Set(); draw(); } }, FX_ICONS.x()) : h('span'));
       }),
       h('button', { type: 'button', class: 'link fx-add-row', onclick: () => { s.games.push(blankGame()); draw(); } }, FX_ICONS.plus(), ` Add ${s.grade.trim() ? `a ${s.grade.trim()}` : 'a'} game`));
     return h('section', { class: 'fx-grade' + (i === state.sections.length - 1 && i > 0 ? ' fx-grade-new' : ''), 'aria-label': label, 'data-sec': String(i) },
       h('div', { class: 'fx-grade-head' }, head, remove),
       h('div', { class: 'fx-grade-body' },
-        h('div', { class: group ? 'fx-row2' : 'fx-row3' },
-          !group && h('label', {}, 'Group', groupPick),
-          h('label', {}, 'Grade', input('grade', { list: 'fx-grades', required: true, autocomplete: 'off' })),
-          h('label', {}, 'Round', input('round', { autocomplete: 'off' }))),
+        h('div', { class: 'fx-row3' },
+          h('label', {}, 'Group', groupBox),
+          gradeField,
+          roundField),
         h('div', { class: 'fx-row4' },
           h('div', { class: 'fx-field' }, h('span', {}, 'Format'), seg),
           h('label', {}, s.twoDay ? 'Day 1' : 'Date', input('day1', { type: 'date' })),
@@ -451,39 +536,51 @@ export async function openAddGames({ store, onSaved, group = null }) {
   function draw() {
     const nameIn = needSeason && h('input', { value: state.season, oninput: e => { state.season = e.target.value; } });
     setChildren(body,
-      list,
       needSeason && h('label', { class: 'fx-season' }, 'Season', nameIn, h('span', { class: 'muted small' }, 'Your current season has no dates left, so these games start a new one.')),
       state.sections.map(section),
-      !group && h('button', { type: 'button', class: 'btn fx-add-grade', onclick: () => {
+      h('button', { type: 'button', class: 'btn fx-add-grade', onclick: () => {
         state.sections.push(newSection(state.sections[state.sections.length - 1])); state.open = state.sections.length - 1; draw();
-        const last = body.querySelector(`[data-sec="${state.open}"] input[list]`); if (last) last.focus();
+        const last = body.querySelector(`[data-sec="${state.open}"] select[aria-label="Grade"], [data-sec="${state.open}"] input[aria-label="Grade"]`); if (last) last.focus();
       } }, FX_ICONS.plus(), ' Add another grade'));
     drawFoot();
   }
 
   addBtn.onclick = busy(addBtn, async e => {
     if (e) e.preventDefault();
+    // Everything that is still needed is marked at once, not one box at a time.
+    const miss = new Set(); let msg = '';
     const secs = [];
+    const anyGames = state.sections.some(s => s.games.some(filled));
     for (const [i, s] of state.sections.entries()) {
       const games = s.games.filter(filled).map(x => ({ home: x.home.trim(), away: x.away.trim(), ground: x.ground.trim() }));
+      if (!games.length && (anyGames || i > 0)) continue;           // with nothing typed anywhere, the first grade's boxes are all marked
+      const grade = tidy(s.grade);
+      if (!grade) miss.add(`${i}|grade`);
+      else if (group && (org.gradeGroups || {})[grade] && org.gradeGroups[grade] !== group) { miss.add(`${i}|grade`); msg = `${grade} belongs to another group. Add it from that group's board.`; }
+      if (!s.round.trim()) miss.add(`${i}|round`);
+      if (!s.day1) miss.add(`${i}|day1`);
+      else if (s.day1 < today) { miss.add(`${i}|day1`); msg = 'Games can only be added for today or later.'; }
+      if (!s.time) miss.add(`${i}|time`);
+      if (s.twoDay && (!s.day2 || s.day2 <= s.day1)) { miss.add(`${i}|day2`); if (s.day2) msg = 'Day 2 must be after day 1.'; }
+      s.games.forEach((x, j) => { if (filled(x)) { if (!x.home.trim()) miss.add(`${i}|g${j}home`); if (!x.away.trim()) miss.add(`${i}|g${j}away`); } });
       if (!games.length) continue;
-      const where = s.grade.trim() || `grade ${i + 1}`;
-      const fail = msg => { state.open = i; draw(); toast(msg, 'err'); return null; };
-      if (!s.grade.trim()) return fail('Type the grade for each set of games');
-      if (group && (org.gradeGroups || {})[s.grade.trim()] && org.gradeGroups[s.grade.trim()] !== group) return fail(`${where} belongs to another group. Add it from that group's board.`);
-      if (!s.round.trim()) return fail(`Type the round for ${where}`);
-      if (!s.day1) return fail(`Choose the date for ${where}`);
-      if (!s.time) return fail(`Choose the start time for ${where}`);
-      if (s.twoDay && (!s.day2 || s.day2 <= s.day1)) return fail(`Choose day 2 for ${where}, after day 1`);
-      if (games.some(x => !x.home || !x.away)) return fail(`Each ${where} game needs a home and an away team`);
-      secs.push({ group: s.group, grade: s.grade.trim(), round: s.round.trim(), twoDay: s.twoDay, day1: s.day1, day2: s.day2, time: s.time, games });
+      const known = knownGrades.find(g => sameName(g, grade));
+      secs.push({ group: s.group, grade: known || grade, round: tidy(s.round), twoDay: s.twoDay, day1: s.day1, day2: s.day2, time: s.time, games });
     }
-    if (!secs.length) { toast('Type at least one game', 'err'); return; }
-    if (secs.some(s => s.day1 < today)) { toast('Those dates have passed. Games can only be added for today or later.', 'err'); return; }
+    if (!secs.length) { miss.add('0|g0home'); miss.add('0|g0away'); }
+    if (needSeason && !state.season.trim()) { msg = msg || 'Name the new season, e.g. Summer 2027/28'; }
+    if (miss.size) {
+      state.miss = miss;
+      state.open = Math.min(...[...miss].map(k => +k.split('|')[0]));
+      draw();
+      toast(msg || 'Fill in the highlighted boxes', 'err');
+      const first = body.querySelector('.fx-bad'); if (first) { first.scrollIntoView({ block: 'center' }); const f = first.matches('input,select') ? first : first.querySelector('button'); if (f) f.focus({ preventScroll: true }); }
+      return;
+    }
+    if (needSeason && !state.season.trim()) { toast(msg, 'err'); return; }
     let season;
     if (needSeason) {
       const name = state.season.trim();
-      if (!name) { toast('Name the new season, e.g. Summer 2027/28', 'err'); return; }
       season = { id: `own-${seasonIdOf(name)}-${Date.now().toString(36)}`, name, manual: true, same: false };
     } else season = { id: stored.id, name: stored.name, ...(stored.playhqId ? { playhqId: stored.playhqId } : {}), same: true };
     const games = gamesFromSections(secs, store.org);
