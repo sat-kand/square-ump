@@ -41,7 +41,7 @@ test('PlayHQ report: a different file is refused clearly, a bad date is reported
 });
 
 test('where fixtures come from', () => {
-  assert.equal(fixtureSource({ playhqOrgId: 'x' }), 'playhq');
+  assert.equal(fixtureSource({ playhqOrgId: 'x' }), 'manual');                          // an organisation ID alone is not a connection
   assert.equal(fixtureSource({ playhqLinked: true }), 'playhq');
   assert.equal(fixtureSource({}), 'manual');
   assert.equal(fixtureSource({ playhqLinked: true, fixtureSource: 'manual' }), 'manual');

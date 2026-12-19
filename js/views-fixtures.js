@@ -33,14 +33,14 @@ export const FX_ICONS = {
 // Shown in the Settings list beside "Fixtures".
 export function fixturesSummary(org) {
   if (fixtureSource(org) === 'manual') return 'Upload or add by hand';
-  return org.playhqLinked ? 'PlayHQ · connected' : org.playhqOrgId ? 'PlayHQ' : 'PlayHQ · not connected';
+  return org.playhqLinked ? 'PlayHQ · connected' : 'PlayHQ · not connected';
 }
 
 export async function fixturesSection(ctx, { redraw }) {
   const { store } = ctx;
   const org = store.org;
   const live = !!store.playhq;                          // the demo has no PlayHQ connection
-  let status = { linked: !!org.playhqLinked, shared: false };
+  let status = { linked: !!org.playhqLinked };
   if (live) { try { status = await store.playhq('linkStatus'); } catch (e) { status = { ...status, error: e.message || String(e) }; } }
   const source = fixtureSource(org);
   const ui = { pick: source, editing: false };
@@ -61,9 +61,9 @@ export async function fixturesSection(ctx, { redraw }) {
     const input = h('input', { type: 'radio', name: 'fx-source', value: key, checked: ui.pick === key });
     input.onchange = busy(input, async () => {
       ui.pick = key; ui.editing = false;
-      // Upload or by hand takes effect at once; PlayHQ only once it is connected (or Square Ump's link is still there).
+      // Upload or by hand takes effect at once; PlayHQ only once it is connected.
       if (key === 'manual' && fixtureSource(store.org) !== 'manual') await setSource('manual');
-      if (key === 'playhq' && (status.linked || status.shared) && fixtureSource(store.org) !== 'playhq') { await setSource('playhq'); await fetchSoon(); }
+      if (key === 'playhq' && status.linked && fixtureSource(store.org) !== 'playhq') { await setSource('playhq'); await fetchSoon(); }
       draw();
     });
     return h('label', { class: 'fx-opt' + (ui.pick === key ? ' on' : '') }, input,
@@ -77,7 +77,7 @@ export async function fixturesSection(ctx, { redraw }) {
     show.onclick = () => { const on = keyIn.type === 'password'; keyIn.type = on ? 'text' : 'password'; show.textContent = on ? 'Hide' : 'Show'; show.setAttribute('aria-pressed', String(on)); };
     const go = h('button', { type: 'submit', class: 'btn primary' }, 'Check and connect');
     const cancel = (replacing || (!status.linked && fixtureSource(store.org) === 'manual')) && h('button', { type: 'button', class: 'btn', onclick: () => {
-      ui.editing = false; if (!status.linked && !status.shared) ui.pick = fixtureSource(store.org); draw();
+      ui.editing = false; if (!status.linked) ui.pick = fixtureSource(store.org); draw();
     } }, 'Cancel');
     const form = h('form', { class: 'fx-connect', autocomplete: 'off', onsubmit: busy(go, async e => {
       e.preventDefault();
@@ -146,7 +146,6 @@ export async function fixturesSection(ctx, { redraw }) {
           option('manual', 'Upload or add by hand', 'Upload PlayHQ’s fixture report, or type games in. Nothing to connect.')),
         playhq && status.linked && !ui.editing && connected(),
         playhq && status.linked && ui.editing && connectForm(true),
-        playhq && !status.linked && status.shared && h('p', { class: 'notice' }, 'Fixtures come from PlayHQ with the key Square Ump set up for you. Connect your association’s own key below to take over from it.'),
         playhq && !status.linked && connectForm(false),
         !playhq && h('div', { class: 'fx-manual' },
           h('p', {}, 'Bring games in from ', h('strong', {}, 'Allocate'), ': ', h('strong', {}, 'Upload fixtures'), ' for PlayHQ’s fixture report, or ',

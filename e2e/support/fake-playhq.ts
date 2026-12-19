@@ -40,6 +40,8 @@ export async function fakePlayhq(route: Route): Promise<void> {
   if (req.method() !== 'POST' || body.associationId !== TEST_ORG.id) return route.continue();
   let data: unknown;
   switch (body.action) {
+    case 'linkStatus':
+      data = { linked: true, orgEnd: 'e2e0', keyEnd: 'test' }; break;
     case 'seasons':
       data = { seasons: [{ id: TEST_SEASON, name: 'Test Season', isCurrentSeason: true, startDate: '2026-01-01' }] }; break;
     case 'competitions':

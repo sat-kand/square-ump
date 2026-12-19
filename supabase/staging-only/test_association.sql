@@ -15,6 +15,9 @@ values ('testassoc', 'Third Umpire Test Association', 'trial', '00000000-0000-40
           "membership":{"types":[{"fee":0,"name":"Existing Member"},{"fee":0,"name":"New Member"}]}}'::jsonb)
 on conflict (id) do nothing;
 
+-- Marked as connected to PlayHQ (its own key is faked by the tests), since there is no shared key to fall back on.
+update associations set playhq_linked = true where id = 'testassoc';
+
 insert into officers (association_id, email)
 values ('testassoc', 'test-officer@thirdumpire.test'), ('testassoc', 'oxleytech@gmail.com')
 on conflict do nothing;

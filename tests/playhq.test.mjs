@@ -157,12 +157,12 @@ test('matchesMany: all grades in one request, checked once, and nothing foreign 
   await assert.rejects(run('matchesMany', { gradeIds: ['x'] }, phqFake(), ORG), /not valid/);
 });
 
-test('an association\'s own PlayHQ link comes before the shared key', () => {
+test('only an association\'s own PlayHQ link is used: there is no shared key to fall back on', () => {
   const own = { org: ORG.toUpperCase(), key: 'own-key-1234' };
-  assert.deepEqual(pickCreds({ own, sharedKey: 'shared', sharedOrg: U(2) }), { key: 'own-key-1234', org: ORG, tenant: 'ca', shared: false });
-  assert.deepEqual(pickCreds({ own: null, sharedKey: 'shared', sharedOrg: U(2) }), { key: 'shared', org: U(2), tenant: 'ca', shared: true });
-  assert.equal(pickCreds({ own: null, sharedKey: '', sharedOrg: U(2) }), null);           // the shared key removed
-  assert.equal(pickCreds({ own: null, sharedKey: 'shared', sharedOrg: '' }), null);       // no organisation set up for it
+  assert.deepEqual(pickCreds({ own }), { key: 'own-key-1234', org: ORG, tenant: 'ca' });
+  assert.equal(pickCreds({ own: null }), null);
+  assert.equal(pickCreds({ own: null, sharedKey: 'shared', sharedOrg: U(2) }), null);     // a leftover shared key is ignored
+  assert.equal(pickCreds({ own: { org: 'not-an-id', key: 'k' } }), null);
 });
 
 test('a typed PlayHQ link is checked before PlayHQ is asked', () => {

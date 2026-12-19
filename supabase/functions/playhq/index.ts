@@ -4,9 +4,8 @@
 // then answers from PlayHQ with that association's own key, which it reads from Supabase Vault (see migration 0021):
 // the browser never sends or sees a key, apart from typing a new one in Settings › Fixtures, sent once over HTTPS.
 //
-// Until an association connects its own key, the server's shared key is used with the organisation ID the platform
-// owner set up, if both are there. Secrets (Dashboard -> Edge Functions -> Secrets), all optional:
-//   PLAYHQ_API_KEY   the shared key (remove it once every association has its own)
+// There is no shared key: an association that has not connected its own gets nothing from PlayHQ. Secret
+// (Dashboard -> Edge Functions -> Secrets), optional:
 //   PLAYHQ_TENANT    ca (Cricket Australia; the default)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { makePhq, cachedPhq, run, PhqError, pickCreds, cleanLink, tryLink } from './phq.js';
@@ -29,12 +28,11 @@ const phqFor = (key: string) => {
   return clients.get(key)!;
 };
 
-async function linkStatus(aid: string, sharedOrg: string) {
+async function linkStatus(aid: string) {
   const { data } = await admin.from('playhq_links').select('org_end, key_end, added_by, added_at').eq('association_id', aid).maybeSingle();
-  const shared = !!Deno.env.get('PLAYHQ_API_KEY') && !!sharedOrg;
   return data
-    ? { linked: true, orgEnd: data.org_end, keyEnd: data.key_end, addedBy: data.added_by, addedAt: data.added_at, shared }
-    : { linked: false, shared };
+    ? { linked: true, orgEnd: data.org_end, keyEnd: data.key_end, addedBy: data.added_by, addedAt: data.added_at }
+    : { linked: false };
 }
 
 Deno.serve(async (req: Request) => {
@@ -53,18 +51,16 @@ Deno.serve(async (req: Request) => {
     const { data: officer } = await sb.from('officers').select('email')
       .eq('association_id', aid).eq('email', user.email.toLowerCase()).maybeSingle();
     if (!officer) return reply({ error: 'Only an admin of this association can do that.' }, 403);
-    const { data: assoc } = await admin.from('associations').select('playhq_org_id').eq('id', aid).maybeSingle();
-    const sharedOrg = (assoc && assoc.playhq_org_id) || '';
 
     // ----- the association's own PlayHQ link (Settings › Fixtures) -----
-    if (action === 'linkStatus') return reply(await linkStatus(aid, sharedOrg));
+    if (action === 'linkStatus') return reply(await linkStatus(aid));
     if (action === 'linkSave' || action === 'linkRemove') {
       const { data: full } = await sb.rpc('is_full_officer', { aid });
       if (!full) return reply({ error: 'Only a Full Admin can change how fixtures come in.' }, 403);
       if (action === 'linkRemove') {
         const { error } = await admin.rpc('playhq_link_remove', { p_aid: aid });
         if (error) throw error;
-        return reply(await linkStatus(aid, sharedOrg));
+        return reply(await linkStatus(aid));
       }
       const link = cleanLink(body.orgId, body.key);
       if (link.error) return reply({ error: link.error });
@@ -72,12 +68,12 @@ Deno.serve(async (req: Request) => {
       if (!test.ok) return reply({ error: test.error });
       const { error } = await admin.rpc('playhq_link_save', { p_aid: aid, p_org: link.org, p_key: link.key, p_by: user.email });
       if (error) throw error;
-      return reply({ ...(await linkStatus(aid, sharedOrg)), name: test.name, seasons: test.seasons });
+      return reply({ ...(await linkStatus(aid)), name: test.name, seasons: test.seasons });
     }
 
-    // ----- fixtures, with the association's own key (or the shared one until it has its own) -----
+    // ----- fixtures, with the association's own key -----
     const { data: own } = await admin.rpc('playhq_link_get', { p_aid: aid }).maybeSingle();
-    const creds = pickCreds({ own, sharedKey: Deno.env.get('PLAYHQ_API_KEY'), sharedOrg, tenant: TENANT });
+    const creds = pickCreds({ own, tenant: TENANT });
     if (!creds) return reply({ error: 'This association isn’t connected to PlayHQ. A Full Admin can connect it in Settings › Fixtures, or upload fixtures on Allocate.' });
     return reply(await run(action, body, phqFor(creds.key), creds.org));
   } catch (e) {

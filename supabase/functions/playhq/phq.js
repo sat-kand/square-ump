@@ -212,11 +212,10 @@ async function pool(items, limit, fn) {
 
 // ---------- the association's own PlayHQ link ----------
 
-// The key and organisation to call PlayHQ with: the association's own link, else the server's shared key with the
-// organisation the platform owner set up (until the association connects its own). null when neither is there.
-export function pickCreds({ own, sharedKey, sharedOrg, tenant = 'ca' }) {
-  if (own && own.key && isUuid(own.org)) return { key: own.key, org: String(own.org).toLowerCase(), tenant, shared: false };
-  if (sharedKey && isUuid(sharedOrg)) return { key: sharedKey, org: String(sharedOrg).toLowerCase(), tenant, shared: true };
+// The key and organisation to call PlayHQ with: only the association's own link (Settings › Fixtures). null without one:
+// there is no shared key to fall back on.
+export function pickCreds({ own, tenant = 'ca' }) {
+  if (own && own.key && isUuid(own.org)) return { key: own.key, org: String(own.org).toLowerCase(), tenant };
   return null;
 }
 

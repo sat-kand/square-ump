@@ -2,11 +2,12 @@
 
 import { sectionKey } from './logic.js';
 
-// Where an association's fixtures come from: its own choice in Settings › Fixtures, else PlayHQ when it is connected.
-export const fixtureSource = org => (org && org.fixtureSource) || (org && (org.playhqLinked || org.playhqOrgId) ? 'playhq' : 'manual');
+// Where an association's fixtures come from: its own choice in Settings › Fixtures, else PlayHQ when its own key is connected.
+// Without a key of its own PlayHQ is never used.
+export const fixtureSource = org => (org && org.fixtureSource) || (org && org.playhqLinked ? 'playhq' : 'manual');
 // Whether this association's fixtures are fetched from PlayHQ (on Allocate, and when grades move in Settings).
 export const syncsFromPlayhq = store => !!(store && store.playhq && store.org && fixtureSource(store.org) === 'playhq'
-  && (store.org.playhqLinked || store.org.playhqOrgId));
+  && store.org.playhqLinked);
 
 // Live back-end: the app asks the `playhq` Edge Function (which holds the PlayHQ key and reads the
 // association's organisation ID itself). The function answers in the same shape as the paths below.
