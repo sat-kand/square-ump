@@ -343,7 +343,7 @@ export async function viewPastAllocations(ctx) {
       past.length ? h('div', { class: 'past-tools' }, seasons.length > 1 ? pick : h('strong', { class: 'past-one-season' }, seasons[0].name), filterButton(nOn, openFilter)) : null,
       h('section', { class: 'card past-rounds' },
         !past.length && h('p', { class: 'muted past-empty' }, 'Nothing here yet. A round moves here once its last day has passed, if it was published or had umpires allocated.'),
-        past.length && !shown.length && h('div', { class: 'past-empty' }, h('p', { class: 'muted' }, 'No rounds match the filter.'),
+        past.length > 0 && !shown.length && h('div', { class: 'past-empty' }, h('p', { class: 'muted' }, 'No rounds match the filter.'),
           h('button', { type: 'button', class: 'btn small', onclick: () => { pastUi.comp = []; pastUi.round = []; draw(); } }, 'Clear filter')),
         months.map(({ m, rounds }) => [h('h3', { class: 'past-month' }, sameYear ? m.replace(/ \d{4}$/, '') : m),
           h('ul', { class: 'plain' }, rounds.map(row))])));
