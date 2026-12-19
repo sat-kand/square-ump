@@ -321,7 +321,7 @@ export function openUploadFixtures({ store, onSaved }) {
       !state.season.same && state.existing.length === 0 && h('p', { class: 'notice' }, `This starts a new season, ${state.season.name}.`),
       h('div', { class: 'fx-tiles' },
         tile(fresh, 'New Upcoming Games', 'new'),
-        tile(pl.changed.length, 'Changed', 'chg'), tile(pl.missing.length, 'Upcoming Games Not in This File', 'miss')),
+        pl.changed.length > 0 && tile(pl.changed.length, 'Changed', 'chg'), pl.missing.length > 0 && tile(pl.missing.length, 'Upcoming Games Not in This File', 'miss')),
       pl.nameMatches.length > 0 && h('section', { class: 'fx-sec' },
         h('h3', {}, 'Match Names'),
         h('p', { class: 'muted small' }, 'Games you added by hand use grade names this file doesn’t. Match them so they join the file’s games instead of sitting beside them.'),
