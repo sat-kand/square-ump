@@ -281,7 +281,7 @@ export function openUploadFixtures({ store, onSaved }) {
     const groups = (store.org && store.org.groups) || [];
     const comps = report.comps.filter(c => pl.upcomingByComp[c.name]);              // only competitions with games still to play
     const fresh = pl.added.length + pl.replaced.length;
-    const tile = (n, label, cls, sub) => h('div', { class: 'fx-tile ' + cls }, h('strong', {}, String(n)), h('span', {}, label), sub && h('small', {}, sub));
+    const tile = (n, label, cls) => h('div', { class: 'fx-tile ' + cls }, h('strong', {}, String(n)), h('span', {}, label));
     const row = (cls, title, text, extra) => h('li', { class: 'fx-row ' + cls }, h('strong', {}, title), h('span', {}, text), extra);
     const gameLine = g => `${g.home.name} v ${g.away.name} (${g.grade}, ${g.roundName}, ${fmtDay(g.days[0].date)})`;
     const rows = [
@@ -297,13 +297,16 @@ export function openUploadFixtures({ store, onSaved }) {
       h('div', { class: 'fx-radios', role: 'radiogroup', 'aria-label': 'Games not in this file' },
         [[true, 'Leave them as they are'], [false, 'Flag them as no longer in the fixture']].map(([v, t]) =>
           h('label', {}, h('input', { type: 'radio', name: 'fx-miss', checked: state.keepMissing === v, onchange: () => { state.keepMissing = v; plan(); drawCheck(); } }), t))));
-    const save = h('button', { type: 'button', class: 'btn primary' }, 'Save fixtures');
+    // Nothing to save when no game is new or changed and no competition is going into a different group.
+    const gg = (store.org && store.org.gradeGroups) || {};
+    const pickOf = c => state.compGroups[c];
+    const regroup = groups.length > 0 && (comps.some(c => pickOf(c.name) === NEW)
+      || pl.games.some(g => comps.some(c => c.name === g.comp) && pickOf(g.comp) && gg[g.grade] !== pickOf(g.comp)));
+    const nothingToSave = nothing && !regroup;
+    const save = h('button', { type: 'button', class: 'btn primary', disabled: nothingToSave }, nothingToSave ? 'Nothing to save' : 'Save fixtures');
     save.onclick = busy(save, async () => {
       const made = groups.length ? newGroupsFor(comps) : { compGroups: null, newGroups: [] };
       if (!made) return;
-      const gg = (store.org && store.org.gradeGroups) || {};
-      const regroup = made.newGroups.length || (made.compGroups && pl.games.some(g => made.compGroups[g.comp] && gg[g.grade] !== made.compGroups[g.comp]));
-      if (nothing && !regroup) { p.close(); toast('Nothing to change: everything in this file is already here', 'ok'); return; }
       await saveUpload(store, state.plan, { season: state.season, compGroups: made.compGroups, newGroups: made.newGroups, today });
       p.close();
       const n = pl.added.length + pl.replaced.length;
@@ -311,17 +314,16 @@ export function openUploadFixtures({ store, onSaved }) {
       if (onSaved) await onSaved();
     });
     setChildren(body,
-      h('p', { class: 'fx-file' }, FX_ICONS.file(), h('span', {}, h('b', {}, state.file), ` · ${plural(pl.upcoming, 'upcoming game')}${state.season.name ? ` · ${state.season.name}` : ''}`),
+      h('p', { class: 'fx-file' }, FX_ICONS.file(), h('span', {}, h('b', {}, state.file), state.season.name ? ` · ${state.season.name}` : ''),
         h('button', { type: 'button', class: 'link', onclick: () => { state.report = null; drawPick(); } }, 'Choose another file')),
       !state.season.same && state.existing.length === 0 && h('p', { class: 'notice' }, `This starts a new season, ${state.season.name}.`),
       h('div', { class: 'fx-tiles' },
-        tile(pl.upcoming, 'Upcoming Games', 'new', fresh && fresh < pl.upcoming ? `${fresh} new` : ''),
+        tile(fresh, 'New Upcoming Games', 'new'),
         tile(pl.changed.length, 'Changed', 'chg'), tile(pl.missing.length, 'Not in This File', 'miss')),
       comps.length > 0 && h('section', { class: 'fx-sec' },
         h('h3', {}, 'Competitions and Groups'),
         groups.length
-          ? [h('p', { class: 'muted small' }, 'Each PlayHQ competition goes into one of your groups, or a new one.'),
-            h('div', { class: 'fx-comps' }, comps.map(c => compRow(c, groups))) ]
+          ? h('div', { class: 'fx-comps' }, comps.map(c => compRow(c, groups)))
           : h('p', { class: 'muted small' }, 'Your groups are set up from these competitions: ', comps.map(c => c.name).join(', '), '. You can rename or regroup them in Settings.')),
       h('section', { class: 'fx-sec' },
         h('h3', {}, 'What Changes'),

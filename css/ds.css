@@ -886,7 +886,6 @@ dialog.fx-add-pop { width: min(52rem, calc(100vw - 2rem)); }
 .fx-tile { border-radius: var(--su-radius); padding: var(--su-space-3); display: flex; flex-direction: column; }
 .fx-tile strong { font-size: 1.5rem; font-weight: var(--su-weight-heavy); line-height: 1.1; }
 .fx-tile span { font-size: var(--su-text-xs); font-weight: var(--su-weight-semibold); }
-.fx-tile small { font-size: var(--su-text-xs); opacity: .8; }
 .fx-tile.new { background: var(--su-mint-50); color: var(--su-mint-ink); } .fx-tile.chg { background: var(--su-info-50); color: var(--su-info); }
 .fx-tile.miss { background: var(--su-warn-50); color: var(--su-warn); }
 .fx-sec h3 { margin: 0 0 6px; color: var(--su-blue-deep); font-size: var(--su-text-base); }
