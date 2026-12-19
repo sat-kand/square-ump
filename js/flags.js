@@ -2,7 +2,9 @@
 // an app-wide flag has one switch for the whole app, feature_flags.enabled_by_default, and ignores any
 // per-association setting. The platform owner flips it with:
 //   update feature_flags set enabled_by_default = true where key = 'meetings';   (false to switch it off)
-export const APP_WIDE = new Set(['meetings']);
+// 'playhq' is app-wide too, and off until PlayHQ lets associations have an API key: with it off nothing in the app
+// connects to or syncs from PlayHQ (Settings › Fixtures is hidden), and every association adds fixtures by upload or by hand.
+export const APP_WIDE = new Set(['meetings', 'playhq']);
 
 // defaults: [{ key, enabled_by_default }], own: one association's [{ key, enabled }] → { key: on }
 export const mergeFlags = (defaults, own) => Object.fromEntries([

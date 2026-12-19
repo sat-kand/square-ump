@@ -5,7 +5,7 @@ import { h, toast, busy, copyText, setChildren, todayLocal, ask, popup, pageHead
 import { syncFixtures } from './rounds.js';
 import { regroupStored } from './own-fixtures.js';
 import { fixturesSection, fixturesSummary } from './views-fixtures.js';
-import { fixtureApi, fetchSeasons, fetchCompetitions, syncsFromPlayhq } from './fixtures.js';
+import { fixtureApi, fetchSeasons, fetchCompetitions, syncsFromPlayhq, playhqOn } from './fixtures.js';
 import { playerUmpireAllowed } from './player-umpire.js';
 import { emailKey, joinSettings, JOIN_FIELDS, JOIN_LEVELS, QUESTION_TYPES, customQuestions, COMPS, DEFAULT_GROUPS, guessGroup, groupKeyOf, suggestGroupName, suggestGroups, compareGrades, gradeShort } from './logic.js';
 import { applyOrg } from './org-setup.js';
@@ -472,7 +472,7 @@ export async function viewOrgSettings(ctx, section) {
     const admins = officers.map(o => o.email);
     const link = joinLink(org.id);
     const full = isFullAdmin(S);
-    const list = SECTIONS.filter(x => (x.key !== 'player-umpires' || playerUmpireAllowed(org)) && (full || (x.key === 'match-reports' && can(S, 'reports'))));
+    const list = SECTIONS.filter(x => (x.key !== 'player-umpires' || playerUmpireAllowed(org)) && (x.key !== 'fixtures' || playhqOn(org)) && (full || (x.key === 'match-reports' && can(S, 'reports'))));
     const cur = list.find(x => x.key === section) || list[0];
     const types = membershipTypes(org), join = joinSettings(org), pu = org.playerUmpire || {};
     const nGroups = Array.isArray(org.groups) ? org.groups.length : 0;

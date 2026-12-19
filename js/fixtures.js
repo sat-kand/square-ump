@@ -2,9 +2,11 @@
 
 import { sectionKey } from './logic.js';
 
+// The app-wide 'playhq' feature flag (see flags.js). Off, PlayHQ is not used anywhere: no connecting, no syncing.
+export const playhqOn = org => !!(org && org.flags && org.flags.playhq);
 // Where an association's fixtures come from: its own choice in Settings › Fixtures, else PlayHQ when its own key is connected.
-// Without a key of its own PlayHQ is never used.
-export const fixtureSource = org => (org && org.fixtureSource) || (org && org.playhqLinked ? 'playhq' : 'manual');
+// Without a key of its own, or with the feature off, PlayHQ is never used.
+export const fixtureSource = org => !playhqOn(org) ? 'manual' : (org.fixtureSource || (org.playhqLinked ? 'playhq' : 'manual'));
 // Whether this association's fixtures are fetched from PlayHQ (on Allocate, and when grades move in Settings).
 export const syncsFromPlayhq = store => !!(store && store.playhq && store.org && fixtureSource(store.org) === 'playhq'
   && store.org.playhqLinked);

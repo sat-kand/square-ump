@@ -1,7 +1,7 @@
 // Fixtures an association brings in itself: PlayHQ's fixture report uploaded on Allocate, and games added by hand.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gamesFromReport, fixtureSource, syncsFromPlayhq, mergeFixtures } from '../js/fixtures.js';
+import { gamesFromReport, fixtureSource, syncsFromPlayhq, playhqOn, mergeFixtures } from '../js/fixtures.js';
 import { planUpload, uploadSeason, seasonIdOf, gamesFromSections, seasonGames, roundName } from '../js/own-fixtures.js';
 
 // The columns of PlayHQ's Advanced Fixture Report, with made-up clubs.
@@ -41,15 +41,26 @@ test('PlayHQ report: a different file is refused clearly, a bad date is reported
 });
 
 test('where fixtures come from', () => {
-  assert.equal(fixtureSource({ playhqOrgId: 'x' }), 'manual');                          // an organisation ID alone is not a connection
-  assert.equal(fixtureSource({ playhqLinked: true }), 'playhq');
-  assert.equal(fixtureSource({}), 'manual');
-  assert.equal(fixtureSource({ playhqLinked: true, fixtureSource: 'manual' }), 'manual');
+  const on = { playhq: true };                                                           // the app-wide 'playhq' flag
+  assert.equal(fixtureSource({ flags: on, playhqOrgId: 'x' }), 'manual');                // an organisation ID alone is not a connection
+  assert.equal(fixtureSource({ flags: on, playhqLinked: true }), 'playhq');
+  assert.equal(fixtureSource({ flags: on }), 'manual');
+  assert.equal(fixtureSource({ flags: on, playhqLinked: true, fixtureSource: 'manual' }), 'manual');
   const playhq = async () => ({});
-  assert.equal(syncsFromPlayhq({ playhq, org: { playhqLinked: true } }), true);
-  assert.equal(syncsFromPlayhq({ playhq, org: { playhqLinked: true, fixtureSource: 'manual' } }), false);
-  assert.equal(syncsFromPlayhq({ playhq, org: { fixtureSource: 'playhq' } }), false);   // chosen, but not connected yet
-  assert.equal(syncsFromPlayhq({ org: { playhqLinked: true } }), false);                 // the demo has no PlayHQ
+  assert.equal(syncsFromPlayhq({ playhq, org: { flags: on, playhqLinked: true } }), true);
+  assert.equal(syncsFromPlayhq({ playhq, org: { flags: on, playhqLinked: true, fixtureSource: 'manual' } }), false);
+  assert.equal(syncsFromPlayhq({ playhq, org: { flags: on, fixtureSource: 'playhq' } }), false);   // chosen, but not connected yet
+  assert.equal(syncsFromPlayhq({ org: { flags: on, playhqLinked: true } }), false);                 // the demo has no PlayHQ
+});
+
+test('with the app-wide PlayHQ flag off, PlayHQ is never used, whatever an association has', () => {
+  const playhq = async () => ({});
+  for (const flags of [undefined, {}, { playhq: false }]) {
+    assert.equal(playhqOn({ flags }), false);
+    assert.equal(fixtureSource({ flags, playhqLinked: true, fixtureSource: 'playhq' }), 'manual');
+    assert.equal(syncsFromPlayhq({ playhq, org: { flags, playhqLinked: true, fixtureSource: 'playhq' } }), false);
+  }
+  assert.equal(playhqOn({ flags: { playhq: true } }), true);
 });
 
 test('an upload goes into the season PlayHQ named the same way', () => {
