@@ -495,7 +495,7 @@ export async function openAddGames({ store, onSaved, group = null }) {
         };
         return h('div', { class: 'fx-game' }, h('span', { class: 'fx-n' }, narrow() ? `Game ${j + 1}` : String(j + 1)),
           cell('home', 'Home Team'), cell('away', 'Away Team'), cell('ground', 'Ground'),
-          s.games.length > 1 && (filled(x) || j < s.games.length - 1) ? h('button', { type: 'button', class: 'fx-icon-btn', 'aria-label': `Remove game ${j + 1}`, onclick: () => { s.games.splice(j, 1); state.miss = new Set(); draw(); } }, FX_ICONS.x()) : h('span'));
+          s.games.length > 1 ? h('button', { type: 'button', class: 'fx-icon-btn', 'aria-label': `Remove game ${j + 1}`, onclick: () => { s.games.splice(j, 1); state.miss = new Set(); draw(); } }, FX_ICONS.x()) : h('span'));
       }),
       h('button', { type: 'button', class: 'link fx-add-row', onclick: () => { s.games.push(blankGame()); draw(); } }, FX_ICONS.plus(), ` Add ${s.grade.trim() ? `a ${s.grade.trim()}` : 'a'} game`));
     return h('section', { class: 'fx-grade' + (i === state.sections.length - 1 && i > 0 ? ' fx-grade-new' : ''), 'aria-label': label, 'data-sec': String(i) },
@@ -531,10 +531,8 @@ export async function openAddGames({ store, onSaved, group = null }) {
     // Everything that is still needed is marked at once, not one box at a time.
     const miss = new Set(); let msg = '';
     const secs = [];
-    const anyGames = state.sections.some(s => s.games.some(filled));
     for (const [i, s] of state.sections.entries()) {
       const games = s.games.filter(filled).map(x => ({ home: x.home.trim(), away: x.away.trim(), ground: x.ground.trim() }));
-      if (!games.length && (anyGames || i > 0)) continue;           // with nothing typed anywhere, the first grade's boxes are all marked
       const grade = tidy(s.grade);
       if (!grade) miss.add(`${i}|grade`);
       else if (group && (org.gradeGroups || {})[grade] && org.gradeGroups[grade] !== group) { miss.add(`${i}|grade`); msg = `${grade} belongs to another group. Add it from that group's board.`; }
@@ -544,11 +542,10 @@ export async function openAddGames({ store, onSaved, group = null }) {
       if (!s.time) miss.add(`${i}|time`);
       if (s.twoDay && (!s.day2 || s.day2 <= s.day1)) { miss.add(`${i}|day2`); if (s.day2) msg = 'Day 2 must be after day 1.'; }
       s.games.forEach((x, j) => { if (filled(x)) { if (!x.home.trim()) miss.add(`${i}|g${j}home`); if (!x.away.trim()) miss.add(`${i}|g${j}away`); if (!x.ground.trim()) miss.add(`${i}|g${j}ground`); } });
-      if (!games.length) continue;
+      if (!games.length) { miss.add(`${i}|g0home`); miss.add(`${i}|g0away`); miss.add(`${i}|g0ground`); continue; }   // a grade needs a game, or to be removed
       const known = knownGrades.find(g => sameName(g, grade));
       secs.push({ group: s.group, grade: known || grade, round: tidy(s.round), twoDay: s.twoDay, day1: s.day1, day2: s.day2, time: s.time, games });
     }
-    if (!secs.length) { miss.add('0|g0home'); miss.add('0|g0away'); miss.add('0|g0ground'); }
     if (needSeason && !state.season.trim()) { msg = msg || 'Name the new season, e.g. Summer 2027/28'; }
     if (miss.size) {
       state.miss = miss;
