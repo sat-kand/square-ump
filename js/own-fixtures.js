@@ -14,12 +14,18 @@ const norm = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
 const sameTeamsDay = (a, b) => norm(a.home.name) === norm(b.home.name) && norm(a.away.name) === norm(b.away.name) && a.days[0].date === b.days[0].date;
 const sameGame = (a, b) => norm(a.grade) === norm(b.grade) && sameTeamsDay(a, b);
 
-// A game added by hand and the file's copy of it: the same teams on the same day. When the grade or round is
-// named differently, they only meet if the officer accepted the file's name (skipNames holds the ones kept as typed).
+// A round as PlayHQ names it: 8, Round-8, R8, rd 8 and Round 8 are all "Round 8". Finals and other names keep their words.
+export function roundName(name) {
+  const t = String(name || '').trim().replace(/\s+/g, ' ');
+  const m = /^(?:r(?:ou?nd)?|rd)?[\s.\-_#]*(\d+)$/i.exec(t);
+  return m ? `Round ${+m[1]}` : t;
+}
+
+// A game added by hand and the file's copy of it: the same teams on the same day, whatever the round is called. When the
+// grade is named differently, they only meet if the officer accepted the file's name (skipNames holds the ones kept as typed).
 export const nameKey = (kind, name) => `${kind}:${norm(name)}`;
 const sameButNames = (m, f, skip) => sameTeamsDay(m, f)
-  && (norm(m.grade) === norm(f.grade) || !skip.has(nameKey('g', m.grade)))
-  && (norm(m.roundName) === norm(f.roundName) || !skip.has(nameKey('r', m.roundName)));
+  && (norm(m.grade) === norm(f.grade) || !skip.has(nameKey('g', m.grade)));
 
 // The season's games as stored, each with the round it is in (round ids), from one read.
 export async function seasonGames(store, seasonId) {
@@ -51,7 +57,7 @@ export function planUpload(report, existing, today, { keepMissing = true, skipNa
   const added = [], changed = [], replaced = [], replacedIds = new Set();
   const upcomingByComp = {};
   const nameMatches = [];                                                  // hand names the file spells differently
-  const noteName = (kind, from, to) => { if (norm(from) !== norm(to) && !nameMatches.some(x => x.kind === kind && norm(x.from) === norm(from) && x.to === to)) nameMatches.push({ kind, from, to, skipped: skipNames.has(nameKey(kind === 'grade' ? 'g' : 'r', from)) }); };
+  const noteName = (from, to) => { if (norm(from) !== norm(to) && !nameMatches.some(x => norm(x.from) === norm(from) && x.to === to)) nameMatches.push({ kind: 'grade', from, to, skipped: skipNames.has(nameKey('g', from)) }); };
   const games = report.games.map(f => {
     const old = byId.get(f.id);
     if (lastDay(f) < today) return old ? { ...f, address: old.address || f.address, lat: old.lat ?? f.lat, lng: old.lng ?? f.lng } : f;
@@ -62,7 +68,7 @@ export function planUpload(report, existing, today, { keepMissing = true, skipNa
       if (notes.length) changed.push({ game: g, notes });
       return g;
     }
-    for (const m of handMade) if (!replacedIds.has(m.id) && sameTeamsDay(m, f)) { noteName('grade', m.grade, f.grade); noteName('round', m.roundName, f.roundName); }
+    for (const m of handMade) if (!replacedIds.has(m.id) && sameTeamsDay(m, f)) noteName(m.grade, f.grade);
     const mine = handMade.find(m => !replacedIds.has(m.id) && sameButNames(m, f, skipNames));
     if (mine) {
       replacedIds.add(mine.id); replaced.push({ game: f, was: mine });
@@ -147,7 +153,7 @@ export function gamesFromSections(sections, org) {
     const dates = [s.day1, ...(s.twoDay && s.day2 ? [s.day2] : [])];
     for (const x of s.games) {
       out.push({
-        id: handId(), manual: true, comp: ((org && org.gradeComps) || {})[s.grade] || label(s.group), grade: s.grade, roundName: s.round,
+        id: handId(), manual: true, comp: ((org && org.gradeComps) || {})[s.grade] || label(s.group), grade: s.grade, roundName: roundName(s.round),
         matchType: s.twoDay ? 'Two Day' : 'One Day', status: 'UPCOMING',
         days: dates.map((date, i) => ({ day: i + 1, date, time: s.time || '' })),
         home: { name: x.home, org: '' }, away: { name: x.away, org: '' }, ground: x.ground || '', address: '', lat: null, lng: null,

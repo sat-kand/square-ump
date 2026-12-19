@@ -324,14 +324,14 @@ export function openUploadFixtures({ store, onSaved }) {
         tile(pl.changed.length, 'Changed', 'chg'), tile(pl.missing.length, 'Upcoming Games Not in This File', 'miss')),
       pl.nameMatches.length > 0 && h('section', { class: 'fx-sec' },
         h('h3', {}, 'Match Names'),
-        h('p', { class: 'muted small' }, 'Games you added by hand use names this file doesn’t. Match them so they join the file’s games instead of sitting beside them.'),
+        h('p', { class: 'muted small' }, 'Games you added by hand use grade names this file doesn’t. Match them so they join the file’s games instead of sitting beside them.'),
         h('div', { class: 'fx-names' }, pl.nameMatches.map(m => {
-          const key = nameKey(m.kind === 'grade' ? 'g' : 'r', m.from);
-          const pick = h('select', { 'aria-label': `${m.kind === 'grade' ? 'Grade' : 'Round'} ${m.from}`, onchange: e => {
+          const key = nameKey('g', m.from);
+          const pick = h('select', { 'aria-label': `Grade ${m.from}`, onchange: e => {
             if (e.target.value === 'mine') state.skipNames.add(key); else state.skipNames.delete(key);
             plan(); drawCheck();
           } }, h('option', { value: 'file', selected: !m.skipped }, m.to), h('option', { value: 'mine', selected: m.skipped }, `Keep ${m.from}`));
-          return h('div', { class: 'fx-name' }, h('span', {}, m.kind === 'grade' ? 'Grade ' : 'Round ', h('b', {}, m.from)), FX_ICONS.arrow(), pick);
+          return h('div', { class: 'fx-name' }, h('span', {}, 'Grade ', h('b', {}, m.from)), FX_ICONS.arrow(), pick);
         }))),
       comps.length > 0 && h('section', { class: 'fx-sec' },
         h('h3', {}, 'Competitions and Groups'),
@@ -434,7 +434,7 @@ export async function openAddGames({ store, onSaved, group = null }) {
 
     // Group: chosen on Allocate, shown (not changeable) on a group's board.
     const groupBox = group
-      ? h('input', { value: groupLabel(s.group), disabled: true, 'aria-label': 'Group', class: 'fx-locked' })
+      ? h('span', { class: 'fx-group-name' }, groupLabel(s.group))
       : (() => {
         const sel = h('select', { class: changedCls(s, 'group').trim() || null }, COMPS.map(c => h('option', { value: c.key, selected: c.key === s.group }, c.label)));
         sel.onchange = () => {
@@ -509,7 +509,7 @@ export async function openAddGames({ store, onSaved, group = null }) {
             if (j === s.games.length - 1 && filled(x)) { s.games.push(blankGame()); draw(); const again = body.querySelectorAll(`[data-sec="${i}"] .fx-game`)[j]; if (again) { const f = again.querySelectorAll('input')[['home', 'away', 'ground'].indexOf(k)]; f.focus(); f.setSelectionRange(f.value.length, f.value.length); } return; }
             drawFoot();
           };
-          if (k !== 'ground') mark(el, i, `g${j}${k}`);
+          mark(el, i, `g${j}${k}`);
           return h('label', { class: 'fx-cell' }, h('span', { class: 'fx-cell-label' }, ph), el);
         };
         return h('div', { class: 'fx-game' }, h('span', { class: 'fx-n' }, narrow() ? `Game ${j + 1}` : String(j + 1)),
@@ -562,12 +562,12 @@ export async function openAddGames({ store, onSaved, group = null }) {
       else if (s.day1 < today) { miss.add(`${i}|day1`); msg = 'Games can only be added for today or later.'; }
       if (!s.time) miss.add(`${i}|time`);
       if (s.twoDay && (!s.day2 || s.day2 <= s.day1)) { miss.add(`${i}|day2`); if (s.day2) msg = 'Day 2 must be after day 1.'; }
-      s.games.forEach((x, j) => { if (filled(x)) { if (!x.home.trim()) miss.add(`${i}|g${j}home`); if (!x.away.trim()) miss.add(`${i}|g${j}away`); } });
+      s.games.forEach((x, j) => { if (filled(x)) { if (!x.home.trim()) miss.add(`${i}|g${j}home`); if (!x.away.trim()) miss.add(`${i}|g${j}away`); if (!x.ground.trim()) miss.add(`${i}|g${j}ground`); } });
       if (!games.length) continue;
       const known = knownGrades.find(g => sameName(g, grade));
       secs.push({ group: s.group, grade: known || grade, round: tidy(s.round), twoDay: s.twoDay, day1: s.day1, day2: s.day2, time: s.time, games });
     }
-    if (!secs.length) { miss.add('0|g0home'); miss.add('0|g0away'); }
+    if (!secs.length) { miss.add('0|g0home'); miss.add('0|g0away'); miss.add('0|g0ground'); }
     if (needSeason && !state.season.trim()) { msg = msg || 'Name the new season, e.g. Summer 2027/28'; }
     if (miss.size) {
       state.miss = miss;

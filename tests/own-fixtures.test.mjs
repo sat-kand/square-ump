@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gamesFromReport, fixtureSource, syncsFromPlayhq, mergeFixtures } from '../js/fixtures.js';
-import { planUpload, uploadSeason, seasonIdOf, gamesFromSections, seasonGames } from '../js/own-fixtures.js';
+import { planUpload, uploadSeason, seasonIdOf, gamesFromSections, seasonGames, roundName } from '../js/own-fixtures.js';
 
 // The columns of PlayHQ's Advanced Fixture Report, with made-up clubs.
 const HEAD = '"Game Date","Game Type","Grade","Round","Game Status","Venue","Playing Surface","Time","Toss Winner","Elected To","Home Team","Home Team Score","Away Team","Away Team Score","Bye","Competition","Season","Game Code","Game ID"';
@@ -137,9 +137,12 @@ test('a game added by hand with another grade or round name meets the file’s c
   const report = gamesFromReport(REPORT);
   const hand = (grade, round) => ({ ...gamesFromSections([{ group: 'senior', grade, round, twoDay: false, day1: '2027-01-09', day2: '', time: '13:30', games: [{ home: 'Cedar Vale', away: 'Wattle Park', ground: '' }] }], {})[0], id: 'hand-1', roundId: 'r1' });
   const mine = hand('Senior B-01', 'R8');
+  assert.deepEqual(['8', 'Round-8', 'R8', 'r 8', 'rd8', 'Round 8', ' round  08 '].map(roundName), Array(7).fill('Round 8'));
+  assert.deepEqual(['Semi Finals', 'Grand Final'].map(roundName), ['Semi Finals', 'Grand Final']);
+  assert.equal(hand('X', 'R8').roundName, 'Round 8');
   const plain = planUpload(report, [mine], '2026-12-19');
   assert.equal(plain.replaced.length, 1, 'the same teams on the same day are the same game');
-  assert.deepEqual(plain.nameMatches.map(m => [m.kind, m.from, m.to]), [['grade', 'Senior B-01', 'Senior B01'], ['round', 'R8', 'Round 8']]);
+  assert.deepEqual(plain.nameMatches.map(m => [m.kind, m.from, m.to]), [['grade', 'Senior B-01', 'Senior B01']]);
   const kept = planUpload(report, [hand('Under 14', 'Round 8')], '2026-12-19', { skipNames: new Set(['g:under 14']) });
   assert.equal(kept.replaced.length, 0, 'kept as typed: the hand game stays beside the file’s');
   assert.equal(kept.nameMatches[0].skipped, true);

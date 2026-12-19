@@ -963,7 +963,7 @@ dialog.modal .fx-diff, dialog.modal .fx-seg.fx-diff { border-color: var(--su-blu
 .fx-file span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 /* Add games: group shown not chosen, round stepper, grade suggestion, boxes still needed after Add games */
-.fx-locked { background: var(--su-surface-2, #F3F6FB); color: var(--su-ink-2); cursor: default; opacity: 1; -webkit-text-fill-color: var(--su-ink-2); }
+.fx-group-name { display: flex; align-items: center; height: var(--su-control-h); font-weight: var(--su-weight-semibold); font-size: var(--su-text-base, 1rem); color: var(--su-ink); }
 .fx-roundbox { display: flex; align-items: center; gap: var(--su-space-2); height: var(--su-control-h); box-sizing: border-box; border-radius: var(--su-radius); }
 .fx-roundval { flex: 1; height: 100%; display: flex; align-items: center; justify-content: center; border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); background: var(--su-surface); font-weight: var(--su-weight-heavy); box-sizing: border-box; min-width: 0; }
 .fx-step { flex: none; width: var(--su-control-h); height: 100%; border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); background: var(--su-surface); font: inherit; font-size: 1.1rem; font-weight: var(--su-weight-semibold); cursor: pointer; }
