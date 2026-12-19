@@ -1018,7 +1018,9 @@ export async function viewSeasonAvailability(ctx) {
     return h('div', { class: 'avail-page su-redesign' }, pageBanner({ title: 'Availabilities', photo: 'availabilities', focus: AVAIL_FOCUS }),
       h('div', { class: 'su-empty empty-dates' },
         h('h2', {}, 'No dates yet'),
-        h('p', {}, 'When PlayHQ publishes the fixtures, their dates show here on their own. To get availability sooner, add the dates you know now.'),
+        h('p', {}, syncsFromPlayhq(store)
+          ? 'When PlayHQ publishes the fixtures, their dates show here on their own. To get availability sooner, add the dates you know now.'
+          : 'To get availability from umpires, add the competition dates now.'),
         h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: () => openAddDates({ store, season, newSeason: true, onSaved: again }) }, 'Add dates')));
   }
   const seasonId = season.id || 'manual';
