@@ -6,7 +6,7 @@ import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
 import { logo } from './brand.js';
 import { agreeLine } from './legal.js';
-import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead, emptyState } from './ui.js';
 import { recordWithdrawal } from './withdrawals.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
@@ -953,12 +953,11 @@ async function appointmentsPage(ctx, host) {
   if (!inOne && store.listStandings) {
     try { inOne = (await store.listStandings(S.user.email)).some(st => st.u && membershipOf(st.u) === 'member'); } catch { /* keep the first answer */ }
   }
-  const empty = h('section', { class: 'card appts-empty' },
-    h('h2', {}, 'No Appointments Yet'),
-    inOne ? [h('p', { class: 'muted' }, 'When your association publishes a round with you in it, your games show here, with the ground and the time.'),
-      h('a', { class: 'btn primary', href: '/my' }, 'Give Availability')]
-      : [h('p', { class: 'muted' }, 'You are not a member of an association yet. Once one approves you, the games they give you show here.'),
-        h('a', { class: 'btn primary', href: '/my' }, 'See Associations')]);
+  const empty = inOne
+    ? emptyState('No Appointments Yet', 'When your association publishes a round with you in it, your games show here, with the ground and the time.',
+      h('a', { class: 'btn su-btn su-btn-primary', href: '/my' }, 'Give availability'))
+    : emptyState('No Appointments Yet', 'You are not a member of an association yet. Once one approves you, the games they give you show here.',
+      h('a', { class: 'btn su-btn su-btn-primary', href: '/my' }, 'See associations'));
   host.after = n => { empty.hidden = n > 0; };
   try { await otherOrgCards(ctx, S.user.email, todayLocal(), host); } catch (e) { console.warn('appointments in other associations', e); }   // their games there too; the cards stay on My Availability
   host.render();

@@ -256,8 +256,13 @@ button.su-tab { background: none; border-top: 0; border-left: 0; border-right: 0
 .su-section-head .muted { font-size: var(--su-text-md); color: var(--su-muted); }
 
 /* ---------- Empty and loading states ---------- */
-.su-empty { display: flex; align-items: center; gap: var(--su-space-3); padding: var(--su-space-5); background: var(--su-surface); border: 1px dashed var(--su-line-strong); border-radius: var(--su-radius-lg); color: var(--su-muted); font-size: var(--su-text-md); }
+.su-empty { display: flex; align-items: center; gap: var(--su-space-3); padding: var(--su-space-6); background: var(--su-surface); border: 1px dashed var(--su-line-strong); border-radius: var(--su-radius-lg); color: var(--su-muted); font-size: var(--su-text-md); }
 .su-empty svg { width: 20px; height: 20px; flex: none; color: var(--su-blue); }
+/* The empty state every page uses (emptyState in ui.js): a heading, a line or two, and sometimes a button. */
+.su-empty-stack { display: block; margin-top: var(--su-space-5); }
+.su-empty-stack h2 { margin: 0 0 var(--su-space-2); color: var(--su-blue-deep); font-size: var(--su-text-lg); }
+.su-empty-stack p { margin: 0 0 var(--su-space-4); font-size: var(--su-text-md); color: var(--su-muted); }
+.su-empty-stack > :last-child { margin-bottom: 0; }
 
 /* ---------- Allocate (redesigned page) ---------- */
 .alloc-home.su-redesign { gap: var(--su-space-4); }
@@ -343,9 +348,6 @@ button.su-tab { background: none; border-top: 0; border-left: 0; border-right: 0
 .avail-page.su-redesign .season-grid td.av.no .avbtn { background: #FDE8E8; color: #D92D20; }
 .avail-page.su-redesign .season-grid .avbtn:hover { outline: 2px solid var(--su-blue-100); }
 .avail-page.su-redesign .season-grid .avbtn:focus-visible { outline: none; box-shadow: var(--su-focus); }
-.avail-page.su-redesign .su-empty { display: block; margin-top: var(--su-space-5); padding: var(--su-space-6); }
-.avail-page.su-redesign .su-empty h2 { margin: 0 0 var(--su-space-2); color: var(--su-blue-deep); font-size: var(--su-text-lg); }
-.avail-page.su-redesign .su-empty p { margin: 0 0 var(--su-space-4); }
 @media (max-width: 640px) { .su-search-wrap { flex: 1 1 5rem; } }
 
 /* ---------- Match Reports ---------- */
@@ -393,9 +395,6 @@ a.menu-item { display: block; color: var(--su-ink); text-decoration: none; }
 .reports-page.su-redesign .rep-table .stick { box-shadow: inset -1px 0 0 var(--su-line); }
 /* Notes and the empty state. */
 .reports-page.su-redesign .rep-off-note { margin: var(--su-space-4) 0 0; padding: var(--su-space-4) var(--su-space-5); }
-.reports-page.su-redesign .su-empty-card { margin-top: var(--su-space-5); padding: var(--su-space-6); }
-.reports-page.su-redesign .su-empty-card h2 { margin: 0 0 var(--su-space-2); color: var(--su-blue-deep); font-size: var(--su-text-lg); }
-.reports-page.su-redesign .su-empty-card p { margin: 0; }
 .reports-page.su-redesign .notice { margin: var(--su-space-4) 0 0; }
 /* Narrower screens: the week sits under the banner, the rest stays on it. Phones fold Email and Report Settings into More. */
 @media (max-width: 1199px) {

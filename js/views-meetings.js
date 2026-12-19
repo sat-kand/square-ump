@@ -4,7 +4,7 @@
 // the venue, or joining online through the app. No roll call; an admin changes a member's line only for exceptions.
 // The rules are in meetings.js; the database checks the same (supabase/migrations/0018_meetings.sql).
 
-import { h, setChildren, toast, busy, popup, ask, pageBanner, titleBar, sectionHead, isNetworkError } from './ui.js';
+import { h, setChildren, toast, busy, popup, ask, pageBanner, titleBar, sectionHead, isNetworkError, emptyState } from './ui.js';
 import { fmtDay } from './logic.js';
 import { nowIn, orgZone } from './reports.js';
 import { can } from './perms.js';
@@ -54,9 +54,8 @@ export async function viewMeetings(ctx) {
       tabs: h('div', { class: 'mem-bar' }, h('button', { type: 'button', class: 'btn su-btn su-btn-primary', onclick: () => meetingForm(ctx, null) }, 'New meeting')) }),
     ahead.length ? [sectionHead('Coming Up'), h('ul', { class: 'plain mt-list card' }, ahead.map(row))] : null,
     held.length ? [sectionHead('Held'), h('ul', { class: 'plain mt-list card' }, held.map(row))] : null,
-    !meetings.length ? h('section', { class: 'card appts-empty' }, h('h2', {}, 'No Meetings Yet'),
-      h('p', { class: 'muted' }, 'Call a meeting and your members see it on My Appointments. They check in by scanning the printed sheet at the venue, or by joining online through Square Ump.'),
-      h('button', { type: 'button', class: 'btn primary', onclick: () => meetingForm(ctx, null) }, 'New meeting')) : null);
+    !meetings.length ? emptyState('No Meetings Yet', 'Call a meeting and your members see it on My Appointments. They check in by scanning the printed sheet at the venue, or by joining online through Square Ump.',
+      h('button', { type: 'button', class: 'btn su-btn su-btn-primary', onclick: () => meetingForm(ctx, null) }, 'New meeting')) : null);
 }
 
 function notOn() {

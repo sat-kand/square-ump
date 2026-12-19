@@ -2,7 +2,7 @@
 // questions (picked from the question bank or written by the admin), and the umpire's own report after a game.
 
 import { isFullAdmin, can } from './perms.js';
-import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead } from './ui.js';
+import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead, emptyState } from './ui.js';
 import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName } from './logic.js';
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
@@ -73,8 +73,8 @@ export async function viewReports(ctx) {
     weeks = weeks.filter(w => has.has(w));
   }
   if (!weeks.length) {
-    return h('div', { class: 'reports-page su-redesign' }, pageBanner({ title: 'Match Reports', photo: 'match-reports', focus: REP_FOCUS }), offNote, h('section', { class: 'card su-empty-card' }, h('h2', {}, off ? 'No Reports Yet' : 'No Finished Games Yet'),
-      h('p', { class: 'muted' }, off ? 'Reports that umpires sent will show here, a week at a time.' : 'Reports show here, a week at a time, once a published round has been played.')));
+    return h('div', { class: 'reports-page su-redesign' }, pageBanner({ title: 'Match Reports', photo: 'match-reports', focus: REP_FOCUS }), offNote, emptyState(off ? 'No Reports Yet' : 'No Finished Games Yet',
+      off ? 'Reports that umpires sent will show here, a week at a time.' : 'Reports show here, a week at a time, once a published round has been played.'));
   }
   if (!weeks.includes(ui.week)) ui.week = weeks[0];
   const uBy = new Map(umpires.map(u => [String(u.pid), u]));

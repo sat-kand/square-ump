@@ -1,6 +1,6 @@
 // Screens for the appointments officer.
 
-import { h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, sectionHead } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, sectionHead, emptyState } from './ui.js';
 import { ICONS, isAppMode } from './app-shell.js';
 import {
   fmtDay, fmtRange, newSinceSaved, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
@@ -245,9 +245,9 @@ export async function viewAdminHome(ctx) {
         h('div', { class: 'cards' }, weekTiles(set)))),
       // A group with nothing coming up has no tile; its tile appears once PlayHQ publishes its games. Only when no group
       // has any games at all does the page say so, so it is never left blank.
-      !shown.sets.length && h('div', { class: 'su-empty' }, ICONS.info(), state.syncing ? 'Loading fixtures…'
-        : syncsFromPlayhq(store) ? 'No upcoming games yet. They appear here once PlayHQ publishes them.'
-          : 'No upcoming games yet. Upload PlayHQ’s fixture report, or add games by hand.'),
+      !shown.sets.length && (state.syncing ? h('div', { class: 'su-empty' }, ICONS.info(), 'Loading fixtures…')
+        : emptyState('No Upcoming Games Yet', syncsFromPlayhq(store) ? 'They appear here once PlayHQ publishes them.'
+          : 'Upload PlayHQ’s fixture report, or add games by hand.')),
       shown.hasMore && h('div', { class: 'load-more' }, h('button', { class: 'su-btn su-btn-secondary', type: 'button', onclick: () => { state.more = ++homeWeeks.more; draw(); } }, 'Load next week')));
   }
 
@@ -341,8 +341,7 @@ export async function viewPastAllocations(ctx) {
         h('span', { class: 'past-go', 'aria-hidden': 'true' }, ICONS.chevron()))); };
     setChildren(body,
       past.length ? h('div', { class: 'past-tools' }, seasons.length > 1 ? pick : h('strong', { class: 'past-one-season' }, seasons[0].name), filterButton(nOn, openFilter)) : null,
-      h('section', { class: 'card past-rounds' },
-        !past.length && h('p', { class: 'muted past-empty' }, 'Nothing here yet. A round moves here once its last day has passed, if it was published or had umpires allocated.'),
+      !past.length ? emptyState('No Past Allocations Yet', 'A round moves here once its last day has passed, if it was published or had umpires allocated.') : h('section', { class: 'card past-rounds' },
         past.length > 0 && !shown.length && h('div', { class: 'past-empty' }, h('p', { class: 'muted' }, 'No rounds match the filter.'),
           h('button', { type: 'button', class: 'btn small', onclick: () => { pastUi.comp = []; pastUi.round = []; draw(); } }, 'Clear filter')),
         months.map(({ m, rounds }) => [h('h3', { class: 'past-month' }, sameYear ? m.replace(/ \d{4}$/, '') : m),
@@ -1016,12 +1015,10 @@ export async function viewSeasonAvailability(ctx) {
   // dates, before PlayHQ has published even its first round.
   if (seasonIsOver(season, today)) {
     return h('div', { class: 'avail-page su-redesign' }, pageBanner({ title: 'Availabilities', photo: 'availabilities', focus: AVAIL_FOCUS }),
-      h('div', { class: 'su-empty empty-dates' },
-        h('h2', {}, 'No dates yet'),
-        h('p', {}, syncsFromPlayhq(store)
-          ? 'When PlayHQ publishes the fixtures, their dates show here on their own. To get availability sooner, add the dates you know now.'
-          : 'To get availability from umpires, add the competition dates now.'),
-        h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: () => openAddDates({ store, season, newSeason: true, onSaved: again }) }, 'Add dates')));
+      emptyState('No Dates Yet', syncsFromPlayhq(store)
+        ? 'When PlayHQ publishes the fixtures, their dates show here on their own. To get availability sooner, add the dates you know now.'
+        : 'To get availability from umpires, add the competition dates now.',
+      h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: () => openAddDates({ store, season, newSeason: true, onSaved: again }) }, 'Add dates')));
   }
   const seasonId = season.id || 'manual';
   const [umpires, availList] = await Promise.all([store.listUmpires(), store.listAvailability(seasonId)]);

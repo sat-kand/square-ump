@@ -258,6 +258,12 @@ export function keepBannerPhoto(from, to) {
   }
 }
 
+// Nothing to show yet: the one empty state every page uses. A dashed card with a heading, a line or two, and (if there is
+// something to do) a button. Heading in Title Case; the button is a normal primary button made by the page.
+export function emptyState(title, text, action) {
+  return h('section', { class: 'su-empty su-empty-stack' }, h('h2', {}, title), h('p', {}, text), action || null);
+}
+
 // A heading over a run of cards, as "This Week" on Allocate: the name, a grey note beside it, a line under.
 export function sectionHead(title, note, cls = '') {
   return h('div', { class: ('section-head ' + cls).trim() }, h('h2', {}, title), note ? h('span', { class: 'muted' }, note) : null);

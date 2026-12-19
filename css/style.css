@@ -1473,9 +1473,6 @@ dialog.add-dates-pop { width: min(46rem, calc(100vw - 2rem)); }
 .cal-day.phq { background: var(--royal); color: #fff; cursor: default; }
 .cal-day:disabled:not(.phq) { color: #A6AFBF; cursor: default; }
 .add-dates-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); }
-.empty-dates { display: flex; flex-direction: column; align-items: flex-start; gap: .6rem; }
-.empty-dates h2 { margin: 0; font-size: 1.1rem; }
-.empty-dates p { margin: 0; }
 .conflict-list { display: flex; flex-direction: column; }
 .conflict-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; padding: .6rem 0; border-top: 1px solid var(--line); }
 .conflict-row:first-child { border-top: 0; }
