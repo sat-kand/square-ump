@@ -822,7 +822,6 @@ details.import-card > summary { color: var(--su-blue-deep); font-weight: var(--s
 /* ---------- Fixtures: Settings › Fixtures, Upload fixtures and Add games ---------- */
 .fx-bar { display: inline-flex; gap: var(--su-space-2); margin-left: auto; flex-wrap: wrap; }
 .fx-bar .su-btn svg, .fx-add-grade svg, .fx-add-row svg { flex: none; }
-.chip.hand { margin-left: .4rem; background: var(--su-info-50); color: var(--su-info); font-weight: var(--su-weight-semibold); font-size: .7rem; vertical-align: middle; }
 .fx-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .01em; }
 /* Settings › Fixtures */
 .fx-card { display: flex; flex-direction: column; gap: var(--su-space-4); }

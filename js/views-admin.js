@@ -251,13 +251,7 @@ export async function viewAdminHome(ctx) {
       shown.hasMore && h('div', { class: 'load-more' }, h('button', { class: 'su-btn su-btn-secondary', type: 'button', onclick: () => { state.more = ++homeWeeks.more; draw(); } }, 'Load next week')));
   }
 
-  // Upload fixtures (when they don't come from PlayHQ) and Add games, beside the season.
-  function fixtureButtons() {
-    const after = async () => { await load(); draw(); };
-    return h('span', { class: 'fx-bar' },
-      h('button', { type: 'button', class: 'su-btn su-btn-secondary su-btn-sm', onclick: () => openAddGames({ store, onSaved: after }) }, FX_ICONS.plus(), 'Add games'),
-      !syncsFromPlayhq(store) && h('button', { type: 'button', class: 'su-btn su-btn-primary su-btn-sm', onclick: () => openUploadFixtures({ store, onSaved: after }) }, FX_ICONS.upload(), 'Upload fixtures'));
-  }
+  const fixtureButtons = () => fixtureBar(store, async () => { await load(); draw(); });
 
   async function sync() {
     if (state.syncing) return;
@@ -274,6 +268,13 @@ export async function viewAdminHome(ctx) {
   const pulled = !!S.pulledAt && Date.now() - S.pulledAt < 10000; S.pulledAt = 0;
   if (syncsFromPlayhq(store) && (needsSync(state.season, state.rounds, today, Date.now(), store.org) || (pulled && pullNeedsSync(state.season)))) sync();
   return wrap;
+}
+
+// Add games and (when fixtures don't come from PlayHQ) Upload fixtures: beside the season on Allocate, and on a group's board.
+function fixtureBar(store, after, cls = 'su-btn su-btn-secondary su-btn-sm', upCls = 'su-btn su-btn-primary su-btn-sm') {
+  return h('span', { class: 'fx-bar' },
+    h('button', { type: 'button', class: cls, onclick: () => openAddGames({ store, onSaved: after }) }, FX_ICONS.plus(), 'Add games'),
+    !syncsFromPlayhq(store) && h('button', { type: 'button', class: upCls, onclick: () => openUploadFixtures({ store, onSaved: after }) }, FX_ICONS.upload(), 'Upload fixtures'));
 }
 
 // Past allocations: finished rounds that were worked on (something allocated, or published), newest first.
@@ -707,8 +708,7 @@ export async function viewBoard(ctx, rid) {
     const n = slotCount(g);
     return h('tr', { class: (g.removed ? 'removed ' : '') + (gradeShort(g.grade).length > 3 ? 'long-grade ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
       h('td', { class: 'c-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
-      h('td', { class: 'c-fix' }, h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name,
-        g.manual && h('span', { class: 'chip hand', title: 'Added in Square Ump, not from PlayHQ' }, 'Added By Hand')),
+      h('td', { class: 'c-fix' }, h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name),
         g.puOnly && h('div', null, h('span', { class: 'chip pu', title: 'A player umpire chose this game, so it stays on the board even though its grade is not ticked' }, 'Player umpire game')),
         (g.changeNote || seenNotes.get(g.id)) && h('div', { class: 'change' }, '✎ ', g.changeNote || seenNotes.get(g.id), ' ',
           h('button', { class: 'link', type: 'button', onclick: guard(async () => { await dismissNote(g); draw(); }) }, 'dismiss'))),
@@ -883,7 +883,7 @@ export async function viewBoard(ctx, rid) {
     return [
       ...roundHead(B.round, rid, '', isFullAdmin(ctx.S)),
       h('div', { class: 'board-tools' },
-        h('div', { class: 'actions' }, gradesBtn, clearBtn),
+        h('div', { class: 'actions' }, gradesBtn, clearBtn, fixtureBar(store, async () => { await reloadFromCloud(); draw(); }, 'su-btn su-btn-secondary su-btn-sm', 'su-btn su-btn-secondary su-btn-sm')),
         // Two steps, one button at a time: with changes only on this device it is Save for review (other admins can then see them);
         // once they are saved it turns into Publish / Re-publish (umpires see them), or says when it was published.
         h('div', { class: 'publish' }, (unsaved() || (!B.round.published && !B.round.draftSavedAt) || (!mayPublish && pub.key !== 'live')) ? draftBtn : publishBtn, mayPublish && B.round.published && unpublishBtn,
