@@ -41,7 +41,7 @@ test('PlayHQ report: a different file is refused clearly, a bad date is reported
 });
 
 test('where fixtures come from', () => {
-  const on = { playhq: true };                                                           // the app-wide 'playhq' flag
+  const on = { playhq: true };                                                           // the 'playhq' flag
   assert.equal(fixtureSource({ flags: on, playhqOrgId: 'x' }), 'manual');                // an organisation ID alone is not a connection
   assert.equal(fixtureSource({ flags: on, playhqLinked: true }), 'playhq');
   assert.equal(fixtureSource({ flags: on }), 'manual');
@@ -53,7 +53,7 @@ test('where fixtures come from', () => {
   assert.equal(syncsFromPlayhq({ org: { flags: on, playhqLinked: true } }), false);                 // the demo has no PlayHQ
 });
 
-test('with the app-wide PlayHQ flag off, PlayHQ is never used, whatever an association has', () => {
+test('with the PlayHQ flag off, PlayHQ is never used, whatever an association has', () => {
   const playhq = async () => ({});
   for (const flags of [undefined, {}, { playhq: false }]) {
     assert.equal(playhqOn({ flags }), false);

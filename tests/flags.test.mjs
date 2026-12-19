@@ -16,8 +16,9 @@ test('Meetings is app-wide: an association setting cannot turn it on or off', ()
   assert.equal(mergeFlags(on, []).meetings, true);
 });
 
-test('PlayHQ is app-wide too: an association setting cannot turn it on', () => {
+test('PlayHQ is off for everyone, and the platform owner can turn it on for one association', () => {
   const d = [{ key: 'playhq', enabled_by_default: false }];
-  assert.equal(mergeFlags(d, [{ key: 'playhq', enabled: true }]).playhq, false);
-  assert.equal(mergeFlags([{ key: 'playhq', enabled_by_default: true }], [{ key: 'playhq', enabled: false }]).playhq, true);
+  assert.equal(mergeFlags(d, []).playhq, false);
+  assert.equal(mergeFlags(d, [{ key: 'playhq', enabled: true }]).playhq, true);
+  assert.equal(mergeFlags([{ key: 'playhq', enabled_by_default: true }], []).playhq, true);
 });

@@ -30,6 +30,7 @@ select a.id, a.name, (select count(*) from officers o where o.association_id = a
        (select count(*) from memberships m where m.association_id = a.id) as members
 from associations a where a.id = 'testassoc';
 
--- PlayHQ is switched off app-wide in production (migration 0022). Staging keeps it on so the end-to-end tests can still
--- cover connecting and syncing, against the faked PlayHQ function (e2e/support/fake-playhq.ts).
-update feature_flags set enabled_by_default = true where key = 'playhq';
+-- PlayHQ is off for every association (migration 0022), as in production. The test association has it on so the end-to-end
+-- tests can still cover connecting and syncing, against the faked PlayHQ function (e2e/support/fake-playhq.ts).
+update feature_flags set enabled_by_default = false where key = 'playhq';
+select platform_set_flag('testassoc', 'playhq', true);
