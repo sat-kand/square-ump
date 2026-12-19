@@ -271,10 +271,10 @@ export async function viewAdminHome(ctx) {
 }
 
 // Add games and (when fixtures don't come from PlayHQ) Upload fixtures: beside the season on Allocate, and on a group's board.
-function fixtureBar(store, after, cls = 'su-btn su-btn-secondary su-btn-sm', upCls = 'su-btn su-btn-primary su-btn-sm') {
+function fixtureBar(store, after, group = null) {
   return h('span', { class: 'fx-bar' },
-    h('button', { type: 'button', class: cls, onclick: () => openAddGames({ store, onSaved: after }) }, FX_ICONS.plus(), 'Add games'),
-    !syncsFromPlayhq(store) && h('button', { type: 'button', class: upCls, onclick: () => openUploadFixtures({ store, onSaved: after }) }, FX_ICONS.upload(), 'Upload fixtures'));
+    h('button', { type: 'button', class: 'su-btn su-btn-secondary su-btn-sm', onclick: () => openAddGames({ store, onSaved: after, group }) }, FX_ICONS.plus(), 'Add games'),
+    !syncsFromPlayhq(store) && h('button', { type: 'button', class: 'su-btn su-btn-primary su-btn-sm', onclick: () => openUploadFixtures({ store, onSaved: after }) }, FX_ICONS.upload(), 'Upload fixtures'));
 }
 
 // Past allocations: finished rounds that were worked on (something allocated, or published), newest first.
@@ -882,8 +882,10 @@ export async function viewBoard(ctx, rid) {
     const openOf = s => s.games.reduce((n, g) => n + (g.removed ? 0 : g.days.reduce((m, d) => m + allocFor(g, d.date).filter(a => !a).length, 0)), 0);
     return [
       ...roundHead(B.round, rid, '', isFullAdmin(ctx.S)),
+      h('div', { class: 'su-toolbar home-head' }, h('span', { class: 'su-toolbar-sub' }, B.round.season && B.round.season.name),
+        fixtureBar(store, async () => { await reloadFromCloud(); draw(); }, B.round.comp || (COMPS[0] || {}).key)),
       h('div', { class: 'board-tools' },
-        h('div', { class: 'actions' }, gradesBtn, clearBtn, fixtureBar(store, async () => { await reloadFromCloud(); draw(); }, 'su-btn su-btn-secondary su-btn-sm', 'su-btn su-btn-secondary su-btn-sm')),
+        h('div', { class: 'actions' }, gradesBtn, clearBtn),
         // Two steps, one button at a time: with changes only on this device it is Save for review (other admins can then see them);
         // once they are saved it turns into Publish / Re-publish (umpires see them), or says when it was published.
         h('div', { class: 'publish' }, (unsaved() || (!B.round.published && !B.round.draftSavedAt) || (!mayPublish && pub.key !== 'live')) ? draftBtn : publishBtn, mayPublish && B.round.published && unpublishBtn,

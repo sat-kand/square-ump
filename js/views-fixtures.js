@@ -241,6 +241,7 @@ export function openUploadFixtures({ store, onSaved }) {
 
   // One competition and the group its games go into: one of the association's groups, or a new one named here.
   const NEW = '__new';
+  const newByComp = name => [...state.plan.added, ...state.plan.replaced.map(r => r.game)].filter(g => g.comp === name).length;
   function compRow(c, groups) {
     const isNew = state.compGroups[c.name] === NEW;
     const name = h('input', { type: 'text', value: state.newNames[c.name] || '', maxlength: '40', autocomplete: 'off',
@@ -254,7 +255,7 @@ export function openUploadFixtures({ store, onSaved }) {
     groups.map(g => h('option', { value: g.key, selected: state.compGroups[c.name] === g.key }, g.name)),
     h('option', { value: NEW, selected: isNew }, '+ New group…'));
     return h('div', { class: 'fx-comp' },
-      h('span', {}, c.name, h('span', { class: 'muted' }, ` · ${plural(state.plan.upcomingByComp[c.name], 'upcoming game')}`)),
+      h('span', {}, c.name, h('span', { class: 'muted' }, ` · ${plural(newByComp(c.name), 'new upcoming game')}`)),
       h('div', { class: 'fx-comp-pick' }, pick, isNew && name));
   }
   // The groups to make for competitions given a new one (the same name twice is one group; an existing name is that group).
@@ -348,16 +349,17 @@ function guessGroupKey(name) {
 // Add games
 // ======================================================================================================
 
-export async function openAddGames({ store, onSaved }) {
+// `group`: the group of the board it is opened from. Games then go into that group only, and there is no second grade.
+export async function openAddGames({ store, onSaved, group = null }) {
   const today = todayLocal();
   const org = store.org || {};
   const stored = store.getSeason ? await store.getSeason().catch(() => null) : null;
   const needSeason = seasonIsOver(stored, today);
-  const knownGrades = Object.keys(org.gradeGroups || {}).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const knownGrades = Object.keys(org.gradeGroups || {}).filter(g => !group || org.gradeGroups[g] === group).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const blankGame = () => ({ home: '', away: '', ground: '' });
   const newSection = from => from
     ? { ...from, grade: '', games: [blankGame()], from: { group: from.group, round: from.round, twoDay: from.twoDay, day1: from.day1, day2: from.day2, time: from.time } }
-    : { group: (COMPS[0] || {}).key, grade: '', round: '', twoDay: false, day1: '', day2: '', time: '', games: [blankGame()], from: null };
+    : { group: group || (COMPS[0] || {}).key, grade: '', round: '', twoDay: false, day1: '', day2: '', time: '', games: [blankGame()], from: null };
   const state = { sections: [newSection(null)], open: 0, season: '' };
   const body = h('div', { class: 'fx-add' });
   const foot = h('div', { class: 'fx-foot fx-dock' });
@@ -398,7 +400,7 @@ export async function openAddGames({ store, onSaved }) {
         s[k] = el.value;
         if (k === 'grade') {                                       // a grade already here goes in its own group
           const g = (org.gradeGroups || {})[el.value.trim()];
-          if (g && g !== s.group) { s.group = g; draw(); el.focus(); return; }
+          if (g && g !== s.group && !group) { s.group = g; draw(); el.focus(); return; }
           head.firstChild.textContent = el.value.trim() || 'New grade';
           const sec = el.closest('.fx-grade'); if (sec) sec.setAttribute('aria-label', el.value.trim() || 'New grade');
         }
@@ -406,8 +408,8 @@ export async function openAddGames({ store, onSaved }) {
       };
       return el;
     };
-    const group = h('select', { class: changedCls(s, 'group').trim() || null }, COMPS.map(c => h('option', { value: c.key, selected: c.key === s.group }, c.label)));
-    group.onchange = () => { s.group = group.value; group.classList.toggle('fx-diff', !!(s.from && s.from.group !== s.group)); };
+    const groupPick = h('select', { class: changedCls(s, 'group').trim() || null }, COMPS.map(c => h('option', { value: c.key, selected: c.key === s.group }, c.label)));
+    groupPick.onchange = () => { s.group = groupPick.value; groupPick.classList.toggle('fx-diff', !!(s.from && s.from.group !== s.group)); };
     const seg = h('div', { class: 'fx-seg' + changedCls(s, 'twoDay'), role: 'radiogroup', 'aria-label': 'Format' },
       [[false, 'One day'], [true, 'Two day']].map(([v, t]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(s.twoDay === v), class: s.twoDay === v ? 'on' : null,
         onclick: () => { s.twoDay = v; draw(); } }, t)));
@@ -433,8 +435,8 @@ export async function openAddGames({ store, onSaved }) {
     return h('section', { class: 'fx-grade' + (i === state.sections.length - 1 && i > 0 ? ' fx-grade-new' : ''), 'aria-label': label, 'data-sec': String(i) },
       h('div', { class: 'fx-grade-head' }, head, remove),
       h('div', { class: 'fx-grade-body' },
-        h('div', { class: 'fx-row3' },
-          h('label', {}, 'Group', group),
+        h('div', { class: group ? 'fx-row2' : 'fx-row3' },
+          !group && h('label', {}, 'Group', groupPick),
           h('label', {}, 'Grade', input('grade', { list: 'fx-grades', required: true, autocomplete: 'off' })),
           h('label', {}, 'Round', input('round', { autocomplete: 'off' }))),
         h('div', { class: 'fx-row4' },
@@ -452,7 +454,7 @@ export async function openAddGames({ store, onSaved }) {
       list,
       needSeason && h('label', { class: 'fx-season' }, 'Season', nameIn, h('span', { class: 'muted small' }, 'Your current season has no dates left, so these games start a new one.')),
       state.sections.map(section),
-      h('button', { type: 'button', class: 'btn fx-add-grade', onclick: () => {
+      !group && h('button', { type: 'button', class: 'btn fx-add-grade', onclick: () => {
         state.sections.push(newSection(state.sections[state.sections.length - 1])); state.open = state.sections.length - 1; draw();
         const last = body.querySelector(`[data-sec="${state.open}"] input[list]`); if (last) last.focus();
       } }, FX_ICONS.plus(), ' Add another grade'));
@@ -468,6 +470,7 @@ export async function openAddGames({ store, onSaved }) {
       const where = s.grade.trim() || `grade ${i + 1}`;
       const fail = msg => { state.open = i; draw(); toast(msg, 'err'); return null; };
       if (!s.grade.trim()) return fail('Type the grade for each set of games');
+      if (group && (org.gradeGroups || {})[s.grade.trim()] && org.gradeGroups[s.grade.trim()] !== group) return fail(`${where} belongs to another group. Add it from that group's board.`);
       if (!s.round.trim()) return fail(`Type the round for ${where}`);
       if (!s.day1) return fail(`Choose the date for ${where}`);
       if (!s.time) return fail(`Choose the start time for ${where}`);

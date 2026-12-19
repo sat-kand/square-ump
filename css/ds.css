@@ -912,9 +912,10 @@ dialog.fx-add-pop { width: min(52rem, calc(100vw - 2rem)); }
 .fx-grade-head h3 .muted { font-weight: var(--su-weight-medium); font-size: var(--su-text-sm); }
 .fx-grade-body { padding: var(--su-space-3) var(--su-space-4) var(--su-space-4); display: flex; flex-direction: column; gap: var(--su-space-3); }
 .fx-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--su-space-3); }
+.fx-row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--su-space-3); }
 .fx-row4 { display: grid; grid-template-columns: 1.3fr 1fr 1fr .9fr; gap: var(--su-space-3); }
-.fx-row3 label, .fx-row4 label, .fx-field, .fx-season { display: flex; flex-direction: column; gap: 6px; font-weight: var(--su-weight-semibold); font-size: var(--su-text-sm); min-width: 0; }
-.fx-row3 input, .fx-row3 select, .fx-row4 input, .fx-season input { height: var(--su-control-h); width: 100%; box-sizing: border-box; min-width: 0; }
+.fx-row2 label, .fx-row3 label, .fx-row4 label, .fx-field, .fx-season { display: flex; flex-direction: column; gap: 6px; font-weight: var(--su-weight-semibold); font-size: var(--su-text-sm); min-width: 0; }
+.fx-row2 input, .fx-row3 input, .fx-row3 select, .fx-row4 input, .fx-season input { height: var(--su-control-h); width: 100%; box-sizing: border-box; min-width: 0; }
 dialog.modal .fx-diff, dialog.modal .fx-seg.fx-diff { border-color: var(--su-blue); box-shadow: 0 0 0 1px var(--su-blue); }
 .fx-seg { display: flex; gap: 3px; padding: 2px; border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); background: var(--su-surface); height: var(--su-control-h); box-sizing: border-box; }
 .fx-seg button { flex: 1; border: 0; border-radius: 6px; background: none; color: var(--su-ink-2); font: inherit; font-weight: var(--su-weight-semibold); font-size: var(--su-text-sm); cursor: pointer; padding: 0 6px; }
