@@ -310,7 +310,8 @@ export async function viewOrgSettings(ctx, section) {
           ui.groups.length > 1 && !used(g.key) && h('button', { class: 'link', type: 'button', onclick: () => { ui.groups.splice(i, 1); draw2(); } }, 'Remove')))),
         h('button', { class: 'btn small', type: 'button', onclick: () => { ui.groups.push({ key: 'g' + Date.now().toString(36), name: 'New group', own: true, addedAt: new Date().toISOString() }); draw2(); } }, 'Add group'),
         !grades.length && h('p', { class: 'muted' }, 'Grades appear here once fixtures have been loaded on Allocate.'),
-        h('p', { class: 'row-gap' },
+        // Only for an association on PlayHQ, whose competitions are PlayHQ's. Otherwise the groups are the officer's own and this would undo them.
+        playhqOn(org) && h('p', { class: 'row-gap' },
           h('button', { class: 'link', type: 'button', onclick: useSuggestions }, 'Regroup by competition')));
     };
     draw2();
