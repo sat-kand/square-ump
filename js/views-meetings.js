@@ -239,13 +239,10 @@ export async function myMeetingsSection(ctx, readers) {
   }));
   if (!items.length) return null;
   items.sort((a, b) => (a.m.date + a.m.start).localeCompare(b.m.date + b.m.start));
-  // Say whose meeting it is when it is not only this association's, as My Appointments does for games.
-  const here = (ctx.store.org && ctx.store.org.id) || '';
-  const multi = new Set(items.map(i => i.x.id)).size > 1 || items.some(i => i.x.id !== here);
-  return h('section', { class: 'mt-mine' }, sectionHead('Meetings'), h('div', { class: 'mt-mine-list' }, items.map(i => meetingCard(ctx, i, email, multi))));
+  return h('section', { class: 'mt-mine' }, sectionHead('Meetings'), h('div', { class: 'mt-mine-list' }, items.map(i => meetingCard(ctx, i, email))));
 }
 
-function meetingCard(ctx, { x, m, ph, row }, email, multi) {
+function meetingCard(ctx, { x, m, ph, row }, email) {
   const card = h('article', { class: 'card mt-card' + (ph === 'open' ? ' on' : '') });
   let reply = row ? row.reply || '' : '';
   const attended = row && (row.officerStatus || row.attended);
@@ -275,7 +272,7 @@ function meetingCard(ctx, { x, m, ph, row }, email, multi) {
     if (ph === 'open' && !attended && hasOnline(m) && reply !== 'apology') actions.push(h('button', { type: 'button', class: 'btn primary block', onclick: e => join(e.currentTarget) }, 'Join online meeting'));
     if (ph === 'open' && !attended && hasVenue(m) && reply !== 'apology') actions.push(h('p', { class: 'muted small' }, 'At the venue? Scan the check-in sheet at the desk.'));
     setChildren(card,
-      multi ? h('div', { class: 'mt-org' }, x.org.name || '') : null,
+      h('div', { class: 'mt-org' }, x.org.name || ''),                  // whose meeting it is, as a game's card says
       h('div', { class: 'row-between' }, h('span', {}, chip('Meeting', 'royal')), ph === 'open' ? chip('● On now', 'ok') : null),
       h('h3', {}, m.title),
       h('p', { class: 'mt-card-when' }, h('strong', {}, fmtDay(m.date)), ' ', h('span', { class: 'muted' }, fmtSpan(m))),
