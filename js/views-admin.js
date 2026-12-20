@@ -743,26 +743,26 @@ export async function viewBoard(ctx, rid) {
   }
   function openEditAdded(g) {
     const two = g.days.length > 1;
-    const f = { grade: g.grade, home: g.home.name, away: g.away.name, ground: g.ground || '', time: g.days[0].time || '', d1: g.days[0].date, d2: (g.days[1] || {}).date || '' };
+    const f = { grade: g.grade, round: g.roundName || '', home: g.home.name, away: g.away.name, ground: g.ground || '', time: g.days[0].time || '', d1: g.days[0].date, d2: (g.days[1] || {}).date || '' };
     const err = h('p', { class: 'group-err', role: 'alert', hidden: true });
     const inp = (k, label, type = 'text') => h('label', { class: 'field' }, h('span', {}, label),
       h('input', { class: 'in', type, value: f[k], required: true, oninput: e => { f[k] = e.target.value; } }));
     const save = h('button', { class: 'btn primary', type: 'button' }, 'Save');
     const p = popup('edit-added-pop', 'Edit game', h('div', { class: 'edit-added' },
       h('p', { class: 'muted small' }, `Added by ${g.addedBy.name || 'a player umpire'}. They stay on it.`),
-      inp('grade', 'Grade'),
+      h('div', { class: 'two-col' }, inp('grade', 'Grade'), inp('round', 'Round')),
       h('div', { class: 'two-col' }, inp('home', 'Home team'), inp('away', 'Away team')),
       h('div', { class: 'two-col' }, inp('d1', two ? 'Day 1' : 'Date', 'date'), two ? inp('d2', 'Day 2', 'date') : inp('time', 'Start time', 'time')),
       h('div', { class: 'two-col' }, two && inp('time', 'Start time', 'time'), inp('ground', 'Ground')),
       err,
       h('div', { class: 'row-end' }, h('button', { class: 'btn', type: 'button', onclick: () => p.close() }, 'Cancel'), save)));
     save.onclick = busy(save, async () => {
-      const need = ['grade', 'home', 'away', 'ground', 'time', 'd1', ...(two ? ['d2'] : [])].filter(k => !String(f[k] || '').trim());
+      const need = ['grade', 'round', 'home', 'away', 'ground', 'time', 'd1', ...(two ? ['d2'] : [])].filter(k => !String(f[k] || '').trim());
       if (need.length) { err.textContent = 'Fill in every box.'; err.hidden = false; return; }
       if (two && f.d2 <= f.d1) { err.textContent = 'Day 2 comes after Day 1.'; err.hidden = false; return; }
       const season = await store.getSeason();
       const rid2 = await editAddedGame(store, { game: g, season, today: todayLocal(),
-        next: { grade: f.grade.trim(), home: f.home.trim(), away: f.away.trim(), ground: f.ground.trim(), time: f.time, matchType: g.matchType, days: two ? [f.d1, f.d2] : [f.d1] } });
+        next: { grade: f.grade.trim(), round: f.round.trim(), home: f.home.trim(), away: f.away.trim(), ground: f.ground.trim(), time: f.time, matchType: g.matchType, days: two ? [f.d1, f.d2] : [f.d1] } });
       p.close();
       toast('Game saved', 'ok');
       reloadBoard(rid2);

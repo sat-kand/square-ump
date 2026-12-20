@@ -2,7 +2,7 @@
 // Edit it, or map it to a game already on the board (uploaded, from PlayHQ or added manually), which moves the
 // player umpire onto that game and takes the added copy off.
 
-import { seasonGames } from './own-fixtures.js';
+import { seasonGames, roundName } from './own-fixtures.js';
 import { saveSeasonAndRounds } from './rounds.js';
 
 // How alike two games are, for listing the likely one first: same grade, then team names that share words.
@@ -45,7 +45,7 @@ export async function editAddedGame(store, { game, next, season, today }) {
   const days = next.days.map((d, i) => ({ day: i + 1, date: d, time: next.time }));
   const alloc = {};                                                        // the umpires stay on, day by day
   before.forEach((d, i) => { if (days[i] && game.alloc && game.alloc[d]) alloc[days[i].date] = game.alloc[d]; });
-  const edited = { ...game, grade: next.grade, home: { ...game.home, name: next.home }, away: { ...game.away, name: next.away }, ground: next.ground,
+  const edited = { ...game, grade: next.grade, roundName: roundName(next.round || game.roundName || ''), home: { ...game.home, name: next.home }, away: { ...game.away, name: next.away }, ground: next.ground,
     matchType: next.matchType, days, alloc };
   delete edited.roundId;
   const games = all.map(({ roundId, ...g }) => (g.id === game.id ? edited : g));
@@ -61,7 +61,7 @@ export async function editAddedGame(store, { game, next, season, today }) {
     await rewritePick(store, season.id, game.addedBy.email, game.id, p => {
       const map = Object.fromEntries(before.map((d, i) => [d, (days[i] || days[0]).date]));
       return { ...p, roundId: rid || p.roundId, grade: next.grade, label: `${next.home} v ${next.away}`, ground: next.ground,
-        dates: [...new Set(p.dates.map(d => map[d] || d))], custom: p.custom ? { ...p.custom, grade: next.grade, home: next.home, away: next.away, ground: next.ground, matchType: next.matchType,
+        dates: [...new Set(p.dates.map(d => map[d] || d))], custom: p.custom ? { ...p.custom, grade: next.grade, round: roundName(next.round || p.custom.round || ''), home: next.home, away: next.away, ground: next.ground, matchType: next.matchType,
           days: days.map(d => ({ day: d.day, date: d.date, time: d.time })) } : p.custom };
     });
   }

@@ -66,7 +66,7 @@ async function addPlayerUmpireGames(store, { season, availList, umpires, setting
     }
   }
   if (!fresh.length) return settings;
-  const sections = fresh.map(({ p }) => ({ group: p.comp, grade: p.custom.grade, round: '', twoDay: p.custom.days.length > 1,
+  const sections = fresh.map(({ p }) => ({ group: p.comp, grade: p.custom.grade, round: p.custom.round || '', twoDay: p.custom.days.length > 1,
     day1: p.custom.days[0].date, day2: (p.custom.days[1] || {}).date, time: p.custom.days[0].time, games: [{ home: p.custom.home, away: p.custom.away, ground: p.custom.ground }] }));
   const games = gamesFromSections(sections, store.org).map((g, i) => {
     const { p, u } = fresh[i];
