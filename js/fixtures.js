@@ -144,9 +144,12 @@ export function parseDate(s) {
 // game, both days of a two-day game in one "Game Date" cell ("19/09/2026, 26/09/2026"), byes as rows with no teams.
 // Games keep PlayHQ's own game ID, so an upload matches games fetched from PlayHQ earlier (and the next upload).
 // Names are kept exactly as PlayHQ writes them, so they match what PlayHQ's own connection brings in.
-const REPORT_NEEDS = ['game date', 'grade', 'round', 'home team', 'away team'];
+// Every column the upload checks for, in the order the upload pop-up lists them. All are in PlayHQ's Advanced Fixture Report;
+// a file without any of them is another report.
+const REPORT_NEEDS = ['season', 'game id', 'game date', 'time', 'game type', 'grade', 'round', 'home team', 'away team', 'venue'];
 // The columns as PlayHQ titles them, for telling the officer which ones a file is missing.
-export const REPORT_COLUMNS = { 'game date': 'Game Date', grade: 'Grade', round: 'Round', 'home team': 'Home Team', 'away team': 'Away Team' };
+export const REPORT_COLUMNS = { season: 'Season', 'game id': 'Game ID', 'game date': 'Game Date', time: 'Time', 'game type': 'Game Type',
+  grade: 'Grade', round: 'Round', 'home team': 'Home Team', 'away team': 'Away Team', venue: 'Venue' };
 
 // Which required columns a file's header row has, which it lacks, and, for a missing one, a column of the file with
 // the same words in it ("Game Start Date" for Game Date), which says it is a different PlayHQ report.

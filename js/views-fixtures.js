@@ -225,7 +225,7 @@ export function openUploadFixtures({ store, onSaved }) {
     const mark = ok => h('span', { class: 'fx-err-mark ' + (ok ? 'ok' : 'no'), 'aria-hidden': 'true' }, ok ? '✓' : '✕');
     const parts = {
       columns: () => [`${err.file} Isn’t the Advanced Fixture Report`,
-        h('p', {}, `Square Ump needs these 5 columns. ${err.missing.length} ${err.missing.length === 1 ? 'is' : 'are'} missing:`),
+        h('p', {}, `Square Ump needs these ${err.found.length + err.missing.length} columns. ${err.missing.length} ${err.missing.length === 1 ? 'is' : 'are'} missing:`),
         h('ul', { class: 'fx-err-cols' },
           ...err.found.map(n => h('li', { class: 'ok' }, mark(true), n)),
           ...err.missing.map(m => h('li', { class: 'no' }, mark(false), h('span', {}, h('b', {}, m.name), ' is missing',

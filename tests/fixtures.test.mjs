@@ -106,11 +106,14 @@ test('mergeFixtures: a game that is back in the list loses its "No longer in the
 });
 
 test('a file that is not the Advanced Fixture Report says which columns it lacks', () => {
-  const cols = reportColumns(['Competition', 'Grade', 'Round', 'Game Start Date', 'Time', 'Home Team', 'Away Team']);
-  assert.deepEqual(cols.found, ['Grade', 'Round', 'Home Team', 'Away Team']);
-  assert.deepEqual(cols.missing, [{ name: 'Game Date', near: 'Game Start Date' }]);   // a column with the same words
-  assert.deepEqual(reportColumns(['Team', 'Date']).missing.map(m => m.name), ['Game Date', 'Grade', 'Round', 'Home Team', 'Away Team']);
+  const ALL = ['Season', 'Game ID', 'Game Date', 'Time', 'Game Type', 'Grade', 'Round', 'Home Team', 'Away Team', 'Venue'];
+  const cols = reportColumns(['Competition', 'Grade', 'Round', 'Game Start Date', 'Time', 'Venue', 'Playing Surface', 'Home Team', 'Away Team', 'Game Status']);
+  assert.deepEqual(cols.found, ['Time', 'Grade', 'Round', 'Home Team', 'Away Team', 'Venue']);
+  assert.deepEqual(cols.missing, [{ name: 'Season', near: '' }, { name: 'Game ID', near: '' },
+    { name: 'Game Date', near: 'Game Start Date' }, { name: 'Game Type', near: '' }]);              // a column with the same words
+  assert.deepEqual(reportColumns(['Team', 'Date']).missing.map(m => m.name), ALL);
+  assert.deepEqual(reportColumns(ALL).missing, []);
   assert.throws(() => gamesFromReport('Competition,Grade,Round,Game Start Date,Home Team,Away Team\nA,B,Round 1,2026-09-19,X,Y\n'),
-    e => e.columns && e.columns.missing[0].name === 'Game Date');
-  assert.equal(gamesFromReport('Game Date,Grade,Round,Home Team,Away Team\n').games.length, 0);   // right columns, no games
+    e => e.columns && e.columns.missing.some(m => m.name === 'Game Date'));
+  assert.equal(gamesFromReport(ALL.join(',') + '\n').games.length, 0);   // right columns, no games
 });
