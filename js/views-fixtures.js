@@ -168,7 +168,7 @@ export async function fixturesSection(ctx, { redraw }) {
 // Upload fixtures
 // ======================================================================================================
 
-export function openUploadFixtures({ store, onSaved }) {
+export function openUploadFixtures({ store, onSaved, by = '' }) {
   const today = todayLocal();
   const body = h('div', { class: 'fx-up' });
   const state = { report: null, file: '', plan: null, season: null, existing: [], keepMissing: true, skipNames: new Set(), compGroups: {}, newNames: {}, all: false, err: null };
@@ -344,7 +344,7 @@ export function openUploadFixtures({ store, onSaved }) {
     save.onclick = busy(save, async () => {
       const made = groups.length ? newGroupsFor(comps) : { compGroups: null, newGroups: [] };
       if (!made) return;
-      await saveUpload(store, state.plan, { season: state.season, compGroups: made.compGroups, newGroups: made.newGroups, today });
+      await saveUpload(store, state.plan, { season: state.season, compGroups: made.compGroups, newGroups: made.newGroups, today, by });
       p.close();
       const n = pl.added.length + pl.replaced.length;
       toast(n || pl.changed.length ? `Fixtures saved: ${plural(n, 'new game')}${pl.changed.length ? `, ${pl.changed.length} changed` : ''}` : 'Fixtures saved', 'ok');

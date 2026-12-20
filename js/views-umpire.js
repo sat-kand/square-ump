@@ -321,7 +321,7 @@ export async function viewMy(ctx, mode = 'availability') {
     for (const g of byRound.get(r.id) || []) {
       if (g.removed) continue;
       // Only what the officer has published: changes since then reach umpires when they publish again.
-      for (const d of g.days) if (d.date >= today && publishedAllocFor(r, g, d.date).some(a => a && a.p === u.pid)) mine.push({ g, d, r });
+      for (const d of g.days) { const me = d.date >= today && publishedAllocFor(r, g, d.date).find(a => a && a.p === u.pid); if (me) mine.push({ g, d, r, pu: !!me.pu }); }
     }
   }
   // Soonest first: by date, then start time, then grade.
@@ -377,7 +377,8 @@ export async function viewMy(ctx, mode = 'availability') {
       const link = mapsLink(g);
       return h('li', { class: 'appt-game', 'data-org': (store.org && store.org.id) || '', 'data-game': g.id, 'data-sort': `${days[0].d.date} ${days[0].d.time || ''}` },
         apptOrgLine(store.org && store.org.name),
-        h('div', { class: 'appt-tags' }, h('span', { class: 'chip' }, compLabel(compKeyOf(g))), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null),
+        h('div', { class: 'appt-tags' }, h('span', { class: 'chip' }, compLabel(compKeyOf(g))), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null,
+          days.some(x => x.pu) && h('span', { class: 'chip pu', title: 'You chose this game as a player umpire' }, 'Player Umpire')),
         h('div', { class: 'appt-title' }, `${g.home.name} v ${g.away.name}`),
         h('div', { class: 'muted appt-ground' }, link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, g.ground || 'Ground TBC') : (g.ground || 'Ground TBC')),
         h('div', { class: 'appt-days' }, days.map(({ d, r }) => {
@@ -959,7 +960,7 @@ async function addOrgAppointments({ host, sv, org, groups, umpire, today, season
   for (const r of upcoming) {
     for (const g of byRound.get(r.id) || []) {
       if (g.removed) continue;
-      for (const d of g.days) if (d.date >= today && publishedAllocFor(r, g, d.date).some(a => a && a.p === umpire.pid)) mine.push({ g, d, r });
+      for (const d of g.days) { const me = d.date >= today && publishedAllocFor(r, g, d.date).find(a => a && a.p === umpire.pid); if (me) mine.push({ g, d, r, pu: !!me.pu }); }
     }
   }
   const declinedNow = () => (getLast() && getLast().declined) || [];
@@ -970,7 +971,8 @@ async function addOrgAppointments({ host, sv, org, groups, umpire, today, season
     list.sort((a, b) => a.d.date.localeCompare(b.d.date));
     const { g } = list[0], link = mapsLink(g), k = keyOf(g);
     const li = h('li', { class: 'appt-game', 'data-org': org.id, 'data-game': g.id, 'data-sort': `${list[0].d.date} ${list[0].d.time || ''}` }, apptOrgLine(org.name),
-      h('div', { class: 'appt-tags' }, h('span', { class: 'chip' }, nameOf(k)), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null),
+      h('div', { class: 'appt-tags' }, h('span', { class: 'chip' }, nameOf(k)), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null,
+        list.some(x => x.pu) && h('span', { class: 'chip pu', title: 'You chose this game as a player umpire' }, 'Player Umpire')),
       h('div', { class: 'appt-title' }, `${g.home.name} v ${g.away.name}`),
       h('div', { class: 'muted appt-ground' }, link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, g.ground || 'Ground TBC') : (g.ground || 'Ground TBC')),
       h('div', { class: 'appt-days' }, list.map(({ d, r }) => {

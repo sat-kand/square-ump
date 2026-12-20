@@ -208,18 +208,25 @@ export async function viewAdminHome(ctx) {
     return [...tiles, ...alone];
   };
 
-  // "Fixtures updated 10 min ago": when the fixtures were last brought in from PlayHQ.
+  // "Fixtures updated 10 min ago": when the fixtures were last brought in from PlayHQ. Without PlayHQ: "Fixtures uploaded 6 min ago
+  // by …", from the last fixture upload only (games added manually, or by a player umpire, don't count).
   const ago = iso => {
     const m = Math.round((Date.now() - Date.parse(iso || 0)) / 60000);
     if (!iso || !Number.isFinite(m)) return '';
     return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 60 * 24 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+  };
+  const fixtureNote = s => {
+    if (!s) return '';
+    if (syncsFromPlayhq(store)) return Date.parse(s.updatedAt || 0) > 0 ? `Fixtures updated ${ago(s.updatedAt)}` : '';
+    const up = s.uploaded;
+    return up && Date.parse(up.at || 0) > 0 ? `Fixtures uploaded ${ago(up.at)}${up.by ? ` by ${up.by}` : ''}` : '';
   };
   function draw() {
     const shown = visibleRounds(state.rounds, today, state.more, startDay);
     setChildren(wrap,
       ...allocHead('upcoming'),
       h('div', { class: 'su-toolbar home-head' }, h('span', { class: 'su-toolbar-sub' }, state.season && state.season.name),
-        h('span', { class: 'home-sync su-toolbar-note' }, state.syncing ? 'Updating fixtures…' : state.season && Date.parse(state.season.updatedAt || 0) > 0 ? `Fixtures updated ${ago(state.season.updatedAt)}` : ''),
+        h('span', { class: 'home-sync su-toolbar-note' }, state.syncing ? 'Updating fixtures…' : fixtureNote(state.season)),
         fixtureButtons()),
       state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync() }, 'Try again')),
       // A new PlayHQ competition on the dates of more than one of the officer's own groups: which one it joins.
@@ -252,7 +259,7 @@ export async function viewAdminHome(ctx) {
       shown.hasMore && h('div', { class: 'load-more' }, h('button', { class: 'su-btn su-btn-secondary', type: 'button', onclick: () => { state.more = ++homeWeeks.more; draw(); } }, 'Load next week')));
   }
 
-  const fixtureButtons = () => fixtureBar(store, async () => { await load(); draw(); });
+  const fixtureButtons = () => fixtureBar(store, async () => { await load(); draw(); }, null, whoOf(S));
 
   async function sync() {
     if (state.syncing) return;
@@ -272,10 +279,12 @@ export async function viewAdminHome(ctx) {
 }
 
 // Add games and (when fixtures don't come from PlayHQ) Upload fixtures: beside the season on Allocate, and on a group's board.
-function fixtureBar(store, after, group = null) {
+// Who is uploading, for "Fixtures uploaded 6 min ago by …".
+const whoOf = S => (S && ((S.umpire && S.umpire.name) || (S.user && ((S.user.user_metadata && S.user.user_metadata.name) || S.user.email)))) || '';
+function fixtureBar(store, after, group = null, by = '') {
   return h('span', { class: 'fx-bar' },
     h('button', { type: 'button', class: 'su-btn su-btn-secondary su-btn-sm', onclick: () => openAddGames({ store, onSaved: after, group }) }, FX_ICONS.plus(), 'Add games'),
-    !syncsFromPlayhq(store) && h('button', { type: 'button', class: 'su-btn su-btn-primary su-btn-sm', onclick: () => openUploadFixtures({ store, onSaved: after }) }, FX_ICONS.upload(), 'Upload fixtures'));
+    !syncsFromPlayhq(store) && h('button', { type: 'button', class: 'su-btn su-btn-primary su-btn-sm', onclick: () => openUploadFixtures({ store, onSaved: after, by }) }, FX_ICONS.upload(), 'Upload fixtures'));
 }
 
 // Past allocations: finished rounds that were worked on (something allocated, or published), newest first.
@@ -954,7 +963,7 @@ export async function viewBoard(ctx, rid) {
     return [
       ...roundHead(B.round, rid, '', isFullAdmin(ctx.S)),
       h('div', { class: 'su-toolbar home-head' }, h('span', { class: 'su-toolbar-sub' }, B.round.season && B.round.season.name),
-        fixtureBar(store, async () => { await reloadFromCloud(); draw(); }, B.round.comp || (COMPS[0] || {}).key)),
+        fixtureBar(store, async () => { await reloadFromCloud(); draw(); }, B.round.comp || (COMPS[0] || {}).key, whoOf(ctx.S))),
       h('div', { class: 'board-tools' },
         h('div', { class: 'actions' }, gradesBtn, clearBtn),
         // Two steps, one button at a time: with changes only on this device it is Save for review (other admins can then see them);

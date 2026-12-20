@@ -226,7 +226,7 @@ export async function ensureGroups(store, games, comps = [], added = null) {
 // with their own dates before PlayHQ had it, which joins the first PlayHQ season other than the one before it.
 export function seasonRecord(stored, season) {
   if (!stored) return { ...season };
-  const keep = { added: stored.added, kept: stored.kept };
+  const keep = { added: stored.added, kept: stored.kept, ...(stored.uploaded ? { uploaded: stored.uploaded } : {}) };
   if (stored.id === season.id) return { ...season, ...keep };
   if (stored.playhqId === season.id) return { ...season, id: stored.id, playhqId: season.id, ...keep };
   if (stored.manual && !stored.playhqId) {

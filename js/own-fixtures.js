@@ -123,7 +123,7 @@ async function addGroups(store, made) {
 }
 
 // Save an upload planned above.
-export async function saveUpload(store, plan, { season, compGroups, newGroups, today }) {
+export async function saveUpload(store, plan, { season, compGroups, newGroups, today, by = '' }) {
   const opened = await addGroups(store, newGroups);
   await placeGrades(store, plan.games, compGroups);
   for (const { was } of plan.replaced) {                                   // the copy added manually gives way to PlayHQ's
@@ -132,9 +132,11 @@ export async function saveUpload(store, plan, { season, compGroups, newGroups, t
   const at = new Date().toISOString();
   await saveSeasonAndRounds(store, { season: { id: season.id, name: season.name, ...(season.playhqId ? { playhqId: season.playhqId } : {}) },
     games: plan.games, groupGames: plan.groupGames, today, source: { type: 'upload' } });
-  if (opened.length && store.getSeason && store.saveSeason) {      // as Settings does for a new group: members see it's open
+  if (store.getSeason && store.saveSeason) {
     const s = await store.getSeason();
-    if (s) await store.saveSeason({ ...s, notices: [...(s.notices || []), { id: 'n' + Date.now().toString(36), at, groups: opened, newGroups: opened }].slice(-20) });
+    // When the fixtures were last uploaded, and by whom ("Fixtures uploaded 6 min ago by …" on Allocate); and, as Settings does for a
+    // new group, a notice so members see it's open.
+    if (s) await store.saveSeason({ ...s, uploaded: { at, by }, ...(opened.length ? { notices: [...(s.notices || []), { id: 'n' + Date.now().toString(36), at, groups: opened, newGroups: opened }].slice(-20) } : {}) });
   }
   return at;
 }

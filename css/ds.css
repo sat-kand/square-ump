@@ -1058,3 +1058,4 @@ dialog.rep-pop { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem)
 @media (max-width: 639px) {
   .pu-add > .row-end, .edit-added > .row-end, .map-added > .row-end { bottom: calc(-1 * var(--su-space-4)); margin: 0 calc(-1 * var(--su-space-4)) calc(-1 * var(--su-space-4)); padding: var(--su-space-3) var(--su-space-4) var(--su-space-4); }
 }
+.appt-tags .chip.pu { background: var(--mint-l, #E6FBF3); color: var(--mint-ink, #0B5C42); margin-left: 0; font-weight: 600; }
