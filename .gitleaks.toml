@@ -6,4 +6,5 @@ useDefault = true
 description = "Public by design"
 regexes = [
   '''sb_publishable_[A-Za-z0-9_-]+''',     # Supabase publishable (public) key: in every visitor's browser; RLS protects the data
+  '''abcdefgh-1234''',                      # made-up PlayHQ key in an older tests/playhq.test.mjs (commit b3a1936), not a real key
 ]
