@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import './pdca-groups.mjs';
 import assert from 'node:assert/strict';
-import { normaliseMatch, loadFixtures, parseDate, mergeFixtures } from '../js/fixtures.js';
+import { normaliseMatch, loadFixtures, parseDate, mergeFixtures, reportColumns, gamesFromReport } from '../js/fixtures.js';
 
 // Shape captured from the live PDCA service (Senior B02, Round 2).
 const apiMatch = {
@@ -103,4 +103,14 @@ test('mergeFixtures: a game that is back in the list loses its "No longer in the
   assert.ok(!back.removed); assert.ok(!back.changeNote);
   const stuck = mergeFixtures([{ ...g, changeNote: 'No longer in the fixture list' }], [g]).games[0];   // flagged earlier, restored, note left behind
   assert.ok(!stuck.changeNote);
+});
+
+test('a file that is not the Advanced Fixture Report says which columns it lacks', () => {
+  const cols = reportColumns(['Competition', 'Grade', 'Round', 'Game Start Date', 'Time', 'Home Team', 'Away Team']);
+  assert.deepEqual(cols.found, ['Grade', 'Round', 'Home Team', 'Away Team']);
+  assert.deepEqual(cols.missing, [{ name: 'Game Date', near: 'Game Start Date' }]);   // a column with the same words
+  assert.deepEqual(reportColumns(['Team', 'Date']).missing.map(m => m.name), ['Game Date', 'Grade', 'Round', 'Home Team', 'Away Team']);
+  assert.throws(() => gamesFromReport('Competition,Grade,Round,Game Start Date,Home Team,Away Team\nA,B,Round 1,2026-09-19,X,Y\n'),
+    e => e.columns && e.columns.missing[0].name === 'Game Date');
+  assert.equal(gamesFromReport('Game Date,Grade,Round,Home Team,Away Team\n').games.length, 0);   // right columns, no games
 });

@@ -171,7 +171,7 @@ export async function fixturesSection(ctx, { redraw }) {
 export function openUploadFixtures({ store, onSaved }) {
   const today = todayLocal();
   const body = h('div', { class: 'fx-up' });
-  const state = { report: null, file: '', plan: null, season: null, existing: [], keepMissing: true, skipNames: new Set(), compGroups: {}, newNames: {}, all: false };
+  const state = { report: null, file: '', plan: null, season: null, existing: [], keepMissing: true, skipNames: new Set(), compGroups: {}, newNames: {}, all: false, err: null };
   const p = popup('fx-pop', 'Upload fixtures', body);
 
   const fileIn = h('input', { type: 'file', accept: '.csv,text/csv', class: 'sr-only', 'aria-label': 'Choose PlayHQ’s fixture report' });
@@ -185,21 +185,25 @@ export function openUploadFixtures({ store, onSaved }) {
       h('strong', { role: 'status' }, `Reading ${name}…`),
       h('span', { class: 'muted small' }, 'Checking it against your games'), fileIn);
   };
-  const failRead = msg => { drawPick(); toast(msg, 'err'); };
+  // Why a file can't be used stays in the pop-up, above the drop area, until another file is chosen.
+  const failRead = err => { state.err = err; drawPick(); body.querySelector('.fx-err')?.scrollIntoView({ block: 'nearest' }); };
   const read = async file => {
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { toast('That file is too big for a fixture report', 'err'); return; }
-    reading(file.name);
+    const name = file.name || 'This file';
+    if (!/\.csv$/i.test(name) && !/csv/i.test(file.type || '')) { failRead({ file: name, kind: 'notcsv' }); return; }
+    if (file.size > 5 * 1024 * 1024) { failRead({ file: name, kind: 'big' }); return; }
+    state.err = null;
+    reading(name);
     await new Promise(r => requestAnimationFrame(() => setTimeout(r)));     // let it show before the work starts
     let report;
-    try { report = gamesFromReport(await file.text()); } catch (e) { failRead(e.message); return; }
-    if (!report.games.length) { failRead('That report has no games in it'); return; }
+    try { report = gamesFromReport(await file.text()); } catch (e) { failRead(e.columns ? { file: name, kind: 'columns', ...e.columns } : { file: name, kind: 'other', text: e.message }); return; }
+    if (!report.games.length) { failRead({ file: name, kind: 'nogames' }); return; }
     let stored;
     try {
       stored = store.getSeason ? await store.getSeason().catch(() => null) : null;
       state.season = uploadSeason(stored, report.season);
       state.existing = state.season.same ? await seasonGames(store, state.season.id) : [];
-    } catch (e) { failRead('Couldn’t check it against your games. Try again.'); return; }
+    } catch (e) { failRead({ file: name, kind: 'other', text: 'Couldn’t check it against your games. Try again.' }); return; }
     state.report = report; state.file = file.name;
     const org = store.org || {};
     // Each competition goes in the group most of its grades are in now, else the group its name suggests.
@@ -216,14 +220,45 @@ export function openUploadFixtures({ store, onSaved }) {
   fileIn.onchange = () => read(fileIn.files[0]).finally(() => { fileIn.value = ''; });
   const plan = () => { state.plan = planUpload(state.report, state.existing, today, { keepMissing: state.keepMissing, skipNames: state.skipNames }); };
 
+  // The reason a file can't be used: which file, what is wrong, and what to do next.
+  function errorBox(err) {
+    const mark = ok => h('span', { class: 'fx-err-mark ' + (ok ? 'ok' : 'no'), 'aria-hidden': 'true' }, ok ? '✓' : '✕');
+    const parts = {
+      columns: () => [`${err.file} Isn’t the Advanced Fixture Report`,
+        h('p', {}, `Square Ump needs these 5 columns. ${err.missing.length} ${err.missing.length === 1 ? 'is' : 'are'} missing:`),
+        h('ul', { class: 'fx-err-cols' },
+          ...err.found.map(n => h('li', { class: 'ok' }, mark(true), n)),
+          ...err.missing.map(m => h('li', { class: 'no' }, mark(false), h('span', {}, h('b', {}, m.name), ' is missing',
+            m.near && h('small', {}, 'Your file has ', h('b', {}, m.near), ' instead, so it comes from a different PlayHQ report.'))))),
+        h('p', {}, 'Download the Advanced fixture report with the steps above, then choose it here.')],
+      nogames: () => [`${err.file} Has No Games`,
+        h('p', {}, 'It has the right columns, but every row is a bye or has no teams.'),
+        h('p', {}, 'Check you chose ', h('b', {}, 'All Competitions'), ' and ', h('b', {}, 'All Grades'), ' before generating the report.')],
+      notcsv: () => [`${err.file} Isn’t a CSV File`,
+        h('p', {}, 'Under ', h('b', {}, 'Generated Reports'), ' in PlayHQ, download the report as ', h('b', {}, 'CSV'), ', then choose it here.')],
+      big: () => [`${err.file} Is Too Big for a Fixture Report`,
+        h('p', {}, 'Check it’s the Advanced fixture report, downloaded as CSV, then choose it here.')],
+      other: () => [`Couldn’t Use ${err.file}`, h('p', {}, err.text)],
+    };
+    const [title, ...rest] = (parts[err.kind] || parts.other)();
+    return h('div', { class: 'fx-err', role: 'alert' }, h('h3', {}, h('span', { class: 'fx-err-icon', 'aria-hidden': 'true' }, '!'), title), ...rest);
+  }
+
   function drawPick() {
-    const drop = h('div', { class: 'fx-drop' },
-      h('span', { class: 'fx-drop-icon' }, FX_ICONS.upload()),
-      !narrow() && h('strong', {}, 'Drop the CSV here'),
-      !narrow() && h('span', { class: 'muted small' }, 'or'),
-      h('button', { type: 'button', class: 'btn', onclick: () => fileIn.click() }, 'Choose file'),
-      h('span', { class: 'muted small' }, 'PlayHQ Advanced Fixture Report (.csv)'),
-      fileIn);
+    const err = state.err;
+    // After a file that can't be used, the drop area is one line, so the reason and the next step both fit.
+    const drop = err
+      ? h('div', { class: 'fx-drop fx-drop-slim' },
+        !narrow() && h('span', { class: 'muted' }, 'Drop another CSV here, or'),
+        h('button', { type: 'button', class: 'btn', onclick: () => fileIn.click() }, 'Choose another file'),
+        fileIn)
+      : h('div', { class: 'fx-drop' },
+        h('span', { class: 'fx-drop-icon' }, FX_ICONS.upload()),
+        !narrow() && h('strong', {}, 'Drop the CSV here'),
+        !narrow() && h('span', { class: 'muted small' }, 'or'),
+        h('button', { type: 'button', class: 'btn', onclick: () => fileIn.click() }, 'Choose file'),
+        h('span', { class: 'muted small' }, 'PlayHQ Advanced Fixture Report (.csv)'),
+        fileIn);
     drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
     drop.addEventListener('dragleave', () => drop.classList.remove('over'));
     drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); read(e.dataTransfer.files[0]); });
@@ -234,6 +269,7 @@ export function openUploadFixtures({ store, onSaved }) {
           h('li', {}, 'Open ', h('b', {}, 'Reports'), ' › ', h('b', {}, 'Legacy Reports'), ' › ', h('b', {}, 'Competitions'), ' › ', h('b', {}, 'Advanced fixture report'), '.'),
           h('li', {}, 'Choose the season, ', h('b', {}, 'All Competitions'), ' and ', h('b', {}, 'All Grades'), ', then generate it.'),
           h('li', {}, 'Under ', h('b', {}, 'Generated Reports'), ', download the CSV.'))),
+      err && errorBox(err),
       drop,
       h('p', { class: 'muted small' }, 'Upload again whenever PlayHQ changes the fixtures. Games added manually are kept.'),
       h('div', { class: 'fx-foot' }, h('span'), h('button', { type: 'button', class: 'btn', onclick: () => p.close() }, 'Cancel')));

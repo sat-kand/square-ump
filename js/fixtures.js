@@ -145,6 +145,23 @@ export function parseDate(s) {
 // Games keep PlayHQ's own game ID, so an upload matches games fetched from PlayHQ earlier (and the next upload).
 // Names are kept exactly as PlayHQ writes them, so they match what PlayHQ's own connection brings in.
 const REPORT_NEEDS = ['game date', 'grade', 'round', 'home team', 'away team'];
+// The columns as PlayHQ titles them, for telling the officer which ones a file is missing.
+export const REPORT_COLUMNS = { 'game date': 'Game Date', grade: 'Grade', round: 'Round', 'home team': 'Home Team', 'away team': 'Away Team' };
+
+// Which required columns a file's header row has, which it lacks, and, for a missing one, a column of the file with
+// the same words in it ("Game Start Date" for Game Date), which says it is a different PlayHQ report.
+export function reportColumns(headerCells) {
+  const cells = (headerCells || []).map(x => String(x || '').trim()).filter(Boolean);
+  const low = cells.map(x => x.toLowerCase());
+  const found = [], missing = [];
+  for (const k of REPORT_NEEDS) {
+    if (low.includes(k)) { found.push(REPORT_COLUMNS[k]); continue; }
+    const words = k.split(' ');
+    const i = low.findIndex(c => words.every(w => c.split(/[^a-z0-9]+/).includes(w)));
+    missing.push({ name: REPORT_COLUMNS[k], near: i >= 0 ? cells[i] : '' });
+  }
+  return { found, missing };
+}
 const REPORT_STATUS = { FINAL: 'COMPLETED' };
 export function groundOf(venue, surface) {
   return !surface ? (venue || '') : (!venue || surface.toLowerCase().startsWith(venue.toLowerCase()) ? surface : `${venue} – ${surface}`);
@@ -152,8 +169,11 @@ export function groundOf(venue, surface) {
 export function gamesFromReport(text) {
   const rows = parseCsv(text);
   const head = (rows[0] || []).map(x => x.trim().toLowerCase());
-  if (rows.length < 2 || REPORT_NEEDS.some(k => !head.includes(k))) {
-    throw new Error('This isn’t PlayHQ’s Advanced Fixture Report. In PlayHQ, open Reports › Legacy Reports › Competitions › Advanced fixture report and download it as a CSV.');
+  const cols = reportColumns(rows[0]);
+  if (cols.missing.length) {
+    const e = new Error('This isn’t PlayHQ’s Advanced Fixture Report. In PlayHQ, open Reports › Legacy Reports › Competitions › Advanced fixture report and download it as a CSV.');
+    e.columns = cols;                     // for the upload pop-up: which columns were found and which are missing
+    throw e;
   }
   const col = k => head.indexOf(k);
   const games = [], errors = [], comps = new Map();
