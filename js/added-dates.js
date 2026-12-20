@@ -22,19 +22,13 @@ export const seasonIsOver = (season, today) => !season || !(season.calendar || [
 const ownSeasonId = name => 'own-' + ((name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'season') + '-' + Date.now().toString(36);
 
 // Season names follow the cricket year: September to March is Summer (Summer 2026/27), April to August is Winter (Winter 2027).
-// From a date: the season it falls in, then the two after it.
-export function seasonNames(today) {
+// The two offered for a new season: the one today falls in, and the next.
+export function suggestSeasons(today) {
   const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
   const summer = from => `Summer ${from}/${String((from + 1) % 100).padStart(2, '0')}`;
-  if (m >= 9) return [summer(y), `Winter ${y + 1}`, summer(y + 1)];
-  if (m <= 3) return [summer(y - 1), `Winter ${y}`, summer(y)];
-  return [`Winter ${y}`, summer(y), `Winter ${y + 1}`];
-}
-// The two names offered for a new season: the current one and the next, or the next two when the current one was the
-// season that has just ended.
-export function suggestSeasons(today, lastName) {
-  const [now, next, after] = seasonNames(today);
-  return (lastName || '').trim().toLowerCase() === now.toLowerCase() ? [next, after] : [now, next];
+  if (m >= 9) return [summer(y), `Winter ${y + 1}`];
+  if (m <= 3) return [summer(y - 1), `Winter ${y}`];
+  return [`Winter ${y}`, summer(y)];
 }
 
 // A calendar of two months (one on a phone) with arrows: ui holds the month shown (y, m). Days in `have` are fixed,
@@ -164,7 +158,7 @@ export function openAddDates({ store, season, comp = null, onSaved }) {
 const PLACEHOLDER = 'all';                                  // the "All grades" stand-in used before any group is named
 export function openNewSeason({ store, season, onSaved }) {
   const today = todayLocal();
-  const names = suggestSeasons(today, season && season.name);
+  const names = suggestSeasons(today);
   const oldGroups = ((store.org && store.org.groups) || []).filter(g => g.key !== PLACEHOLDER);
   let rowId = 0;
   const row = name => ({ id: ++rowId, name, dates: new Set(), open: true });
