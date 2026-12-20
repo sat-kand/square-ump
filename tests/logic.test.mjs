@@ -398,6 +398,8 @@ test('nothing is built in: no group is guessed from words like Junior or U24', a
   setGroups({});
   assert.deepEqual(COMPS.map(c => c.key), ['all']);
   assert.equal(guessGroup('PDCA Junior Competition'), null);
+  setGroups({ groups: [] });                       // every group removed: none, not All grades
+  assert.deepEqual(COMPS.map(c => c.key), []);
   setGroups({ name: 'Sydney Shires Competition', groups: [{ key: 'shires', name: 'Shires' }, { key: 'frank-gray', name: 'Frank Gray' }] });
   assert.equal(guessGroup("Frank Gray Shield (U24's)"), 'frank-gray');
   assert.equal(guessGroup('Sydney Shires Competition'), 'shires');

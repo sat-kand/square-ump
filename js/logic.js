@@ -35,7 +35,8 @@ export function guessGroup(compName) {
 }
 
 export function setGroups(org) {
-  const list = (org && Array.isArray(org.groups) && org.groups.length) ? org.groups : DEFAULT_GROUPS;
+  // An association that has set its groups keeps them, even none; one that never has falls back to All grades.
+  const list = (org && Array.isArray(org.groups)) ? org.groups : DEFAULT_GROUPS;
   COMPS.splice(0, COMPS.length, ...list.map(g => ({ key: g.key, label: g.name, ...(g.addedAt ? { addedAt: g.addedAt } : {}), ...(g.closed ? { closed: true } : {}) })));
   GRADE_GROUP = { ...((org && org.gradeGroups) || {}) };
   ORG_NAME = (org && org.name) || '';

@@ -1028,6 +1028,12 @@ export async function viewSeasonAvailability(ctx) {
   let people = umpires.slice().sort((a, b) => Number(canUmpire(b)) - Number(canUmpire(a)) || compareMembers(a, b));
   const members = () => people.filter(canUmpire);
   const comps = COMPS.filter(c => season.calendar.some(e => (e.comp || firstGroup()) === c.key));
+  // A season on, but every group removed: nothing for umpires to fill in until a group is added in Settings.
+  if (!comps.length) {
+    return h('div', { class: 'avail-page su-redesign' }, pageBanner({ title: 'Availabilities', photo: 'availabilities', focus: AVAIL_FOCUS }),
+      emptyState('No Groups Yet', `${season.name || 'This season'} is on, but umpires have nothing to fill in. Add a group to put its dates on an availability sheet.`,
+        h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: () => navigate('/settings/groups?add=1') }, 'Add group')));
+  }
   const want = stayOnComp; stayOnComp = null;         // used once
   const wrap = h('div', { class: 'avail-page su-redesign' });
   const ui = { comp: (comps.find(c => c.key === want) || comps[0]).key, past: false, q: '', on: null, ans: [], mem: [], sort: null };   // on = only umpires available that date; ans/mem = Filter choices

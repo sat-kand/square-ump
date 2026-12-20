@@ -1,13 +1,14 @@
 // Screens about associations: choosing one, creating one, and its settings.
 // Every association has its own umpires, officers, fixtures and allocations.
 
-import { h, toast, busy, copyText, setChildren, todayLocal, ask, popup, pageHead, titleBar, sectionHead } from './ui.js';
+import { h, toast, busy, copyText, setChildren, todayLocal, ask, popup, pageHead, titleBar, sectionHead, emptyState, navigate } from './ui.js';
+import { openNewSeason, seasonIsOver } from './added-dates.js';
 import { syncFixtures } from './rounds.js';
 import { regroupStored } from './own-fixtures.js';
 import { fixturesSection, fixturesSummary } from './views-fixtures.js';
 import { fixtureApi, fetchSeasons, fetchCompetitions, syncsFromPlayhq, playhqOn } from './fixtures.js';
 import { playerUmpireAllowed } from './player-umpire.js';
-import { emailKey, joinSettings, JOIN_FIELDS, JOIN_LEVELS, QUESTION_TYPES, customQuestions, COMPS, DEFAULT_GROUPS, guessGroup, groupKeyOf, suggestGroupName, suggestGroups, compareGrades, gradeShort } from './logic.js';
+import { emailKey, joinSettings, JOIN_FIELDS, JOIN_LEVELS, QUESTION_TYPES, customQuestions, COMPS, DEFAULT_GROUPS, firstGroup, guessGroup, groupKeyOf, suggestGroupName, suggestGroups, compareGrades, gradeShort } from './logic.js';
 import { applyOrg } from './org-setup.js';
 import { isAppMode, ICONS } from './app-shell.js';
 import { viewReportForm } from './views-reports.js';
@@ -215,15 +216,20 @@ export async function viewOrgSettings(ctx, section) {
       for (const gr of Object.keys(org.gradeGroups || {})) if (!seen.has(gr)) seen.set(gr, '');
     }
     let grades = [...seen.keys()];
+    let season = null;
+    try { season = await store.getSeason(); } catch (e) { console.error(e); }
+    const today = todayLocal();
+    // Every grade needs a group, so the old All grades group stands in only while grades have none. Otherwise an
+    // association can have no groups at all, until the officer adds one.
     const ui = {
-      groups: ((org.groups && org.groups.length) ? org.groups : DEFAULT_GROUPS).map(g => ({ ...g })),
+      groups: (Array.isArray(org.groups) && org.groups.length ? org.groups : grades.length ? DEFAULT_GROUPS : []).map(g => ({ ...g })),
       gradeGroups: { ...(org.gradeGroups || {}) },
     };
     const groupOf = gr => ui.gradeGroups[gr] && ui.groups.some(g => g.key === ui.gradeGroups[gr]) ? ui.gradeGroups[gr]
       : (ui.groups.find(g => g.key === groupKeyOf(suggestGroupName(seen.get(gr) || '', org.name || ''))) || ui.groups[0]).key;
     // Groups with no grades (left from another association's fixtures, say) are not kept.
     if (grades.length) ui.groups = ui.groups.filter(g => g.own || grades.some(gr => groupOf(gr) === g.key));   // a group the officer made stays, grades or not
-    if (!ui.groups.length) ui.groups = DEFAULT_GROUPS.map(g => ({ ...g }));
+    if (!ui.groups.length && grades.length) ui.groups = DEFAULT_GROUPS.map(g => ({ ...g }));
     // Grades in their group's order, then by competition, then oldest / highest grade first.
     const gi = k => ui.groups.findIndex(g => g.key === k);
     grades = grades.sort((a, b) => gi(groupOf(a)) - gi(groupOf(b)) || (seen.get(a) || '').localeCompare(seen.get(b) || '') || compareGrades(a, b));
@@ -295,8 +301,24 @@ export async function viewOrgSettings(ctx, section) {
       document.body.append(dlg);
       dlg.showModal();
     };
+    const addGroup = () => { ui.groups.push({ key: 'g' + Date.now().toString(36), name: 'New group', own: true, addedAt: new Date().toISOString() }); draw2(); dirty(); };
+    // A group still holding upcoming dates keeps them on its availability sheet, so it stays.
+    const hasDates = k => !!season && (season.calendar || []).some(e => (e.comp || firstGroup()) === k && (e.dates || []).some(d => d >= today));
+    // About moving grades between groups: only while there are groups.
+    const moveNote = h('p', { class: 'muted small' }, 'Moving a grade to another group moves its upcoming games there. Members\' availability is kept per group, so check it after moving grades.');
     const draw2 = () => {
+      moveNote.hidden = !ui.groups.length;
       const used = k => grades.some(gr => groupOf(gr) === k);
+      if (!ui.groups.length) {
+        // No season (or it is over): the season comes first, through the Add dates steps.
+        const over = seasonIsOver(season, today);
+        return setChildren(box, emptyState('No Groups Yet', over
+          ? 'Add a group to get availability from umpires. You choose the season and its dates as you go.'
+          : `${(season && season.name) || 'This season'} is on, but umpires have nothing to fill in. Add a group to put its dates on an availability sheet.`,
+        h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: over
+          ? () => openNewSeason({ store, season, onSaved: () => navigate(location.pathname, { replace: true }) })
+          : addGroup }, 'Add group')));
+      }
       setChildren(box,
         h('h3', {}, 'Groups'),
         h('ul', { class: 'plain group-list' }, ui.groups.map((g, i) => h('li', { class: 'group-row' },
@@ -307,13 +329,15 @@ export async function viewOrgSettings(ctx, section) {
           gradesPill(g),
           h('label', { class: 'inline open-toggle', title: 'When off, members do not see this group on My availability' },
             h('input', { type: 'checkbox', 'aria-label': `${g.name || 'Group'} open for availability`, checked: !g.closed, onchange: e => { if (e.target.checked) delete g.closed; else g.closed = true; } }), ' Open for availability'),
-          ui.groups.length > 1 && !used(g.key) && h('button', { class: 'link', type: 'button', onclick: () => { ui.groups.splice(i, 1); draw2(); } }, 'Remove')))),
-        h('button', { class: 'btn small', type: 'button', onclick: () => { ui.groups.push({ key: 'g' + Date.now().toString(36), name: 'New group', own: true, addedAt: new Date().toISOString() }); draw2(); } }, 'Add group'),
+          !used(g.key) && !hasDates(g.key) && h('button', { class: 'link', type: 'button', onclick: () => { ui.groups.splice(i, 1); draw2(); dirty(); } }, 'Remove')))),
+        h('button', { class: 'btn small', type: 'button', onclick: addGroup }, 'Add group'),
         !grades.length && h('p', { class: 'muted' }, 'Grades appear here once fixtures have been loaded on Allocate.'),
         // Only for an association on PlayHQ, whose competitions are PlayHQ's. Otherwise the groups are the officer's own and this would undo them.
         playhqOn(org) && h('p', { class: 'row-gap' },
           h('button', { class: 'link', type: 'button', onclick: useSuggestions }, 'Regroup by competition')));
     };
+    // From Add group on the Availabilities page: a new group, ready to name.
+    if (!ui.groups.length && new URLSearchParams(location.search).has('add')) { ui.groups.push({ key: 'g' + Date.now().toString(36), name: 'New group', own: true, addedAt: new Date().toISOString() }); }
     draw2();
     const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
     // A group about to open (new, or ticked open again): Save tells members, so the button says so.
@@ -368,7 +392,7 @@ export async function viewOrgSettings(ctx, section) {
     h('p', { class: 'muted' }, 'Group the grades. Umpires fill a separate availability sheet per group.'),
     liveLine,
     box,
-    h('p', { class: 'muted small' }, 'Moving a grade to another group moves its upcoming games there. Members\' availability is kept per group, so check it after moving grades.'),
+    moveNote,
     saveBtn), saveBtn, 'groups');
     card.addEventListener('change', syncSaveLabel);
     card.addEventListener('click', e => { if (e.target.closest('button[type=button]')) syncSaveLabel(); });
