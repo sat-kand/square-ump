@@ -35,7 +35,8 @@ export function guessGroup(compName) {
 }
 
 export function setGroups(org) {
-  const list = (org && Array.isArray(org.groups) && org.groups.length) ? org.groups : DEFAULT_GROUPS;
+  // An association that has set its groups keeps them, even none; one that never has falls back to All grades.
+  const list = (org && Array.isArray(org.groups)) ? org.groups : DEFAULT_GROUPS;
   COMPS.splice(0, COMPS.length, ...list.map(g => ({ key: g.key, label: g.name, ...(g.addedAt ? { addedAt: g.addedAt } : {}), ...(g.closed ? { closed: true } : {}) })));
   GRADE_GROUP = { ...((org && org.gradeGroups) || {}) };
   ORG_NAME = (org && org.name) || '';
@@ -407,10 +408,29 @@ export function availStatus(availByEmail, umpire, comp, date) {
   return rec.days[availKey(comp, date)] || 'none';
 }
 
+// Umpires who gave or changed their availability, or chose a game as a player umpire, after this round was last saved or
+// published: the officer has not seen them when allocating. An officer's own edit or an import is not the umpire's answer.
+// Saving or publishing the round again clears it.
+export function newSinceSaved(round, availList) {
+  const saved = [round && round.savedAt, round && round.draftSavedAt, round && round.publishedAt].filter(Boolean).sort().pop();
+  const out = { available: [], players: [] };
+  if (!saved) return out;
+  for (const a of availList || []) {
+    if (!a || !a.updatedAt || a.updatedAt <= saved || a.updatedAt === a.officerAt) continue;
+    const name = a.name || a.email;
+    const picked = (a.picks || []).some(p => p.roundId === round.id && (p.dates || []).some(d => /^\d{4}-\d{2}-\d{2}$/.test(d)));
+    if (picked) out.players.push(name);
+    else if ((round.dates || []).some(d => (a.days || {})[availKey(round.comp, d)] === 'yes')) out.available.push(name);
+  }
+  return out;
+}
+
 // Warnings for one umpire in one slot. Empty array = clean.
 // `claimOf(pid, date, comp)` gives the game a player umpire chose for that day in that competition (or
 // nothing). Their choice comes first: that day they are not given any other game of that competition.
-export function assignmentWarnings({ game, date, slotIndex, umpire, availByEmail, busy, chosen = false, claimOf }) {
+// `claimants` are the player umpires who chose this game for this day: a slot given to anyone else, while one of them is
+// not in the game, says so.
+export function assignmentWarnings({ game, date, slotIndex, umpire, availByEmail, busy, chosen = false, claimOf, claimants = [] }) {
   const w = [];
   if (!canUmpire(umpire)) w.push(notAppointableReason(umpire));
   const comp = compKeyOf(game);
@@ -425,6 +445,11 @@ export function assignmentWarnings({ game, date, slotIndex, umpire, availByEmail
   if (others.length) w.push(`Already umpiring another ${compLabel(comp)} game this day`);
   const here = allocFor(game, date).filter((a, i) => a && a.p === umpire.pid && i !== slotIndex);
   if (here.length) w.push('Already in this game');
+  const inGame = new Set(allocFor(game, date).filter(Boolean).map(a => a.p));
+  const left = claimants.filter(c => c.pid !== umpire.pid && !inGame.has(c.pid));
+  if (claimants.length && !claimants.some(c => c.pid === umpire.pid) && left.length) {
+    w.push(`${left.map(c => c.name).join(' and ')} chose this game as a player umpire and ${left.length === 1 ? 'is' : 'are'} not in it`);
+  }
   return w;
 }
 
@@ -458,7 +483,7 @@ export function slotOptions({ game, date, slotIndex, umpires, availByEmail, busy
       : st === 'yes' ? (days.length > 1 ? (bothDays ? 'both' : 'ok') : 'ok') : 'none';
     rows.push({ umpire: u, status: st, busy: others.length > 0, dup, chosen, elsewhere, group, bothDays, okDays, member, load: (loads && loads[u.pid]) || 0 });
   }
-  // By last name; in the "Already allocated" group: those already on a game that day come before player umpires
+  // By first name; in the "Already allocated" group: those already on a game that day come before player umpires
   // who chose another game.
   const taken = r => (r.busy || r.dup ? 0 : 1);
   rows.sort((a, b) => (a.group === 'allocated' && b.group === 'allocated' ? taken(a) - taken(b) : 0) || compareMembers(a.umpire, b.umpire));
@@ -780,10 +805,10 @@ export function nameParts(u = {}) {
   return { firstName: bits.shift() || '', lastName: bits.join(' ') };
 }
 export const fullName = (first, last) => `${(first || '').trim()} ${(last || '').trim()}`.trim();
-// Sort a member list by last name, then first name.
+// Sort a member list by first name, then last name (A to Z, ignoring capitals).
 export function compareMembers(a, b) {
-  const x = nameParts(a), y = nameParts(b);
-  return (x.lastName || '').localeCompare(y.lastName || '') || (x.firstName || '').localeCompare(y.firstName || '');
+  const x = nameParts(a), y = nameParts(b), base = { sensitivity: 'base' };
+  return (x.firstName || '').localeCompare(y.firstName || '', undefined, base) || (x.lastName || '').localeCompare(y.lastName || '', undefined, base);
 }
 
 export function newPid() {

@@ -67,22 +67,28 @@ export const ICONS = {
   menu: () => svg('<path d="M4 7h16M4 12h16M4 17h16"/>'),
   close: () => svg('<path d="M6 6l12 12M18 6 6 18"/>'),
   stats: () => svg('<path d="M4 20h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/>'),
+  expand: () => svg('<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>'),
+  info: () => svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/>'),
+  search: () => svg('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>'),
+  fold: () => svg('<path d="m11.5 7-5 5 5 5M17.5 7l-5 5 5 5"/>'),
+  arrow: () => svg('<path d="M5 12h13M13 6.5 18.5 12 13 17.5"/>'),
+  notStarted: () => svg('<circle cx="12" cy="12" r="8.5"/><path d="m9 9 6 6M15 9l-6 6"/>'),
 };
 
 // The tabs: officers get Allocate, Availability, Members and More; umpires get Availability and Profile.
-const TOP_ADMIN = { '/allocate': 1, '/availability': 1, '/reports': 1, '/members': 1, '/more': 1 };
+const TOP_ADMIN = { '/allocate': 1, '/allocate/past': 1, '/past': 1, '/availability': 1, '/reports': 1, '/members': 1, '/more': 1 };
 const TOP_UMPIRE = { '/': 1, '/appointments': 1, '/my': 1, '/stats': 1, '/profile': 1 };
 export const isTopPage = (path, isAdmin) => !!(isAdmin ? TOP_ADMIN : TOP_UMPIRE)[path];
 
 // Where Back goes when there is nothing to go back to (the app was opened straight onto an inner page).
 export function parentOf(path, isAdmin) {
   if (/^\/member\//.test(path)) return '/members';
-  if (/^\/round\//.test(path)) return '/allocate';              // a round's board, its Availability and its Report: back to Allocate
+  if (/^\/round\//.test(path) || path === '/past') return '/allocate';   // a round's board, its Availability and its Report: back to Allocate
   if (/^\/settings\/./.test(path)) return '/settings';
   if (/^\/reports\//.test(path)) return '/reports';
   if (/^\/report\//.test(path)) return '/appointments';
-  if (/^\/(settings|past)$/.test(path) || (['/my', '/profile', '/appointments', '/stats'].includes(path) && isAdmin)) return '/more';
-  if (/^\/(availability|reports|members|past|settings)(\/|$)/.test(path)) return '/allocate';
+  if (/^\/settings$/.test(path) || (['/my', '/profile', '/appointments', '/stats'].includes(path) && isAdmin)) return '/more';
+  if (/^\/(availability|reports|members|meetings|appointments|settings)(\/|$)/.test(path)) return '/allocate';
   if (path === '/profile/edit') return '/profile';
   if (/^\/(join\/|associations$)/.test(path)) return '/my';            // joining is started from My Availability
   return '/';
@@ -91,12 +97,13 @@ export function parentOf(path, isAdmin) {
 // Each tab remembers the page it was left on; tapping the tab you are already on goes back to its home.
 const lastIn = new Map();
 const tabsFor = isAdmin => isAdmin
-  ? [['/allocate', /^\/(allocate|past)$|^\/round\//], ['/availability', /^\/availability$/], ['/reports', /^\/reports(\/|$)/], ['/members', /^\/(members|member\/)/],
-    ['/more', /^\/(more|settings|past|my|profile|appointments|report|stats)(\/|$)/]]
+  ? [['/allocate', /^\/(allocate|allocate\/past|past)$|^\/round\//], ['/availability', /^\/availability$/], ['/reports', /^\/reports(\/|$)/], ['/members', /^\/(members|member\/)/],
+    ['/more', /^\/(more|settings|my|profile|appointments|report|stats)(\/|$)/]]
   : [['/appointments', /^\/(appointments$|report\/)/], ['/my', /^\/(my)?$/], ['/stats', /^\/stats$/], ['/profile', /^\/profile/]];
 export function rememberTab(path, isAdmin) {
   const t = tabsFor(isAdmin).find(([, re]) => re.test(path));
-  if (t) lastIn.set(t[0], path + location.search);
+  // A member's profile is never what the Members tab returns to (it may have been opened from Availability or a round): that tab opens on the list.
+  if (t) { if (t[0] === '/members' && path !== '/members') lastIn.delete('/members'); else lastIn.set(t[0], path + location.search); }
 }
 
 export function tabBar({ path, isAdmin, pending, newDates = 0, go, allowed = () => true }) {
@@ -120,8 +127,11 @@ export function tabBar({ path, isAdmin, pending, newDates = 0, go, allowed = () 
 
 export function backButton(path, go, isAdmin) {
   return h('button', { type: 'button', class: 'app-back', 'aria-label': 'Back', onclick: () => {
-    // Back is the screen they came from. Only a page the app was opened straight onto (nothing before it) goes up to its parent.
-    if (history.state && history.state.inApp) history.back(); else go(parentOf(path, isAdmin));
+    // Back goes to the page this one belongs under (a member opened from Availability goes back to Availability), not simply
+    // one step back through every tab and form visited on the way. A page opened straight onto goes up to its parent.
+    const st = history.state;
+    if (st && st.inApp && Number.isInteger(st.idx) && Number.isInteger(st.anchor) && st.anchor < st.idx) history.go(st.anchor - st.idx);
+    else go(parentOf(path, isAdmin));
   } }, ICONS.back());
 }
 
@@ -140,7 +150,11 @@ export function afterRender(main, header, landing) {
   }).observe(main, { childList: true, subtree: true }) || true;
   place(main, header, landing);
 }
+// Pages that open with a photo banner: on desktop the account menu sits on the banner instead of in a white bar.
+// Known from the address too, so the first paint of such a page (its loading spinner) already has the right layout.
+export const BANNER_PATH = /^\/(allocate(\/past)?|past|availability|reports|members|appointments|settings(\/[a-z-]+)?|round\/[^/]+(\/(availability|report))?)$/;
 function place(main, header, landing) {
+  document.documentElement.classList.toggle('has-banner', !!main.querySelector('.su-banner, .su-bluebar'));
   const t = header.querySelector('.app-title');
   main.querySelectorAll('.in-bar, .bar-only').forEach(e => e.classList.remove('in-bar', 'bar-only'));     // pages are kept and shown again: work it out afresh
   const on = document.documentElement.classList.contains('app');
@@ -201,7 +215,7 @@ export function viewMore({ S, orgName, others, switchTo, signOut, install, allow
     pageHead({ title: 'More' }),
     h('div', { class: 'more-who' }, logo('icon', { height: 44, alt: '' }),
       h('div', {}, h('strong', {}, orgName), h('span', { class: 'list-sub' }, `${name} · Officer`))),
-    group('Association', [allowed('/meetings') && row(ICONS.meetings, 'Meetings', { href: '/meetings' }), allowed('/past') && row(ICONS.history, 'Past Allocations', { href: '/past' }), allowed('/settings') && row(ICONS.settings, 'Settings', { href: '/settings', tint: 'grey' })]),
+    group('Association', [allowed('/meetings') && row(ICONS.meetings, 'Meetings', { href: '/meetings' }), allowed('/settings') && row(ICONS.settings, 'Settings', { href: '/settings', tint: 'grey' })]),
     group('You', [row(ICONS.allocate, 'My Appointments', { href: '/appointments', tint: 'blue' }), row(ICONS.availability, 'My Availability', { href: '/my', tint: 'blue' }), row(ICONS.stats, 'My Statistics', { href: '/stats', tint: 'blue' }), row(ICONS.profile, 'My Profile', { href: '/profile', tint: 'blue', sub: S.user.email })]),
     others.length > 0 && group('Switch Association', others.map(o => row(ICONS.swap, o.name, { tint: 'amber', onclick: () => switchTo(o.id) }))),
     group('', [install && row(ICONS.allocate, 'Install App', { onclick: install }), row(ICONS.signout, 'Sign Out', { tint: 'red', danger: true, onclick: signOut })]),
@@ -241,8 +255,9 @@ export function navDrawer({ path, groups, go }) {
     h('p', { class: 'drawer-legal', onclick: e => { if (e.target.closest('a')) close(); } }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy')));
   dlg.addEventListener('click', e => { if (e.target === dlg) close(); });            // a tap on the dimmed page closes it
   dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });              // Escape
-  const btn = h('button', { type: 'button', class: 'hamburger', 'aria-label': 'Open menu', 'aria-haspopup': 'dialog',
+  const shown = waiting > 9 ? '9+' : String(waiting);
+  const btn = h('button', { type: 'button', class: 'hamburger', 'aria-label': waiting > 0 ? `Open menu, ${shown} waiting` : 'Open menu', 'aria-haspopup': 'dialog',
     onclick: () => { for (const d of document.querySelectorAll('dialog.nav-drawer')) if (d !== dlg) d.remove(); if (!dlg.isConnected) document.body.append(dlg); dlg.showModal(); requestAnimationFrame(() => dlg.classList.add('shown')); } }, ICONS.menu(),
-    waiting > 0 && h('span', { class: 'hamburger-badge', 'aria-label': `${waiting} waiting` }, waiting > 9 ? '9+' : String(waiting)));
+    waiting > 0 && h('span', { class: 'hamburger-badge', 'aria-hidden': 'true' }, shown));      // read out in the button's name
   return btn;
 }

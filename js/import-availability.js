@@ -290,8 +290,9 @@ export async function applyImport(store, plan, { comp, season, addStrangers = fa
     }
     const had = await store.getAvailability(season.id, member.email);
     const days = { ...((had && had.days) || {}), ...p.days };    // other competitions and dates are left alone
+    const at = new Date().toISOString();
     await store.saveAvailability({ seasonId: season.id, email: member.email, name: member.name, days,
-      importedAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+      importedAt: at, updatedAt: at, officerAt: at });
     saved++;
   }
   onProgress(plan.people.length, plan.people.length);

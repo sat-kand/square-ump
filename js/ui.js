@@ -85,9 +85,20 @@ export function mapsLink(g) {
 export const routePath = () => location.pathname.replace(/\/+$/, '') || '/';
 // Pages only an officer can open.
 export const OFFICER_PATH = /^\/(allocate|availability|reports|members|member|settings|past|round|meetings|meeting)(\/|$)/;
+// Pages that sit side by side (a round's tabs, a settings section, a profile and its edit form) share a parent. The app says
+// which pages those are, so Back can skip over them.
+let sameGroup = () => false;
+export const setSameGroup = fn => { sameGroup = fn; };
 export function navigate(path, { replace = false } = {}) {
   // inApp marks pages reached from inside the app, so the installed app's Back arrow knows it can go back.
-  if (location.pathname + location.search !== path) history[replace ? 'replaceState' : 'pushState'](replace ? history.state : { inApp: true, from: location.pathname }, '', path);     // from: the page it was opened from
+  // idx numbers each history entry; anchor is the entry of the page this one belongs under (the page it was opened from, or
+  // that page's own anchor when it only sits beside it). Back goes to the anchor, not simply one step back.
+  if (location.pathname + location.search !== path) {
+    const cur = history.state || {}, idx = Number.isInteger(cur.idx) ? cur.idx : 0;
+    const beside = sameGroup(location.pathname, path.split('?')[0]);
+    const anchor = beside ? (Number.isInteger(cur.anchor) ? cur.anchor : null) : idx;
+    history[replace ? 'replaceState' : 'pushState'](replace ? history.state : { inApp: true, from: location.pathname, idx: idx + 1, anchor }, '', path);     // from: the page it was opened from
+  }
   window.dispatchEvent(new Event('route'));
 }
 
@@ -100,7 +111,7 @@ export const NAME_RULE = { pattern: '.*\\S.*', title: 'Please enter a name (a sp
 export const PROVIDERS = ['Cricket NSW', 'Cricket Australia', 'NSW Cricket Umpires & Scorers Association'];
 export function providerInput(value = '', attrs = {}) {
   const { required, ...rest } = attrs;
-  const other = h('input', { type: 'text', placeholder: 'Type the provider', 'aria-label': 'Other accreditation provider', autocomplete: 'off' });
+  const other = h('input', { type: 'text', 'aria-label': 'Other accreditation provider', autocomplete: 'off' });
   const sel = h('select', { 'aria-label': 'Accreditation provider', required: !!required },
     h('option', { value: '' }, required ? 'Choose…' : 'None'), PROVIDERS.map(p => h('option', { value: p }, p)), h('option', { value: '__other' }, 'Other…'));
   const wrap = h('div', { class: 'provider-pick', ...rest }, sel, other);
@@ -117,7 +128,19 @@ export function providerInput(value = '', attrs = {}) {
 // A confirmation. In the website: the browser's own. In the installed app: a sheet from the bottom, like a native one
 // (iPhone action sheet, Android dialog): the question, a clear action button (red when it removes something) and Cancel.
 export function ask(message, { ok = 'OK', cancel = 'Cancel', danger = false, title = '' } = {}) {
-  if (!document.documentElement.classList.contains('app')) return Promise.resolve(window.confirm(message));
+  // On the website: the app's own confirm box (the same look as every other pop-up), not the browser's.
+  if (!document.documentElement.classList.contains('app')) return new Promise(resolve => {
+    const [first, ...rest] = String(message).split('\n\n');
+    const dlg = h('dialog', { class: 'modal su-confirm', role: 'alertdialog', 'aria-label': title || first });
+    let answer = false;
+    const okBtn = h('button', { type: 'button', class: 'btn ' + (danger ? 'su-danger' : 'primary') + ' su-confirm-ok', onclick: () => { answer = true; dlg.close(); } }, ok);
+    dlg.append(
+      h('div', { class: 'su-confirm-text' }, h('h2', {}, title || first), title ? h('p', {}, first) : null, ...rest.map(t => h('p', { class: 'muted' }, t))),
+      h('div', { class: 'modal-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, cancel), okBtn));
+    dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener('close', () => { dlg.remove(); resolve(answer); });
+    document.body.append(dlg); dlg.showModal(); okBtn.focus();
+  });
   return new Promise(resolve => {
     const prev = document.activeElement;
     const done = v => { back.classList.remove('in'); setTimeout(() => back.remove(), 180); document.removeEventListener('keydown', onKey); if (prev && prev.focus) try { prev.focus({ preventScroll: true }); } catch { /* gone */ } resolve(v); };
@@ -186,6 +209,59 @@ export function pageHead({ eyebrow, under, back, title, sub, actions, cls = '' }
       h('div', { class: 'title-line' }, h('h1', {}, title), sub ? h('span', { class: 'muted small' }, sub) : null),
       under ? h('div', { class: 'muted small page-under' }, under) : null),
     acts.length ? h('div', { class: 'page-actions' }, acts) : null);
+}
+
+// A page's photo banner (the design system's page header): the page's own cricket photograph across the whole slim
+// banner, its subject on the right, washed light on the left under the title; a page's tabs sit along its foot. The
+// photos are stored with the app (img/banners/<photo>-<width>.webp) in three sizes, and the banner has a set height, so
+// nothing moves as one loads. Allocate's photo is 3:1; the rest are 8:1 with their subject in the right fifth. focus
+// moves the crop where a phone shows only part of a photo.
+const BANNER_SET = { 'cricket-club': { widths: [800, 1400, 2172], h: 1 / 3 } };
+const BANNER_WIDE = { widths: [1000, 2000, 3000], h: 1 / 8 };
+export function pageBanner({ title, sub, photo, tabs, focus } = {}) {
+  const set = BANNER_SET[photo] || BANNER_WIDE, mid = set.widths[1];
+  return h('div', { class: 'su-banner' + (tabs ? ' su-banner-tabs' : ''), style: focus ? `--su-banner-focus:${focus}` : null },
+    photo && h('img', { src: `/img/banners/${photo}-${mid}.webp`, srcset: set.widths.map(w => `/img/banners/${photo}-${w}.webp ${w}w`).join(', '),
+      // A wide photo on a phone is cropped from its full height, so it is drawn several banner-heights wide.
+      sizes: set === BANNER_WIDE ? '(min-width: 1024px) calc(100vw - 248px), 960px' : '(min-width: 1024px) calc(100vw - 248px), 100vw',
+      alt: '', width: mid, height: Math.round(mid * set.h), decoding: 'async', fetchpriority: 'high' }),
+    h('div', { class: 'su-banner-text' }, h('h1', {}, title), sub && h('p', {}, sub)), tabs);
+}
+
+// A page without a photo: on a wide screen its title sits in a blue bar at the top, in place of the white bar (the account
+// menu sits on it); on a phone the title is on the page as usual.
+// Takes a title, or pageHead's options (a page with buttons keeps them under the bar).
+// `center`: the title in the middle (an umpire's own pages).
+export function titleBar(opts) {
+  const o = typeof opts === 'string' ? { title: opts } : opts;
+  const c = o.center ? ' title-center' : '';
+  // A page with buttons (My Profile) keeps its title and buttons side by side on the page.
+  const pc = o.actions ? '' : c;
+  // `sub` (a round's dates, say) shows after the title, in the blue bar and, in the installed app, in its top bar.
+  const bar = h('div', { class: 'su-bluebar' + c },
+    h('div', { class: 'su-bluebar-title' }, h('h1', {}, o.title), o.sub ? h('span', { class: 'su-bluebar-sub' }, o.sub) : null));
+  const head = pageHead({ ...o, cls: ((o.cls || '') + pc).trim() });
+  if (o.sub) {
+    head.querySelector('h1').dataset.bar = `${o.title} · ${o.sub}`;
+    const sub = head.querySelector('.title-line > span');
+    if (sub) sub.classList.add('sub-in-bar');
+  }
+  return [bar, head];
+}
+
+// A page redrawn (or a sibling tab shown) keeps the photo already on screen, so the banner does not reload or flash.
+export function keepBannerPhoto(from, to) {
+  const was = from && from.querySelector && from.querySelector('.su-banner > img'), now = to && to.querySelector && to.querySelector('.su-banner > img');
+  if (was && now && was.getAttribute('src') === now.getAttribute('src') && was !== now) {
+    was.replaceWith(was.cloneNode(true));            // a page kept for later (the installed app) still has its own photo
+    now.replaceWith(was);
+  }
+}
+
+// Nothing to show yet: the one empty state every page uses. A dashed card with a heading, a line or two, and (if there is
+// something to do) a button. Heading in Title Case; the button is a normal primary button made by the page.
+export function emptyState(title, text, action) {
+  return h('section', { class: 'su-empty su-empty-stack' }, h('h2', {}, title), h('p', {}, text), action || null);
 }
 
 // A heading over a run of cards, as "This Week" on Allocate: the name, a grey note beside it, a line under.

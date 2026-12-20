@@ -2,7 +2,7 @@
 // questions (picked from the question bank or written by the admin), and the umpire's own report after a game.
 
 import { isFullAdmin, can } from './perms.js';
-import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, filterPopup, filterButton , pageHead, sectionHead } from './ui.js';
+import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead, emptyState } from './ui.js';
 import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName } from './logic.js';
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
@@ -10,6 +10,10 @@ import {
   detailColumns, lastDayOf, firstDayOf, dueDate, isOverdue, dueText, gameTitle, reportKey, DEFAULT_QUESTIONS, GAME_FORMATS, optionsFor, isTwoDay,
 } from './reports.js';
 
+// The Match Reports photo (a ball on a scorebook): on a phone, the crop keeps the ball in view.
+const REP_FOCUS = '90% 50%';
+// Wide enough for the week picker and every control along the banner's foot.
+let WEEK_IN_BANNER = null;                               // made when the page first opens (the tests load this file without a window)
 const ui = { week: '', comps: [], rounds: [], statuses: [], mode: 'summary' };
 try { Object.assign(ui, JSON.parse(sessionStorage.getItem('tu-reports-ui') || '{}')); } catch { /* fresh */ }
 if (!Array.isArray(ui.comps)) ui.comps = []; if (!Array.isArray(ui.statuses)) ui.statuses = []; if (!Array.isArray(ui.rounds)) ui.rounds = [];
@@ -28,20 +32,38 @@ const STATUS = {
 const chip = s => h('span', { class: `chip rep-st ${STATUS[s][0]}` }, STATUS[s][1]);
 
 // ======================= the admin's Reports page =======================
+// The reads the page makes first. Run ahead of time (see app.js), they are in memory by the click; run by the page
+// itself, the reopens read goes alongside the others and not after them. Reports are read for the latest week only
+// (what opens first), and not when reports are off (the page then reads the weeks that have one).
+let warmedAt = 0;                                       // when the reports were last read ahead of time
+const WARM_FRESH_MS = 20000;                            // ahead of the click for longer than this: checked again behind the scenes
+async function firstReads(store) {
+  const [rounds, byRound, umpires, reopens] = await Promise.all([store.listRounds(), store.gamesByRound(), store.listUmpires(), store.listReopens().catch(() => [])]);
+  return { rounds, byRound, umpires, reopens };
+}
+export async function warmReports(store) {
+  const org = store.org, form = reportForm(org);
+  const { rounds, byRound } = await firstReads(store);
+  if (!form.enabled) return;
+  const weekStart = Number.isInteger(org && org.weekStart) ? org.weekStart : 1;
+  const wk = reportWeeks(appointedUmpires({ rounds, gamesByRound: byRound, allocOf: publishedAllocFor }), nowIn(orgZone(org)).date, weekStart)[0];
+  if (wk) await store.listReports(wk, addDays(wk, 6)).catch(() => {});
+  warmedAt = Date.now();
+}
+
 export async function viewReports(ctx) {
   const { store, S } = ctx;
   const form = reportForm(store.org);
   const today = nowIn(orgZone(store.org)).date;
   const weekStart = Number.isInteger(store.org && store.org.weekStart) ? store.org.weekStart : 1;
   const off = !form.enabled;                              // off: no new reports are asked for, but the ones sent stay here
-  // Report Settings opens the questions in Settings (Full Admins, and admins who may handle reports). When reports are off the note below has its own button.
-  const head = pageHead({ title: 'Match Reports', cls: 'rep-head',
-    actions: !off && can(S, 'reports') ? h('a', { class: 'btn small', href: '/settings/match-reports' }, 'Report Settings') : null });
+  // The photo banner is the page's header. Report Settings opens the questions in Settings (Full Admins, and admins who may handle reports); when reports are off the note below has its own button.
+  const mayEdit = !off && can(S, 'reports');
   const offNote = off && h('section', { class: 'card rep-off-note' }, h('div', {}, h('strong', {}, 'Match Reports Are Off'),
     h('p', { class: 'muted small' }, 'Umpires are not being asked for new reports. The reports already sent are below.')),
-    h('a', { class: 'btn small', href: '/settings/match-reports' }, 'Open settings'));
+    h('a', { class: 'btn su-btn su-btn-outline', href: '/settings/match-reports' }, 'Open settings'));
 
-  const [rounds, byRound, umpires] = await Promise.all([store.listRounds(), store.gamesByRound(), store.listUmpires()]);
+  const { rounds, byRound, umpires, reopens: firstReopens } = await firstReads(store);
   const lines = appointedUmpires({ rounds, gamesByRound: byRound, allocOf: publishedAllocFor });
   let weeks = reportWeeks(lines, today, weekStart);
   if (off && weeks.length) {                              // only the weeks that have a report in them
@@ -51,12 +73,21 @@ export async function viewReports(ctx) {
     weeks = weeks.filter(w => has.has(w));
   }
   if (!weeks.length) {
-    return h('div', { class: 'reports-page' }, head, offNote, h('section', { class: 'card' }, h('h2', {}, off ? 'No Reports Yet' : 'No Finished Games Yet'),
-      h('p', { class: 'muted' }, off ? 'Reports that umpires sent will show here, a week at a time.' : 'Reports show here, a week at a time, once a published round has been played.')));
+    return h('div', { class: 'reports-page su-redesign' }, pageBanner({ title: 'Match Reports', photo: 'match-reports', focus: REP_FOCUS }), offNote, emptyState(off ? 'No Reports Yet' : 'No Finished Games Yet',
+      off ? 'Reports that umpires sent will show here, a week at a time.' : 'Reports show here, a week at a time, once a published round has been played.'));
   }
   if (!weeks.includes(ui.week)) ui.week = weeks[0];
   const uBy = new Map(umpires.map(u => [String(u.pid), u]));
-  const root = h('div', { class: 'reports-page' });
+  const root = h('div', { class: 'reports-page su-redesign' });
+  // The page's controls sit along the banner's foot (as Allocate's tabs do). The week picker joins them on wide screens
+  // and sits under the banner on narrower ones: there is one picker, moved as the window changes size.
+  const tools = h('div', { class: 'rep-bar' });
+  const banner = pageBanner({ title: 'Match Reports', photo: 'match-reports', focus: REP_FOCUS, tabs: tools });
+  const weekSlot = h('div', { class: 'rep-week-slot' }), weekRow = h('div', { class: 'rep-week-row' });
+  let weekNav = null;
+  const placeWeek = () => { if (!weekNav) return; const [to, from] = WEEK_IN_BANNER.matches ? [weekSlot, weekRow] : [weekRow, weekSlot]; setChildren(from); setChildren(to, weekNav); };
+  WEEK_IN_BANNER = WEEK_IN_BANNER || matchMedia('(min-width: 1200px)');
+  WEEK_IN_BANNER.onchange = placeWeek;
   const cache = new Map();                              // each week's reports, read once while the page is open
   const reportsOf = async wk => {
     if (!cache.has(wk)) {
@@ -65,9 +96,8 @@ export async function viewReports(ctx) {
     }
     return cache.get(wk);
   };
-  let reopens = [];
+  let reopens = firstReopens;
   const loadReopens = async () => { try { reopens = await store.listReopens(); } catch { reopens = []; } };
-  await loadReopens();
   ctx.reportsReload = async () => { cache.clear(); await loadReopens(); return draw(); };
   async function draw() {
     const { list: reports, missing: tableMissing } = await reportsOf(ui.week);
@@ -98,14 +128,14 @@ export async function viewReports(ctx) {
     const i = weeks.indexOf(ui.week);
     const hint = h('span', { class: 'muted small rep-week-hint' }, i === 0 ? 'Latest Week' : 'Week');
     const arrow = (label, glyph, to, none) => {
-      const b = h('button', { type: 'button', class: 'btn rep-arrow' + (to == null ? ' is-off' : ''), 'aria-label': label, 'aria-disabled': to == null ? 'true' : null, title: to == null ? null : label,
+      const b = h('button', { type: 'button', class: 'btn su-btn su-btn-outline rep-arrow' + (to == null ? ' is-off' : ''), 'aria-label': label, 'aria-disabled': to == null ? 'true' : null, title: to == null ? null : label,
         onclick: () => {
           if (to == null) return;                          // nothing there: no response
           ui.week = to; redraw();
         } }, glyph);
       return b;
     };
-    const nav = h('div', { class: 'rep-week' },
+    const nav = weekNav = h('div', { class: 'rep-week' },
       arrow('Earlier week', '\u2039', i < weeks.length - 1 ? weeks[i + 1] : null, 'No earlier weeks with games'),
       h('div', { class: 'rep-week-label' }, hint, h('strong', {}, weekLabel(ui.week))),
       arrow('Later week', '\u203a', i > 0 ? weeks[i - 1] : null, 'No later weeks with games'));
@@ -124,18 +154,37 @@ export async function viewReports(ctx) {
     const filterBtn = filterButton(nActive, openFilter);
 
     const missingEmails = off ? [] : [...new Set(inComp.filter(x => !x.rep && x.u && x.u.email).map(x => x.u.email))];
-    const mailBtn = isFullAdmin(ctx.S) && missingEmails.length > 0 && h('a', { class: 'btn small', href: `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Square Ump (My Appointments).\n\nThanks')}` }, `Email ${missingEmails.length} not submitted`);
+    const mailHref = `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Square Ump (My Appointments).\n\nThanks')}`;
+    const mayMail = isFullAdmin(ctx.S) && missingEmails.length > 0, mailLabel = `Email ${missingEmails.length} not submitted`;
+    const mailBtn = mayMail && h('a', { class: 'btn su-btn su-btn-outline rep-wide-only', href: mailHref }, mailLabel);
+    const settingsBtn = mayEdit && h('a', { class: 'btn su-btn su-btn-outline rep-wide-only', href: '/settings/match-reports' }, 'Report Settings');
+    // Phones: Email and Report Settings fold into one More button.
+    const moreBtn = (mayMail || mayEdit) && h('button', { type: 'button', class: 'btn su-btn su-btn-outline tools-more rep-narrow-only', 'aria-label': 'More actions', onclick: () => {
+      const p = popup('tools-menu', 'More', h('div', { class: 'menu-list' },
+        mayMail && h('a', { class: 'menu-item', href: mailHref, onclick: () => p.close() }, mailLabel),
+        mayEdit && h('a', { class: 'menu-item', href: '/settings/match-reports', onclick: () => p.close() }, 'Report Settings')));
+    } }, '\u22ef');
     const cols = detailColumns(form, reports);
 
     const body = !shown.length ? h('p', { class: 'muted rep-none' }, 'Nothing to show for this filter.')
       : detailed ? detailTable(shown, cols, x => showReport(ctx, x, form, today)) : summaryList(ctx, shown, form, today);
-    setChildren(root, head, offNote,
-      tableMissing && h('p', { class: 'notice warn' }, 'The reports table is not set up in the database yet (migration 0011), so no reports can be sent or shown. Until then this shows who was appointed.'),
-      h('div', { class: 'rep-bar' }, nav, filterBtn),
-      h('div', { class: 'rep-tools' }, mailBtn || h('span', {}), toggle),
-      h('div', { class: 'card rep-card' + (detailed ? ' wide' : '') }, body));
+    setChildren(tools, weekSlot, h('span', { class: 'tools-gap' }), toggle, filterBtn, mailBtn, settingsBtn, moreBtn);
+    placeWeek();
+    // The banner stays put between weeks (no photo reload); only what changes is drawn again.
+    if (!root.firstChild) setChildren(root, banner, offNote, h('div', { class: 'rep-notice' }), weekRow, h('div', { class: 'card rep-card' }));
+    setChildren(root.querySelector('.rep-notice'), tableMissing && h('p', { class: 'notice warn' }, 'The reports table is not set up in the database yet (migration 0011), so no reports can be sent or shown. Until then this shows who was appointed.'));
+    const cardEl = root.querySelector('.rep-card');
+    cardEl.classList.toggle('wide', detailed);
+    setChildren(cardEl, body);
   }
   await draw();
+  // Read ahead of the click a while ago: the page is shown at once, then checked against the database, and drawn again only if someone's report changed.
+  if (warmedAt && Date.now() - warmedAt > WARM_FRESH_MS && store.fromNetwork) {
+    const sig = () => JSON.stringify([(cache.get(ui.week) || {}).list, reopens]), was = sig();
+    store.fromNetwork(async () => { cache.clear(); await loadReopens(); await reportsOf(ui.week); })
+      .then(() => { if (root.isConnected && sig() !== was) return draw(); }).catch(() => { /* the page stays as shown */ });
+  }
+  warmedAt = 0;                                        // each read ahead of time is used (and checked) once
   return root;
 }
 
@@ -275,7 +324,7 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
     const q = orig ? structuredClone(orig) : { id: newQuestionId(form.questions.map(x => x.id)), label: '', type: 'text' };
     const fromBank = !!q.bank;
     const label = h('input', { type: 'text', value: q.label, required: true, maxlength: 80, 'aria-label': 'Question' });
-    const help = h('input', { type: 'text', value: q.help || '', maxlength: 140, placeholder: 'Optional' });
+    const help = h('input', { type: 'text', value: q.help || '', maxlength: 140 });
     const type = h('select', { disabled: fromBank }, REPORT_TYPES.map(([k, t]) => h('option', { value: k, selected: k === q.type }, t)));
     // Choices: one row each, with the games it is offered for (Outright win: two-day games only).
     const choiceRows = h('div', { class: 'rep-choices' });
@@ -290,7 +339,7 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
     if (!(q.options || []).length) choiceRows.append(choiceRow(), choiceRow());
     const addChoice = h('button', { type: 'button', class: 'btn small', onclick: () => { const r = choiceRow(); choiceRows.append(r); r.querySelector('input').focus(); } }, 'Add a choice');
     const readChoices = () => [...choiceRows.querySelectorAll('.rep-choice')].map(r => [r.querySelector('.c-text').value.trim(), r.querySelector('.c-fmt').value]).filter(([t]) => t);
-    const detail = h('input', { type: 'text', value: q.detail || '', maxlength: 80, placeholder: 'For example: Describe what happened' });
+    const detail = h('input', { type: 'text', value: q.detail || '', maxlength: 80 });
     const req = h('input', { type: 'checkbox', checked: !!q.required });
     const perDay = h('input', { type: 'checkbox', checked: !!q.perDay });
     const perTeam = h('input', { type: 'checkbox', checked: !!q.perTeam });
@@ -349,7 +398,7 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
         setQs(orig ? form.questions.map(x => (x.id === q.id ? clean : x)) : [...form.questions, clean], orig ? 'Question saved' : 'Question added');
       } },
         h('label', {}, 'Question', label),
-        h('label', {}, 'Help Text', help),
+        h('label', {}, 'Help Text (optional)', help),
         h('label', {}, 'Answer Type', type, fromBank && h('span', { class: 'muted small' }, 'Fixed for a question from the bank.')),
         choiceBox, detailBox,
         h('div', { class: 'rep-checks' },
@@ -455,7 +504,7 @@ export function reportBadge(states, roundId, g) {
 export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
   const { store, S } = ctx;
   const x = (await readers(ctx)).find(r => r.id === orgId);
-  const nope = msg => h('div', { class: 'narrow-page' }, h('section', { class: 'card' }, h('h2', {}, 'Match Report'), h('p', { class: 'muted' }, msg)));
+  const nope = msg => h('div', { class: 'narrow-page rep-fill su-redesign' }, ...titleBar({ title: 'Match Report', center: true }), h('section', { class: 'card' }, h('p', { class: 'muted' }, msg)));
   if (!x) return nope('You are not a member of that association.');
   const form = reportForm(x.org);
   if (!form.enabled) return nope('This association is not asking for match reports.');
@@ -493,7 +542,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
 
   const head = h('section', { class: 'card rep-game' },
     h('div', { class: 'muted small' }, `${dates(g)} · ${gradeShort(g.grade)}${roundOf(g, round) ? ' · ' + roundOf(g, round) : ''}${x.id !== (store.org && store.org.id) ? ' · ' + x.org.name : ''}`),
-    h('h1', { class: 'keep-h1', 'data-bar': 'Match Report' }, gameTitle(g)),
+    h('h2', { class: 'rep-game-title' }, gameTitle(g)),
     h('div', { class: 'muted small' }, venue(g), line.partners.length ? ` · With ${line.partners.join(', ')}` : '', line.player ? ' · Player umpire game' : ''),
     preview && h('div', { class: 'small rep-game-due' }, h('span', { class: 'chip new' }, 'Preview'), h('span', { class: 'muted' }, ' This is how umpires see the form for a ' + (preview === 'two' ? 'two-day' : 'one-day') + ' game. Nothing is saved.')),
     !preview && h('div', { class: 'small rep-game-due' }, had ? h('span', { class: 'chip ok' }, `✓ Sent ${fmtWhen(had.updatedAt || had.submittedAt)}`) : null,
@@ -505,7 +554,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
   // After the due date the report is closed: what they sent (if they did) can be read, not changed, unless an admin opens it again.
   if (closed && !preview) {
     const aq = had && had.questions && had.questions.length ? had.questions : qs;
-    return h('div', { class: 'narrow-page rep-fill' }, head, h('section', { class: 'card' },
+    return h('div', { class: 'narrow-page rep-fill su-redesign' }, ...titleBar({ title: 'Match Report', center: true }), head, h('section', { class: 'card' },
       h('h2', {}, had ? 'Your Report' : 'Report Closed'),
       had && h('dl', { class: 'rep-answers' }, aq.filter(q => !isHidden(q, had.answers, aq, g)).map(q => {
         const ls = answerLines(q, had.answers, g);
@@ -608,7 +657,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
     // Appointments, it steps back to it; opened from anywhere else (Statistics, a link), it is replaced by Appointments.
     if (history.state && history.state.from === '/appointments') history.back(); else ctx.go('/appointments', { replace: true });
   });
-  return h('div', { class: 'narrow-page rep-fill' }, head, list, err,
+  return h('div', { class: 'narrow-page rep-fill su-redesign' }, ...titleBar({ title: 'Match Report', center: true }), head, list, err,
     h('div', { class: 'savebar rep-send' }, send, clear, preview ? h('p', { class: 'muted small' }, 'Preview: nothing is saved or sent.') : null));
 }
 

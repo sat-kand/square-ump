@@ -8,8 +8,8 @@ export class AvailabilitiesPage extends AppShell {
 
   async open(group: string): Promise<void> {
     await this.page.goto('/availability');
-    await this.page.locator('nav.tabs .tab').first().waitFor({ timeout: 60_000 });
-    await this.page.locator(`nav.tabs .tab:text-is("${group}")`).click();
+    await this.page.locator('.su-banner .su-tab').first().waitFor({ timeout: 60_000 });
+    await this.page.locator(`.su-banner .su-tab:text-is("${group}")`).click();
     await this.page.locator('table.board').waitFor();
   }
 

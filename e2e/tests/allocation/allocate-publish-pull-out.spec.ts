@@ -101,10 +101,11 @@ test.describe('Feature: an umpire pulls out of a published appointment', () => {
           await board.open(`round/${roundId}`);
           await expect(board.slotPicker(slot.label), 'the slot is empty again').toHaveValue('');
           await expect(board.noteOf(slot.label)).toContainText(`${UMP1.name} is no longer available`);
-          await expect(board.mainButton).toHaveText('Re-publish');
+          await expect(board.mainButton).toHaveText(/^Save for review/);
+          // An umpire pulling out sends the board back to Save for review first; Re-publish follows once the officer saves.
           const now = (await board.slots()).find(s => s.label === slot.label)!;
           expect(now.groups.find(g => g.name === 'Unavailable')?.names.some(n => n.startsWith(UMP1.name)), 'Test Umpire is listed under Unavailable').toBe(true);
-          await snap(officer, 'the board ready to Re-publish');
+          await snap(officer, 'the board ready to save for review');
         });
 
         await When('the officer allocates another umpire to the game and re-publishes', async () => {

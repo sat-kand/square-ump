@@ -36,7 +36,7 @@ test('a normal sign-out still just works', async () => {
 
 import { makeTimedFetch } from '../js/store-supabase.js';
 import { isNetworkError } from '../js/ui.js';
-const fast = { firstMs: 40, retryMs: 120, writeMs: 150, authMs: 60 };
+const fast = { firstMs: 40, retryMs: 120, writeMs: 150, authMs: 60, refreshMs: 200 };
 const hang = (_i, o) => new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
 
 test('a read that gets no answer is tried once more, and the second try can succeed', async () => {
@@ -55,8 +55,15 @@ test('a save or a sign-in request is not repeated', async () => {
   let n = 0;
   const f = makeTimedFetch((i, o) => { n++; return hang(i, o); }, fast);
   await assert.rejects(f('https://x.supabase.co/rest/v1/games', { method: 'POST' }), isNetworkError);
-  await assert.rejects(f('https://x.supabase.co/auth/v1/token?grant_type=refresh_token', { method: 'POST' }), isNetworkError);
+  await assert.rejects(f('https://x.supabase.co/auth/v1/verify', { method: 'POST' }), isNetworkError);
   assert.equal(n, 2);
+});
+
+test('renewing the session is given longer than other sign-in calls, so it is not given up on and repeated with a used token', async () => {
+  const slow = (_i, o) => new Promise((res, rej) => { const t = setTimeout(() => res('renewed'), 120); o.signal.addEventListener('abort', () => { clearTimeout(t); rej(Object.assign(new Error('aborted'), { name: 'AbortError' })); }); });
+  const f = makeTimedFetch(slow, fast);
+  assert.equal(await f('https://x.supabase.co/auth/v1/token?grant_type=refresh_token', { method: 'POST' }), 'renewed');
+  await assert.rejects(f('https://x.supabase.co/auth/v1/verify', { method: 'POST' }), isNetworkError);
 });
 
 test('a quick answer comes straight through, and a caller that cancels is not retried', async () => {

@@ -62,6 +62,17 @@ test.describe('Feature: the site protects its pages', () => {
       });
     });
 
+    test('Scenario: production carries no dev or staging label', async ({ request }) => {
+      const html = await When('the home page and the app manifest are read', async () => (await request.get('/')).text());
+      const m = await (await request.get('/manifest.webmanifest')).json();
+      await Then('the page is not marked as dev or staging', () => expect(html).not.toContain('data-env='));
+      await And('the tab icon is the plain one', () => expect(html).toContain('href="/img/brand/tab-icon-32.png"'));
+      await And('the app is called Square Ump, with the plain blue icon', () => {
+        expect(m.name).toBe('Square Ump');
+        expect(m.icons[0].src).toBe('/img/brand/app-icon-192.png');
+      });
+    });
+
     test('Scenario: the bare address goes to www, keeping the page', async ({ request }) => {
       const r = await When('squareump.com.au/terms?x=1 is opened', () => request.get('https://squareump.com.au/terms?x=1', { maxRedirects: 0 }));
       await Then('it moves permanently to the same page on www', () => {
@@ -75,6 +86,7 @@ test.describe('Feature: the site protects its pages', () => {
       const robots = await (await request.get('/robots.txt')).text();
       await Then('every page says noindex', () => expect(home.headers()['x-robots-tag'] || '').toContain('noindex'));
       await And('robots.txt blocks the whole site', () => expect(robots).toMatch(/^Disallow:\s*\/\s*$/m));
+      await And('the page is marked as staging', async () => expect(await home.text()).toContain('data-env="staging"'));
     });
   }
 });

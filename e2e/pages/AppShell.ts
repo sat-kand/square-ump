@@ -30,8 +30,10 @@ export class AppShell {
     return (await this.page.locator('main').innerText()).split('\n').map(l => l.trim()).filter(Boolean).join('\n');
   }
 
-  /** The association's name, as the menu shows it at the top of its pages. */
+  /** The menu's text, the association's name included: the sidebar on a desktop screen, the drawer on a smaller one. */
   async menuText(): Promise<string> {
+    const side = this.page.locator('#side');
+    if (await side.isVisible()) return side.innerText();
     await this.page.locator('#top .hamburger').click();
     const drawer = this.page.locator('dialog.nav-drawer.shown');
     await drawer.waitFor();

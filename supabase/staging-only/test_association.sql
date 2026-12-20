@@ -15,6 +15,9 @@ values ('testassoc', 'Third Umpire Test Association', 'trial', '00000000-0000-40
           "membership":{"types":[{"fee":0,"name":"Existing Member"},{"fee":0,"name":"New Member"}]}}'::jsonb)
 on conflict (id) do nothing;
 
+-- Marked as connected to PlayHQ (its own key is faked by the tests), since there is no shared key to fall back on.
+update associations set playhq_linked = true where id = 'testassoc';
+
 insert into officers (association_id, email)
 values ('testassoc', 'test-officer@thirdumpire.test'), ('testassoc', 'oxleytech@gmail.com')
 on conflict do nothing;
@@ -26,3 +29,8 @@ on conflict do nothing;
 select a.id, a.name, (select count(*) from officers o where o.association_id = a.id) as officers,
        (select count(*) from memberships m where m.association_id = a.id) as members
 from associations a where a.id = 'testassoc';
+
+-- PlayHQ is off for every association (migration 0022), as in production. The test association has it on so the end-to-end
+-- tests can still cover connecting and syncing, against the faked PlayHQ function (e2e/support/fake-playhq.ts).
+update feature_flags set enabled_by_default = false where key = 'playhq';
+select platform_set_flag('testassoc', 'playhq', true);

@@ -93,11 +93,11 @@ test.describe('Feature: an umpire pulls out of one day of a two-day game', () =>
         expect(text).not.toContain(days.day1.date!);
       });
 
-      await And('the board keeps Test Umpire on day 1, has day 2 empty, and is ready to Re-publish', async () => {
+      await And('the board keeps Test Umpire on day 1, has day 2 empty, and is ready to Save for review', async () => {
         await board.open(`round/${roundId}`);
         await expect(board.slotPicker(days.day1.label)).toHaveValue(UMP1.pid);
         await expect(board.slotPicker(days.day2.label)).toHaveValue('');
-        await expect(board.mainButton).toHaveText('Re-publish');
+        await expect(board.mainButton).toHaveText(/^Save for review/);
         await snap(officer, 'day 2 empty');
       });
 

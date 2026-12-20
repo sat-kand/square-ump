@@ -26,6 +26,7 @@ function fakeStore({ picks = [], modes = { regular: true, player: true }, games 
     listGames: async rid => structuredClone(db.games[rid] || []),
     saveGame: async (rid, g) => { db.games[rid] = db.games[rid].map(x => (x.id === g.id ? structuredClone(g) : x)); },
     saveRound: async r => { db.rounds[r.id] = { ...(db.rounds[r.id] || {}), ...r }; },
+    getRound: async id => structuredClone(db.rounds[id] || null),
   };
 }
 const pick = (gameId, dates) => ({ roundId: 'r1', gameId, comp: 'senior', grade: 'Senior B09', label: 'x', dates });
@@ -77,17 +78,21 @@ test('the officer\'s own change stands, and a withdrawn choice is taken off', as
   assert.deepEqual(store.db.games.r1[0].alloc['2026-11-21'], [null], 'removing the game and saving gives it back');
 });
 
-test('a full game gets a second place, and when that is taken too the officer is told', async () => {
-  const store = fakeStore({ picks: [pick('g1', ['2026-11-21'])], games: [G('g1', 'Senior A Grade', ['2026-11-21'], { slots: 1, alloc: { '2026-11-21': [{ p: 'p2', n: 'G Serrao' }] } })] });
-  await applyPlayerUmpires(store, { today: TODAY });
-  const g = store.db.games.r1[0];
-  assert.equal(g.slots, 2);
-  assert.deepEqual(g.alloc['2026-11-21'].map(a => a.n), ['G Serrao', 'S Kandhaswami']);
-
-  const full = fakeStore({ picks: [pick('g1', ['2026-11-21'])], games: [G('g1', 'Senior A Grade', ['2026-11-21'], { slots: 2, alloc: { '2026-11-21': [{ p: 'p2', n: 'G Serrao' }, { p: 'p9', n: 'X' }] } })] });
-  const res = await applyPlayerUmpires(full, { today: TODAY });
-  assert.equal(res.blocked.length, 1);
-  assert.match(full.db.games.r1[0].changeNote, /S Kandhaswami asked to umpire this .* both places are taken/);
+test('a game a regular umpire already holds is not given a player umpire as another; they are put in if the place is ever emptied', async () => {
+  const day = '2026-11-21';
+  for (const slots of [1, 2]) {
+    const store = fakeStore({ picks: [pick('g1', [day])], games: [G('g1', 'Senior A Grade', [day], { slots, alloc: { [day]: [{ p: 'p2', n: 'G Serrao' }] } })] });
+    const res = await applyPlayerUmpires(store, { today: TODAY });
+    const g = store.db.games.r1[0];
+    assert.equal(g.slots, slots);
+    assert.deepEqual(g.alloc[day].filter(Boolean).map(a => a.n), ['G Serrao']);
+    assert.equal(res.added.length, 0);
+    assert.equal(g.changeNote || '', '', 'the board warns about it; the round is not marked changed');
+    // the place is emptied: the next time the officer's app looks, they are put in
+    g.alloc[day] = [null, null];
+    const again = await applyPlayerUmpires(store, { today: TODAY });
+    assert.equal(again.added.length, 1);
+  }
 });
 
 import { claimsFrom } from '../js/player-umpire.js';
@@ -155,7 +160,7 @@ test('a player umpire who pulled out: their game (only on for them) leaves the b
   assert.ok(!g.puOnly && !g.puGame);
 });
 
-test('choosing again a game they pulled out of does not put them back on the board', async () => {
+test('a game they pulled out of stays off the board when the choice is older than the pull-out', async () => {
   const s = fakeStore({ picks: [pick('g1', ['2026-11-21'])], games: [G('g1', 'Senior B09', ['2026-11-21'])] });
   s.listWithdrawals = async () => [{ email: 'sk@x.test', games: [{ roundId: 'r1', gameId: 'g1', date: '2026-11-21' }] }];
   await applyPlayerUmpires(s, { today: TODAY });
@@ -176,4 +181,77 @@ test('player umpiring is off unless the platform owner has switched it on for th
   assert.deepEqual([...PLAYER_UMPIRE_COMPS], []);
   setPlayerUmpireGroups({ flags: { player_umpire: true }, playerUmpire: { enabled: true, groups: ['senior'] } }, ['senior']);
   assert.deepEqual([...PLAYER_UMPIRE_COMPS], ['senior']);
+});
+
+import { cleanPicks } from '../js/player-umpire.js';
+test('a choice with a day that has no date keeps its real days, and one with none left is dropped', () => {
+  const got = cleanPicks([
+    { gameId: 'g1', comp: 'senior', dates: ['2027-01-09', null] },
+    { dates: [null] },
+    { gameId: 'g2', comp: 'senior', dates: [null, 'TBC'] },
+    { gameId: 'g3', comp: 'senior', dates: ['2027-01-16', '2027-01-17'] },
+  ]);
+  assert.deepEqual(got.map(p => [p.gameId, p.dates]), [['g1', ['2027-01-09']], ['g3', ['2027-01-16', '2027-01-17']]]);
+});
+
+test('a player umpire put on a board that was already saved or published sends it back to Save for review', async () => {
+  for (const was of [{ savedAt: '2026-11-10T00:00:00Z' }, { draftSavedAt: '2026-11-10T00:00:00Z' }, { publishedAt: '2026-11-10T00:00:00Z', published: true }]) {
+    const store = fakeStore({ picks: [pick('g1', ['2026-11-21'])], games: [G('g1', 'Senior B09', ['2026-11-21'])] });
+    store.db.rounds.r1 = { id: 'r1', ...was };
+    await applyPlayerUmpires(store, { today: TODAY });
+    assert.equal(store.db.rounds.r1.needsSave, true);
+  }
+  // a board nobody has saved yet is still being built: nothing to send back
+  const fresh = fakeStore({ picks: [pick('g1', ['2026-11-21'])], games: [G('g1', 'Senior B09', ['2026-11-21'])] });
+  await applyPlayerUmpires(fresh, { today: TODAY });
+  assert.equal(fresh.db.rounds.r1.needsSave, undefined);
+});
+
+test('choosing a game again after pulling out of it puts them back on the board', async () => {
+  const day = '2026-11-21';
+  const w = { email: 'sk@x.test', createdAt: '2026-11-10T10:00:00Z', games: [{ roundId: 'r1', gameId: 'g1', date: day }] };
+  // chosen again after the pull-out: a new request
+  const again = fakeStore({ picks: [{ ...pick('g1', [day]), at: '2026-11-10T10:05:00Z' }], games: [G('g1', 'Senior B09', [day])] });
+  again.listWithdrawals = async () => [w];
+  await applyPlayerUmpires(again, { today: TODAY });
+  assert.equal(again.db.games.r1[0].alloc[day][0].p, 'p1');
+  assert.equal(again.db.rounds.r1.needsSave, undefined);
+  // an older choice (or one with no time, saved before the pull-out) stays off
+  for (const at of ['2026-11-10T09:00:00Z', undefined]) {
+    const old = fakeStore({ picks: [{ ...pick('g1', [day]), ...(at ? { at } : {}) }], games: [G('g1', 'Senior B09', [day])] });
+    old.db.avail[0].updatedAt = '2026-11-10T09:30:00Z';
+    old.listWithdrawals = async () => [w];
+    await applyPlayerUmpires(old, { today: TODAY });
+    assert.ok(!(old.db.games.r1[0].alloc || {})[day]?.some(Boolean));
+  }
+  // saved with no pick time (before this was recorded) but after the pull-out: counts as chosen again
+  const noAt = fakeStore({ picks: [pick('g1', [day])], games: [G('g1', 'Senior B09', [day])] });
+  noAt.db.avail[0].updatedAt = '2026-11-10T10:30:00Z';
+  noAt.listWithdrawals = async () => [w];
+  await applyPlayerUmpires(noAt, { today: TODAY });
+  assert.equal(noAt.db.games.r1[0].alloc[day][0].p, 'p1');
+});
+
+test('a chosen game ticked off before, whose place is empty, is put back once the choice is changed', async () => {
+  const day = '2026-11-21';
+  const s = fakeStore({ picks: [pick('g1', [day])], games: [G('g1', 'Senior B09', [day])] });
+  await applyPlayerUmpires(s, { today: TODAY });
+  s.db.games.r1[0].alloc[day] = [null];                                   // emptied since
+  await applyPlayerUmpires(s, { today: TODAY });                          // nothing new: stays empty
+  assert.ok(!s.db.games.r1[0].alloc[day].some(Boolean));
+  s.db.avail[0].picks = [{ ...pick('g1', [day]), at: new Date(Date.now() + 5000).toISOString() }];
+  await applyPlayerUmpires(s, { today: TODAY });                          // chosen again: back on
+  assert.equal(s.db.games.r1[0].alloc[day][0].p, 'p1');
+});
+
+test('a board opened again with nothing new saves nothing (a choice still waiting for its place included)', async () => {
+  const day = '2026-11-21';
+  const g = G('g1', 'Senior B09', [day]);
+  g.alloc = { [day]: [{ p: 'p9', n: 'Regular' }] }; g.slots = 1;              // a regular umpire holds it: the choice waits
+  const s = fakeStore({ picks: [pick('g1', [day])], games: [g] });
+  await applyPlayerUmpires(s, { today: TODAY });
+  let saves = 0; const save = s.saveSettings; s.saveSettings = async x => { saves++; return save(x); };
+  await applyPlayerUmpires(s, { today: TODAY });
+  await applyPlayerUmpires(s, { today: TODAY });
+  assert.equal(saves, 0);
 });

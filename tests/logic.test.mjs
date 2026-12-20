@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   fmtRange, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap,
   assignmentWarnings, slotOptions, recount, autoAllocate, applyChanges, umpireText, seasonLoads, buildCalendar, upcomingDates, byMonth,
-  compKeyOf, availKey, availStatus, roundColumns,
+  compKeyOf, availKey, availStatus, roundColumns, newSinceSaved,
 } from '../js/logic.js';
 
 const mk = (id, grade, home, away, days, slots = 1, alloc = {}, extra = {}) => ({
@@ -398,6 +398,8 @@ test('nothing is built in: no group is guessed from words like Junior or U24', a
   setGroups({});
   assert.deepEqual(COMPS.map(c => c.key), ['all']);
   assert.equal(guessGroup('PDCA Junior Competition'), null);
+  setGroups({ groups: [] });                       // every group removed: none, not All grades
+  assert.deepEqual(COMPS.map(c => c.key), []);
   setGroups({ name: 'Sydney Shires Competition', groups: [{ key: 'shires', name: 'Shires' }, { key: 'frank-gray', name: 'Frank Gray' }] });
   assert.equal(guessGroup("Frank Gray Shield (U24's)"), 'frank-gray');
   assert.equal(guessGroup('Sydney Shires Competition'), 'shires');
@@ -526,4 +528,36 @@ test('first-seen stamps: a season stamped the first time is all old; dates that 
   assert.equal(fs['senior:2027-02-06'], '1970-01-01T00:00:00.000Z');
   assert.ok(fs['senior:2027-02-13'] > '2026');
   assert.deepEqual(stampDates(cal), { 'senior:2027-02-06': '1970-01-01T00:00:00.000Z' });
+});
+
+test('warning: someone else is given a game a player umpire chose, while the player umpire is not in it', () => {
+  const g = mk('1', 'Senior A Grade', 'A', 'B', [D1], 2, { [D1]: [{ p: 'u2', n: 'Bob' }, null] });
+  const busy = buildBusyMap([g]);
+  const bob = U('u2', 'Bob'), sam = U('u3', 'Sam');
+  const yes = avail({ u2: { [D1]: 'yes' }, u3: { [D1]: 'yes' } }, compKeyOf(g));
+  const claimants = [sam];
+  assert.deepEqual(assignmentWarnings({ game: g, date: D1, slotIndex: 0, umpire: bob, availByEmail: yes, busy, claimants }),
+    ['Sam chose this game as a player umpire and is not in it']);
+  // the player umpire themselves, or once they are in the game, brings no warning
+  assert.deepEqual(assignmentWarnings({ game: g, date: D1, slotIndex: 1, umpire: sam, availByEmail: yes, busy, claimants }), []);
+  const g2 = { ...g, alloc: { [D1]: [{ p: 'u2', n: 'Bob' }, { p: 'u3', n: 'Sam', pu: true }] } };
+  assert.deepEqual(assignmentWarnings({ game: g2, date: D1, slotIndex: 0, umpire: bob, availByEmail: yes, busy: buildBusyMap([g2]), claimants }), []);
+  // no player umpire chose it: nothing extra
+  assert.deepEqual(assignmentWarnings({ game: g, date: D1, slotIndex: 0, umpire: bob, availByEmail: yes, busy }), []);
+});
+
+test('new since saved: an umpire who answered after the round was saved, not an officer edit or an earlier answer', () => {
+  const key = availKey('senior', D1);
+  const round = { id: 'r1', comp: 'senior', dates: [D1], savedAt: '2026-10-05T10:00:00Z' };
+  const a = (name, updatedAt, extra = {}) => ({ name, email: name + '@x.test', updatedAt, days: { [key]: 'yes' }, ...extra });
+  const n = newSinceSaved(round, [
+    a('Ann', '2026-10-06T09:00:00Z'),                                                    // answered after: new
+    a('Bob', '2026-10-04T09:00:00Z'),                                                    // before it was saved
+    a('Cat', '2026-10-06T09:00:00Z', { officerAt: '2026-10-06T09:00:00Z' }),             // set by an officer
+    a('Dan', '2026-10-06T09:00:00Z', { days: { [key]: 'no' } }),                         // said no
+    a('Eve', '2026-10-06T09:00:00Z', { days: {}, picks: [{ roundId: 'r1', gameId: 'g', dates: [D1] }] }),   // chose a game
+  ]);
+  assert.deepEqual(n, { available: ['Ann'], players: ['Eve'] });
+  assert.deepEqual(newSinceSaved({ ...round, savedAt: undefined }, [a('Ann', '2026-10-06T09:00:00Z')]), { available: [], players: [] });
+  assert.deepEqual(newSinceSaved({ ...round, savedAt: '2026-10-07T00:00:00Z' }, [a('Ann', '2026-10-06T09:00:00Z')]), { available: [], players: [] });   // saved again since
 });

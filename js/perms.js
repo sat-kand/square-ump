@@ -24,7 +24,7 @@ export const isFullAdmin = S => !!(S && S.isAdmin) && (S.perms === null || S.per
 
 // Which permission a page of the officer's side needs ('' = any admin).
 export function pathPerm(path) {
-  if (/^\/(allocate|past)$|^\/round\//.test(path)) return 'allocate';
+  if (/^\/(allocate|allocate\/past|past)$|^\/round\//.test(path)) return 'allocate';
   if (/^\/availability$/.test(path)) return 'availability';
   if (/^\/reports$/.test(path)) return 'reports';
   if (/^\/settings\/match-reports(\/|$)/.test(path)) return 'reports';

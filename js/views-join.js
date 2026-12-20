@@ -6,7 +6,7 @@
 // can instead say membership is not needed to umpire: then they can give availability as soon as they ask.
 
 import { agreeLine } from './legal.js';
-import { h, NAME_RULE, providerInput, toast, busy, routePath, ask , pageHead, sectionHead } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, busy, routePath, ask , titleBar, sectionHead } from './ui.js';
 import { membershipOf, joinSettings, joinFieldsFor, missingJoinDetails, nameParts, fullName, JOIN_STATUS_LABEL, JOIN_STATUS_CHIP } from './logic.js';
 
 const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
@@ -66,8 +66,8 @@ export async function viewAssociations(ctx) {
   const [orgs, standings] = await Promise.all([store.listJoinableOrgs(), store.listStandings(S.user.email)]);
   const toJoin = orgs.filter(o => !standings.some(x => x.orgId === o.id) && joinSettings(o).open).sort(byName);
   const joinRow = o => h('li', { class: 'org-row' }, h('strong', { class: 'assoc-name' }, o.name), joinBtn(o));
-  return h('div', { class: 'narrow-page' },
-    pageHead({ title: 'Join an Association' }),
+  return h('div', { class: 'narrow-page join-page su-redesign' },
+    ...titleBar({ title: 'Join an Association', center: true }),
     h('section', { class: 'card' },
       toJoin.length
         ? h('ul', { class: 'plain org-list' }, toJoin.map(joinRow))
@@ -93,8 +93,8 @@ export async function viewJoin(ctx, orgId) {
   const inputs = fields.map(f => ({ f, el: !f.custom
     ? (f.list ? providerInput(profile[f.key] || '', { 'data-field': f.key, required: f.level === 'required' })
       : h('input', { type: f.type, value: profile[f.key] || '', autocomplete: f.autocomplete || 'off', 'data-field': f.key,
-      ...(f.level === 'required' ? { required: true } : { placeholder: 'Optional' }) }))
-    : f.type === 'text' ? h('input', { type: 'text', value: had[f.key] || '', 'data-field': f.key, ...req(f), ...(f.level === 'required' ? {} : { placeholder: 'Optional' }) })
+      ...(f.level === 'required' ? { required: true } : {}) }))
+    : f.type === 'text' ? h('input', { type: 'text', value: had[f.key] || '', 'data-field': f.key, ...req(f) })
     : h('select', { 'data-field': f.key, ...req(f) }, h('option', { value: '' }, 'Choose…'),
       (f.type === 'yesno' ? ['Yes', 'No'] : f.options).map(o => h('option', { value: o, selected: had[f.key] === o }, o))) }));
 
@@ -115,7 +115,6 @@ export async function viewJoin(ctx, orgId) {
     await ctx.chooseOrg(orgId);                      // their first association
     ctx.go('/my');                                   // where they see it: waiting for approval, or availability to give straight away
   }) },
-  pageHead({ title: `Join ${org.name}` }),
   h('p', { class: 'muted' }, set.membershipRequired
     ? 'Send your details to the association. The association will approve your request.'
     : 'Send your details to the association. You can give your availability straight away.'),
@@ -124,7 +123,7 @@ export async function viewJoin(ctx, orgId) {
   fields.some(f => ['dob', 'address', 'phone'].includes(f.key)) && h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to the association.'),
   h('p', {}, btn, ' ', h('a', { class: 'btn', href: '/associations' }, 'Back')),
   agreeLine(`${org.name} will see your details and availability. By joining you agree to the`));
-  return form;
+  return h('div', { class: 'narrow-page join-page su-redesign' }, ...titleBar({ title: `Join ${org.name}`, center: true }), form);
 }
 
 // ---------- on My availability: the other associations ----------

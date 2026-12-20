@@ -22,6 +22,11 @@ export function setPlayerUmpireGroups(org, groupKeys) {
   PLAYER_UMPIRE_COMPS.splice(0, PLAYER_UMPIRE_COMPS.length, ...wanted.filter(k => groupKeys.includes(k)));
 }
 
+// A choice keeps only real days (YYYY-MM-DD) and needs a game: a day with no date, left from a fixture that had no day 2 yet,
+// would show as "Invalid Date" and could never match a day on the board.
+export const validDay = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
+export const cleanPicks = picks => (picks || []).filter(p => p && p.gameId).map(p => ({ ...p, dates: (p.dates || []).filter(validDay) })).filter(p => p.dates.length);
+
 export const pickKey = (roundId, gameId, date) => `${roundId}|${gameId}|${date}`;
 const splitKey = k => { const [roundId, gameId, date] = k.split('|'); return { roundId, gameId, date }; };
 
@@ -40,6 +45,9 @@ export async function applyPlayerUmpires(store, { today, enabled = true }) {
   const [availList, umpires, settings] = await Promise.all([store.listAvailability(season.id), store.listUmpires(), store.getSettings()]);
   const byEmail = new Map(umpires.map(u => [u.email, u]));
   const applied = { ...((settings && settings.puApplied) || {}) };
+  const appliedAt = { ...((settings && settings.puAppliedAt) || {}) };       // when each member's choices were last put on the boards
+  const stamp = new Date().toISOString();
+  const seen = {};
 
   // What to add and take off, grouped by round so each round's games are read once.
   const work = new Map();
@@ -51,16 +59,23 @@ export async function applyPlayerUmpires(store, { today, enabled = true }) {
     const u = byEmail.get(email);
     const want = new Set(u ? wantedKeys(a, today) : []);
     const had = new Set(applied[email] || []);
-    for (const k of want) if (!had.has(k)) job(splitKey(k).roundId).push({ op: 'add', key: k, email, u });
+    // When they chose it: a game they pulled out of is only kept off the board for a choice made before they pulled out.
+    const chosenAt = k => { const { gameId, date } = splitKey(k); const pk = cleanPicks(a && a.picks).find(x => x.gameId === gameId && x.dates.includes(date)); return (pk && pk.at) || (a && a.updatedAt) || ''; };
+    // A choice they changed since it was last put on the board is tried again, even for a game already ticked off before
+    // (the place may have been emptied since). Not repeated for an old choice, so an officer who clears a place stays cleared.
+    for (const k of want) {
+      const fresh = had.has(k) && chosenAt(k) > (appliedAt[email] || '');
+      if (!had.has(k) || fresh) { job(splitKey(k).roundId).push({ op: 'add', key: k, email, u, at: chosenAt(k) }); if (fresh) seen[email] = stamp; }
+    }
     for (const k of had) if (!want.has(k) && splitKey(k).date >= today) job(splitKey(k).roundId).push({ op: 'remove', key: k, email, u });
     nextApplied[email] = [...want];
   }
   if (!work.size) return { added: [], removed: [], blocked: [] };
 
   // A game they pulled out of after it was published is never handed back to them automatically.
-  const pulled = new Set();
+  const pulled = new Map();
   for (const w of (store.listWithdrawals ? await store.listWithdrawals() : []))
-    for (const r of w.games || []) pulled.add(`${w.email}|${r.gameId}|${r.date}`);
+    for (const r of w.games || []) { const k = `${w.email}|${r.gameId}|${r.date}`; if (!pulled.has(k) || (w.createdAt || '') > pulled.get(k)) pulled.set(k, w.createdAt || ''); }
 
   const added = [], removed = [], blocked = [];
   for (const [roundId, items] of work) {
@@ -94,7 +109,12 @@ export async function applyPlayerUmpires(store, { today, enabled = true }) {
         continue;
       }
       if (slots.some(x => x && x.p === pid)) continue;                                // already there
-      if (pulled.has(`${it.email}|${gameId}|${date}`)) continue;                     // pulled out of it: the officer decides
+      // Pulled out of it, and not chosen again since: the officer decides. Choosing it again is a new request, so they go back on.
+      const pulledAt = pulled.get(`${it.email}|${gameId}|${date}`);
+      if (pulledAt !== undefined && !(pulledAt && it.at && it.at > pulledAt)) continue;
+      // A regular umpire is already on it (saved or published): the player umpire is not added as another, and not remembered
+      // as added, so they are put in if that place is ever emptied. The board shows a warning meanwhile.
+      if (slots.some(x => x && !x.pu)) { nextApplied[it.email] = (nextApplied[it.email] || []).filter(k => k !== it.key); continue; }
       let n = Math.max(g.slots || 0, 1);
       let i = Array.from({ length: n }, (_, j) => j).find(j => !slots[j]);
       if (i === undefined && n < 2) { n = 2; i = 1; }
@@ -116,10 +136,20 @@ export async function applyPlayerUmpires(store, { today, enabled = true }) {
     }
     if (touched.size) {
       for (const g of games) if (touched.has(g.id)) await store.saveGame(roundId, g);
-      await store.saveRound({ id: roundId, ...summarise(games), changedAt: new Date().toISOString() });
+      // A board that was already saved or published has changed by itself: it goes back to "Save for review" and follows the
+      // usual way (save, then publish again), instead of looking finished.
+      const changed = added.some(a => a.roundId === roundId) || removed.some(a => a.roundId === roundId);
+      const rd = changed && store.getRound ? await store.getRound(roundId) : null;
+      const wasSaved = !!(rd && (rd.savedAt || rd.draftSavedAt || rd.publishedAt));
+      await store.saveRound({ id: roundId, ...summarise(games), changedAt: new Date().toISOString(), ...(wasSaved ? { needsSave: true } : {}) });
     }
   }
-  await store.saveSettings({ puApplied: nextApplied });
+  for (const e of Object.keys(nextApplied)) appliedAt[e] = seen[e] || appliedAt[e] || stamp;
+  // Saved only when something changed: a save empties the copies held in memory, so saving the same again on every open
+  // of a board (a choice still waiting for its place, say) would make every page read everything from the database again.
+  const same = (a, b) => JSON.stringify(Object.keys(a).sort().map(k => [k, [].concat(a[k]).sort()])) === JSON.stringify(Object.keys(b).sort().map(k => [k, [].concat(b[k]).sort()]));
+  if (!same(nextApplied, (settings && settings.puApplied) || {}) || !same(appliedAt, (settings && settings.puAppliedAt) || {}))
+    await store.saveSettings({ puApplied: nextApplied, puAppliedAt: appliedAt });
   return { added, removed, blocked };
 }
 
@@ -133,7 +163,7 @@ export function claimsFrom(availList, umpires, enabled = true) {
     for (const a of availList || []) {
       const pid = pidOf.get(a.email);
       if (!pid) continue;
-      for (const p of a.picks || []) {
+      for (const p of cleanPicks(a.picks)) {
         if (!PLAYER_UMPIRE_COMPS.includes(p.comp)) continue;
         for (const d of p.dates || []) byDay.set(`${pid}|${p.comp}|${d}`, p);
       }

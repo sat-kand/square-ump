@@ -209,3 +209,28 @@ async function pool(items, limit, fn) {
   }));
   return out;
 }
+
+// ---------- the association's own PlayHQ link ----------
+
+// The key and organisation to call PlayHQ with: only the association's own link (Settings › Fixtures). null without one:
+// there is no shared key to fall back on.
+export function pickCreds({ own, tenant = 'ca' }) {
+  if (own && own.key && isUuid(own.org)) return { key: own.key, org: String(own.org).toLowerCase(), tenant };
+  return null;
+}
+
+// A link typed in Settings: checked here, then tried with PlayHQ, before anything is saved.
+export function cleanLink(orgId, key) {
+  const org = String(orgId || '').trim().toLowerCase();
+  const k = String(key || '').trim();
+  if (!isUuid(org)) return { error: 'That doesn’t look like a PlayHQ organisation ID. It is 36 characters, like 1a2b3c4d-1111-2222-3333-444455556666.' };
+  if (k.length < 8 || k.length > 200 || /\s/.test(k)) return { error: 'That doesn’t look like a PlayHQ API key. Copy it again from PlayHQ’s email.' };
+  return { org, key: k };
+}
+
+export async function tryLink(phq, org) {
+  try { return await run('check', {}, phq, org); } catch (e) {
+    if (e instanceof PhqError && (e.status === 401 || e.status === 403)) return { ok: false, error: 'PlayHQ didn’t accept that API key for this organisation. Check both and try again.' };
+    throw e;
+  }
+}

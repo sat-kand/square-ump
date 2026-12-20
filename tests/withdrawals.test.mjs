@@ -19,7 +19,8 @@ function store({ days = {}, picks = [], updatedAt = '2099-01-02T00:00:00Z', allo
     saveWithdrawal: async w => { db.w[w.id] = { ...(db.w[w.id] || {}), ...structuredClone(w) }; },
     listGames: async rid => structuredClone(db.games[rid]),
     saveGame: async (rid, g) => { db.games[rid] = db.games[rid].map(x => (x.id === g.id ? structuredClone(g) : x)); },
-    saveRound: async () => {},
+    saveRound: async r => { db.round = { ...(db.round || {}), ...r }; },
+    getRound: async () => db.round0 || null,
     listRounds: async () => [{ id: 'r1', published: db.published !== false }],
   };
 }
@@ -69,4 +70,14 @@ test('a pull-out stands: saying Available again or choosing the game again never
   assert.equal(shown.length, 1, 'and the officer is told');
   await applyWithdrawals(s);
   assert.equal(s.db.games.r1[0].alloc[DATE][0], null, 'and not put back later either');
+});
+
+test('a place freed on a board that was already saved or published sends it back to Save for review', async () => {
+  const saved = store({ days: { [`senior:${DATE}`]: 'no' } });
+  saved.db.round0 = { id: 'r1', savedAt: '2099-01-01T00:00:00Z' };
+  await applyWithdrawals(saved);
+  assert.equal(saved.db.round.needsSave, true);
+  const fresh = store({ days: { [`senior:${DATE}`]: 'no' } });
+  await applyWithdrawals(fresh);
+  assert.equal(fresh.db.round.needsSave, undefined, 'a board nobody has saved yet is still being built');
 });

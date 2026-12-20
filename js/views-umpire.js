@@ -6,9 +6,9 @@ import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
 import { logo } from './brand.js';
 import { agreeLine } from './legal.js';
-import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, sectionHead } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead, emptyState } from './ui.js';
 import { recordWithdrawal } from './withdrawals.js';
-import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed } from './player-umpire.js';
+import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
 import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, allocFor, publishedAllocFor, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings } from './logic.js';
 import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn } from './views-join.js';
@@ -21,7 +21,7 @@ export function viewLogin(ctx) {
   if (pending && Date.now() - pending.at > 60 * 60 * 1000) pending = null;
   let last = '';
   try { last = (S && S.linkProblem && localStorage.getItem('pdca-last-email')) || ''; } catch { /* no storage */ }
-  const email = h('input', { type: 'email', required: true, placeholder: 'you@example.com', autocomplete: 'email', id: 'login-email', value: (pending && pending.email) || last });
+  const email = h('input', { type: 'email', required: true, autocomplete: 'email', id: 'login-email', value: (pending && pending.email) || last });
   const msg = h('div');
   // An old emailed link that did not work: say why; the way out is the form below.
   const problem = S && S.linkProblem ? h('p', { class: 'notice warn', role: 'alert' }, S.linkProblem) : h('span');
@@ -58,8 +58,7 @@ export function viewLogin(ctx) {
   const googleBlock = h('div', { class: 'google-block' }, google ? [google, h('div', { class: 'or-line' }, h('span', {}, 'or sign in with your email'))] : null);
   const showCode = () => {
     setChildren(msg);
-    const code = h('input', { id: 'login-code', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]*', maxlength: 10, required: true,
-      placeholder: '123456', 'aria-label': 'Code from the email', class: 'code-input' });
+    const code = h('input', { id: 'login-code', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]*', maxlength: 10, required: true, 'aria-label': 'Code from the email', class: 'code-input' });
     const verifyBtn = h('button', { class: 'btn primary wide', type: 'submit' }, 'Sign in');
     const err = h('div');
     const resend = h('button', { class: 'link', type: 'button' }, 'Send a new code');
@@ -122,19 +121,24 @@ export function viewLogin(ctx) {
     show(pending && live ? emailStep : start);
     if (!live) panel.prepend(h('p', { class: 'tl-demo' }, 'Demo mode: no email is sent. Use admin@demo.test, or umpire1@demo.test … umpire10@demo.test.'));
   } else {
-    card = h('div', { class: 'card narrow signin-card' },
-    h('div', { class: 'signin-brand' }, logo('horizontal', { width: 240, eager: true })),
-    h('h1', {}, 'Sign in'),
-    problem,
-    !live && h('p', { class: 'muted' }, 'Demo mode: no email is sent. Type any address to continue. Use admin@demo.test for the appointments officer view, or umpire1@demo.test … umpire10@demo.test for sample umpires.'),
-    google ? googleBlock : live && h('p', { class: 'muted' }, 'Enter your email address and we will email you a code to sign in.'),
-    step1, msg, agreeLine());
+    // Wider screens: the same ground photo and words as the phone, on the left; the sign-in on a white panel on the right.
+    card = h('div', { class: 'si-split' },
+      h('div', { class: 'si-photo' },
+        h('div', { class: 'si-brand' }, logo('horizontal-dark', { width: 240, eager: true })),
+        h('div', { class: 'si-words' }, h('h2', {}, 'Your umpiring, in one place'), h('p', {}, 'Availability, appointments and match reports for your association.')),
+        h('p', { class: 'si-trust' }, 'No password stored · Never sold · ', h('a', { href: '/privacy' }, 'How we keep it safe'))),
+      h('div', { class: 'si-panel' }, h('div', { class: 'si-form' },
+        h('h1', {}, 'Sign in'),
+        problem,
+        !live && h('p', { class: 'muted' }, 'Demo mode: no email is sent. Type any address to continue. Use admin@demo.test for the appointments officer view, or umpire1@demo.test … umpire10@demo.test for sample umpires.'),
+        google ? googleBlock : live && h('p', { class: 'muted' }, 'Enter your email address and we will email you a code to sign in.'),
+        step1, msg, agreeLine())));
   }
   if (pending && live) showCode();
   const formOut = card;
   if (!(CONFIG.passwordLogin && store.signInPassword)) return formOut;
   // Staging only: the test accounts used by the automated tests.
-  const pwEmail = h('input', { type: 'email', id: 'pw-email', autocomplete: 'username', placeholder: 'test-...@thirdumpire.test', required: true });
+  const pwEmail = h('input', { type: 'email', id: 'pw-email', autocomplete: 'username', required: true });
   const pwPass = h('input', { type: 'password', id: 'pw-password', autocomplete: 'current-password', required: true });
   const pwBtn = h('button', { class: 'btn', type: 'submit', id: 'pw-submit' }, 'Sign in with password');
   const pwForm = h('form', { class: 'card narrow test-login', onsubmit: busy(pwBtn, async e => { e.preventDefault(); await store.signInPassword(emailKey(pwEmail.value), pwPass.value); }) },
@@ -142,7 +146,8 @@ export function viewLogin(ctx) {
     h('p', { class: 'muted small' }, 'For the automated tests. Real sign-in is by email link or Google, above.'),
     h('label', {}, 'Email', pwEmail), h('label', {}, 'Password', pwPass), pwBtn);
   if (phone) { card.append(h('div', { class: 'tl-test' }, pwForm)); return card; }      // inside the landing, below the fold
-  return h('div', {}, formOut, pwForm);
+  card.querySelector('.si-form').append(pwForm);                                          // under the sign-in, on its panel
+  return card;
 }
 
 export async function viewProfile(ctx) {
@@ -152,13 +157,13 @@ export async function viewProfile(ctx) {
   const first = h('input', { required: true, ...NAME_RULE, value: was.firstName, autocomplete: 'given-name' });
   const last = h('input', { required: true, ...NAME_RULE, value: was.lastName, autocomplete: 'family-name' });
   const dob = h('input', { type: 'date', value: existing?.dob || '' });
-  const address = h('input', { value: existing?.address || '', placeholder: 'Optional', autocomplete: 'street-address' });
-  const phone = h('input', { type: 'tel', value: existing?.phone || '', placeholder: 'Optional', autocomplete: 'tel' });
-  const accreditation = h('input', { value: existing?.accreditation || '', placeholder: 'Optional' });
+  const address = h('input', { value: existing?.address || '', autocomplete: 'street-address' });
+  const phone = h('input', { type: 'tel', value: existing?.phone || '', autocomplete: 'tel' });
+  const accreditation = h('input', { value: existing?.accreditation || '' });
   const provider = providerInput(existing?.accreditationProvider || '');
   // Signing up asks only for what is needed (a name); the rest is added later from the profile.
   const btn = h('button', { class: 'btn primary', type: 'submit' }, existing ? 'Save' : 'Apply');
-  return h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
+  const form = h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
     e.preventDefault();
     const names = { firstName: first.value.trim(), lastName: last.value.trim(), name: fullName(first.value, last.value) };
     await store.saveUmpire(existing
@@ -169,20 +174,22 @@ export async function viewProfile(ctx) {
     toast('Details saved');
     go(existing ? '/profile' : S.isAdmin ? '/my' : '/');
   }) },
-  h('h1', {}, existing ? 'Your Details' : 'Welcome'),
+  !existing && h('h1', {}, 'Welcome'),
   !existing && h('p', { class: 'muted' }, `Apply to join ${(store.org && store.org.name) || 'the association'}. You can add the rest of your details later from your profile.`),
   h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
   existing && [h('label', {}, 'Date of Birth', dob),
-  h('label', {}, 'Address', address),
-  h('label', {}, 'Mobile', phone),
-  h('div', { class: 'two-up' }, h('label', {}, 'Umpire Accreditation Number', accreditation), h('label', {}, 'Accreditation Provider', provider)),
+  h('label', {}, 'Address (optional)', address),
+  h('label', {}, 'Mobile (optional)', phone),
+  h('div', { class: 'two-up' }, h('label', {}, 'Umpire Accreditation Number (optional)', accreditation), h('label', {}, 'Accreditation Provider', provider)),
   h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to your association.')],
   h('p', {}, btn, ' ', existing && h('a', { class: 'btn', href: '/profile' }, 'Cancel')));
+  // Changing their details: the title in the bar, as on the other pages of their own. Signing up: the form alone.
+  return existing ? h('div', { class: 'narrow-page' }, ...titleBar({ title: 'Edit My Details', center: true }), form) : form;
 }
 
 // The umpire's one and only page: upcoming appointments (if any) and the
 // season's availability, answered with two buttons per day and one Save.
-const availTitle = () => pageHead({ title: 'My Availability', cls: 'avail-title' });
+const availTitle = () => titleBar({ title: 'My Availability', cls: 'avail-title', center: true });
 
 // One "My Appointments" list for every association the umpire is in, soonest first. Each association adds its
 // own games (main = the open association, extra = the others); with more than one, each game says whose it is.
@@ -204,6 +211,9 @@ function apptHost() {
     // Where it goes when the page has no list of its own yet: above "My Availability".
     place(root) {
       if (head.isConnected) return;
+      // Under the title bar, which always stays at the top.
+      const bar = root.querySelector(':scope > .su-bluebar + .page-head');
+      if (bar) { bar.after(head, list); return; }
       const at = root.querySelector(':scope > .page-head, :scope > section');
       if (at) at.before(head, list); else root.append(head, list);
     } };
@@ -242,7 +252,7 @@ export async function viewMy(ctx, mode = 'availability') {
   if (status === 'applied' && joinSettings(store.org).membershipRequired) {
     if (mode === 'appointments') return appointmentsPage(ctx, apptHost());
     const card = pendingCard(ctx, u);
-    root.append(availTitle(), card);
+    root.append(...availTitle(), card);
     await placeOtherOrgs(ctx, root, card, u.email, undefined, null);
     return root;
   }
@@ -270,7 +280,7 @@ export async function viewMy(ctx, mode = 'availability') {
     const answered = ALL_COMPS.filter(k => Object.keys((existing && existing.days) || {}).some(x => x.startsWith(k + ':')));
     modes.comps = answered.length ? answered : [...ALL_COMPS];
   }
-  let savedPicks = ((existing && existing.picks) || []).filter(p => PLAYER_UMPIRE_COMPS.includes(p.comp));
+  let savedPicks = cleanPicks(existing && existing.picks).filter(p => PLAYER_UMPIRE_COMPS.includes(p.comp));
   // A group the association added after this member last saved, which they have not answered yet.
   let lastSaved = existing;                     // seen as of their last save: a group added after it is new to them
   const isNewGroup = k => isNewFor(COMPS.find(c => c.key === k), lastSaved);
@@ -282,7 +292,7 @@ export async function viewMy(ctx, mode = 'availability') {
   try {
     const d = DRAFT && JSON.parse(localStorage.getItem(DRAFT) || 'null');
     if (d && d.days) for (const [x, v] of Object.entries(d.days)) { if (v) days[x] = v; else delete days[x]; }
-    if (d && Array.isArray(d.picks)) picks = d.picks.filter(p => PLAYER_UMPIRE_COMPS.includes(p.comp));
+    if (d && Array.isArray(d.picks)) picks = cleanPicks(d.picks).filter(p => PLAYER_UMPIRE_COMPS.includes(p.comp));
   } catch { /* no draft, or private mode */ }
 
   const keysFor = comp => [...new Set([...Object.keys(days), ...Object.keys(savedDays)].filter(x => x.startsWith(comp + ':')))];
@@ -366,8 +376,9 @@ export async function viewMy(ctx, mode = 'availability') {
       const link = mapsLink(g);
       return h('li', { class: 'appt-game', 'data-org': (store.org && store.org.id) || '', 'data-game': g.id, 'data-sort': `${days[0].d.date} ${days[0].d.time || ''}` },
         apptOrgLine(store.org && store.org.name),
-        h('div', {}, h('span', { class: 'chip' }, compLabel(compKeyOf(g))), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null, ' ', `${g.home.name} v ${g.away.name}`),
-        h('div', { class: 'muted' }, link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, g.ground || 'Ground TBC') : (g.ground || 'Ground TBC')),
+        h('div', { class: 'appt-tags' }, h('span', { class: 'chip' }, compLabel(compKeyOf(g))), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null),
+        h('div', { class: 'appt-title' }, `${g.home.name} v ${g.away.name}`),
+        h('div', { class: 'muted appt-ground' }, link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, g.ground || 'Ground TBC') : (g.ground || 'Ground TBC')),
         h('div', { class: 'appt-days' }, days.map(({ d, r }) => {
           // Turned down, and the officer has not published the round again since (if they have, and the
           // umpire is still on the game, the officer has put them back on it).
@@ -403,8 +414,10 @@ export async function viewMy(ctx, mode = 'availability') {
   const takenOn = (comp, date, gameId) => picks.find(p => p.comp === comp && p.gameId !== gameId && p.dates.includes(date));
 
   function choosePick(list, g, dates) {
+    dates = dates.filter(validDay);
+    if (!dates.length) return;
     picks = picks.filter(p => p.gameId !== g.id);
-    picks.push({ roundId: list.roundId, gameId: g.id, comp: list.comp, grade: g.grade, label: `${g.home.name} v ${g.away.name}`, ground: g.ground || '', dates });
+    picks.push({ roundId: list.roundId, gameId: g.id, comp: list.comp, grade: g.grade, label: `${g.home.name} v ${g.away.name}`, ground: g.ground || '', dates, at: new Date().toISOString() });
     picks.sort((a, b) => a.dates[0].localeCompare(b.dates[0]));
     drawPlayer();
     drawStatus();
@@ -455,7 +468,7 @@ export async function viewMy(ctx, mode = 'availability') {
       const choices = future.length > 1
         ? [...future.map(d => btn(`Day ${d.day}`, [d.date])), btn('Both Days', future.map(d => d.date))]
         : future.length ? [btn(mine ? 'Chosen' : 'Choose', [future[0].date])] : [];
-      return h('li', { class: 'pick-row' + (mine ? ' chosen' : '') },
+      return h('li', { class: 'game-pick' + (mine ? ' chosen' : '') },
         h('div', {}, h('span', { class: 'chip grade' }, gradeShort(g.grade)), ` ${g.home.name} v ${g.away.name}`),
         h('div', { class: 'muted' }, [g.ground, g.days[0].time, g.matchType].filter(Boolean).join(' \u00b7 ')),
         h('div', { class: 'opts' }, choices, mine && h('button', { class: 'link', type: 'button', onclick: () => release(mine) }, 'Remove')));
@@ -497,7 +510,7 @@ export async function viewMy(ctx, mode = 'availability') {
     const card = h('section', { class: 'card avail-card' },
       h('div', { class: 'avail-head' }, h('h2', {}, orgName)),
       h('p', { class: 'muted' }, 'No dates to answer yet.'));
-    root.append(availTitle(), card);
+    root.append(...availTitle(), card);
     await placeOtherOrgs(ctx, root, card, u.email, undefined, null);
     return root;
   }
@@ -688,7 +701,7 @@ export async function viewMy(ctx, mode = 'availability') {
   const mineCard = h('section', { class: 'card avail-card' },
     h('div', { class: 'avail-head head-status' }, h('h2', {}, orgName), standingChip({ officer: !!(ctx.S && ctx.S.isAdmin), u: ctx.S && ctx.S.umpire }, store.org)),
     groupCards.length ? h('ul', { class: 'plain group-list' }, groupCards.map(g => g.el), playerCard) : h('p', { class: 'muted' }, COMPS.some(c => c.closed) ? 'No availabilities are open yet. Your association will open them when the dates are ready.' : 'No dates to answer yet.'));
-  root.append(availTitle(), mineCard);
+  root.append(...availTitle(), mineCard);
   await placeOtherOrgs(ctx, root, mineCard, u.email, undefined, null);
   if (openNew) setTimeout(() => { const g = root.querySelector('.comp-section.from-answer'); if (!g || !g.scrollIntoView) return;
     const tag = [...g.querySelectorAll('.date-new')].find(t => !t.hidden);      // the first date waiting for an answer
@@ -895,8 +908,9 @@ async function addOrgAppointments({ host, sv, org, groups, umpire, today, season
     list.sort((a, b) => a.d.date.localeCompare(b.d.date));
     const { g } = list[0], link = mapsLink(g), k = keyOf(g);
     const li = h('li', { class: 'appt-game', 'data-org': org.id, 'data-game': g.id, 'data-sort': `${list[0].d.date} ${list[0].d.time || ''}` }, apptOrgLine(org.name),
-      h('div', {}, h('span', { class: 'chip' }, nameOf(k)), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null, ' ', `${g.home.name} v ${g.away.name}`),
-      h('div', { class: 'muted' }, link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, g.ground || 'Ground TBC') : (g.ground || 'Ground TBC')),
+      h('div', { class: 'appt-tags' }, h('span', { class: 'chip' }, nameOf(k)), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null),
+      h('div', { class: 'appt-title' }, `${g.home.name} v ${g.away.name}`),
+      h('div', { class: 'muted appt-ground' }, link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, g.ground || 'Ground TBC') : (g.ground || 'Ground TBC')),
       h('div', { class: 'appt-days' }, list.map(({ d, r }) => {
         const btn = h('button', { class: 'btn small', type: 'button' }, "I can't do this");
         const row = h('div', { class: 'appt row-between', 'data-date': d.date },
@@ -939,22 +953,22 @@ async function appointmentsPage(ctx, host) {
   if (!inOne && store.listStandings) {
     try { inOne = (await store.listStandings(S.user.email)).some(st => st.u && membershipOf(st.u) === 'member'); } catch { /* keep the first answer */ }
   }
-  const empty = h('section', { class: 'card appts-empty' },
-    h('h2', {}, 'No Appointments Yet'),
-    inOne ? [h('p', { class: 'muted' }, 'When your association publishes a round with you in it, your games show here, with the ground and the time.'),
-      h('a', { class: 'btn primary', href: '/my' }, 'Give Availability')]
-      : [h('p', { class: 'muted' }, 'You are not a member of an association yet. Once one approves you, the games they give you show here.'),
-        h('a', { class: 'btn primary', href: '/my' }, 'See Associations')]);
+  const empty = inOne
+    ? emptyState('No Appointments Yet', 'When your association publishes a round with you in it, your games show here, with the ground and the time.',
+      h('a', { class: 'btn su-btn su-btn-primary', href: '/my' }, 'Give availability'))
+    : emptyState('No Appointments Yet', 'You are not a member of an association yet. Once one approves you, the games they give you show here.',
+      h('a', { class: 'btn su-btn su-btn-primary', href: '/my' }, 'See associations'));
   host.after = n => { empty.hidden = n > 0; };
   try { await otherOrgCards(ctx, S.user.email, todayLocal(), host); } catch (e) { console.warn('appointments in other associations', e); }   // their games there too; the cards stay on My Availability
   host.render();
   // Games played that want a match report from them (and the ones sent in the last few days), above the games to come. Older ones are on the Matches tab of Statistics.
-  // A game whose report has opened is only there, not also under Coming Up.
+  // A game whose report has opened is only there, not also under Upcoming Appointments.
   let reports = null;
   const started = new Set();
   let meetings = null;
   try { [reports, meetings] = await Promise.all([reportsDueSection(ctx, started), myMeetingsSection(ctx, await readers(ctx))]); } catch (e) { console.warn('match reports or meetings', e); }
   host.hidden = started; host.render();
   if (reports || meetings) empty.hidden = true;
-  return h('div', { class: 'narrow-page appts-page' }, installBanner(), pageHead({ title: 'My Appointments' }), meetings, reports, (reports || meetings) && host.list.children.length ? sectionHead('Coming Up') : null, host.list, empty);
+  return h('div', { class: 'narrow-page appts-page su-redesign' }, ...titleBar({ title: 'My Appointments', center: true }), installBanner(), reports, (reports || meetings) && host.list.children.length ? sectionHead('Upcoming Appointments') : null, host.list, empty,
+    meetings);                                                   // meetings come after the games
 }

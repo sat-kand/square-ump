@@ -273,7 +273,9 @@ test('member names: two fields, with a fallback for records that only have a ful
   assert.equal(fullName(' Jane ', 'Smith'), 'Jane Smith');
   assert.equal(fullName('Jane', ''), 'Jane');
   const list = [{ name: 'Zoe Adams' }, { firstName: 'Al', lastName: 'Zane' }, { firstName: 'Bea', lastName: 'Adams' }];
-  assert.deepEqual(list.sort(compareMembers).map(u => fullName(...Object.values(nameParts(u)))), ['Bea Adams', 'Zoe Adams', 'Al Zane']);
+  assert.deepEqual(list.sort(compareMembers).map(u => fullName(...Object.values(nameParts(u)))), ['Al Zane', 'Bea Adams', 'Zoe Adams']);
+  const same = [{ firstName: 'amy', lastName: 'Zed' }, { firstName: 'Amy', lastName: 'Ng' }];
+  assert.deepEqual(same.sort(compareMembers).map(u => u.lastName), ['Ng', 'Zed'], 'same first name: by last name, ignoring capitals');
 });
 
 test('membership: a renewal day and month, types and fees', async () => {

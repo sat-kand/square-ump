@@ -27,4 +27,27 @@ if (process.env.CF_PAGES_BRANCH === 'main') {
   writeFileSync('dist/robots.txt', 'User-agent: *\nDisallow: /\n');
   writeFileSync('dist/_headers', readFileSync('dist/_headers', 'utf8').replace('/*\n', '/*\n  X-Robots-Tag: noindex, nofollow\n'));
 }
+// Dev and staging are marked so a developer always knows where they are (production stays as it is): the page
+// carries data-env (js/pre.js and js/app.js show a DEV or STAGING label and put it in the tab title), and the
+// installable app gets its own name and the app icon with a corner ribbon, and the browser tab icon an orange or purple
+// frame (img/brand/env/, scripts/make-env-icons.py),
+// under file names of its own so a phone never keeps the production icon from its saved copy.
+const ENV = process.env.SITE_ENV || { dev: 'dev', staging: 'staging' }[process.env.CF_PAGES_BRANCH] || '';
+if (ENV === 'dev' || ENV === 'staging') {
+  const label = ENV === 'dev' ? 'Dev' : 'Staging';
+  writeFileSync('dist/index.html', readFileSync('dist/index.html', 'utf8')
+    .replace('<html lang="en-AU">', `<html lang="en-AU" data-env="${ENV}">`)
+    .replace('href="/img/brand/app-icon-ios-180.png"', `href="/img/brand/env/app-icon-ios-180-${ENV}.png"`)
+    .replace('href="/favicon.ico"', `href="/img/brand/env/favicon-${ENV}.ico"`)
+    .replace(/href="\/img\/brand\/tab-icon-(\d+)\.png"/g, `href="/img/brand/env/tab-icon-$1-${ENV}.png"`));
+  cpSync(`img/brand/env/favicon-${ENV}.ico`, 'dist/favicon.ico');      // browsers also ask for /favicon.ico on their own
+  const m = JSON.parse(readFileSync('dist/manifest.webmanifest', 'utf8'));
+  m.name = `Square Ump ${label}`;
+  m.short_name = `SU ${label}`;
+  m.icons = [192, 512].map(n => ({ src: `/img/brand/env/app-icon-${n}-${ENV}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any' }));
+  writeFileSync('dist/manifest.webmanifest', JSON.stringify(m, null, 2) + '\n');
+  console.log(`build: marked as ${label}`);
+} else {
+  rmSync('dist/img/brand/env', { recursive: true, force: true });       // production: plain icons only
+}
 console.log('build: site copied to dist/');

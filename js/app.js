@@ -3,11 +3,11 @@ import { canOpen, adminHome } from './perms.js';
 const LEGAL_PATH = /^\/(terms|privacy)$/;
 import { registerServiceWorker, newVersionComing, installMenuItem, clearOfflineData, canInstall, install as installApp } from './install.js';
 import { applyOrg } from './org-setup.js';
-import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled } from './app-shell.js';
+import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled, BANNER_PATH } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
 import { logo } from './brand.js';
-import { h, setChildren, spinner, toast, navigate, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal } from './ui.js';
+import { h, setChildren, spinner, toast, navigate, setSameGroup, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal, keepBannerPhoto } from './ui.js';
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
 import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
@@ -17,7 +17,7 @@ import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
 import { membershipOf } from './logic.js';
 import { newDatesAcross, totalOf, unviewed, markViewed } from './notify.js';
-import { viewReports, viewReportPreview, viewUmpireReport } from './views-reports.js';
+import { viewReports, viewReportPreview, viewUmpireReport, warmReports } from './views-reports.js';
 import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview, viewSeasonAvailability, viewReport, viewUmpires } from './views-admin.js';
 
 const S = { store: null, user: null, org: null, isAdmin: false, umpire: null };
@@ -29,7 +29,12 @@ if (/^#\/./.test(location.hash)) history.replaceState(null, '', location.hash.sl
 const CHECKIN_KEY = 'su-checkin-next';  // a meeting check-in opened before signing in
 const NEXT_KEY = 'pdca-join-next';      // an association's join link opened before signing in: where to go once they have
 const main = document.getElementById('app');
+if (BANNER_PATH.test(location.pathname)) document.documentElement.classList.add('has-banner');
 const header = document.getElementById('top');
+// Dev and staging builds carry data-env (scripts/build.mjs): a DEV or STAGING label in the top bar, so a developer always
+// knows which site this is. Production has none, so nothing is added there.
+const ENV = document.documentElement.dataset.env || '';
+const envTag = (cls = '') => ENV && h('span', { class: `env-tag env-${ENV} ${cls}`.trim(), title: ENV === 'dev' ? 'Dev site: work in progress, staging data' : 'Staging site: for testing, staging data' }, ENV.toUpperCase());
 let renderId = 0;
 
 const go = (path, opts) => navigate(path, opts);
@@ -145,17 +150,35 @@ function switchItems() {
 if (CONFIG.supabase && CONFIG.supabase.url) { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = new URL(CONFIG.supabase.url).origin; l.crossOrigin = ''; document.head.append(l); }   // start the connection to the database early
 // Warm the next page: pointing at (or touching) a menu link starts the reads that page makes first, so by the click they are in memory.
 const WARM = [[/^\/members$/, st => [st.listUmpires(), st.getSeason()]], [/^\/availability$/, st => [st.getSeason(), st.listUmpires()]],
-  [/^\/allocate$/, st => [st.listRounds(), st.getSeason()]], [/^\/past$/, st => [st.listRounds()]]];
+  [/^\/allocate$/, st => [st.listRounds(), st.getSeason()]], [/^\/reports$/, st => [warmReports(st)]], [/^\/(allocate\/)?past$/, st => [st.listRounds()]],
+  [/^\/settings(\/[a-z-]+)?$/, st => [st.listFixtureLists && st.listFixtureLists(), st.listOfficers && st.listOfficers()]],
+  // A round's tabs: the reads all three make (its games, the people, the rounds), ready before the tap lands.
+  [/^\/round\/[^/]+(\/(availability|report))?$/, (st, href) => { const rid = decodeURIComponent(href.split('/')[2]); return [st.listGames(rid), st.listUmpires(), st.listRounds(), st.getRound(rid)]; }]];
+// Pages that are tabs of one page (Allocate's Upcoming and Past, Settings' sections): moving between them swaps the
+// content in place, with no fade-in of the whole page (the banner stays as it is).
+const familyOf = p => /^\/settings(\/|$)/.test(p) ? 'settings' : /^\/round\/([^/]+)(\/(availability|report))?$/.test(p) ? 'round:' + p.split('/')[2] : /^\/(allocate(\/past)?|past)$/.test(p) ? 'allocate' : p === '/availability' ? 'availability' : p === '/reports' ? 'reports' : '';
+setSameGroup((a, b) => (!!familyOf(a) && familyOf(a) === familyOf(b)) || (/^\/profile(\/edit)?$/.test(a) && /^\/profile(\/edit)?$/.test(b)));
+let settingsWarmFor = '';
+// Settings: the Availability Sheet reads every fixture, which took seconds the first time. Read once the page is up.
+function warmSettingsSoon() {
+  if (!S.user || !S.org || !S.isAdmin || !S.store || S.store.mode !== 'supabase' || !/^\/settings(\/|$)/.test(routePath())) return;
+  const key = `${S.user.email}|${S.org.id}`;
+  if (settingsWarmFor === key) return;
+  settingsWarmFor = key;
+  setTimeout(() => { for (const p of [S.store.listFixtureLists && S.store.listFixtureLists(), S.store.listOfficers && S.store.listOfficers()]) Promise.resolve(p).catch(() => {}); }, 300);
+}
 function warm(ev) {
   const a = ev.target.closest && ev.target.closest('a[href^="/"]');
   if (!a || !S.store || !S.isAdmin || S.store.mode !== 'supabase') return;
   const hit = WARM.find(([re]) => re.test(a.getAttribute('href')));
-  if (hit) for (const p of hit[1](S.store)) Promise.resolve(p).catch(() => {});
+  if (hit) for (const p of hit[1](S.store, a.getAttribute('href'))) Promise.resolve(p).catch(() => {});
 }
 // Staging and dev say so in the header, so test data is never mistaken for the real thing.
 setupAppMode(() => render(true), async () => {
   if (!navigator.onLine) return;
   pages.clear(); if (S.store && S.store.refreshData) S.store.refreshData();
+  settingsWarmFor = '';
+  reportsWarmFor = '';                                              // everything is read again: the reports too, once the page is drawn
   if (routePath() === '/allocate') S.pulledAt = Date.now();         // Allocate also fetches the fixtures from PlayHQ (not more often than every 2 minutes)
   if (S.user) await loadUser(S.user);
   await render(true);
@@ -207,7 +230,9 @@ let restarting = false;
 function freshStart(to = location.pathname + location.search) { if (restarting) return; restarting = true; location.replace(to); }
 const appSignOut = async () => { if (!await ask('Sign out of Square Ump?', { ok: 'Sign out', danger: true })) return; clearOfflineData(); await S.store.signOut(); freshStart('/'); };
 let homePath = null;                                 // where '/' took this person: the page they land on
-const isLanding = path => !S.user || path === (S.isAdmin ? adminHome(S) : (homePath || '/appointments'));
+// Allocate's two tabs (Upcoming, Past Allocations) look alike in the installed app: the logo in the bar and the big title on the banner.
+const isLanding = path => !S.user || path === (S.isAdmin ? adminHome(S) : (homePath || '/appointments'))
+  || (!!S.isAdmin && adminHome(S) === '/allocate' && /^\/(allocate\/)?past$/.test(path));
 const ROUTES = [
   // Where they land: My Appointments once they are an approved member somewhere and have submitted availability
   // at least once; until then My Availability (joining, waiting for approval, or their first availability to give).
@@ -224,7 +249,8 @@ const ROUTES = [
   [/^\/profile$/, () => (S.umpire ? viewMyProfile(ctx) : viewProfile(ctx))],
   [/^\/profile\/edit$/, () => viewProfile(ctx)],
   [/^\/allocate$/, () => viewAdminHome(ctx), true],
-  [/^\/past$/, () => viewPastAllocations(ctx), true],
+  // Past Allocations is a tab of Allocate; /past still opens it for links saved before.
+  [/^\/(allocate\/)?past$/, () => viewPastAllocations(ctx), true],
   [/^\/reports$/, () => viewReports(ctx), true],
   [/^\/settings\/match-reports\/preview\/([12])$/, d => viewReportPreview(ctx, d), true],
   [/^\/report\/([^/]+)\/([^/]+)\/([^/]+)$/, (o, r, g) => viewUmpireReport(ctx, o, r, g)],
@@ -259,12 +285,70 @@ function drawerGroups() {
   return [
     { head: S.org ? S.org.name : 'My Organisation', top: true, items: [{ href: '/allocate', label: 'Allocate', icon: ICONS.allocate }, { href: '/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/reports', label: 'Reports', icon: ICONS.sheet }, { href: '/meetings', label: 'Meetings', icon: ICONS.meetings },
       { href: '/members', label: 'Members', icon: ICONS.members, badge: S.pending },
-      { href: '/past', label: 'Past Allocations', icon: ICONS.history }, { href: '/settings', label: 'Settings', icon: ICONS.settings }] },
+      { href: '/settings', label: 'Settings', icon: ICONS.settings }] },
     switchGroup].map(g => g && g.items ? { ...g, items: g.items.filter(it => !it.href || canOpen(S, it.href)) } : g);
+}
+
+// Desktop shell: the brand-blue sidebar with the same pages as the menu drawer (so roles, permissions and feature flags
+// decide what shows), the association and its switcher at the top. The button beside the logo folds it to a strip of
+// icons and back; the choice is remembered on this device.
+const SIDE_KEY = 'su-side';
+try { if (localStorage.getItem(SIDE_KEY) === 'collapsed') document.documentElement.classList.add('side-collapsed'); } catch { /* private mode */ }
+function toggleSide() {
+  const folded = document.documentElement.classList.toggle('side-collapsed');
+  try { localStorage.setItem(SIDE_KEY, folded ? 'collapsed' : 'open'); } catch { /* private mode */ }
+  drawSide(true);
+  const t = document.querySelector('#side .side-toggle'); if (t) t.focus();
+}
+const onPage = (href, path) => href && (href === '/allocate' ? /^\/allocate(\/past)?$|^\/past$|^\/round\//.test(path) : path === href || path.startsWith(href + '/'));
+function drawSide(on) {
+  let side = document.getElementById('side');
+  if (!on) { if (side) side.remove(); return; }
+  if (!side) { side = h('aside', { id: 'side', 'aria-label': 'Main menu' }); header.before(side); }
+  const path = routePath(), folded = document.documentElement.classList.contains('side-collapsed');
+  const items = (drawerGroups()[0] || { items: [] }).items.filter(it => it.href);
+  setChildren(side,
+    // The fold handle: a round tab on the sidebar's edge, level with the top bar.
+    h('button', { type: 'button', class: 'side-toggle', 'aria-controls': 'side', 'aria-expanded': String(!folded),
+      'aria-label': folded ? 'Expand the menu' : 'Collapse the menu', title: folded ? 'Expand the menu' : 'Collapse the menu', onclick: toggleSide }, ICONS.fold()),
+    h('div', { class: 'side-brand' },
+      h('a', { class: 'side-home', href: '/', 'aria-label': `${CONFIG.appName} home` }, folded
+        ? h('img', { class: 'side-mark', src: '/img/brand/logo-symbol-128.png', alt: '', width: 36, height: 36, decoding: 'async' })
+        : logo('horizontal-dark', { height: 40, eager: true }))),
+    S.org && orgSwitch(folded),
+    h('nav', { class: 'side-nav', 'aria-label': 'Main' }, items.map(it => {
+      const cur = onPage(it.href, path);
+      return h('a', { href: it.href, class: 'side-item' + (cur ? ' on' : ''), 'aria-current': cur ? 'page' : null, title: folded ? it.label : null },
+        it.icon(), h('span', { class: 'side-label' }, it.label),
+        it.badge > 0 && h('span', { class: 'badge', 'aria-label': `${it.badge} waiting` }, it.badge));
+    })),
+    !folded && h('div', { class: 'side-foot' },
+      h('p', { class: 'side-legal' }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy'))));
+}
+// The association at the top of the sidebar: its full name under a small label, and a Switch button for officers of
+// more than one. Folded to icons, it is a square with the association's initials that opens the same list.
+function orgSwitch(folded) {
+  const others = switchable(), name = S.org.name;
+  const initials = name.split(/\s+/).filter(w => /^[A-Z]/.test(w)).slice(0, 2).map(w => w[0]).join('') || name[0].toUpperCase();
+  const list = () => h('div', { class: 'menu-items' }, h('div', { class: 'menu-head' }, 'Switch To'),
+    ...others.map(o => h('button', { class: 'nav-link menu-switch', type: 'button', onclick: () => chooseOrg(o.id) }, o.name)));
+  if (folded) {
+    const tile = h('span', { class: 'side-org-tile', 'aria-hidden': 'true' }, initials);
+    return others.length
+      ? h('details', { class: 'menu org-switch' }, h('summary', { 'aria-label': `${name}: switch association`, title: name }, tile), list())
+      : h('div', { class: 'org-switch', title: name }, tile);
+  }
+  return h('div', { class: 'org-switch' },
+    h('span', { class: 'side-org-label' }, 'Association'),
+    h('span', { class: 'side-org-name' }, name),
+    others.length > 0 && h('details', { class: 'menu org-swap' }, h('summary', { 'aria-label': 'Switch association' }, ICONS.swap(), 'Switch'), list()));
 }
 
 function drawHeader() {
   const demo = S.store.mode === 'demo';
+  const sideOn = !!S.user && !!(S.isAdmin || S.org) && !isAppMode();
+  document.documentElement.classList.toggle('has-side', sideOn);
+  drawSide(sideOn);
   const link = (href, label) => canOpen(S, href) ? h('a', { href, class: 'nav-link' }, label) : null;      // only the pages this admin may use
   setChildren(header,
     demo && h('div', { class: 'demo-banner' }, 'Demo mode — data is stored only in this browser. ',
@@ -277,26 +361,21 @@ function drawHeader() {
     h('div', { class: 'bar' },
       // Installed app on a phone: a back arrow on inner pages, and the page title once it scrolls away (see app-shell.js).
       isAppMode() && S.user && !isTopPage(routePath(), S.isAdmin) && backButton(routePath(), go, S.isAdmin),
-      // In a browser: a hamburger at the top left opens the menu drawer (the installed app has its bottom tabs instead).
-      !isInstalled() && S.user && (S.isAdmin || S.org) && navDrawer({ path: routePath(), go, groups: drawerGroups() }),
+      // Phone and tablet in a browser: a hamburger at the top left opens the menu drawer (the installed phone app has its bottom tabs instead).
+      !isAppMode() && S.user && (S.isAdmin || S.org) && navDrawer({ path: routePath(), go, groups: drawerGroups() }),
       h('span', { class: 'app-title', 'aria-hidden': 'true' }),
-      h(isAppMode() ? 'span' : 'a', isAppMode() ? { class: 'brand' } : { class: 'brand', href: '/' }, logo('horizontal-dark', { height: 48, eager: true })),
-      // The installed app keeps its own top menu (hidden on a phone, where the bottom tabs take over).
-      // Umpires: their appointments and their availability, two pages.
-      isInstalled() && !S.isAdmin && S.user && h('nav', { class: 'nav' }, link('/appointments', 'My Appointments'),
-        h('a', { href: '/my', class: 'nav-link' }, 'My Availability', S.newDates > 0 && h('span', { class: 'badge', 'aria-label': `${S.newDates} new dates to answer` }, S.newDates)), link('/stats', 'My Statistics')),
-      isInstalled() && S.isAdmin && h('nav', { class: 'nav' }, link('/allocate', 'Allocate'), link('/availability', 'Availabilities'), link('/reports', 'Reports'), link('/meetings', 'Meetings'),
-        // Members, Settings and the association picker sit together, out of the way of the weekly work.
-        h('details', { class: 'menu' }, h('summary', { class: 'nav-link' }, 'My Organisation', S.pending > 0 && h('span', { class: 'badge', 'aria-label': `${S.pending} waiting to join` }, S.pending)),
-          h('div', { class: 'menu-items' }, S.org && h('div', { class: 'menu-head' }, h('strong', { class: 'menu-org' }, S.org.name)),
-            link('/members', 'Members'), link('/past', 'Past Allocations'), link('/settings', 'Settings'), ...switchItems()))),
+      h(isAppMode() ? 'span' : 'a', isAppMode() ? { class: 'brand' } : { class: 'brand', href: '/' }, logo('horizontal-dark', { height: 48, eager: true }), envTag()),
+      // Installed app, inner pages: the logo gives way to the page title, so the label sits beside the title instead.
+      envTag('env-tag-bar'),
+      // Desktop: the DEV or STAGING label (the association and its switcher are at the top of the sidebar).
+      sideOn && envTag('env-tag-top'),
       // The account menu, top right as on most sites: their name, then profile, availability and Sign out.
       S.user && (() => {
         const name = (S.umpire && S.umpire.name) || S.user.email;
         const initials = name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
         return h('div', { class: 'who' },
           h('details', { class: 'menu who-menu' },
-            h('summary', { class: 'who-name', 'aria-label': 'Account menu' }, h('span', { class: 'avatar' }, initials), h('span', { class: 'who-label' }, name)),
+            h('summary', { class: 'who-name' }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials), h('span', { class: 'who-label' }, name), h('span', { class: 'sr-only' }, ', account menu')),     // read out as "<name>, account menu", the same words that show
             h('div', { class: 'menu-items' },
               h('div', { class: 'menu-head' }, h('strong', {}, name), name !== S.user.email && h('span', { class: 'muted small' }, S.user.email)),
               link('/profile', 'My Profile'), S.isAdmin && link('/appointments', 'My Appointments'), S.isAdmin && link('/my', 'My Availability'), S.isAdmin && link('/stats', 'My Statistics'), // what they are in is on their profile; what they can join is on My availability
@@ -421,7 +500,7 @@ async function renderPage(quiet) {
   // The public landing page (static, in index.html) is only for / when signed out in a browser; everyone else sees the app.
   const lp = path === '/' && !S.user && !isInstalled();
   document.documentElement.classList.toggle('lp-off', !lp);
-  document.title = lp ? 'Square Ump: Umpire Allocation for Cricket Associations' : 'Square Ump';
+  document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + (lp ? 'Square Ump: Umpire Allocation for Cricket Associations' : 'Square Ump');
   const canon = document.querySelector('link[rel=canonical]'), pub = ['/', '/terms', '/privacy'].includes(path) && (lp || path !== '/');
   if (canon && !pub) canon.remove(); else if (canon) canon.href = 'https://www.squareump.com.au' + path;
   if (S.user && path === '/signin') { go('/', { replace: true }); return; }
@@ -441,6 +520,7 @@ async function renderPage(quiet) {
   if (!bg) shownPath = null;
   // A member's page (and a person's own profile) is slow to build, so the last copy is shown at once when you come back
   // to it (another tab and back, say), then brought up to date behind the scenes. Nothing is kept once anything is saved.
+  const sibling = !!familyOf(path) && familyOf(path) === familyOf(main.dataset.path || '');
   const keepKey = isAppMode() && S.user && S.org && typeof S.store.dataVersion === 'number' && PAGE_KEEP.test(path) ? `${S.user.email}|${S.org.id}|${path}` : null;
   const startVer = S.store.dataVersion;
   const kept = keepKey && !(S.openNew && path === '/my') && pages.get(keepKey);     // Answer now: drawn fresh, with those groups open
@@ -450,8 +530,9 @@ async function renderPage(quiet) {
   // Only time gone by → checked behind the scenes, and a Refresh offered if another person changed it.
   if (kept && !bg && quiet !== true && kept.ver === startVer) {
     const wasFresh = main.dataset.path !== path;
+    if (sibling) { main.classList.remove('enter'); keepBannerPhoto(main, kept.view); }
     setChildren(main, kept.view); main.classList.remove('busy'); main.dataset.path = path; shownNow();
-    if (wasFresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
+    if (wasFresh && !sibling) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
     if (isAppMode()) rememberTab(routePath(), S.isAdmin);
     paintBar(); restoreScroll(path);
     checkNewDates();
@@ -492,7 +573,7 @@ async function renderPage(quiet) {
   }
   if (id !== renderId) return; // a newer navigation superseded this one
   if (view === undefined) return;                     // it went somewhere else instead
-  const fresh = main.dataset.path !== path;            // a new page fades in; redrawing the same page swaps in place
+  const fresh = main.dataset.path !== path && !sibling;            // a new page fades in; redrawing the same page swaps in place
   main.classList.remove('busy');
   // Umpires in the installed app: Sign out at the foot of the Profile tab (the top bar has no account button for them).
   if (isAppMode() && S.user && !S.isAdmin && path === '/profile' && view instanceof Node) view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut, switchTo: switchable().map(o => ({ name: o.name, onclick: () => chooseOrg(o.id) })) }));
@@ -515,6 +596,8 @@ async function renderPage(quiet) {
     }
     return;
   }
+  if (sibling && view instanceof Node) keepBannerPhoto(main, view);
+  if (sibling) main.classList.remove('enter');         // the old page's fade-in would play again on the new content
   setChildren(main, view);
   main.dataset.path = path;
   shownNow();
@@ -524,6 +607,19 @@ async function renderPage(quiet) {
   restoreScroll(path);
   checkNewDates();
   if (isAppMode() && !launching) setTimeout(prewarmTabs, 400);       // the other tabs, made ready while the person looks at this one
+  warmReportsSoon(); warmSettingsSoon();
+}
+// Match Reports reads the most (every game, then the week's reports), so an officer's first visit waited the longest. Once the page
+// on screen is drawn, those reads are made quietly (once for each sign-in and association), so the tab opens at once. The list of
+// reports is checked again behind the scenes when it was read a while before the click (see views-reports.js).
+let reportsWarmFor = '';
+function warmReportsSoon() {
+  if (!S.user || !S.org || !S.isAdmin || !S.store || S.store.mode !== 'supabase' || !canOpen(S, '/reports')) return;
+  if (navigator.connection && navigator.connection.saveData) return;
+  const who = `${S.user.email}|${S.org.id}`;
+  if (reportsWarmFor === who) return;
+  reportsWarmFor = who;
+  setTimeout(() => { if (S.store) warmReports(S.store).catch(() => {}); }, 1500);
 }
 
 // Coming back to a page (Back, a back link, a menu link) returns to where it was left. Kept in memory
@@ -560,8 +656,8 @@ async function umpireCatchUp() {
 }
 
 // Saving over someone else's change (see withReadCache in store-supabase.js).
-function askConflict({ lines }) {
-  const msg = ['Someone else changed this after you opened it.', ...lines,
+function askConflict({ lines, by }) {
+  const msg = [`${by || 'Someone else'} changed this after you opened it.`, ...lines,
     isAppMode() ? 'Save yours anyway, or reload to see theirs?' : 'OK saves yours anyway. Cancel reloads the page to show theirs.'].join('\n\n');
   return ask(msg, { ok: 'Save anyway', cancel: 'Reload', title: 'Changed by someone else' }).then(go => {
     if (!go) setTimeout(() => { pages.clear(); if (S.store.refreshData) S.store.refreshData(); render(true); }, 0);

@@ -1,8 +1,9 @@
 // Screens for the appointments officer.
 
-import { h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, sectionHead } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, sectionHead, emptyState } from './ui.js';
+import { ICONS, isAppMode } from './app-shell.js';
 import {
-  fmtDay, fmtRange, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
+  fmtDay, fmtRange, newSinceSaved, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
   joinFieldsFor, joinSettings,
   availStatus, availKey, seasonStartOf, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, firstGroup, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, canUmpire, isActiveUmpire,
@@ -19,8 +20,10 @@ import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey
 import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, providerGuess, headKey } from './import-members.js';
 import { readXlsx } from './xlsx-read.js';
 import { parseTable } from './import-availability.js';
-import { openAddDates, openGroupChoice, seasonIsOver } from './added-dates.js';
-import { syncFixtures, currentRound, visibleRounds, needsSync, pullNeedsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
+import { openAddDates, openNewSeason, openGroupChoice, seasonIsOver } from './added-dates.js';
+import { syncFixtures, visibleRounds, needsSync, pullNeedsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
+import { syncsFromPlayhq } from './fixtures.js';
+import { openUploadFixtures, openAddGames, FX_ICONS } from './views-fixtures.js';
 
 // Suspended or rejected: not offered for games and left off availability sheets.
 const barred = u => ['suspended', 'rejected'].includes(membershipOf(u));
@@ -30,11 +33,16 @@ const homeMembers = { umpiring: [], mship: [], mtype: [], openFilter: '', panel:
 const roundHeading = r => `${r.comp ? compLabel(r.comp) + ' · ' : ''}${r.title}`;
 
 // Every round, finished or not, stays open: an admin can change its umpires and save or publish it again at any time.
-function tabs(rid, active, email = true) {
-  const t = [['', 'Assign'], ['/availability', 'Availability'], ['/report', email ? 'Report & email' : 'Report']];
-  return h('nav', { class: 'tabs noprint' }, t.map(([p, label]) =>
-    h('a', { class: 'tab' + (active === p ? ' active' : ''), href: `/round/${rid}${p}` }, label)));
+// A round already played has no Availability tab (unless that page is the one open).
+function tabs(rid, active, email = true, played = false) {
+  const t = [['', 'Assign'], ...(played && active !== '/availability' ? [] : [['/availability', 'Availability']]), ['/report', email ? 'Report & email' : 'Report']];
+  return h('nav', { class: 'su-tabs round-tabs noprint', 'aria-label': 'Round' }, t.map(([p, label]) =>
+    h('a', { class: 'su-tab' + (active === p ? ' on' : ''), 'aria-current': active === p ? 'page' : null, href: `/round/${rid}${p}` }, label)));
 }
+// A round's pages (Assign, Availability, Report): the round and its dates in the title bar, then its tabs.
+const roundHead = (round, rid, active, email, cls = '') => [
+  ...titleBar({ title: roundHeading(round), sub: fmtRange(round.dates), cls }),
+  tabs(rid, active, email, (round.end || '') < todayLocal())];
 
 // ---------------------------------------------------------------------------
 // Allocate: one tile per competition showing its next round
@@ -114,17 +122,16 @@ const homeWeeks = { more: 0 };             // kept for this page load only
 export async function viewAdminHome(ctx) {
   const { store, S } = ctx;
   const today = todayLocal();
-  const wrap = h('div', { class: 'alloc-home' });
+  const wrap = h('div', { class: 'alloc-home su-redesign' });
   // Weeks loaded with "Load next week" stay loaded until the page is refreshed or the browser closed.
-  const state = { rounds: [], season: null, syncing: false, error: '', more: homeWeeks.more, dropouts: [] };
+  const state = { rounds: [], season: null, avail: [], syncing: false, error: '', more: homeWeeks.more, dropouts: [] };
 
   async function load() {
     state.dropouts = await applyWithdrawals(store);         // umpires who pulled out of a published round, until the officer says 'Got it'
     try { state.pu = await applyPlayerUmpires(store, { today, enabled: puEnabled(store) }); } catch (e) { console.error('player umpires', e); }
     [state.rounds, state.season] = await Promise.all([store.listRounds(), store.getSeason()]);
+    state.avail = state.season ? await store.listAvailability(state.season.id) : [];
   }
-
-  const empty = c => h('div', { class: 'card comp-tile empty' }, h('h2', {}, c.label), h('p', { class: 'muted' }, state.syncing ? 'Loading fixtures…' : 'No upcoming games'));
 
   const startDay = Number.isInteger(store.org && store.org.weekStart) ? store.org.weekStart : 1;
   // A tile shows only its own week's days; a two-day game's second day next week is a note, not a date.
@@ -139,8 +146,9 @@ export async function viewAdminHome(ctx) {
     // Games, not places: a two-day game is one game, filled only when every place on both days is.
     const n = st.gamesFilled ?? 0, of = st.games || 0;
     const pct = of ? Math.round(n / of * 100) : 0;
-    return h('div', { class: 'card comp-tile' },
+    return h('div', { class: 'card comp-tile su-tile' },
       h('a', { class: 'tile-body', href: `/round/${r.id}` },
+        h('div', { class: 'su-tile-main' },
         h('div', { class: 'tile-top' },
           h('h2', {}, c.label),
           picked > 0 && h('span', { class: 'tag ' + (pub.key === 'live' ? 'ok' : pub.key === 'stale' ? 'warn' : '') }, pub.short)),
@@ -158,14 +166,28 @@ export async function viewAdminHome(ctx) {
           ? h('div', { class: 'tile-stats' },
               h('div', { class: 'tile-count' }, h('span', {}, `${picked} grade${picked === 1 ? '' : 's'} selected`),
                 h('span', {}, h('strong', {}, n), ` of ${of} games filled`)),
-              h('div', { class: 'pbar' + (of && n >= of ? ' done' : '') }, h('span', { style: `width:${pct}%` })))
-          : h('div', { class: 'tile-stats tile-choose' }, h('span', {}, 'No grades chosen yet'), h('span', { class: 'go', onclick: () => OPEN_GRADES.add(r.id) }, 'Choose Grades →'))),
+              h('div', { class: 'pbar' + (of && n >= of ? ' done' : ''), role: 'progressbar', 'aria-label': 'Games filled', 'aria-valuemin': 0, 'aria-valuemax': of, 'aria-valuenow': n }, h('span', { style: `width:${pct}%` })))
+          : h('div', { class: 'tile-stats tile-choose' }, h('span', { class: 'su-status' }, ICONS.notStarted(), 'No grades chosen yet'))),
+        // Opens the round with its grade picker showing (the whole tile opens the round).
+        !picked && h('span', { class: 'go su-btn su-btn-accent su-btn-sm su-btn-pill', onclick: () => OPEN_GRADES.add(r.id) }, 'Choose Grades', ICONS.arrow())),
+      newlyAvailable(r),
       contLines(cont, week));
   }
   // Inside a group's tile: its two-day games from an earlier week whose second day is this week.
   const contLines = (cont, week) => cont.length > 0 && h('ul', { class: 'plain tile-cont' }, cont.map(r => h('li', { class: 'info-panel' },
-    h('span', { class: 'info-i', 'aria-hidden': 'true' }, 'i'),
+    h('span', { class: 'info-i', 'aria-hidden': 'true' }, ICONS.info()),
     h('span', {}, `Day 2 of the two-day games from ${fmtDay(r.start)}, allocated ${weekOf(r.start, startDay) === addDays(week, -7) ? 'last week' : `in the week of ${fmtDay(weekOf(r.start, startDay))}`}.`))));
+  // Answers that came in after the round was saved or published: the officer has not seen them while allocating.
+  const names = list => list.length < 3 ? list.join(' and ') : list.length === 3 ? `${list[0]}, ${list[1]} and ${list[2]}` : `${list.slice(0, 3).join(', ')} and ${list.length - 3} more`;
+  const newlyAvailable = r => {
+    const n = newSinceSaved(r, state.avail);
+    if (!n.available.length && !n.players.length) return null;
+    return h('ul', { class: 'plain tile-cont tile-new' },
+      n.available.length > 0 && h('li', { class: 'info-panel' }, h('span', { class: 'info-i', 'aria-hidden': 'true' }, ICONS.info()),
+        h('span', {}, `New umpire${n.available.length === 1 ? '' : 's'} available since this was saved: ${names(n.available)}.`)),
+      n.players.length > 0 && h('li', { class: 'info-panel' }, h('span', { class: 'info-i', 'aria-hidden': 'true' }, ICONS.info()),
+        h('span', {}, `${names(n.players)} chose ${n.players.length === 1 ? 'a game' : 'games'} as ${n.players.length === 1 ? 'a player umpire' : 'player umpires'} since this was saved.`)));
+  };
   // A group with only second days this week still gets its tile, so it sits with the group.
   const contTile = (comp, cont, week) => h('div', { class: 'card comp-tile cont-only' },
     h('h2', {}, compLabel(comp)), contLines(cont, week));
@@ -194,13 +216,15 @@ export async function viewAdminHome(ctx) {
   function draw() {
     const shown = visibleRounds(state.rounds, today, state.more, startDay);
     setChildren(wrap,
-      pageHead({ under: state.season && state.season.name, title: 'Allocate', cls: 'home-head', actions: h('div', { class: 'home-sync' },
-          h('span', { class: 'muted small' }, state.syncing ? 'Updating fixtures…' : state.season && state.season.updatedAt ? `Fixtures updated ${ago(state.season.updatedAt)}` : '')) }),
+      ...allocHead('upcoming'),
+      h('div', { class: 'su-toolbar home-head' }, h('span', { class: 'su-toolbar-sub' }, state.season && state.season.name),
+        h('span', { class: 'home-sync su-toolbar-note' }, state.syncing ? 'Updating fixtures…' : state.season && Date.parse(state.season.updatedAt || 0) > 0 ? `Fixtures updated ${ago(state.season.updatedAt)}` : ''),
+        fixtureButtons()),
       state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync() }, 'Try again')),
       // A new PlayHQ competition on the dates of more than one of the officer's own groups: which one it joins.
       ((store.org && store.org.groupChoices) || []).map(ch => h('div', { class: 'notice warn added-conflicts' },
         h('span', {}, `PlayHQ has a new competition, ${ch.comp}. Choose its group.`), ' ',
-        h('button', { class: 'btn small', type: 'button', onclick: () => openGroupChoice({ store, choice: ch, onSaved: () => (store.playhq ? sync() : draw()) }) }, 'Choose'))),
+        h('button', { class: 'btn small', type: 'button', onclick: () => openGroupChoice({ store, choice: ch, onSaved: () => (syncsFromPlayhq(store) ? sync() : draw()) }) }, 'Choose'))),
       state.dropouts.length > 0 && h('section', { class: 'dropouts alert-bad' },
         h('button', { class: 'alert-head', type: 'button', 'aria-expanded': String(!!state.dropsOpen), onclick: () => { state.dropsOpen = !state.dropsOpen; draw(); } },
           h('strong', {}, `${state.dropouts.length} ${state.dropouts.length === 1 ? 'umpire has' : 'umpires have'} pulled out of published games`),
@@ -217,11 +241,17 @@ export async function viewAdminHome(ctx) {
           state.pu.removed.map(x => h('li', {}, `${x.name} no longer wants `, h('a', { href: `/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ' — taken off')),
           state.pu.blocked.map(x => h('li', { class: 'warn-text' }, `${x.name} chose `, h('a', { href: `/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ', but both places are taken')))),
       shown.sets.map(set => h('section', { class: 'week' },
-        sectionHead(weekName(set.week), `${fmtDay(set.week)} – ${fmtDay(addDays(set.week, 6))}`, 'week-head'),
+        sectionHead(weekName(set.week), `${fmtDay(set.week)} – ${fmtDay(addDays(set.week, 6))}`, 'week-head su-section-head'),
         h('div', { class: 'cards' }, weekTiles(set)))),
-      (e => e.length > 0 && h('div', { class: 'cards' }, e.map(empty)))(COMPS.filter(c => !currentRound(state.rounds, c.key, today))),
-      shown.hasMore && h('div', { class: 'load-more' }, h('button', { class: 'btn', type: 'button', onclick: () => { state.more = ++homeWeeks.more; draw(); } }, 'Load next week')));
+      // A group with nothing coming up has no tile; its tile appears once PlayHQ publishes its games. Only when no group
+      // has any games at all does the page say so, so it is never left blank.
+      !shown.sets.length && (state.syncing ? h('div', { class: 'su-empty' }, ICONS.info(), 'Loading fixtures…')
+        : emptyState('No Upcoming Games Yet', syncsFromPlayhq(store) ? 'They appear here once PlayHQ publishes them.'
+          : 'Upload PlayHQ’s fixture report, or add games by hand.')),
+      shown.hasMore && h('div', { class: 'load-more' }, h('button', { class: 'su-btn su-btn-secondary', type: 'button', onclick: () => { state.more = ++homeWeeks.more; draw(); } }, 'Load next week')));
   }
+
+  const fixtureButtons = () => fixtureBar(store, async () => { await load(); draw(); });
 
   async function sync() {
     if (state.syncing) return;
@@ -236,24 +266,89 @@ export async function viewAdminHome(ctx) {
   // First visit, or fixtures more than half a day old, or a competition has no round yet: fetch in the background.
   // A pull to refresh on this page (set by the app, see app.js) also fetches, unless that was done a moment ago.
   const pulled = !!S.pulledAt && Date.now() - S.pulledAt < 10000; S.pulledAt = 0;
-  if (store.playhq && (needsSync(state.season, state.rounds, today, Date.now(), store.org) || (pulled && pullNeedsSync(state.season)))) sync();
+  if (syncsFromPlayhq(store) && (needsSync(state.season, state.rounds, today, Date.now(), store.org) || (pulled && pullNeedsSync(state.season)))) sync();
   return wrap;
 }
 
+// Add games and (when fixtures don't come from PlayHQ) Upload fixtures: beside the season on Allocate, and on a group's board.
+function fixtureBar(store, after, group = null) {
+  return h('span', { class: 'fx-bar' },
+    h('button', { type: 'button', class: 'su-btn su-btn-secondary su-btn-sm', onclick: () => openAddGames({ store, onSaved: after, group }) }, FX_ICONS.plus(), 'Add games'),
+    !syncsFromPlayhq(store) && h('button', { type: 'button', class: 'su-btn su-btn-primary su-btn-sm', onclick: () => openUploadFixtures({ store, onSaved: after }) }, FX_ICONS.upload(), 'Upload fixtures'));
+}
+
 // Past allocations: finished rounds that were worked on (something allocated, or published), newest first.
+// Allocate's banner and its two tabs: the rounds coming up, and the ones already played (Past Allocations).
+function allocHead(on) {
+  const tab = (key, href, label, icon) => h('a', { href, class: 'su-tab' + (on === key ? ' on' : ''), 'aria-current': on === key ? 'page' : null }, icon(), label);
+  return [pageBanner({ title: 'Allocate', photo: 'cricket-club', tabs: h('nav', { class: 'su-tabs', 'aria-label': 'Allocate' },
+    tab('upcoming', '/allocate', 'Upcoming', ICONS.availability), tab('past', '/allocate/past', 'Past Allocations', ICONS.history)) })];
+}
+
+// Past Allocations: one season at a time (picked at the top, newest first), rounds under month headings, one slim row a round:
+// the date, the round, the group and how many slots were filled. The Filter pop-up narrows by group and round.
+// The choice is kept while the app is open, so coming back from a round shows the same list.
+const pastUi = { season: '', comp: [], round: [] };
 export async function viewPastAllocations(ctx) {
   const { store } = ctx;
   const today = todayLocal();
   const past = (await store.listRounds()).filter(r => (r.end || '') < today && (r.published || ((r.stats || {}).filled || 0) > 0))
     .sort((x, y) => (y.start || '').localeCompare(x.start || ''));
-  return h('div', {},
-    pageHead({ title: 'Past Allocations' }),
-    h('section', { class: 'card past-rounds' },
-      !past.length && h('p', { class: 'muted' }, 'Nothing here yet. A round moves here once its last day has passed, if it was published or had umpires allocated.'),
-      h('ul', { class: 'plain' }, past.map(r => { const st = r.stats || { needed: 0, filled: 0 };
-        return h('li', {}, h('a', { class: 'past-row', href: `/round/${r.id}` },
-          h('strong', {}, fmtRange(r.dates || [r.start, r.end])), h('span', {}, r.comp ? compLabel(r.comp) : (r.title || '')), h('span', { class: 'muted' }, r.formats || ''),
-          h('span', { class: 'chip' }, `${st.filled}/${st.needed} slots filled`), h('span', { class: 'chip ' + (r.published ? 'ok' : 'warn') }, r.published ? 'Published' : 'Not published'))); }))));
+  const seasonKey = r => (r.season && (r.season.id || r.season.name)) || '';
+  const seasons = [];                                                   // newest first, as the rounds are
+  for (const r of past) { const k = seasonKey(r); if (!seasons.some(x => x.key === k)) seasons.push({ key: k, name: (r.season && r.season.name) || 'Earlier Rounds' }); }
+  if (!seasons.some(x => x.key === pastUi.season)) pastUi.season = seasons.length ? seasons[0].key : '';
+  const wrap = h('div', { class: 'alloc-home su-redesign past-page' }, ...allocHead('past'));
+  const body = h('div', {});
+  wrap.append(body);
+  const roundOf = r => r.title || '';
+  // A group can play two round numbers on one date (Women's Round 6 beside Round 7): the round's `other` lists them as "Women: Round 6".
+  const alsoOf = r => (r.other || '').split(' \u00b7 ').map(x => x.trim()).filter(Boolean);
+  const roundNames = r => [...new Set([roundOf(r), ...alsoOf(r).map(x => x.replace(/^[^:]*:\s*/, ''))].filter(Boolean))];
+  const passes = (r, ui = pastUi) => (!ui.comp.length || ui.comp.includes(r.comp || ''))
+    && (!ui.round.length || roundNames(r).some(x => ui.round.includes(x)));
+  const toggleIn = (list, k) => { const at = list.indexOf(k); if (at >= 0) list.splice(at, 1); else list.push(k); };
+  const dayOf = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+  const monthOf = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('en-AU', { month: 'long', year: 'numeric' });
+  const draw = () => {
+    const inSeason = past.filter(r => seasonKey(r) === pastUi.season);
+    const nOn = pastUi.comp.length + pastUi.round.length;
+    const cnt = (k, test) => inSeason.filter(r => passes(r, { ...pastUi, [k]: [] }) && test(r)).length;
+    const comps = [...new Set(inSeason.map(r => r.comp || ''))];
+    const num = x => { const m = /^round\s*(\d+)$/i.exec(x.trim()); return m ? +m[1] : Infinity; };       // numbered rounds in order, then finals and the rest
+    const firstStart = x => inSeason.filter(r => roundNames(r).includes(x)).map(r => r.start || '').sort()[0] || '';
+    const roundsIn = [...new Set(inSeason.flatMap(roundNames))].sort((a, b) => num(a) - num(b) || firstStart(a).localeCompare(firstStart(b)));
+    pastUi.round = pastUi.round.filter(x => roundsIn.includes(x));
+    pastUi.comp = pastUi.comp.filter(c => comps.includes(c));
+    const openFilter = () => filterPopup({
+      groups: () => [
+        { title: 'Group', items: comps.map(c => ({ label: c ? compLabel(c) : 'Other', n: cnt('comp', r => (r.comp || '') === c), on: pastUi.comp.includes(c), toggle: () => toggleIn(pastUi.comp, c) })) },
+        { title: 'Round', items: roundsIn.map(x => ({ label: x || 'No round', n: cnt('round', r => roundNames(r).includes(x)), on: pastUi.round.includes(x), toggle: () => toggleIn(pastUi.round, x) })) }],
+      hint: '', onChange: draw, onClear: () => { pastUi.comp = []; pastUi.round = []; } });
+    const pick = h('select', { class: 'su-select past-season', 'aria-label': 'Season', onchange: e => { pastUi.season = e.target.value; draw(); } },
+      seasons.map(x => h('option', { value: x.key, selected: x.key === pastUi.season }, x.name)));
+    const shown = inSeason.filter(r => passes(r));
+    const months = [];
+    for (const r of shown) { const m = monthOf(r.start); const last = months[months.length - 1]; if (last && last.m === m) last.rounds.push(r); else months.push({ m, rounds: [r] }); }
+    const sameYear = new Set(shown.map(r => (r.start || '').slice(0, 4))).size < 2;
+    const row = r => { const st = r.stats || { needed: 0, filled: 0 };
+      return h('li', {}, h('a', { class: 'past-row', href: `/round/${r.id}` },
+        h('span', { class: 'past-date' }, dayOf(r.start)),
+        h('span', { class: 'past-tag' }, roundOf(r) || '\u2014'),
+        h('span', { class: 'past-what' }, h('span', { class: 'past-group' }, r.comp ? compLabel(r.comp) : '\u2014'),
+          (alsoOf(r).length || !r.published) ? h('span', { class: 'past-note' }, [...alsoOf(r), ...(r.published ? [] : ['Not published'])].join(' \u00b7 ')) : null),
+        h('span', { class: 'past-n' }, `${st.filled || 0}/${st.needed || 0}`, h('span', { class: 'past-slots' }, ' slots')),
+        h('span', { class: 'past-go', 'aria-hidden': 'true' }, ICONS.chevron()))); };
+    setChildren(body,
+      past.length ? h('div', { class: 'past-tools' }, seasons.length > 1 ? pick : h('strong', { class: 'past-one-season' }, seasons[0].name), filterButton(nOn, openFilter)) : null,
+      !past.length ? emptyState('No Past Allocations Yet', 'A round moves here once its last day has passed, if it was published or had umpires allocated.') : h('section', { class: 'card past-rounds' },
+        past.length > 0 && !shown.length && h('div', { class: 'past-empty' }, h('p', { class: 'muted' }, 'No rounds match the filter.'),
+          h('button', { type: 'button', class: 'btn small', onclick: () => { pastUi.comp = []; pastUi.round = []; draw(); } }, 'Clear filter')),
+        months.map(({ m, rounds }) => [h('h3', { class: 'past-month' }, sameYear ? m.replace(/ \d{4}$/, '') : m),
+          h('ul', { class: 'plain' }, rounds.map(row))])));
+  };
+  draw();
+  return wrap;
 }
 
 // ---------------------------------------------------------------------------
@@ -265,12 +360,14 @@ const DRAFTS = new Map();                         // round id → unsaved board 
 export async function viewBoard(ctx, rid) {
   const { store } = ctx;
   const mayPublish = can(ctx.S, 'publish');                    // without it: allocate and save; an admin who can publish sends it out
+  // What does not change when the board is brought up to date is read at the same time, so the page is ready sooner.
+  const early = Promise.all([store.listUmpires(), store.listRounds()]);
   try { await applyWithdrawals(store); } catch (e) { console.error('dropouts', e); }               // anyone who pulled out, first
   try { await applyPlayerUmpires(store, { today: todayLocal(), enabled: puEnabled(store) }); } catch (e) { console.error('player umpires', e); }   // games members chose themselves
   const round = await store.getRound(rid);
   if (!round) return h('p', { class: 'notice warn' }, 'Round not found.');
-  const [games, umpires, availList, rounds, settings] = await Promise.all([
-    store.listGames(rid), store.listUmpires(), store.listAvailability((round.season && round.season.id) || 'manual'), store.listRounds(), store.getSettings(),
+  const [games, [umpires, rounds], availList, settings] = await Promise.all([
+    store.listGames(rid), early, store.listAvailability((round.season && round.season.id) || 'manual'), store.getSettings(),
   ]);
   // Anyone with availability can be picked (non-members in a group of their own); suspended or rejected
   // people are never offered, whatever their availability says.
@@ -295,7 +392,7 @@ export async function viewBoard(ctx, rid) {
   const drafts = (DRAFTS.has(rid) ? DRAFTS : DRAFTS.set(rid, { games: {}, bases: {} })).get(rid);
   const persistDraft = () => {};
   const mineOf = g => ({ alloc: structuredClone(g.alloc || {}), slots: g.slots, changeNote: g.changeNote || '' });
-  const unsaved = () => Object.keys(drafts.games).length;
+  const unsaved = () => Object.keys(drafts.games).length || ((B && B.round && B.round.needsSave) ? 1 : 0);     // needsSave: a player umpire was put on or taken off a saved board
   // The saved games with this device's unsaved changes laid over them.
   const overlay = list => {
     for (const id of Object.keys(drafts.games)) {
@@ -319,7 +416,7 @@ export async function viewBoard(ctx, rid) {
     try { carried.push(...(await store.listGames(r.id)).filter(g => !g.removed && (g.days || []).some(d => myDates.has(d.date)))); } catch (e) { console.error('earlier round', e); }
   }
   const otherStats = rounds.filter(r => r.id !== rid && r.season && round.season && r.season.id === round.season.id).map(r => r.stats);
-  const wrap = h('div', { class: 'assign-board' });
+  const wrap = h('div', { class: 'assign-board su-redesign' });
   const FIXTURE_NOTE = /^(Teams changed|Ground:|Date\/time:)/, seenNotes = new Map(), seenSave = [];
 
   // Every change to the allocation is stamped, so the board can say whether what umpires can see is current.
@@ -327,7 +424,8 @@ export async function viewBoard(ctx, rid) {
   const persistStats = async () => { const patch = applyStats(); await store.saveRound({ id: rid, ...patch }); };
   if (hadDrafts) applyStats();                   // unsaved changes already count towards "changed since published"
   // Only the grades the officer picked are listed; the rest of the competition stays out of the way.
-  const visible = () => B.games.filter(isPicked);
+  // Games taken out (replaced by an upload, or gone from PlayHQ) are not shown: the upload's check already listed them.
+  const visible = () => B.games.filter(g => !g.removed && isPicked(g));
   // Redrawing keeps the screen where it was: whatever the officer was working on (the box they just used, else the first one in
   // view) stays at the same place on the screen, even when something above it appears or disappears (the warnings box, the chips).
   const draw = () => {
@@ -365,6 +463,14 @@ export async function viewBoard(ctx, rid) {
     touch(g, before);
     applyStats();
   }
+  // Dismissing a note is not a change to the board: it is saved on its own and the button stays as it was. (A game that already has
+  // unsaved changes just loses the note with them.)
+  async function dismissNote(g) {
+    seenNotes.delete(g.id);
+    if (!g.changeNote) return;
+    g.changeNote = '';
+    if (!drafts.games[g.id]) await store.saveGame(rid, { ...g });
+  }
   function writeGameFast(g, patch) {
     if (patch.alloc && DROPOUT.test(g.changeNote || '') && newPeople(g, patch.alloc)) patch = { ...patch, changeNote: '' };
     const before = structuredClone(g);
@@ -385,6 +491,38 @@ export async function viewBoard(ctx, rid) {
     B.availByEmail = Object.fromEntries(av.map(a => [a.email, a]));
     B.umpires = um.filter(u => !barred(u));
   }
+  // Before Publish or Re-publish: has another admin changed the allocation since this board was opened? Their changes would go to
+  // umpires too, so they are listed (fixture, day, slot, who put whom there) first, and the officer chooses.
+  async function othersChanges() {
+    const fresh = await (store.fromNetwork ? store.fromNetwork(() => store.listGames(rid)) : store.listGames(rid));
+    const out = [];
+    let by = '';
+    for (const f of fresh) {
+      const g = B.games.find(x => x.id === f.id);
+      if (!g || f.removed || !isPicked(f)) continue;
+      const who = (f.allocBy && f.allocBy.name) || 'Another admin';
+      const dates = new Set([...Object.keys(g.alloc || {}), ...Object.keys(f.alloc || {})]);
+      for (const date of [...dates].sort()) {
+        const a = (g.alloc || {})[date] || [], b = (f.alloc || {})[date] || [];
+        for (let i = 0; i < Math.max(a.length, b.length); i++) {
+          const x = a[i] && a[i].p, y = b[i] && b[i].p;
+          if (x === y) continue;
+          by = by || who;
+          out.push(`${gradeShort(f.grade)} ${f.home.name} v ${f.away.name}, ${fmtDay(date)}, umpire ${i + 1}: ${who} ${y ? `put ${b[i].n} there` : 'emptied it'}.`);
+        }
+      }
+    }
+    return { lines: out, by };
+  }
+  async function confirmOthersChanges() {
+    const { lines, by } = await othersChanges();
+    if (!lines.length) return true;
+    const go = await ask([`${by} changed this board after you opened it.`, ...lines,
+      isAppMode() ? 'Publish with their changes, or look at them first?' : 'OK publishes with their changes. Cancel shows them on the board first.'].join('\n\n'),
+      { ok: 'Publish anyway', cancel: 'Review changes', title: 'Changed by someone else' });
+    if (!go) { await reloadFromCloud(); draw(); }
+    return go;
+  }
   // Save: send this device's changes to the cloud, checking each game against what others have saved since it was read.
   // Only a field both people changed asks anything. Returns how many games were saved.
   async function saveDraft() {
@@ -393,6 +531,8 @@ export async function viewBoard(ctx, rid) {
       const g = B.games.find(x => x.id === id);
       if (!g) { delete drafts.games[id]; delete drafts.bases[id]; persistDraft(); continue; }
       let res;
+      g.allocBy = { email: ctx.S.user.email, name: (ctx.S.umpire && ctx.S.umpire.name) || ctx.S.user.email, at: new Date().toISOString() };     // who saved it, so a clash can name them
+      if (DROPOUT.test(g.changeNote || '')) g.changeNote = '';
       try { res = await store.saveGame(rid, { ...g }); }
       catch (e) {
         if (e && e.reload) { delete drafts.games[id]; delete drafts.bases[id]; persistDraft(); }     // they chose the other person's version
@@ -402,7 +542,18 @@ export async function viewBoard(ctx, rid) {
       delete drafts.games[id]; delete drafts.bases[id]; persistDraft();
       n++;
     }
-    if (n) await persistStats();
+    // "<name> is no longer available on <day>": the officer has seen it by the time the board is saved or published, so it goes.
+    for (const g of B.games) {
+      if (!DROPOUT.test(g.changeNote || '')) continue;
+      g.changeNote = ''; seenNotes.delete(g.id);
+      await store.saveGame(rid, { ...g });
+    }
+    if (n || (B.round && B.round.needsSave)) {
+      if (n) await persistStats();
+      const patch = { savedAt: new Date().toISOString(), needsSave: false };       // the main Allocate page tells who answered after this
+      Object.assign(B.round, patch);
+      await store.saveRound({ id: rid, ...patch });
+    }
     return n;
   }
 
@@ -415,6 +566,9 @@ export async function viewBoard(ctx, rid) {
   }
 
 
+  // The player umpires who chose this game for this day.
+  const claimantsOf = (g, date) => B.umpires.filter(u => claimOf(u.pid, date, compKeyOf(g)) === g.id);
+
   function collectWarnings() {
     const busy = buildBusyMap([...B.games, ...carried]), out = [];
     for (const g of visible()) {
@@ -424,7 +578,7 @@ export async function viewBoard(ctx, rid) {
           if (!a) return;
           const u = B.umpires.find(x => x.pid === a.p);
           if (!u) { out.push({ g, d, text: `${a.n}: umpire not found in the umpire list` }); return; }
-          const w = assignmentWarnings({ game: g, date: d.date, slotIndex: i, umpire: u, availByEmail: B.availByEmail, busy, claimOf });
+          const w = assignmentWarnings({ game: g, date: d.date, slotIndex: i, umpire: u, availByEmail: B.availByEmail, busy, claimOf, claimants: claimantsOf(g, d.date) });
           if (w.length) out.push({ g, d, text: `${u.name}: ${w.join('; ')}` });
         });
       }
@@ -529,7 +683,7 @@ export async function viewBoard(ctx, rid) {
     if (cur) sel.title = cur.n;                                    // the full name, when a long one is cut short
     const warn = cur ? (() => {
       const u = B.umpires.find(x => x.pid === cur.p);
-      return u ? assignmentWarnings({ game: g, date, slotIndex: i, umpire: u, availByEmail: B.availByEmail, busy: busyMap, claimOf }) : ['Umpire not in list'];
+      return u ? assignmentWarnings({ game: g, date, slotIndex: i, umpire: u, availByEmail: B.availByEmail, busy: busyMap, claimOf, claimants: claimantsOf(g, date) }) : ['Umpire not in list'];
     })() : [];
     // What shows is a plain field with the person's initials and name; the phone's own list still opens on a tap,
     // because the real picker lies invisibly over it.
@@ -552,18 +706,17 @@ export async function viewBoard(ctx, rid) {
 
   function gameRow(g, busyMap, loads) {
     const n = slotCount(g);
-    return h('tr', { class: (g.removed ? 'removed ' : '') + (gradeShort(g.grade).length > 3 ? 'long-grade ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
+    return h('tr', { class: (gradeShort(g.grade).length > 3 ? 'long-grade ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
       h('td', { class: 'c-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
       h('td', { class: 'c-fix' }, h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name),
         g.puOnly && h('div', null, h('span', { class: 'chip pu', title: 'A player umpire chose this game, so it stays on the board even though its grade is not ticked' }, 'Player umpire game')),
         (g.changeNote || seenNotes.get(g.id)) && h('div', { class: 'change' }, '✎ ', g.changeNote || seenNotes.get(g.id), ' ',
-          h('button', { class: 'link', type: 'button', onclick: guard(async () => { seenNotes.delete(g.id); if (g.changeNote) await writeGame(g, { changeNote: '' }); draw(); }) }, 'dismiss'))),
+          h('button', { class: 'link', type: 'button', onclick: guard(async () => { await dismissNote(g); draw(); }) }, 'dismiss'))),
       h('td', { class: 'c-ground' }, mapsLink(g) ? h('a', { href: mapsLink(g), target: '_blank', rel: 'noopener' }, g.ground || '—') : (g.ground || '—'),
         g.days[0].time && h('span', { class: 'muted time' }, g.days[0].time)),
       // The umpires: one picker per place. The 2nd umpire's place holds a small dashed "+ person" button until
       // it is wanted; then it is the 2nd picker, with an × to take it away again (set on the first day for all days).
-      h('td', { class: 'c-ump' }, g.removed ? h('span', { class: 'chip warn' }, 'removed')
-        : n ? g.days.map((d, di) => h('div', { class: 'day-block' },
+      h('td', { class: 'c-ump' }, n ? g.days.map((d, di) => h('div', { class: 'day-block' },
           g.days.length > 1 && h('div', { class: 'day-label' }, h('strong', {}, `Day ${d.day}`), ` · ${fmtDay(d.date)}`),
           h('div', { class: 'slots' },
             Array.from({ length: n }, (_, i) => slotSelect(g, d.date, i, busyMap, loads)),
@@ -609,6 +762,7 @@ export async function viewBoard(ctx, rid) {
     publishBtn.disabled = pub.key === 'live';
     publishBtn.onclick = busy(publishBtn, guard(async () => {
       publishBtn.textContent = pub.key === 'stale' ? 'Re-publishing…' : 'Publishing…';      // the tap shows at once
+      if (!await confirmOthersChanges()) { publishBtn.textContent = pub.key === 'stale' ? 'Re-publish' : 'Publish'; return; }
       await saveDraft();                         // this device's changes are checked against others' and saved first
       await reloadFromCloud();                   // ...and what others changed comes in, so it is in what gets published
       // Umpires see this copy until the next publish; the officer can keep working on the board meanwhile.
@@ -620,19 +774,32 @@ export async function viewBoard(ctx, rid) {
         + (left > 0 ? ` (${left} place${left === 1 ? '' : 's'} still empty)` : ''), 'ok');
       draw();
     }));
-    const draftBtn = h('button', { class: 'btn pub-main primary', type: 'button', title: 'Save these changes so other admins can see them. Umpires only see them once published.' }, 'Save');
+    const draftBtn = h('button', { class: 'btn pub-main primary', type: 'button', title: 'Save these changes so other admins can see them. Umpires only see them once published.' }, 'Save for review');
     draftBtn.onclick = busy(draftBtn, guard(async () => {
       const n = await saveDraft();
       await reloadFromCloud();
       if (!B.round.draftSavedAt) { const patch = { draftSavedAt: new Date().toISOString() }; Object.assign(B.round, patch); await store.saveRound({ id: rid, ...patch }); }
-      toast('Saved: other admins can see it. Umpires will not until you publish.', 'ok');
+      toast('Saved for review: other admins can see it. Umpires will not until it is published.', 'ok');
       draw();
     }));
+    // Saved and nothing changed since (an admin who cannot publish): the button says it is done, so no action looks waiting.
+    const isSaved = !unsaved() && !!B.round.draftSavedAt && !mayPublish && pub.key !== 'live';
+    if (isSaved) {
+      draftBtn.textContent = '\u2713 Saved for review';
+      draftBtn.classList.remove('primary');
+      draftBtn.disabled = true;
+      draftBtn.title = 'Saved. Other admins can see it. An admin who can publish sends it to umpires.';
+    }
+    // What umpires can see, beside the button. Once published the button itself says so (Published <when>).
+    const pubStatus = pub.key === 'live' ? null
+      : h('span', { class: 'chip pub-status' + (pub.key === 'stale' ? ' warn' : '') }, pub.key === 'stale' ? 'Changes Not Published Yet' : 'Not Published to Umpires Yet');
     const unpublishBtn = h('button', { class: 'link', type: 'button' }, 'Unpublish');
     unpublishBtn.onclick = guard(async () => {
       if (!await ask('Hide these allocations from umpires again?', { ok: 'Unpublish', danger: true })) return;
-      Object.assign(B.round, { published: false, draftSavedAt: '' });      // back to step 1: Save, then Publish
-      await store.saveRound({ id: rid, published: false, draftSavedAt: '' });
+      // Still saved for review (nothing changed): the button goes back to Publish, or Saved for review for an admin who cannot publish.
+      const patch = { published: false, draftSavedAt: B.round.draftSavedAt || new Date().toISOString() };
+      Object.assign(B.round, patch);
+      await store.saveRound({ id: rid, ...patch });
       toast('Unpublished: umpires can no longer see this round');
       draw();
     });
@@ -667,7 +834,7 @@ export async function viewBoard(ctx, rid) {
     // Umpires allocated: of the people who said they are available for these games, how many have a game. Where there are two-day
     // games, those free on every day are counted apart from those free on only some of the days.
     const pools = (() => {
-      const games = visible().filter(g => !g.removed);
+      const games = visible();
       const dates = [...new Set(games.flatMap(g => g.days.map(d => d.date)))].sort();
       const comps = [...new Set(games.map(g => compKeyOf(g)))];
       const heldOver = buildBusyMap(carried);            // already on a game of an earlier round that runs into these days
@@ -713,14 +880,15 @@ export async function viewBoard(ctx, rid) {
       h('span', {}, h('strong', {}, String(n)), text));
     const openOf = s => s.games.reduce((n, g) => n + (g.removed ? 0 : g.days.reduce((m, d) => m + allocFor(g, d.date).filter(a => !a).length, 0)), 0);
     return [
-      pageHead({ back: { href: '/allocate', label: 'Allocate' }, title: roundHeading(B.round), sub: fmtRange(B.round.dates), cls: 'board-head' }),
-      tabs(rid, '', isFullAdmin(ctx.S)),
+      ...roundHead(B.round, rid, '', isFullAdmin(ctx.S)),
+      h('div', { class: 'su-toolbar home-head' }, h('span', { class: 'su-toolbar-sub' }, B.round.season && B.round.season.name),
+        fixtureBar(store, async () => { await reloadFromCloud(); draw(); }, B.round.comp || (COMPS[0] || {}).key)),
       h('div', { class: 'board-tools' },
         h('div', { class: 'actions' }, gradesBtn, clearBtn),
-        // Two steps, one button at a time: with changes only on this device it is Save (other admins can then see them);
+        // Two steps, one button at a time: with changes only on this device it is Save for review (other admins can then see them);
         // once they are saved it turns into Publish / Re-publish (umpires see them), or says when it was published.
-        h('div', { class: 'publish' }, (unsaved() || (!B.round.published && !B.round.draftSavedAt) || !mayPublish) ? draftBtn : publishBtn, mayPublish && B.round.published && unpublishBtn,
-          !mayPublish && !unsaved() && B.round.draftSavedAt && publishState(B.round).key !== 'live' && h('span', { class: 'muted small no-publish' }, 'Saved. An admin who can publish sends it to umpires.')),
+        h('div', { class: 'publish' }, (unsaved() || (!B.round.published && !B.round.draftSavedAt) || (!mayPublish && pub.key !== 'live')) ? draftBtn : publishBtn, mayPublish && B.round.published && unpublishBtn,
+          pubStatus),
         h('div', { class: 'fills' },
           fillRow(st.filled, st.needed, ` of ${st.needed} slots filled`),
           pools.map(p => fillRow(p.n, p.of, ` of ${p.of} Available Umpires Allocated${p.label ? ' · ' + p.label : ''}`, p)))),
@@ -773,7 +941,7 @@ export async function viewAvailabilityOverview(ctx, rid) {
   const counts = c => { const n = { yes: 0, no: 0, none: 0, pu: 0 }; active.forEach(u => { n[pickOf(u.pid, c.date, c.comp) ? 'pu' : availStatus(by, u, c.comp, c.date)]++; }); return n; };
   // Available every day of the round, then some days, then non-members who gave availability (they are not on the
   // Members list, but they are available: above everyone below), then player umpires (chose a game here), then
-  // not available, then no answer; by last name within each, members before non-members.
+  // not available, then no answer; by first name within each, members before non-members.
   const rank = u => {
     if (cols.some(c => pickOf(u.pid, c.date, c.comp))) return 2;
     const s = cols.map(c => availStatus(by, u, c.comp, c.date));
@@ -813,20 +981,20 @@ export async function viewAvailabilityOverview(ctx, rid) {
       const p = pickOf(u.pid, c.date, c.comp);
       if (p) return h('td', { class: 'av pu', title: `Chose ${gradeShort(p.grade)}: ${p.label}` },
         h('span', { class: 'chip pu' }, 'Player Umpire'), h('div', { class: 'muted small' }, `${gradeShort(p.grade)} \u00b7 ${p.label}`));
-      const [t, k] = ICON[availStatus(by, u, c.comp, c.date)]; return h('td', { class: 'av ' + k }, t); }),
+      const [t, k] = ICON[availStatus(by, u, c.comp, c.date)]; return h('td', { class: 'av ' + k }, h('span', { class: 'av-ico' }, t)); }),
     h('td', {}));
   const tableBox = h('div', { class: 'table-wrap' });
   const drawTable = () => setChildren(tableBox, h('table', { class: 'board sheet' },
     h('thead', {}, h('tr', {}, sortHead('first', 'First Name'), sortHead('last', 'Last Name'), cols.map((c, i) => sortHead(i, colName(c))), h('th', {}, ''))),
     h('tbody', {}, shown().map(row))));
 
-  const card = h('div', { class: 'card' },
-      h('div', { class: 'summary' }, cols.map(c => { const n = counts(c); return h('span', { class: 'chip' }, `${colName(c)}: ${n.yes} available \u00b7 ${n.no} not available \u00b7 ${n.none} no reply${n.pu ? ` \u00b7 ${n.pu} player umpire${n.pu === 1 ? '' : 's'}` : ''}`); })),
+  // Each date: how many are available, not available and have not replied (and chose a game, as player umpires).
+  const card = h('div', { class: 'card ra-card' },
+      h('div', { class: 'ra-sum' }, cols.map(c => { const n = counts(c); return h('div', { class: 'ra-tile' }, h('strong', {}, colName(c)), h('span', {}, `${n.yes} available \u00b7 ${n.no} not available \u00b7 ${n.none} no reply${n.pu ? ` \u00b7 ${n.pu} player umpire${n.pu === 1 ? '' : 's'}` : ''}`)); })),
       tableBox);
   drawTable();
-  return h('div', {},
-    pageHead({ back: { href: '/allocate', label: 'Allocate' }, title: roundHeading(round), sub: fmtRange(round.dates) }),
-    tabs(rid, '/availability', isFullAdmin(ctx.S)),
+  return h('div', { class: 'round-avail su-redesign' },
+    ...roundHead(round, rid, '/availability', isFullAdmin(ctx.S)),
     card);
 }
 
@@ -834,6 +1002,9 @@ export async function viewAvailabilityOverview(ctx, rid) {
 // Season availability: every umpire against every round / date of one competition
 // ---------------------------------------------------------------------------
 
+// The Availabilities photo (an umpire's hat on the grass): on a phone, the crop keeps the hat in view.
+const AVAIL_FOCUS = '100% 50%';
+let stayOnComp = null;                 // the group an officer added dates to: the page opens on it when it is drawn again
 export async function viewSeasonAvailability(ctx) {
   const mayEmail = isFullAdmin(ctx.S);                // emailing members is for Full Admins only
   const { store } = ctx;
@@ -843,11 +1014,11 @@ export async function viewSeasonAvailability(ctx) {
   // Nothing left to answer (no season yet, or the last one is over): the next season can start with the officer's own
   // dates, before PlayHQ has published even its first round.
   if (seasonIsOver(season, today)) {
-    return h('div', {}, pageHead({ under: store.org && store.org.name, title: 'Availabilities' }),
-      h('div', { class: 'card empty-dates' },
-        h('h2', {}, 'No dates yet'),
-        h('p', { class: 'muted' }, 'When PlayHQ publishes the fixtures, their dates show here on their own. To get availability sooner, add the dates you know now.'),
-        h('button', { type: 'button', class: 'btn primary', onclick: () => openAddDates({ store, season, newSeason: true, onSaved: again }) }, 'Add dates')));
+    return h('div', { class: 'avail-page su-redesign' }, pageBanner({ title: 'Availabilities', photo: 'availabilities', focus: AVAIL_FOCUS }),
+      emptyState('No Dates Yet', syncsFromPlayhq(store)
+        ? 'When PlayHQ publishes the fixtures, their dates show here on their own. To get availability sooner, add the dates you know now.'
+        : 'To get availability from umpires, add the competition dates now.',
+      h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: () => openNewSeason({ store, season, onSaved: again }) }, 'Add dates')));
   }
   const seasonId = season.id || 'manual';
   const [umpires, availList] = await Promise.all([store.listUmpires(), store.listAvailability(seasonId)]);
@@ -857,15 +1028,23 @@ export async function viewSeasonAvailability(ctx) {
   let people = umpires.slice().sort((a, b) => Number(canUmpire(b)) - Number(canUmpire(a)) || compareMembers(a, b));
   const members = () => people.filter(canUmpire);
   const comps = COMPS.filter(c => season.calendar.some(e => (e.comp || firstGroup()) === c.key));
-  const wrap = h('div');
-  const ui = { comp: comps[0].key, past: false, q: '', on: null, ans: [], mem: [], sort: null };   // on = only umpires available that date; ans/mem = Filter choices
+  // A season on, but every group removed: nothing for umpires to fill in until a group is added in Settings.
+  if (!comps.length) {
+    return h('div', { class: 'avail-page su-redesign' }, pageBanner({ title: 'Availabilities', photo: 'availabilities', focus: AVAIL_FOCUS }),
+      emptyState('No Groups Yet', `${season.name || 'This season'} is on, but umpires have nothing to fill in. Add a group to put its dates on an availability sheet.`,
+        h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: () => navigate('/settings/groups?add=1') }, 'Add group')));
+  }
+  const want = stayOnComp; stayOnComp = null;         // used once
+  const wrap = h('div', { class: 'avail-page su-redesign' });
+  const ui = { comp: (comps.find(c => c.key === want) || comps[0]).key, past: false, q: '', on: null, ans: [], mem: [], sort: null };   // on = only umpires available that date; ans/mem = Filter choices
   const ICON = { yes: '\u2713', no: '\u2717', none: '' };
   const KLASS = { yes: 'ok', no: 'no', none: 'none' };
   const NEXT = { none: 'yes', yes: 'no', no: 'none' };
   const openImport = () => popup('avail-import-pop', `Bulk upload ${compLabel(ui.comp)} availability`,
     availabilityImportCard({ store, season, comp: () => ui.comp, people: () => people, by: () => Object.values(by), reload, ui, bare: true }));
-  const draw = () => setChildren(wrap, build());
-  const addDates = () => openAddDates({ store, season, comp: ui.comp, onSaved: again });
+  const draw = () => { const v = h('div', {}, build()); keepBannerPhoto(wrap, v); wrap.replaceChildren(...v.childNodes); };
+  // After adding dates the page is drawn again: it opens on the group the dates were added to, not the first.
+  const addDates = () => openAddDates({ store, season, comp: ui.comp, onSaved: () => { stayOnComp = ui.comp; again(); } });
   const reload = async () => {
     const [us, list] = await Promise.all([store.listUmpires(), store.listAvailability(seasonId)]);
     people = us.slice().sort((a, b) => Number(canUmpire(b)) - Number(canUmpire(a)) || compareMembers(a, b));
@@ -881,7 +1060,8 @@ export async function viewSeasonAvailability(ctx) {
     const days = { ...(rec.days || {}) }, edited = { ...(rec.edited || {}) };
     if (value === 'none') delete days[key]; else days[key] = value;
     edited[key] = true;
-    const next = { ...rec, seasonId, email: u.email, name: u.name, days, edited, updatedAt: new Date().toISOString() };
+    const at = new Date().toISOString();
+    const next = { ...rec, seasonId, email: u.email, name: u.name, days, edited, updatedAt: at, officerAt: at };     // officerAt: not the umpire's own change
     await store.saveAvailability(next);
     by[u.email] = next;
   }
@@ -909,7 +1089,7 @@ export async function viewSeasonAvailability(ctx) {
     const inAns = u => !ui.ans.length || ui.ans.includes(ansOf(u));
     const inMem = u => !ui.mem.length || ui.mem.includes(memOf(u));
     const filtered = shownPeople.filter(u => (!q || u.name.toLowerCase().includes(q)) && (!ui.on || st(u, ui.on) === 'yes') && inAns(u) && inMem(u));
-    // Default order is the one the Assign board uses: last name, then first name. A heading's sort button sorts by that
+    // Default order is the one the Assign board uses: first name, then last name. A heading's sort button sorts by that
     // column (A to Z or available first, then the reverse on the next tap); people with no answer stay at the end.
     const RANK = { yes: 0, no: 1 };
     const dirOf = key => (ui.sort && ui.sort.key === key ? ui.sort.dir : '');
@@ -957,7 +1137,7 @@ export async function viewSeasonAvailability(ctx) {
       return td;
     };
 
-    const search = h('input', { type: 'search', placeholder: 'Find an umpire', value: ui.q, 'aria-label': 'Find an umpire', class: 'grid-search' });
+    const search = h('input', { type: 'search', placeholder: 'Find an umpire', value: ui.q, 'aria-label': 'Find an umpire', class: 'grid-search su-search' });
     search.oninput = () => { ui.q = search.value; draw(); const s2 = wrap.querySelector('.grid-search'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } };
     const toggleIn = (list, k) => { const at = list.indexOf(k); if (at >= 0) list.splice(at, 1); else list.push(k); };
     const memKeys = [...new Set(shownPeople.map(memOf))];
@@ -975,22 +1155,24 @@ export async function viewSeasonAvailability(ctx) {
       else location.href = url;
     };
     const emailLabel = `Email ${emails.length} not answered`;
-    const moreBtn = h('button', { type: 'button', class: 'btn tools-more', 'aria-label': 'More actions', onclick: () => {
+    const moreBtn = h('button', { type: 'button', class: 'btn su-btn su-btn-outline tools-more', 'aria-label': 'More actions', onclick: () => {
       const p = popup('tools-menu', 'More', h('div', { class: 'menu-list' },
         mayEmail && emails.length > 0 && h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); emailRest(); } }, emailLabel),
         h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); addDates(); } }, 'Add dates'),
         h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); openImport(); } }, 'Bulk upload')));
     } }, '\u22ef');
 
+    const btn = (label, onclick) => h('button', { type: 'button', class: 'btn su-btn su-btn-outline tools-wide', onclick }, label);
     return [
-      pageHead({ under: season.name, title: 'Availabilities' }),
-      h('nav', { class: 'tabs noprint' }, comps.map(c => h('button', { class: 'tab' + (c.key === ui.comp ? ' active' : ''), type: 'button', onclick: () => { ui.comp = c.key; ui.on = null; ui.mem = []; draw(); } }, c.label))),
-      h('div', { class: 'page-tools noprint' },
-        search, filterButton(nOn, openFilter),
+      // The season's groups are the banner's tabs; the season's name sits under the title.
+      pageBanner({ title: 'Availabilities', sub: `Umpire availability for ${season.name}`, photo: 'availabilities', focus: AVAIL_FOCUS,
+        tabs: h('nav', { class: 'su-tabs noprint', 'aria-label': 'Groups' }, comps.map(c => h('button', { type: 'button', class: 'su-tab' + (c.key === ui.comp ? ' on' : ''),
+          'aria-pressed': String(c.key === ui.comp), onclick: () => { ui.comp = c.key; ui.on = null; ui.mem = []; draw(); } }, c.label))) }),
+      h('div', { class: 'page-tools su-toolbar noprint' },
+        h('span', { class: 'su-search-wrap' }, ICONS.search(), search), filterButton(nOn, openFilter),
         h('span', { class: 'tools-gap' }),
-        h('button', { type: 'button', class: 'btn tools-wide', onclick: addDates }, 'Add dates'),
-        h('button', { type: 'button', class: 'btn tools-wide', onclick: openImport }, 'Bulk upload'),
-        mayEmail && emails.length > 0 && h('button', { type: 'button', class: 'btn tools-wide', onclick: emailRest }, emailLabel),
+        btn('Add dates', addDates), btn('Bulk upload', openImport),
+        mayEmail && emails.length > 0 && btn(emailLabel, emailRest),
         moreBtn),
       h('div', { class: 'card season-card' },
         !dates.length ? h('p', { class: 'muted' }, 'No upcoming dates in this competition.')
@@ -1001,7 +1183,7 @@ export async function viewSeasonAvailability(ctx) {
                 dates.map(d => { const [w, n] = dayHead(d);
                   const on = dirOf(d);
                   return h('th', { class: d < today ? 'past' : '', 'aria-sort': on === 'asc' ? 'ascending' : on === 'desc' ? 'descending' : 'none' },
-                    h('button', { type: 'button', class: 'sort-btn datebtn' + (on ? ' on' : ''), 'data-sort': d, title: 'Sort by ' + fmtDay(d), 'aria-label': 'Sort by ' + fmtDay(d), onclick: () => sortOn(d) },
+                    h('button', { type: 'button', class: 'sort-btn datebtn' + (on ? ' on' : ''), 'data-sort': d, title: 'Sort by ' + fmtDay(d), onclick: () => sortOn(d) },
                       h('span', { class: 'sub' }, w), h('span', {}, n), h('span', { class: 'sort-arrow', 'aria-hidden': 'true' }, on === 'asc' ? '\u25b2' : on === 'desc' ? '\u25bc' : '\u21c5'))); })),
             ),
             h('tbody', {}, rows.map(u => h('tr', { class: canUmpire(u) ? '' : 'nonmember' },
@@ -1011,7 +1193,6 @@ export async function viewSeasonAvailability(ctx) {
               dates.map(d => cell(u, d)))),
               !rows.length && h('tr', {}, h('td', { class: 'muted', colspan: 2 }, 'Nobody matches'), dates.map(() => h('td', {})))))),
         ),
-      h('p', { class: 'muted small grid-hint' }, 'Tap a cell to change it: \u2713 available \u2192 \u2717 not available \u2192 blank (no answer). A dot marks cells you set. Tap a date to sort by who is free that day, or a name to open their profile.'),
     ];
   }
   draw();
@@ -1047,15 +1228,26 @@ export async function viewReport(ctx, rid) {
     else location.href = url;
   } }, 'Open email draft');
 
-  return h('div', {},
-    pageHead({ back: { href: '/allocate', label: 'Allocate' }, title: roundHeading(round), sub: fmtRange(round.dates), cls: 'noprint' }),
-    tabs(rid, '/report', isFullAdmin(ctx.S)),
-    h('div', { class: 'card noprint' },
+  return h('div', { class: 'round-report su-redesign' },
+    ...roundHead(round, rid, '/report', isFullAdmin(ctx.S), 'noprint'),
+    h('div', { class: 'card rr-actions noprint' },
       !round.published && h('p', { class: 'notice' }, 'This round is not published yet, so umpires cannot see it in the app. Publish it from the Assign tab.'),
-      isFullAdmin(ctx.S) ? [h('p', {}, save, ' ', copyEmails, ' ', draft),
-        h('p', { class: 'muted' }, 'Download the PDF, then attach it to the email draft.')] : h('p', {}, save)),
+      h('div', { class: 'rr-btns' }, save, isFullAdmin(ctx.S) && [copyEmails, draft])),
     h('div', { class: 'report' }, sections.map(s => h('section', { class: 'report-section' },
       h('h2', {}, `${s.label} – ${fmtRange(s.dates)}`),
+      // Phones and the installed app: one card a game (the Umpires column would be off the screen). Computers, printing and
+      // the PDF keep the table.
+      h('ul', { class: 'rr-cards' }, s.games.map(g => {
+        const per = g.days.map(d => allocFor(g, d.date).map(a => (a && a.n ? a.n + (a.pu ? ' (Player umpire)' : '') : null)));
+        const same = per.every(p => JSON.stringify(p) === JSON.stringify(per[0]));
+        const lines = (g.days.length === 1 || same) ? [[null, per[0]]] : per.map((p, i) => [`Day ${g.days[i].day}`, p]);
+        const none = () => h('span', { class: 'rr-none' }, h('span', { 'aria-hidden': 'true' }, '!'), 'No umpire yet');
+        return h('li', { class: 'rr-game' },
+          h('div', { class: 'rr-top' }, h('span', { class: 'rr-grade' }, gradeShort(g.grade)), h('span', { class: 'rr-ground' }, g.ground)),
+          h('div', { class: 'rr-teams' }, g.home.name, h('span', { class: 'rr-v' }, 'v'), g.away.name),
+          slotCount(g) > 0 && h('ul', { class: 'rr-umps' }, lines.map(([day, names]) => h('li', {}, day && h('span', { class: 'rr-day' }, day),
+            h('span', {}, names.map((n, i) => [i > 0 && h('span', { class: 'rr-amp' }, ' & '), n ? h('span', { class: 'rr-name' }, n) : none()]))))));
+      })),
       h('div', { class: 'table-wrap' }, h('table', { class: 'report-table' },
         h('thead', {}, h('tr', {}, ['', 'HOME TEAM', 'AWAY TEAM', 'GROUND', 'UMPIRES'].map(c => h('th', {}, c)))),
         h('tbody', {}, s.games.map(g => h('tr', {}, h('td', {}, gradeShort(g.grade)), h('td', {}, g.home.name.toUpperCase()), h('td', {}, g.away.name.toUpperCase()),
@@ -1071,7 +1263,7 @@ export async function viewReport(ctx, rid) {
 export function availabilityImportCard({ store, season, comp, people, by, reload, ui, chooser = null, bare = false }) {
   const saved = () => (store.org && store.org.availImport) || { columns: {}, answers: {} };
   const file = h('input', { type: 'file', accept: '.xlsx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const box = h('textarea', { rows: 4, class: 'import-paste', placeholder: 'Name\tRound 1 - 20th & 27th Sep\tRound 2 - 11th & 18th Oct\nJ Smith\tDay 1, Day 2\tNot Available' });
+  const box = h('textarea', { rows: 4, class: 'import-paste' });
   const mapOut = h('div', { class: 'import-map' });
   const out = h('div', { class: 'import-out' });
   const checkBtn = h('button', { class: 'btn', type: 'button', disabled: true }, 'Check it');
@@ -1243,6 +1435,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
 // Umpire list
 // ---------------------------------------------------------------------------
 
+const MEMBERS_FOCUS = '90% 50%';
 export async function viewUmpires(ctx) {
   const { store } = ctx;
   let [members, season] = await Promise.all([store.listUmpires(), store.getSeason ? store.getSeason() : null]);
@@ -1257,7 +1450,7 @@ export async function viewUmpires(ctx) {
   };
   await loadAvail();
   const statusOf = u => memberStatus(u, availBy[u.email], appointed.has(u.pid));
-  const wrap = h('div');
+  const wrap = h('div', { class: 'members-page su-redesign' });
   const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); } };
   const ui = homeMembers;                                // the filter and open cards stay while the page is open
   // The sort and filter choices are also kept on this device until they are cleared or the person signs out.
@@ -1367,7 +1560,7 @@ export async function viewUmpires(ctx) {
           const removeBtn = h('button', { class: 'link map-remove', type: 'button', 'aria-label': `Do not add ${v}`,
             onclick: () => { values[f][k] = ''; input.value = ''; showChip(); drawSummary(); plan = null; importBtn.disabled = true; } }, 'Remove');
           const showChip = () => { setChildren(chip, chipFor(values[f][k])); removeBtn.hidden = !values[f][k] || isKnown(f, values[f][k]); };
-          const input = h('input', { class: 'in-sm', value: values[f][k], list: listId, 'aria-label': `${T.to} for ${v}`, placeholder: 'Leave blank',
+          const input = h('input', { class: 'in-sm', value: values[f][k], list: listId, 'aria-label': `${T.to} for ${v}`,
             oninput: e => { const val = e.target.value.trim(); const hit = known(f).find(x => headKey(x) === headKey(val)); values[f][k] = hit || val; showChip(); drawSummary(); } });
           showChip();
           return h('li', { class: 'map-row' }, h('span', { class: 'map-from' }, v), h('span', { class: 'map-arrow', 'aria-hidden': 'true' }, '→'),
@@ -1515,8 +1708,8 @@ export async function viewUmpires(ctx) {
     const fields = joinFieldsFor(store.org);
     const inp = (attrs) => h('input', { autocomplete: 'off', ...attrs });
     const first = inp({ required: true, ...NAME_RULE }), last = inp({ required: true, ...NAME_RULE }), email = inp({ type: 'email', required: true });
-    const extra = fields.map(f => ({ f, el: !f.custom ? (f.list ? providerInput('', { 'data-field': f.key }) : inp({ type: f.type, 'data-field': f.key, placeholder: f.type === 'date' ? '' : 'Optional' }))
-      : f.type === 'text' ? inp({ 'data-field': f.key, placeholder: 'Optional' })
+    const extra = fields.map(f => ({ f, el: !f.custom ? (f.list ? providerInput('', { 'data-field': f.key }) : inp({ type: f.type, 'data-field': f.key }))
+      : f.type === 'text' ? inp({ 'data-field': f.key })
       : h('select', { 'data-field': f.key }, h('option', { value: '' }, '—'), (f.type === 'yesno' ? ['Yes', 'No'] : f.options).map(o => h('option', { value: o }, o))) }));
     const type = types.length ? h('select', {}, h('option', { value: '' }, '—'), types.map(t => h('option', { value: t.name }, t.name))) : null;
     const dlg = h('dialog', { class: 'modal add-member-modal', 'aria-label': 'Add a Member' });
@@ -1546,7 +1739,7 @@ export async function viewUmpires(ctx) {
       h('h2', {}, 'Add a Member'),
       h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
       h('label', {}, 'Email', email),
-      extra.map(({ f, el }) => h('label', {}, f.label, el)),
+      extra.map(({ f, el }) => h('label', {}, f.label + ' (optional)', el)),
       type && h('label', {}, 'Membership Type', type),
       h('p', { class: 'muted small' }, 'They can sign in with this email to see their games, give their availability and fill in the rest of their details.'),
       h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), btn));
@@ -1557,7 +1750,7 @@ export async function viewUmpires(ctx) {
     first.focus();
   }
 
-  // The list: waiting for approval first, then everyone else, by last name. Approving and rejecting is done in the
+  // The list: waiting for approval first, then everyone else, by first name. Approving and rejecting is done in the
   // Join requests card above it (or on the member's profile); so is suspending.
   // Three filters, all about the person's place here: umpiring (active / inactive this season), membership (where they
   // stand) and membership type. With the membership filter on "All", rejected people and non-members stay off the list.
@@ -1591,7 +1784,7 @@ export async function viewUmpires(ctx) {
     ui.mship = ui.mship.filter(v => mshipOpts.some(o => o[0] === v));
     ui.mtype = ui.mtype.filter(v => typeOpts.some(o => o[0] === v));
     const q = ui.q.trim().toLowerCase();
-    // Default order: people waiting for approval first, then by last name. Clicking a column heading sorts by it
+    // Default order: people waiting for approval first, then by first name. Clicking a column heading sorts by it
     // (A to Z, then Z to A on the next click); empty values stay at the end either way, and ties go by last then first name.
     const SORTS = {
       first: { label: 'First Name', val: u => nameParts(u).firstName },
@@ -1647,6 +1840,7 @@ export async function viewUmpires(ctx) {
       return h('span', { class: 'chip ' + MEMBERSHIP_CHIP[m] }, MEMBERSHIP_LABEL[m]);
     };
     const search = h('input', { type: 'search', class: 'member-search', placeholder: 'Search name or email', value: ui.q, 'aria-label': 'Search members' });
+    search.classList.add('su-search');
     search.oninput = () => { ui.q = search.value; draw(); const s2 = wrap.querySelector('.member-search'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } };
     const COLS = ['first', 'last', 'umpiring', 'membership', 'type'];
     // People who have asked to join, with the details they gave (the list below keeps those off the page).
@@ -1696,10 +1890,11 @@ export async function viewUmpires(ctx) {
     const emailB = isFullAdmin(ctx.S) && emailBtn('Email these', shown);       // emailing members: Full Admins only
     if (emailB) emailB.classList.add('tools-wide');
     setChildren(wrap,
-      pageHead({ title: 'Members', actions: h('button', { class: 'btn primary add-member-btn', type: 'button', onclick: addMemberModal }, '+ Add a member') }),
+      pageBanner({ title: 'Members', photo: 'members-hats', focus: MEMBERS_FOCUS,
+        tabs: h('div', { class: 'mem-bar' }, h('button', { class: 'btn su-btn su-btn-primary add-member-btn', type: 'button', onclick: addMemberModal }, '+ Add a member')) }),
       requests.length > 0 && requestsCard(),
       requests.length > 0 && requestsBar(),
-      h('div', { class: 'page-tools' }, search, filterButton(nOn, openFilter, h('span', {}, h('span', { class: 'sf-sort' }, 'Sort & '), 'Filter')), h('span', { class: 'tools-gap' }), emailB,
+      h('div', { class: 'page-tools su-toolbar' }, h('span', { class: 'su-search-wrap' }, ICONS.search(), search), filterButton(nOn, openFilter, h('span', {}, h('span', { class: 'sf-sort' }, 'Sort & '), 'Filter')), h('span', { class: 'tools-gap' }), emailB,
         emailB && h('button', { type: 'button', class: 'btn tools-more', 'aria-label': `Email these ${shown.length}`, onclick: () => emailB.click() }, mailIcon())),
       h('section', { class: 'card member-card' },
         shown.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'board members' },        // stacks into cards on a phone

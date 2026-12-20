@@ -2,7 +2,7 @@
 // automatically from the PlayHQ fixtures, and the season dates umpires answer for are
 // rebuilt from the same fetch.
 
-import { fixtureApi, fetchSeasons, fetchCompetitions, loadFixtures, mergeFixtures } from './fixtures.js';
+import { fixtureApi, fetchSeasons, fetchCompetitions, loadFixtures, mergeFixtures, syncsFromPlayhq } from './fixtures.js';
 import { buildCalendar, mergeAdded, restamp, stampDates, compKeyOf, summarise, changedStamp, COMPS, groupOrder, suggestGroups, firstGroup } from './logic.js';
 import { applyOrg } from './org-setup.js';
 
@@ -137,12 +137,11 @@ export async function applyFresh(store, round, fresh, settings) {
 // 'playcricket' is how rounds made before the move to PlayHQ were tagged; they are refreshed the same way.
 const isFixtureSource = src => !!src && (src.type === 'playhq' || src.type === 'playcricket');
 
-// Each association has its own PlayHQ organisation id (set in Settings).
-// The association's PlayHQ organisation id (the Edge Function reads it from the database itself).
+// The association's PlayHQ organisation, for the request paths. The Edge Function uses the association's own (from
+// Settings › Fixtures) whatever is sent, so the browser cannot ask for another association's fixtures.
 function playhqOrgId(store) {
-  const id = (store.org || {}).playhqOrgId;
-  if (!id) throw new Error('This association is not connected to PlayHQ yet. Contact Square Ump to set it up.');
-  return id;
+  if (!syncsFromPlayhq(store)) throw new Error('This association isn’t connected to PlayHQ. A Full Admin can connect it in Settings › Fixtures.');
+  return (store.org || {}).playhqOrgId || 'own';
 }
 
 // Fetch the whole season, rebuild the umpires' date list, and create / update each competition's next round.
@@ -237,9 +236,9 @@ export function seasonRecord(stored, season) {
   return { ...season };
 }
 
-export async function saveSeasonAndRounds(store, { season, games, comps = [], today, source = undefined }) {
+export async function saveSeasonAndRounds(store, { season, games, groupGames = games, comps = [], today, source = undefined }) {
   const stored = store.getSeason ? await store.getSeason().catch(() => null) : null;
-  await ensureGroups(store, games, comps, stored && stored.added);
+  await ensureGroups(store, groupGames, comps, stored && stored.added);
   const rec = seasonRecord(stored, season);
   const at = new Date().toISOString();
   if (!rec) {
@@ -272,7 +271,7 @@ export async function saveSeasonAndRounds(store, { season, games, comps = [], to
       if (have) {
         jobs.push(async () => {
           await applyFresh(store, have, win.games, settings);
-          if (isFixtureSource(have.source)) {                       // also moves rounds tagged 'playcricket' over to 'playhq'
+          if (!source && isFixtureSource(have.source)) {            // a PlayHQ fetch; also moves rounds tagged 'playcricket' over to 'playhq'
             const next = { ...have.source, type: 'playhq', comps: compIds, from: win.from, to: win.to };
             const cur = have.source;
             if (cur.type !== 'playhq' || cur.from !== win.from || cur.to !== win.to || JSON.stringify(cur.comps || []) !== JSON.stringify(compIds)) await store.saveRound({ id: have.id, source: next });
@@ -315,7 +314,7 @@ async function runLimited(jobs, limit) {
 // "Update fixtures" on one round: refetch its competition for the same week and merge.
 export async function refreshRound(store, round, settings) {
   const src = round.source || {};
-  if (!isFixtureSource(src) || !store.playhq) return null;
+  if (!isFixtureSource(src) || !syncsFromPlayhq(store)) return null;
   const api = fixtureApi(store);
   const comps = (await fetchCompetitions(api, playhqOrgId(store), src.seasonId)).filter(c => (src.comps || []).includes(c.id));
   // Only this group's games: a competition can feed more than one group.

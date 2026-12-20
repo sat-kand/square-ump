@@ -9,6 +9,10 @@ It is a static site (no build step). The data lives in **Supabase** (Postgres wi
 
 > **Try it first, no setup.** With the default config the app runs in *demo mode*: data stays in your own browser, "sign in" just asks for an email address, and *Load sample data* adds made-up fixtures and ten sample umpires with made-up availability. Open `index.html` through any web server (e.g. `python3 -m http.server`) and use `admin@demo.test`.
 
+## Design system
+
+`css/ds.css` holds the design tokens (colours, type, spacing, radius, shadows, motion), the app shell (brand-blue sidebar on desktop, white top bar, association switcher, menu drawer) and shared components (photo banner `pageBanner()` in `js/ui.js`, buttons, status chips, section heads, empty states). Pages move onto it one at a time; a redesigned page uses the `su-` classes. Banner photos are in `img/banners/<page>-<800|1400|2000>.webp` (4:1). Font: Inter, self-hosted in `fonts/`.
+
 ## How a round works
 
 1. **Open Allocate.** There is nothing to set up: the app reads the PlayHQ fixture list by itself (when it is missing or older than 12 hours) and shows **one tile per competition – Senior, T20 and Junior – for that competition's next round.** Each tile shows the dates, the match types PlayHQ gives its games (`Two Day`, `One Day`, `T20`), how many grades are picked and `filled/needed` umpire slots. If a competition has a two-day round, the one-day games that start on that round's second Saturday get **their own extra tile** (own date, own grades in the popup) so both weeks can be done together. Tiles are grouped into **sets** (the appointment work for one stretch of play) with a line between sets, and **Load more**, centred below, adds the next set.

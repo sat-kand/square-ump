@@ -13,6 +13,9 @@
     if (demo && JSON.parse(demo).session) off = true;
   } catch (e) { /* no storage: the app sorts it out once it starts */ }
   if (off) { document.documentElement.classList.add('lp-off'); document.title = 'Square Ump'; }
+  // Dev and staging builds (data-env, set by scripts/build.mjs) say so in the tab title too.
+  var env = document.documentElement.getAttribute('data-env');
+  if (env) document.title = env.toUpperCase() + ' · ' + document.title;
   // The address search engines should use for this page (only the public ones have one).
   var pub = { '/': '/', '/terms': '/terms', '/privacy': '/privacy' }[location.pathname];
   if (pub) { var l = document.createElement('link'); l.rel = 'canonical'; l.href = 'https://www.squareump.com.au' + pub; document.head.appendChild(l); }

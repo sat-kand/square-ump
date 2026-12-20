@@ -1,11 +1,14 @@
 // Screens about associations: choosing one, creating one, and its settings.
 // Every association has its own umpires, officers, fixtures and allocations.
 
-import { h, toast, busy, copyText, setChildren, todayLocal, ask, popup, pageHead, sectionHead } from './ui.js';
+import { h, toast, busy, copyText, setChildren, todayLocal, ask, popup, pageHead, titleBar, sectionHead, emptyState, navigate } from './ui.js';
+import { openNewSeason, seasonIsOver } from './added-dates.js';
 import { syncFixtures } from './rounds.js';
-import { fixtureApi, fetchSeasons, fetchCompetitions } from './fixtures.js';
+import { regroupStored } from './own-fixtures.js';
+import { fixturesSection, fixturesSummary } from './views-fixtures.js';
+import { fixtureApi, fetchSeasons, fetchCompetitions, syncsFromPlayhq, playhqOn } from './fixtures.js';
 import { playerUmpireAllowed } from './player-umpire.js';
-import { emailKey, joinSettings, JOIN_FIELDS, JOIN_LEVELS, QUESTION_TYPES, customQuestions, COMPS, DEFAULT_GROUPS, guessGroup, groupKeyOf, suggestGroupName, suggestGroups, compareGrades, gradeShort } from './logic.js';
+import { emailKey, joinSettings, JOIN_FIELDS, JOIN_LEVELS, QUESTION_TYPES, customQuestions, COMPS, DEFAULT_GROUPS, firstGroup, guessGroup, groupKeyOf, suggestGroupName, suggestGroups, compareGrades, gradeShort } from './logic.js';
 import { applyOrg } from './org-setup.js';
 import { isAppMode, ICONS } from './app-shell.js';
 import { viewReportForm } from './views-reports.js';
@@ -52,6 +55,7 @@ export const joinLink = id => `${location.origin}/join/${id}`;
 
 
 // Officers only: name, PlayHQ organisation, who the officers are, and the link umpires join with.
+let tabsScroll = 0;                                             // how far the Settings tabs were scrolled, kept across sections
 export async function viewOrgSettings(ctx, section) {
   const { store, S } = ctx;
   const wrap = h('div');
@@ -82,8 +86,8 @@ export async function viewOrgSettings(ctx, section) {
     const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Save membership');
 
     const drawRows = () => setChildren(list, rows.map((t, i) => h('div', { class: 'type-row' },
-      (() => { const n = h('input', { value: t.name, placeholder: 'e.g. Ordinary member', 'aria-label': 'Membership Type' }); n.oninput = () => { rows[i].name = n.value; }; return n; })(),
-      (() => { const f = h('input', { type: 'number', min: '0', step: '0.01', value: t.fee === '' || t.fee == null ? '' : t.fee, placeholder: 'Fee', 'aria-label': 'Membership Fee' }); f.oninput = () => { rows[i].fee = f.value; }; return f; })(),
+      (() => { const n = h('input', { value: t.name, 'aria-label': 'Membership Type' }); n.oninput = () => { rows[i].name = n.value; }; return n; })(),
+      (() => { const f = h('input', { type: 'number', min: '0', step: '0.01', value: t.fee === '' || t.fee == null ? '' : t.fee, 'aria-label': 'Membership Fee' }); f.oninput = () => { rows[i].fee = f.value; }; return f; })(),
       h('button', { class: 'link', type: 'button', onclick: () => { rows.splice(i, 1); if (!rows.length) rows.push({ name: '', fee: '' }); drawRows(); } }, 'Remove'))));
     drawRows();
 
@@ -118,11 +122,11 @@ export async function viewOrgSettings(ctx, section) {
     const qs = set.custom.map(q => ({ ...q, options: [...q.options] }));
     const qBox = h('div', { class: 'question-list' });
     const drawQs = () => setChildren(qBox, qs.map((q, i) => h('div', { class: 'question-row' },
-      h('input', { value: q.label, placeholder: 'Question, e.g. Shirt size', 'aria-label': `Question ${i + 1}`, oninput: e => { q.label = e.target.value; } }),
+      h('input', { value: q.label, 'aria-label': `Question ${i + 1}`, oninput: e => { q.label = e.target.value; } }),
       h('div', { class: 'question-opts' },
         h('select', { 'aria-label': `Answer type for question ${i + 1}`, onchange: e => { q.type = e.target.value; drawQs(); } },
           QUESTION_TYPES.map(([v, label]) => h('option', { value: v, selected: q.type === v }, label))),
-        q.type === 'choice' && h('input', { class: 'question-choices', value: q.options.join(', '), placeholder: 'Choices, separated by commas: S, M, L', 'aria-label': `Choices for question ${i + 1}`,
+        q.type === 'choice' && h('input', { class: 'question-choices', value: q.options.join(', '), 'aria-label': `Choices for question ${i + 1}`,
           oninput: e => { q.options = e.target.value.split(',').map(x => x.trim()).filter(Boolean); } }),
         h('select', { 'aria-label': `Question ${i + 1} when joining`, onchange: e => { q.level = e.target.value; } },
           JOIN_LEVELS.filter(([v]) => v !== 'off').map(([v, label]) => h('option', { value: v, selected: q.level === v }, label))),
@@ -160,10 +164,10 @@ export async function viewOrgSettings(ctx, section) {
     if (!playerUmpireAllowed(org)) return null;           // switched on per association by the platform owner
     const p = org.playerUmpire || {};
     const on = h('input', { type: 'checkbox', checked: !!p.enabled });
-    const text = h('textarea', { rows: 2, placeholder: 'e.g. Pick any round, grade or fixture you want to umpire.' }, p.description || '');
+    const text = h('textarea', { rows: 2 }, p.description || '');
     const chosen = Array.isArray(p.groups) ? p.groups : [];             // none until the officer ticks some
     const groupBoxes = COMPS.map(c => [c.key, h('input', { type: 'checkbox', checked: chosen.includes(c.key) })]);
-    const title = h('input', { value: p.title || '', placeholder: 'Player Umpire', 'aria-label': 'Name for Player Umpiring' });
+    const title = h('input', { value: p.title || '', 'aria-label': 'Name for Player Umpiring' });
     const groupErr = h('p', { class: 'notice warn', hidden: true, role: 'alert' }, 'Choose at least one group, or switch player umpires off.');
     groupBoxes.forEach(([, bx]) => bx.addEventListener('change', () => { if (groupBoxes.some(([, x]) => x.checked)) groupErr.hidden = true; }));
     // Off clears and locks the groups; on lets them be ticked (at least one is needed to save).
@@ -212,24 +216,29 @@ export async function viewOrgSettings(ctx, section) {
       for (const gr of Object.keys(org.gradeGroups || {})) if (!seen.has(gr)) seen.set(gr, '');
     }
     let grades = [...seen.keys()];
+    let season = null;
+    try { season = await store.getSeason(); } catch (e) { console.error(e); }
+    const today = todayLocal();
+    // Every grade needs a group, so the old All grades group stands in only while grades have none. Otherwise an
+    // association can have no groups at all, until the officer adds one.
     const ui = {
-      groups: ((org.groups && org.groups.length) ? org.groups : DEFAULT_GROUPS).map(g => ({ ...g })),
+      groups: (Array.isArray(org.groups) && org.groups.length ? org.groups : grades.length ? DEFAULT_GROUPS : []).map(g => ({ ...g })),
       gradeGroups: { ...(org.gradeGroups || {}) },
     };
     const groupOf = gr => ui.gradeGroups[gr] && ui.groups.some(g => g.key === ui.gradeGroups[gr]) ? ui.gradeGroups[gr]
       : (ui.groups.find(g => g.key === groupKeyOf(suggestGroupName(seen.get(gr) || '', org.name || ''))) || ui.groups[0]).key;
     // Groups with no grades (left from another association's fixtures, say) are not kept.
     if (grades.length) ui.groups = ui.groups.filter(g => g.own || grades.some(gr => groupOf(gr) === g.key));   // a group the officer made stays, grades or not
-    if (!ui.groups.length) ui.groups = DEFAULT_GROUPS.map(g => ({ ...g }));
+    if (!ui.groups.length && grades.length) ui.groups = DEFAULT_GROUPS.map(g => ({ ...g }));
     // Grades in their group's order, then by competition, then oldest / highest grade first.
     const gi = k => ui.groups.findIndex(g => g.key === k);
     grades = grades.sort((a, b) => gi(groupOf(a)) - gi(groupOf(b)) || (seen.get(a) || '').localeCompare(seen.get(b) || '') || compareGrades(a, b));
     const box = h('div');
     // Groups named from the competitions themselves, each grade in its competition's group.
-    // Groups named after the PlayHQ competitions, each grade in its competition's group. Which grades need
+    // Groups named after the competitions, each grade in its competition's group. Which grades need
     // umpires is left exactly as it is.
     const useSuggestions = async () => {
-      if (!await ask('Put every grade back in the group of its PlayHQ competition? Grades you moved go back, and groups left empty are removed. Which grades need umpires stays as it is. Nothing changes until you tap Save.', { ok: 'Use PlayHQ groups' })) return;
+      if (!await ask('Put every grade back in the group of its competition? Grades you moved go back, and groups left empty are removed. Which grades need umpires stays as it is. Nothing changes until you tap Save.', { ok: 'Use competition groups' })) return;
       const sug = suggestGroups([...new Set(seen.values())].filter(Boolean), org.name || '',
         ui.groups);
       if (!sug.groups.length) return;
@@ -292,30 +301,73 @@ export async function viewOrgSettings(ctx, section) {
       document.body.append(dlg);
       dlg.showModal();
     };
+    // A new group starts with no name: the officer types one. Its box gets the cursor.
+    const addGroup = () => { ui.groups.push({ key: 'g' + Date.now().toString(36), name: '', own: true, addedAt: new Date().toISOString() }); draw2(); dirty(); box.querySelector('.group-row:last-child input')?.focus(); };
+    // A group still holding upcoming dates keeps them on its availability sheet, so it stays.
+    const hasDates = k => !!season && (season.calendar || []).some(e => (e.comp || firstGroup()) === k && (e.dates || []).some(d => d >= today));
+    // About moving grades between groups: only while there are groups.
+    const moveNote = h('p', { class: 'muted small' }, 'Moving a grade to another group moves its upcoming games there. Members\' availability is kept per group, so check it after moving grades.');
     const draw2 = () => {
+      moveNote.hidden = !ui.groups.length;
+      // No groups, and none saved either: nothing to save, so no button. After removing the last group it stays, to save that.
+      const savedGroups = (store.org && store.org.groups) || [];
+      saveBtn.hidden = !ui.groups.length && !savedGroups.length;
       const used = k => grades.some(gr => groupOf(gr) === k);
+      // The last group removed, not saved yet: it is only gone once Save is tapped, so say so rather than No Groups Yet.
+      if (!ui.groups.length && savedGroups.length) {
+        const names = savedGroups.map(g => g.name || 'Group');
+        return setChildren(box,
+          h('h3', {}, 'Groups'),
+          h('p', { class: 'muted' }, `${names.length === 1 ? names[0] : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]} will be removed when you save. Members then have no availability sheet to fill in.`),
+          h('p', {}, h('button', { class: 'btn small', type: 'button', onclick: addGroup }, 'Add group')));
+      }
+      if (!ui.groups.length) {
+        // No season (or it is over): the season comes first, through the Add dates steps.
+        const over = seasonIsOver(season, today);
+        return setChildren(box, emptyState('No Groups Yet', over
+          ? 'Add a group to get availability from umpires. You choose the season and its dates as you go.'
+          : `${(season && season.name) || 'This season'} is on, but umpires have nothing to fill in. Add a group to put its dates on an availability sheet.`,
+        h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: over
+          ? () => openNewSeason({ store, season, onSaved: () => navigate(location.pathname, { replace: true }) })
+          : addGroup }, 'Add group')));
+      }
       setChildren(box,
         h('h3', {}, 'Groups'),
         h('ul', { class: 'plain group-list' }, ui.groups.map((g, i) => h('li', { class: 'group-row' },
-          h('input', { value: g.name, 'aria-label': `Group ${i + 1} name`, oninput: e => {
+          h('input', { value: g.name, 'aria-label': `Group ${i + 1} name`, class: g.bad ? 'grp-bad' : null, 'aria-invalid': g.bad ? 'true' : null, oninput: e => {
             g.name = e.target.value;                        // rename it in the grade drop-downs as you type
+            if (g.bad && g.name.trim()) { delete g.bad; e.target.classList.remove('grp-bad'); e.target.removeAttribute('aria-invalid'); if (!ui.groups.some(x => x.bad)) box.querySelector('.group-err')?.remove(); }
             box.querySelectorAll(`option[value="${g.key}"]`).forEach(o => { o.textContent = g.name || '(no name)'; });
           } }),
           gradesPill(g),
           h('label', { class: 'inline open-toggle', title: 'When off, members do not see this group on My availability' },
             h('input', { type: 'checkbox', 'aria-label': `${g.name || 'Group'} open for availability`, checked: !g.closed, onchange: e => { if (e.target.checked) delete g.closed; else g.closed = true; } }), ' Open for availability'),
-          ui.groups.length > 1 && !used(g.key) && h('button', { class: 'link', type: 'button', onclick: () => { ui.groups.splice(i, 1); draw2(); } }, 'Remove')))),
-        h('button', { class: 'btn small', type: 'button', onclick: () => { ui.groups.push({ key: 'g' + Date.now().toString(36), name: 'New group', own: true, addedAt: new Date().toISOString() }); draw2(); } }, 'Add group'),
+          !used(g.key) && !hasDates(g.key) && h('button', { class: 'link', type: 'button', onclick: () => { ui.groups.splice(i, 1); draw2(); dirty(); } }, 'Remove')))),
+        ui.groups.some(g => g.bad) && h('p', { class: 'group-err', role: 'alert' }, 'Give every group a name before saving.'),
+        h('button', { class: 'btn small', type: 'button', onclick: addGroup }, 'Add group'),
         !grades.length && h('p', { class: 'muted' }, 'Grades appear here once fixtures have been loaded on Allocate.'),
-        h('p', { class: 'row-gap' },
-          h('button', { class: 'link', type: 'button', onclick: useSuggestions }, 'Regroup by PlayHQ competition')));
+        // Only for an association on PlayHQ, whose competitions are PlayHQ's. Otherwise the groups are the officer's own and this would undo them.
+        playhqOn(org) && h('p', { class: 'row-gap' },
+          h('button', { class: 'link', type: 'button', onclick: useSuggestions }, 'Regroup by competition')));
     };
-    draw2();
     const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
+    // From Add group on the Availabilities page: a new group, ready to name.
+    if (!ui.groups.length && new URLSearchParams(location.search).has('add')) { ui.groups.push({ key: 'g' + Date.now().toString(36), name: '', own: true, addedAt: new Date().toISOString() }); }
+    draw2();
+    if (ui.groups.some(g => !g.name)) requestAnimationFrame(() => [...box.querySelectorAll('.group-row input:not([type=checkbox])')].find(i => !i.value)?.focus());
+    // A group about to open (new, or ticked open again): Save tells members, so the button says so.
+    const syncSaveLabel = () => {
+      const wasOpen = new Map(((store.org && store.org.groups) || []).map(g => [g.key, !g.closed]));
+      const opening = !saveBtn.disabled && ui.groups.some(g => !g.closed && wasOpen.get(g.key) !== true);
+      if (saveBtn.textContent !== 'Saved') saveBtn.textContent = opening ? 'Save and notify' : 'Save';
+    };
     const liveLine = h('p', { class: 'muted small playhq-check', role: 'status', 'aria-live': 'polite', hidden: true });
     const card = saveButton(h('form', { class: 'card groups-card', onsubmit: busy(saveBtn, async e => {
       e.preventDefault();
-      const groups = ui.groups.map(g => ({ key: g.key, name: (g.name || '').trim() || 'Group', ...(g.addedAt ? { addedAt: g.addedAt } : {}), ...(g.closed ? { closed: true } : {}), ...(g.own ? { own: true } : {}) }));
+      // Every group needs a name: nothing is saved until each has one.
+      for (const g of ui.groups) { if ((g.name || '').trim()) delete g.bad; else g.bad = true; }
+      if (ui.groups.some(g => g.bad)) { draw2(); box.querySelector('.grp-bad')?.focus(); return; }
+      const groups = ui.groups.map(g => ({ key: g.key, name: g.name.trim(), ...(g.addedAt ? { addedAt: g.addedAt } : {}), ...(g.closed ? { closed: true } : {}), ...(g.own ? { own: true } : {}) }));
       const gradeGroups = Object.fromEntries(grades.map(gr => [gr, groupOf(gr)]));
       // Groups members can now answer for: new and open, or closed before and open now. Members are told.
       const wasOpen = new Map(((store.org && store.org.groups) || []).map(g => [g.key, !g.closed]));
@@ -330,7 +382,7 @@ export async function viewOrgSettings(ctx, section) {
         await store.saveSeason(season);
       }
       if (bgSync) await bgSync.catch(() => {});                 // let the background update finish first
-      if (store.playhq && store.mode !== 'demo') {                // the demo's made-up fixtures are rebuilt when Allocate opens
+      if (syncsFromPlayhq(store) && store.mode !== 'demo') {     // the demo's made-up fixtures are rebuilt when Allocate opens
         // A status line that stays until the update finishes, so it never looks done while it is still working.
         const label = h('span', {}, 'Updating the availability dates from PlayHQ…');
         const status = h('p', { class: 'notice sync-status', role: 'status', 'aria-live': 'polite' }, h('span', { class: 'spin-dot', 'aria-hidden': 'true' }), label);
@@ -344,6 +396,10 @@ export async function viewOrgSettings(ctx, section) {
           if (season) await store.saveSeason({ ...season, updatedAt: '1970-01-01T00:00:00.000Z' });
           toast('Saved, but the dates could not be updated now. They will be next time Allocate opens.', 'warn');
         } finally { status.remove(); }
+      } else if (store.playhq && store.mode !== 'demo') {         // fixtures uploaded or added by hand: regrouped from what is stored
+        saveBtn.textContent = 'Updating…';
+        try { await regroupStored(store, todayLocal()); toast('Availability dates and Allocate are up to date.', 'ok'); }
+        catch (err) { console.error(err); toast('Saved, but Allocate could not be regrouped just now. Save again to retry.', 'warn'); }
       } else {
         if (season) await store.saveSeason({ ...season, updatedAt: '1970-01-01T00:00:00.000Z' });
         toast('Saved. Allocate will regroup the fixtures next time it opens.', 'ok');
@@ -354,8 +410,10 @@ export async function viewOrgSettings(ctx, section) {
     h('p', { class: 'muted' }, 'Group the grades. Umpires fill a separate availability sheet per group.'),
     liveLine,
     box,
-    h('p', { class: 'muted small' }, 'Moving a grade to another group moves its upcoming games there. Members\' availability is kept per group, so check it after moving grades.'),
+    moveNote,
     saveBtn), saveBtn, 'groups');
+    card.addEventListener('change', syncSaveLabel);
+    card.addEventListener('click', e => { if (e.target.closest('button[type=button]')) syncSaveLabel(); });
     checkPlayhq(seen, liveLine, saveBtn, card);
     return card;
   }
@@ -364,11 +422,11 @@ export async function viewOrgSettings(ctx, section) {
   // requests. Only when the grades or competitions have changed, or the fixtures are more than a few minutes old,
   // are all the fixtures read again; the list is then redrawn (or, if something has been changed here, a line says so).
   async function checkPlayhq(seen, line, saveBtn, card) {
-    if (!store.playhq || store.mode === 'demo' || !store.org.playhqOrgId) return;
+    if (!syncsFromPlayhq(store) || store.mode === 'demo') return;
     const say = (t, spin) => { line.hidden = !t; setChildren(line, spin && h('span', { class: 'spin-dot', 'aria-hidden': 'true' }), t || ''); };
     say('Checking PlayHQ for the latest grades…', true);
     try {
-      const api = fixtureApi(store), pc = store.org.playhqOrgId;
+      const api = fixtureApi(store), pc = store.org.playhqOrgId || 'own';
       const seasons = await fetchSeasons(api, pc);
       const cur = seasons.find(x => x.current) || seasons[0];
       if (!cur) throw new Error('No season found');
@@ -398,18 +456,18 @@ export async function viewOrgSettings(ctx, section) {
   // first; tapping a section opens it, with a way back. Each list item says what is set now.
   const SECTIONS = [
     { key: 'association', title: 'Association', icon: '🏏', app: 'association', tint: 'green' },
+    { key: 'fixtures', title: 'Fixtures', icon: '📅', app: 'allocate', tint: 'blue' },
     { key: 'groups', title: 'Availability Sheet', icon: '🗂', app: 'sheet', tint: 'blue' },
     { key: 'new-umpires', title: 'New Umpires', icon: '✉️', app: 'mail', tint: 'amber' },
     { key: 'player-umpires', title: 'Player Umpires', icon: '🙋', app: 'player', tint: 'purple' },
     { key: 'match-reports', title: 'Match Reports', icon: '📝', app: 'sheet', tint: 'green' },
-    { key: 'admins', title: 'Admins', icon: '🔑', app: 'association', tint: 'grey' },
   ];
 
   let officers = [];                                            // the admins, as last read (build)
   // Add an admin (o null) or change one: Full Admin, or the ticked permissions.
   function adminPopup(o) {
     const isNew = !o;
-    const email = isNew ? h('input', { type: 'email', required: true, placeholder: 'admin@example.com', autocomplete: 'off' }) : null;
+    const email = isNew ? h('input', { type: 'email', required: true, autocomplete: 'off' }) : null;
     const has = new Set(o && o.perms ? o.perms : PERM_KEYS);
     const fullBox = h('input', { type: 'checkbox', checked: isNew ? false : !(o && o.perms) });
     if (isNew) has.clear();
@@ -464,15 +522,14 @@ export async function viewOrgSettings(ctx, section) {
       .sort((a, b) => (b.email === S.user.email) - (a.email === S.user.email) || a.email.localeCompare(b.email));
     const admins = officers.map(o => o.email);
     const link = joinLink(org.id);
-    const live = !!store.playhq;                                 // only the live store reads PlayHQ; demo mode has made-up fixtures
     const full = isFullAdmin(S);
-    const list = SECTIONS.filter(x => (x.key !== 'player-umpires' || playerUmpireAllowed(org)) && (full || (x.key === 'match-reports' && can(S, 'reports'))));
+    const list = SECTIONS.filter(x => (x.key !== 'player-umpires' || playerUmpireAllowed(org)) && (x.key !== 'fixtures' || playhqOn(org)) && (full || (x.key === 'match-reports' && can(S, 'reports'))));
     const cur = list.find(x => x.key === section) || list[0];
     const types = membershipTypes(org), join = joinSettings(org), pu = org.playerUmpire || {};
     const nGroups = Array.isArray(org.groups) ? org.groups.length : 0;
     const summary = {
-      association: org.name || '',
-      admins: `${admins.length} admin${admins.length === 1 ? '' : 's'}`,
+      association: `${org.name || ''} · ${admins.length} admin${admins.length === 1 ? '' : 's'}`,
+      fixtures: fixturesSummary(org),
       groups: nGroups ? `${nGroups} group${nGroups === 1 ? '' : 's'}` : 'Group the grades',
       membership: types.length ? `${types.length} type${types.length === 1 ? '' : 's'}` : 'No types yet',
       'new-umpires': !join.open ? 'Closed to new members' : join.membershipRequired ? 'Open · you approve' : 'Open · no approval',
@@ -481,9 +538,9 @@ export async function viewOrgSettings(ctx, section) {
     };
 
     const body = {
-      association: () => [body._assoc()],
-      admins: () => [body._admins()],
+      association: () => [body._assoc(), body._admins()],                // the admins sit under the association
       groups: () => groupsCard(),
+      fixtures: () => fixturesSection(ctx, { redraw: () => { const el = document.querySelector('.settings-link.active .settings-text .muted, .su-tab.on'); if (el && el.matches('.muted')) el.textContent = fixturesSummary(store.org); } }),
       _assoc: () => {
         const name = h('input', { required: true, value: org.name || '' });
         const zone = orgZone(org);
@@ -501,7 +558,6 @@ export async function viewOrgSettings(ctx, section) {
         h('h2', {}, 'Association'),
         h('label', {}, 'Name', name),
         h('label', {}, 'Time Zone', tz, h('span', { class: 'muted small' }, 'Where your grounds are. It decides when a game starts and when a match report is due.')),
-        live && !org.playhqOrgId && h('p', { class: 'muted small' }, 'Your PlayHQ link has not been set up yet. Contact Square Ump to connect your fixtures.'),
         save), save, 'assoc');
       },
       _admins: () => {
@@ -529,11 +585,22 @@ export async function viewOrgSettings(ctx, section) {
     };
 
     if (!isAppMode()) {
-      // The website: tabs, as on Availabilities and a round's board. Each section has its own address.
-      const tabsNav = h('nav', { class: 'tabs settings-nav noprint', 'aria-label': 'Settings sections' },
-        list.map(x => h('a', { href: `/settings/${x.key}`, class: 'tab settings-link' + (x === cur ? ' active' : ''), 'aria-current': x === cur ? 'page' : null, title: summary[x.key] || null }, x.title)));
-      return h('div', { class: 'settings-page settings-tabs has-section' },
-        pageHead({ title: 'Settings' }),
+      // The website: the title, then a tab for each section. Each section has its own address. On a wide screen the title
+      // sits in a blue bar at the top, where the white bar is on other pages.
+      const tabsNav = h('nav', { class: 'su-tabs noprint', 'aria-label': 'Settings sections' },
+        list.map(x => h('a', { href: `/settings/${x.key}`, class: 'su-tab' + (x === cur ? ' on' : ''), 'aria-current': x === cur ? 'page' : null, title: summary[x.key] || null,
+          onclick: () => { tabsScroll = tabsNav.scrollLeft; } }, x.title)));
+      // On a phone the tabs scroll sideways: the row stays where it was when a tab opens, and the open tab is kept in view.
+      const keepTab = () => {
+        if (!tabsNav.isConnected) { requestAnimationFrame(keepTab); return; }
+        tabsNav.scrollLeft = tabsScroll;
+        const on = tabsNav.querySelector('.su-tab.on');
+        if (on) { const a = on.getBoundingClientRect(), b = tabsNav.getBoundingClientRect();
+          if (a.left < b.left) tabsNav.scrollLeft -= b.left - a.left + 16; else if (a.right > b.right) tabsNav.scrollLeft += a.right - b.right + 16; }
+      };
+      requestAnimationFrame(keepTab);
+      return h('div', { class: 'settings-page has-section su-redesign' },
+        ...titleBar('Settings'),
         tabsNav,
         h('div', { class: 'settings-content', 'data-section': cur.key }, await body[cur.key]()));
     }

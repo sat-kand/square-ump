@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import './pdca-groups.mjs';
 import assert from 'node:assert/strict';
-import { normaliseMatch, loadFixtures, gamesFromCsv, parseDate, mergeFixtures } from '../js/fixtures.js';
+import { normaliseMatch, loadFixtures, parseDate, mergeFixtures } from '../js/fixtures.js';
 
 // Shape captured from the live PDCA service (Senior B02, Round 2).
 const apiMatch = {
@@ -60,28 +60,6 @@ test('parseDate handles ISO and Australian d/m/yyyy', () => {
   assert.equal(parseDate('10/10/2026'), '2026-10-10');
   assert.equal(parseDate('3/1/26'), '2026-01-03');
   assert.equal(parseDate('soon'), null);
-});
-
-test('CSV import: quotes, two-day games, errors reported per row', () => {
-  const csv = 'Grade,Home,Away,Ground,Date,Day 2,Time\r\n' +
-    'Senior A Grade,"GLCC Senior Maroon","Baulkham Hills","McCredie Park",10/10/2026,17/10/2026,13:30\r\n' +
-    'B1,Kings Langley,Vone,Pearce Reserve,not-a-date,,\r\n';
-  const { games, errors } = gamesFromCsv(csv);
-  assert.equal(games.length, 1);
-  assert.equal(games[0].days.length, 2);
-  assert.equal(games[0].days[1].date, '2026-10-17');
-  assert.equal(games[0].matchType, 'Two Day');
-  assert.equal(errors.length, 1);
-  assert.match(errors[0], /Row 3/);
-});
-
-test('CSV import: same fixture gets the same id (so re-import keeps allocations)', () => {
-  const csv = 'grade,home,away,date\nB1,A,B,2026-10-10\n';
-  assert.equal(gamesFromCsv(csv).games[0].id, gamesFromCsv(csv).games[0].id);
-});
-
-test('CSV import: missing required column is a clear error', () => {
-  assert.throws(() => gamesFromCsv('grade,home\nA,B\n'), /Missing column: away/);
 });
 
 test('mergeFixtures keeps allocations, notes changes, flags removed games', () => {
