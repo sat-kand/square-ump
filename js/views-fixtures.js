@@ -229,9 +229,9 @@ export function openUploadFixtures({ store, onSaved }) {
     drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); read(e.dataTransfer.files[0]); });
     setChildren(body,
       h('p', {}, 'Bring in your games from PlayHQ.'),
-      h('div', { class: 'fx-steps' }, h('strong', {}, 'Get the File From PlayHQ'),
+      h('div', { class: 'fx-steps' }, h('strong', {}, 'Get the File From your competition’s PlayHQ admin'),
         h('ol', {},
-          h('li', {}, 'Open ', h('b', {}, 'Reports'), ' › ', h('b', {}, 'Competitions'), ' › ', h('b', {}, 'Advanced fixture report'), '.'),
+          h('li', {}, 'Open ', h('b', {}, 'Reports'), ' › ', h('b', {}, 'Legacy Reports'), ' › ', h('b', {}, 'Competitions'), ' › ', h('b', {}, 'Advanced fixture report'), '.'),
           h('li', {}, 'Choose the season, ', h('b', {}, 'All Competitions'), ' and ', h('b', {}, 'All Grades'), ', then generate it.'),
           h('li', {}, 'Under ', h('b', {}, 'Generated Reports'), ', download the CSV.'))),
       drop,

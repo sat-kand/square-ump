@@ -140,7 +140,7 @@ export function parseDate(s) {
   return null;
 }
 
-// PlayHQ's Advanced Fixture Report (Reports › Competitions › Advanced fixture report, downloaded as CSV): one row per
+// PlayHQ's Advanced Fixture Report (Reports › Legacy Reports › Competitions › Advanced fixture report, downloaded as CSV): one row per
 // game, both days of a two-day game in one "Game Date" cell ("19/09/2026, 26/09/2026"), byes as rows with no teams.
 // Games keep PlayHQ's own game ID, so an upload matches games fetched from PlayHQ earlier (and the next upload).
 // Names are kept exactly as PlayHQ writes them, so they match what PlayHQ's own connection brings in.
@@ -153,7 +153,7 @@ export function gamesFromReport(text) {
   const rows = parseCsv(text);
   const head = (rows[0] || []).map(x => x.trim().toLowerCase());
   if (rows.length < 2 || REPORT_NEEDS.some(k => !head.includes(k))) {
-    throw new Error('This isn’t PlayHQ’s Advanced Fixture Report. In PlayHQ, open Reports › Competitions › Advanced fixture report and download it as a CSV.');
+    throw new Error('This isn’t PlayHQ’s Advanced Fixture Report. In PlayHQ, open Reports › Legacy Reports › Competitions › Advanced fixture report and download it as a CSV.');
   }
   const col = k => head.indexOf(k);
   const games = [], errors = [], comps = new Map();
