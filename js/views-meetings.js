@@ -273,7 +273,7 @@ function meetingCard(ctx, { x, m, ph, row }, email) {
     if (ph === 'open' && !attended && hasVenue(m) && reply !== 'apology') actions.push(h('p', { class: 'muted small' }, 'At the venue? Scan the check-in sheet at the desk.'));
     setChildren(card,
       h('div', { class: 'mt-org' }, x.org.name || ''),                  // whose meeting it is, as a game's card says
-      h('div', { class: 'row-between' }, h('span', {}, chip('Meeting', 'royal')), ph === 'open' ? chip('● On now', 'ok') : null),
+      ph === 'open' ? h('div', {}, chip('● On now', 'ok')) : null,
       h('h3', {}, m.title),
       h('p', { class: 'mt-card-when' }, h('strong', {}, fmtDay(m.date)), ' ', h('span', { class: 'muted' }, fmtSpan(m))),
       h('p', { class: 'mt-card-where' }, hasVenue(m) ? m.venue : 'Online', m.mode === 'both' ? h('span', { class: 'muted' }, ' · or online') : null),
