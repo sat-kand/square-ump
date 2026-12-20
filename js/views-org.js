@@ -301,7 +301,8 @@ export async function viewOrgSettings(ctx, section) {
       document.body.append(dlg);
       dlg.showModal();
     };
-    const addGroup = () => { ui.groups.push({ key: 'g' + Date.now().toString(36), name: 'New group', own: true, addedAt: new Date().toISOString() }); draw2(); dirty(); };
+    // A new group starts with no name: the officer types one. Its box gets the cursor.
+    const addGroup = () => { ui.groups.push({ key: 'g' + Date.now().toString(36), name: '', own: true, addedAt: new Date().toISOString() }); draw2(); dirty(); box.querySelector('.group-row:last-child input')?.focus(); };
     // A group still holding upcoming dates keeps them on its availability sheet, so it stays.
     const hasDates = k => !!season && (season.calendar || []).some(e => (e.comp || firstGroup()) === k && (e.dates || []).some(d => d >= today));
     // About moving grades between groups: only while there are groups.
@@ -333,14 +334,16 @@ export async function viewOrgSettings(ctx, section) {
       setChildren(box,
         h('h3', {}, 'Groups'),
         h('ul', { class: 'plain group-list' }, ui.groups.map((g, i) => h('li', { class: 'group-row' },
-          h('input', { value: g.name, 'aria-label': `Group ${i + 1} name`, oninput: e => {
+          h('input', { value: g.name, 'aria-label': `Group ${i + 1} name`, class: g.bad ? 'grp-bad' : null, 'aria-invalid': g.bad ? 'true' : null, oninput: e => {
             g.name = e.target.value;                        // rename it in the grade drop-downs as you type
+            if (g.bad && g.name.trim()) { delete g.bad; e.target.classList.remove('grp-bad'); e.target.removeAttribute('aria-invalid'); if (!ui.groups.some(x => x.bad)) box.querySelector('.group-err')?.remove(); }
             box.querySelectorAll(`option[value="${g.key}"]`).forEach(o => { o.textContent = g.name || '(no name)'; });
           } }),
           gradesPill(g),
           h('label', { class: 'inline open-toggle', title: 'When off, members do not see this group on My availability' },
             h('input', { type: 'checkbox', 'aria-label': `${g.name || 'Group'} open for availability`, checked: !g.closed, onchange: e => { if (e.target.checked) delete g.closed; else g.closed = true; } }), ' Open for availability'),
           !used(g.key) && !hasDates(g.key) && h('button', { class: 'link', type: 'button', onclick: () => { ui.groups.splice(i, 1); draw2(); dirty(); } }, 'Remove')))),
+        ui.groups.some(g => g.bad) && h('p', { class: 'group-err', role: 'alert' }, 'Give every group a name before saving.'),
         h('button', { class: 'btn small', type: 'button', onclick: addGroup }, 'Add group'),
         !grades.length && h('p', { class: 'muted' }, 'Grades appear here once fixtures have been loaded on Allocate.'),
         // Only for an association on PlayHQ, whose competitions are PlayHQ's. Otherwise the groups are the officer's own and this would undo them.
@@ -349,8 +352,9 @@ export async function viewOrgSettings(ctx, section) {
     };
     const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
     // From Add group on the Availabilities page: a new group, ready to name.
-    if (!ui.groups.length && new URLSearchParams(location.search).has('add')) { ui.groups.push({ key: 'g' + Date.now().toString(36), name: 'New group', own: true, addedAt: new Date().toISOString() }); }
+    if (!ui.groups.length && new URLSearchParams(location.search).has('add')) { ui.groups.push({ key: 'g' + Date.now().toString(36), name: '', own: true, addedAt: new Date().toISOString() }); }
     draw2();
+    if (ui.groups.some(g => !g.name)) requestAnimationFrame(() => [...box.querySelectorAll('.group-row input:not([type=checkbox])')].find(i => !i.value)?.focus());
     // A group about to open (new, or ticked open again): Save tells members, so the button says so.
     const syncSaveLabel = () => {
       const wasOpen = new Map(((store.org && store.org.groups) || []).map(g => [g.key, !g.closed]));
@@ -360,7 +364,10 @@ export async function viewOrgSettings(ctx, section) {
     const liveLine = h('p', { class: 'muted small playhq-check', role: 'status', 'aria-live': 'polite', hidden: true });
     const card = saveButton(h('form', { class: 'card groups-card', onsubmit: busy(saveBtn, async e => {
       e.preventDefault();
-      const groups = ui.groups.map(g => ({ key: g.key, name: (g.name || '').trim() || 'Group', ...(g.addedAt ? { addedAt: g.addedAt } : {}), ...(g.closed ? { closed: true } : {}), ...(g.own ? { own: true } : {}) }));
+      // Every group needs a name: nothing is saved until each has one.
+      for (const g of ui.groups) { if ((g.name || '').trim()) delete g.bad; else g.bad = true; }
+      if (ui.groups.some(g => g.bad)) { draw2(); box.querySelector('.grp-bad')?.focus(); return; }
+      const groups = ui.groups.map(g => ({ key: g.key, name: g.name.trim(), ...(g.addedAt ? { addedAt: g.addedAt } : {}), ...(g.closed ? { closed: true } : {}), ...(g.own ? { own: true } : {}) }));
       const gradeGroups = Object.fromEntries(grades.map(gr => [gr, groupOf(gr)]));
       // Groups members can now answer for: new and open, or closed before and open now. Members are told.
       const wasOpen = new Map(((store.org && store.org.groups) || []).map(g => [g.key, !g.closed]));
