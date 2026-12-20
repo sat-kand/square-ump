@@ -6,7 +6,7 @@ import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
 import { logo } from './brand.js';
 import { agreeLine } from './legal.js';
-import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead, emptyState } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead, emptyState, popup } from './ui.js';
 import { recordWithdrawal } from './withdrawals.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
@@ -428,6 +428,64 @@ export async function viewMy(ctx, mode = 'availability') {
     drawStatus();
   }
 
+  // A game they want to umpire that the association hasn't added yet: they add it themselves, and it goes on the board
+  // (as a game added manually, with them on it) the next time the association's board is opened.
+  function openAddOwn() {
+    const comps = PLAYER_UMPIRE_COMPS.filter(k => groupOpen(k));
+    const f = { comp: (comps.includes(ui.comp) ? ui.comp : comps[0]) || '', grade: '', type: 'One Day', d1: '', d2: '', which: 'both', home: '', away: '', time: '', ground: '' };
+    const bad = new Set();
+    const body = h('div', { class: 'pu-add' });
+    const gradesOf = k => [...new Set([...(lists || []).filter(l => l.comp === k).flatMap(l => l.games.map(g => g.grade)),
+      ...Object.entries((store.org && store.org.gradeGroups) || {}).filter(([, gk]) => gk === k).map(([gr]) => gr)])].sort(compareGrades);
+    const field = (k, label, input) => h('label', { class: 'field' + (bad.has(k) ? ' fx-bad' : '') }, h('span', {}, label), input);
+    const text = (k, label, type = 'text', extra = {}) => field(k, label, h('input', { type, value: f[k], min: type === 'date' ? today : null, ...extra,
+      'aria-invalid': bad.has(k) ? 'true' : null, oninput: e => {
+      f[k] = e.target.value;
+      if (bad.has(k) && f[k].trim()) { bad.delete(k); e.target.closest('.field').classList.remove('fx-bad'); e.target.removeAttribute('aria-invalid'); }
+      if (![...bad].some(x => x !== 'clash' && x !== 'order')) body.querySelector('.group-err')?.remove();
+    } }));
+    const seg = (k, opts, label) => h('div', { class: 'field' }, h('span', {}, label), h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label },
+      opts.map(([val, txt]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(f[k] === val), class: f[k] === val ? 'on' : '', onclick: () => { f[k] = val; draw(); } }, txt))));
+    const draw = () => {
+      const two = f.type === 'Two Day';
+      setChildren(body,
+        comps.length > 1 && field('comp', 'Competition', h('select', { onchange: e => { f.comp = e.target.value; draw(); } },
+          comps.map(k => h('option', { value: k, selected: k === f.comp }, compLabel(k))))),
+        text('grade', 'Grade', 'text', { list: 'pu-add-grades', autocomplete: 'off' }),
+        h('datalist', { id: 'pu-add-grades' }, gradesOf(f.comp).map(gr => h('option', { value: gr }))),
+        seg('type', [['One Day', 'One day'], ['Two Day', 'Two day'], ['T20', 'T20']], 'Game type'),
+        two ? h('div', { class: 'two-col' }, text('d1', 'Day 1', 'date'), text('d2', 'Day 2', 'date')) : text('d1', 'Date', 'date'),
+        two && seg('which', [['1', 'Day 1'], ['2', 'Day 2'], ['both', 'Both days']], 'I can umpire'),
+        h('div', { class: 'two-col' }, text('home', 'Home team'), text('away', 'Away team')),
+        h('div', { class: 'two-col' }, text('time', 'Start time', 'time'), text('ground', 'Ground')),
+        bad.size > 0 && h('p', { class: 'group-err', role: 'alert' }, bad.has('clash') ? f.clashMsg : bad.has('order') ? 'Day 2 comes after Day 1.' : 'Fill in every box.'),
+        h('div', { class: 'row-end' }, h('button', { class: 'btn', type: 'button', onclick: () => p.close() }, 'Cancel'),
+          h('button', { class: 'btn primary', type: 'button', onclick: add }, 'Add and choose')));
+    };
+    const add = () => {
+      const two = f.type === 'Two Day';
+      bad.clear();
+      for (const k of ['comp', 'grade', 'd1', ...(two ? ['d2'] : []), 'home', 'away', 'time', 'ground']) if (!String(f[k] || '').trim()) bad.add(k);
+      if (!bad.size && two && f.d2 <= f.d1) bad.add('order');
+      const days = [f.d1, ...(two ? [f.d2] : [])];
+      const dates = two ? (f.which === 'both' ? days : [days[+f.which - 1]]) : days;
+      const clash = !bad.size && dates.map(d => takenOn(f.comp, d, null)).find(Boolean);
+      if (clash) { bad.add('clash'); f.clashMsg = `You have already chosen ${gradeShort(clash.grade)} ${clash.label} on ${fmtDay(dates.find(d => clash.dates.includes(d)))}.`; }
+      if (bad.size) { draw(); const first = body.querySelector('.fx-bad input, .fx-bad select'); if (first) first.focus(); return; }
+      const custom = { grade: f.grade.trim(), matchType: f.type, home: f.home.trim(), away: f.away.trim(), ground: f.ground.trim(),
+        days: days.map((date, i) => ({ day: i + 1, date, time: f.time })) };
+      picks.push({ gameId: 'pu-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), comp: f.comp, grade: custom.grade,
+        label: `${custom.home} v ${custom.away}`, ground: custom.ground, dates, at: new Date().toISOString(), custom });
+      picks.sort((a, b) => a.dates[0].localeCompare(b.dates[0]));
+      p.close();
+      drawPlayer(); drawStatus();
+    };
+    const p = popup('pu-add-pop', 'Add a game you want to umpire', body);
+    draw();
+  }
+  const addOwnLink = () => h('div', { class: 'pu-find' }, 'Can’t find your game? It may not be added yet.',
+    h('button', { class: 'link', type: 'button', onclick: openAddOwn }, '+ Add a game you want to umpire'));
+
   async function drawPlayer() {
     if (!puOn || !playerEditing) { setChildren(playerBody); return; }
     if (!lists) {
@@ -477,7 +535,9 @@ export async function viewMy(ctx, mode = 'availability') {
     setChildren(playerBody,
       picks.length
         ? h('ul', { class: 'plain my-picks' }, picks.map(p => h('li', { class: 'row-between' },
-          h('span', {}, h('strong', {}, p.dates.map(fmtDay).join(' + ')), ' ', h('span', { class: 'chip' }, compLabel(p.comp)), ' ', h('span', { class: 'chip grade' }, gradeShort(p.grade)), ` ${p.label}`),
+          h('span', {}, h('strong', {}, p.dates.map(fmtDay).join(' + ')), ' ', h('span', { class: 'chip' }, compLabel(p.comp)), ' ', h('span', { class: 'chip grade' }, gradeShort(p.grade)), ` ${p.label}`,
+            p.custom && h('div', { class: 'muted small' }, [p.custom.ground, p.custom.days[0].time, p.custom.matchType,
+              p.custom.days.length > 1 && (p.dates.length > 1 ? 'Both days' : `Day ${p.custom.days.findIndex(d => d.date === p.dates[0]) + 1}`), 'Added by you'].filter(Boolean).join(' · '))),
           h('button', { class: 'link', type: 'button', onclick: () => release(p) }, 'Remove'))))
         : h('p', { class: 'muted' }, 'You have not chosen any games yet.'),
       lists.length
@@ -486,8 +546,8 @@ export async function viewMy(ctx, mode = 'availability') {
           h('div', { class: 'chooser-pick' }, compsHere.length > 1 && compSel, roundSel, gradeSel),
           list && h('ul', { class: 'plain pick-list' }, [...list.games].filter(g => !ui.grade || g.grade === ui.grade)
             .sort((a, b) => compareGrades(a.grade, b.grade) || a.home.name.localeCompare(b.home.name))
-            .filter(g => g.days.some(d => d.date >= today)).map(gameRow)))
-        : h('p', { class: 'muted' }, 'No fixtures are available to choose from yet.'));
+            .filter(g => g.days.some(d => d.date >= today)).map(gameRow)), addOwnLink())
+        : [h('p', { class: 'muted' }, 'No fixtures are available to choose from yet.'), addOwnLink()]);
   }
 
 

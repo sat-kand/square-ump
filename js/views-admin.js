@@ -12,6 +12,7 @@ import { saveReportPdf } from './report-pdf.js';
 import { can, isFullAdmin } from './perms.js';
 import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
 import { applyPlayerUmpires, claimsFrom, playerUmpireAllowed } from './player-umpire.js';
+import { mapAddedGame, editAddedGame, matchScore } from './pu-games.js';
 const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.playerUmpire && store.org.playerUmpire.enabled);
 import { membershipTypes, feeFor, money } from './views-org.js';
 import { membershipLink } from './views-member.js';
@@ -373,7 +374,7 @@ export async function viewBoard(ctx, rid) {
   // people are never offered, whatever their availability says.
   const pickable = umpires.filter(u => !barred(u));
   const B = { ui: { grades: false, warns: false }, round, games, umpires: pickable, settings, availByEmail: Object.fromEntries(availList.map(a => [a.email, a])) };
-  const { claimOf, chosenGames } = claimsFrom(availList, umpires, puEnabled(store));   // games player umpires chose: they come first
+  const { claimOf, chosenGames } = claimsFrom(availList, umpires, puEnabled(store), settings);   // games player umpires chose: they come first
   // A game is a player umpire game only while someone has chosen it or is in it as one. Tidy up any
   // left marked from a choice that has since been given back.
   const puIn = g => Object.values(g.alloc || {}).some(arr => (arr || []).some(a => a && a.pu));
@@ -704,6 +705,70 @@ export async function viewBoard(ctx, rid) {
       warn.length > 0 && warnIcon(warn));
   }
 
+  // ---- games a player umpire added themselves ----
+  const sourceOf = x => (x.manual ? 'Added manually' : syncsFromPlayhq(store) ? 'PlayHQ' : 'Uploaded');
+  const reloadBoard = rid2 => navigate(`/round/${rid2 || rid}`, { replace: true });
+  function openMapAdded(g) {
+    const day = g.days[0].date;
+    const others = B.games.filter(x => x.id !== g.id && !x.removed && !x.addedBy && x.days.some(d => d.date === day))
+      .map(x => ({ x, score: matchScore(g, x) })).sort((a, b) => b.score - a.score || compareGrades(a.x.grade, b.x.grade));
+    let chosen = others[0] && others[0].score > 4 ? others[0].x.id : null;
+    const q = h('input', { type: 'search', class: 'in', placeholder: `Search games on ${fmtDay(day)}`, 'aria-label': 'Search games', oninput: () => drawList() });
+    const list = h('div', { class: 'map-games', role: 'radiogroup', 'aria-label': 'Games on the board' });
+    const go = h('button', { class: 'btn primary', type: 'button', disabled: !chosen }, `Move ${(g.addedBy && g.addedBy.name || 'them').split(' ')[0]} to this game`);
+    const drawList = () => {
+      const t = q.value.trim().toLowerCase();
+      const shown = others.filter(({ x }) => !t || `${x.grade} ${x.home.name} ${x.away.name}`.toLowerCase().includes(t));
+      setChildren(list, shown.length ? shown.map(({ x, score }, i) => h('label', { class: 'map-game' + (chosen === x.id ? ' on' : '') },
+        h('input', { type: 'radio', name: 'map-to', checked: chosen === x.id, onchange: () => { chosen = x.id; go.disabled = false; drawList(); } }),
+        h('span', { class: 'map-game-main' }, h('span', { class: 'chip grade' }, gradeShort(x.grade)), ' ', h('b', {}, `${x.home.name} v ${x.away.name}`),
+          h('small', {}, [x.ground, x.days[0].time].filter(Boolean).join(' · '))),
+        h('span', { class: 'chip src' }, sourceOf(x)),
+        i === 0 && score > 4 && !t && h('span', { class: 'chip ok' }, 'Likely match')))
+        : h('p', { class: 'muted' }, `No other games on ${fmtDay(day)} on this board.`));
+    };
+    drawList();
+    const p = popup('map-added-pop', 'Map to game already in board', h('div', { class: 'map-added' },
+      h('p', {}, `${g.addedBy.name || 'A player umpire'} added `, h('b', {}, `${gradeShort(g.grade)} · ${g.home.name} v ${g.away.name}`), `, ${fmtDay(day)}. If it’s a game already on the board, choose it: ${(g.addedBy.name || 'they').split(' ')[0]} moves onto it and the added copy is removed.`),
+      q, list,
+      h('div', { class: 'row-end' }, h('button', { class: 'btn', type: 'button', onclick: () => p.close() }, 'Cancel'), go)));
+    go.onclick = busy(go, async () => {
+      const target = others.find(o => o.x.id === chosen);
+      if (!target) return;
+      await mapAddedGame(store, { game: g, target: target.x, rid, seasonId: round.season && round.season.id });
+      p.close();
+      toast(`${g.addedBy.name || 'The player umpire'} moved to ${target.x.home.name} v ${target.x.away.name}`, 'ok');
+      reloadBoard();
+    });
+  }
+  function openEditAdded(g) {
+    const two = g.days.length > 1;
+    const f = { grade: g.grade, home: g.home.name, away: g.away.name, ground: g.ground || '', time: g.days[0].time || '', d1: g.days[0].date, d2: (g.days[1] || {}).date || '' };
+    const err = h('p', { class: 'group-err', role: 'alert', hidden: true });
+    const inp = (k, label, type = 'text') => h('label', { class: 'field' }, h('span', {}, label),
+      h('input', { class: 'in', type, value: f[k], required: true, oninput: e => { f[k] = e.target.value; } }));
+    const save = h('button', { class: 'btn primary', type: 'button' }, 'Save');
+    const p = popup('edit-added-pop', 'Edit game', h('div', { class: 'edit-added' },
+      h('p', { class: 'muted small' }, `Added by ${g.addedBy.name || 'a player umpire'}. They stay on it.`),
+      inp('grade', 'Grade'),
+      h('div', { class: 'two-col' }, inp('home', 'Home team'), inp('away', 'Away team')),
+      h('div', { class: 'two-col' }, inp('d1', two ? 'Day 1' : 'Date', 'date'), two ? inp('d2', 'Day 2', 'date') : inp('time', 'Start time', 'time')),
+      h('div', { class: 'two-col' }, two && inp('time', 'Start time', 'time'), inp('ground', 'Ground')),
+      err,
+      h('div', { class: 'row-end' }, h('button', { class: 'btn', type: 'button', onclick: () => p.close() }, 'Cancel'), save)));
+    save.onclick = busy(save, async () => {
+      const need = ['grade', 'home', 'away', 'ground', 'time', 'd1', ...(two ? ['d2'] : [])].filter(k => !String(f[k] || '').trim());
+      if (need.length) { err.textContent = 'Fill in every box.'; err.hidden = false; return; }
+      if (two && f.d2 <= f.d1) { err.textContent = 'Day 2 comes after Day 1.'; err.hidden = false; return; }
+      const season = await store.getSeason();
+      const rid2 = await editAddedGame(store, { game: g, season, today: todayLocal(),
+        next: { grade: f.grade.trim(), home: f.home.trim(), away: f.away.trim(), ground: f.ground.trim(), time: f.time, matchType: g.matchType, days: two ? [f.d1, f.d2] : [f.d1] } });
+      p.close();
+      toast('Game saved', 'ok');
+      reloadBoard(rid2);
+    });
+  }
+
   function gameRow(g, busyMap, loads) {
     const n = slotCount(g);
     return h('tr', { class: (gradeShort(g.grade).length > 3 ? 'long-grade ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
@@ -711,7 +776,12 @@ export async function viewBoard(ctx, rid) {
       h('td', { class: 'c-fix' }, h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name),
         // Any game a player umpire chose (or is in as one), whether or not its grade is ticked.
         (g.puOnly || chosenGames.has(g.id) || Object.values(g.alloc || {}).some(arr => (arr || []).some(x => x && x.pu)))
-          && h('div', null, h('span', { class: 'chip pu', title: g.puOnly ? 'A player umpire chose this game, so it stays on the board even though its grade is not ticked' : 'A player umpire chose this game' }, 'Player umpire game')),
+          && h('div', null, h('span', { class: 'chip pu', title: g.puOnly ? 'A player umpire chose this game, so it stays on the board even though its grade is not ticked' : 'A player umpire chose this game' }, 'Player umpire game'),
+            g.addedBy && h('span', { class: 'chip added-by', title: 'A player umpire added this game themselves' }, `Added by ${g.addedBy.name || 'a player umpire'}`)),
+        // A game a player umpire added: fix its details, or say it is a game already on the board.
+        g.addedBy && h('div', { class: 'added-acts' },
+          h('button', { class: 'link', type: 'button', onclick: () => openEditAdded(g) }, 'Edit'),
+          h('button', { class: 'link', type: 'button', onclick: () => openMapAdded(g) }, 'Map to game already in board')),
         (g.changeNote || seenNotes.get(g.id)) && h('div', { class: 'change' }, '✎ ', g.changeNote || seenNotes.get(g.id), ' ',
           h('button', { class: 'link', type: 'button', onclick: guard(async () => { await dismissNote(g); draw(); }) }, 'dismiss'))),
       h('td', { class: 'c-ground' }, mapsLink(g) ? h('a', { href: mapsLink(g), target: '_blank', rel: 'noopener' }, g.ground || '—') : (g.ground || '—'),
@@ -936,7 +1006,7 @@ export async function viewAvailabilityOverview(ctx, rid) {
   const cols = roundColumns(allGames);
   // Player umpires: the game they chose shows in its competition's column; other competitions show
   // their answers as usual.
-  const { pickOf } = claimsFrom(availList, umpires, puEnabled(store));
+  const { pickOf } = claimsFrom(availList, umpires, puEnabled(store), await store.getSettings().catch(() => null));
   const multi = new Set(cols.map(c => c.comp)).size > 1;
   const colName = c => (multi ? `${compLabel(c.comp)} · ` : '') + fmtDay(c.date);
   const ICON = { yes: ['✓', 'ok'], no: ['✗', 'no'], none: ['–', 'none'] };
