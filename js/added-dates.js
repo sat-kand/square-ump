@@ -222,9 +222,8 @@ export function openNewSeason({ store, season, onSaved }) {
         picks.map(g => h('button', { type: 'button', class: 'rep-pill add-group', onclick: () => pick(g.name) }, '+ ' + g.name))),
       h('div', { class: 'ns-tip' }, h('p', { class: 'ns-tip-title' }, 'How to Group Your Availability Sheets'),
         h('ul', {},
-          h('li', {}, 'Make a group for each set of games umpires give availability for on their own, even on the same day. For example, Juniors in the morning and Seniors in the afternoon.'),
-          h('li', {}, 'Grades that play at the same time and draw on the same umpires can share one group.'),
-          h('li', {}, 'If one answer per date covers all your games, one group is enough.')))];
+          h('li', {}, 'Put competition that play on the same day or time together.'),
+          h('li', {}, 'For example: Saturday morning junior in one group, Saturday afternoon senior in another, Sunday competition in another, and a weeknight competition in its own.')))];
   };
   const stepDates = () => {
     const rows = named();
