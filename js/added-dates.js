@@ -243,7 +243,7 @@ export function openNewSeason({ store, season, onSaved }) {
   };
   const stepOpen = () => {
     const rows = named();
-    const range = r => { const ds = [...r.dates].sort(); const f = d => fmtDay(d).replace(/^\w+ /, ''); return ds.length > 1 ? `${f(ds[0])} to ${f(ds[ds.length - 1])}` : f(ds[0]); };
+    const range = r => { const ds = [...r.dates].sort(); const f = d => fmtDay(d).replace(/^\w+,? /, ''); return ds.length > 1 ? `${f(ds[0])} to ${f(ds[ds.length - 1])}` : f(ds[0]); };
     return [
       h('p', { class: 'ns-sum' }, h('span', { class: 'muted' }, 'Season'), h('strong', {}, seasonName())),
       h('div', {}, h('p', { class: 'ns-label-big' }, 'Open for Availability'),
