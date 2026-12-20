@@ -308,6 +308,8 @@ export async function viewOrgSettings(ctx, section) {
     const moveNote = h('p', { class: 'muted small' }, 'Moving a grade to another group moves its upcoming games there. Members\' availability is kept per group, so check it after moving grades.');
     const draw2 = () => {
       moveNote.hidden = !ui.groups.length;
+      // No groups, and none saved either: nothing to save, so no button. After removing the last group it stays, to save that.
+      saveBtn.hidden = !ui.groups.length && !((store.org && store.org.groups) || []).length;
       const used = k => grades.some(gr => groupOf(gr) === k);
       if (!ui.groups.length) {
         // No season (or it is over): the season comes first, through the Add dates steps.
@@ -336,10 +338,10 @@ export async function viewOrgSettings(ctx, section) {
         playhqOn(org) && h('p', { class: 'row-gap' },
           h('button', { class: 'link', type: 'button', onclick: useSuggestions }, 'Regroup by competition')));
     };
+    const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
     // From Add group on the Availabilities page: a new group, ready to name.
     if (!ui.groups.length && new URLSearchParams(location.search).has('add')) { ui.groups.push({ key: 'g' + Date.now().toString(36), name: 'New group', own: true, addedAt: new Date().toISOString() }); }
     draw2();
-    const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
     // A group about to open (new, or ticked open again): Save tells members, so the button says so.
     const syncSaveLabel = () => {
       const wasOpen = new Map(((store.org && store.org.groups) || []).map(g => [g.key, !g.closed]));
