@@ -81,7 +81,7 @@ fieldset.day { border: 1px solid var(--line); border-radius: 8px; margin: .6rem 
 table { border-collapse: collapse; width: 100%; }
 .board th { text-align: left; font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); padding: .4rem .5rem; border-bottom: 2px solid var(--line); }
 .board td { padding: .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
-.board tr.needs td:last-child { background: #fffaf0; } .board tr.removed td { opacity: .55; text-decoration: line-through; }
+.board tr.needs td:last-child { background: #fffaf0; }
 .board td input:not([type=checkbox]) { margin: 0; min-width: 8rem; }
 .day-block + .day-block { margin-top: .5rem; } .day-label { font-size: .78rem; color: var(--muted); margin-bottom: .15rem; }
 .slot-wrap { display: flex; align-items: center; gap: .3rem; margin: .15rem 0; }
@@ -1062,7 +1062,6 @@ html:not(.app).working { cursor: progress; }
 .assign-board .alloc-board .fixture .muted { font-weight: 400; }
 .assign-board .alloc-board td.c-ground a { color: #475569; }
 .assign-board .alloc-board td.c-ground .time::before { content: ' · '; }
-.assign-board .alloc-board tr.removed { opacity: .6; }
 .assign-board .day-block { display: flex; align-items: center; gap: 10px; }
 .assign-board .day-block + .day-block { margin-top: 6px; }
 .assign-board .day-label { flex: 0 0 7.5rem; margin: 0; font-size: .78rem; color: var(--soft); }

@@ -424,7 +424,8 @@ export async function viewBoard(ctx, rid) {
   const persistStats = async () => { const patch = applyStats(); await store.saveRound({ id: rid, ...patch }); };
   if (hadDrafts) applyStats();                   // unsaved changes already count towards "changed since published"
   // Only the grades the officer picked are listed; the rest of the competition stays out of the way.
-  const visible = () => B.games.filter(isPicked);
+  // Games taken out (replaced by an upload, or gone from PlayHQ) are not shown: the upload's check already listed them.
+  const visible = () => B.games.filter(g => !g.removed && isPicked(g));
   // Redrawing keeps the screen where it was: whatever the officer was working on (the box they just used, else the first one in
   // view) stays at the same place on the screen, even when something above it appears or disappears (the warnings box, the chips).
   const draw = () => {
@@ -705,7 +706,7 @@ export async function viewBoard(ctx, rid) {
 
   function gameRow(g, busyMap, loads) {
     const n = slotCount(g);
-    return h('tr', { class: (g.removed ? 'removed ' : '') + (gradeShort(g.grade).length > 3 ? 'long-grade ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
+    return h('tr', { class: (gradeShort(g.grade).length > 3 ? 'long-grade ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
       h('td', { class: 'c-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
       h('td', { class: 'c-fix' }, h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name),
         g.puOnly && h('div', null, h('span', { class: 'chip pu', title: 'A player umpire chose this game, so it stays on the board even though its grade is not ticked' }, 'Player umpire game')),
@@ -715,8 +716,7 @@ export async function viewBoard(ctx, rid) {
         g.days[0].time && h('span', { class: 'muted time' }, g.days[0].time)),
       // The umpires: one picker per place. The 2nd umpire's place holds a small dashed "+ person" button until
       // it is wanted; then it is the 2nd picker, with an × to take it away again (set on the first day for all days).
-      h('td', { class: 'c-ump' }, g.removed ? h('span', { class: 'chip warn' }, 'removed')
-        : n ? g.days.map((d, di) => h('div', { class: 'day-block' },
+      h('td', { class: 'c-ump' }, n ? g.days.map((d, di) => h('div', { class: 'day-block' },
           g.days.length > 1 && h('div', { class: 'day-label' }, h('strong', {}, `Day ${d.day}`), ` · ${fmtDay(d.date)}`),
           h('div', { class: 'slots' },
             Array.from({ length: n }, (_, i) => slotSelect(g, d.date, i, busyMap, loads)),
@@ -834,7 +834,7 @@ export async function viewBoard(ctx, rid) {
     // Umpires allocated: of the people who said they are available for these games, how many have a game. Where there are two-day
     // games, those free on every day are counted apart from those free on only some of the days.
     const pools = (() => {
-      const games = visible().filter(g => !g.removed);
+      const games = visible();
       const dates = [...new Set(games.flatMap(g => g.days.map(d => d.date)))].sort();
       const comps = [...new Set(games.map(g => compKeyOf(g)))];
       const heldOver = buildBusyMap(carried);            // already on a game of an earlier round that runs into these days
