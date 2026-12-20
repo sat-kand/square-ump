@@ -65,7 +65,7 @@ export async function newDatesAcross(places, email, today) {
 export const totalOf = list => list.reduce((n, x) => n + x.n, 0);
 export const newOf = list => list.reduce((n, x) => n + (x.nNew || 0), 0);
 
-// What one association added, in words: "11 new dates added" with "Senior 4 · Friday Night 7 (new group)" under it,
+// What one association added, in words: "11 new dates added" with "Senior 4 · Friday Night 7 (new competition)" under it,
 // or "2 new Junior dates added" when it is one group.
 // New dates first; dates that were already there and not answered are said apart, so nothing old looks new.
 function orgSummary(mine) {
@@ -74,8 +74,8 @@ function orgSummary(mine) {
   let title, groups;
   if (nNew) {
     const one = withNew.length === 1 ? withNew[0] : null;
-    title = one ? `${nNew} new ${one.label} date${s(nNew)} added${one.newGroup ? ' (new group)' : ''}` : `${nNew} new dates added`;
-    groups = one ? '' : withNew.map(x => `${x.label} ${x.nNew}${x.newGroup ? ' (new group)' : ''}`).join(' · ');
+    title = one ? `${nNew} new ${one.label} date${s(nNew)} added${one.newGroup ? ' (new competition)' : ''}` : `${nNew} new dates added`;
+    groups = one ? '' : withNew.map(x => `${x.label} ${x.nNew}${x.newGroup ? ' (new competition)' : ''}`).join(' · ');
   } else {
     const one = mine.length === 1 ? mine[0] : null;
     title = one ? `${nOld} ${one.label} date${s(nOld)} not answered` : `${nOld} dates not answered`;

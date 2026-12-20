@@ -257,6 +257,7 @@ button.su-tab { background: none; border-top: 0; border-left: 0; border-right: 0
 
 /* ---------- Empty and loading states ---------- */
 .su-empty { display: flex; align-items: center; gap: var(--su-space-3); padding: var(--su-space-6); background: var(--su-surface); border: 1px dashed var(--su-line-strong); border-radius: var(--su-radius-lg); color: var(--su-muted); font-size: var(--su-text-md); }
+.su-empty[hidden] { display: none; }
 .su-empty svg { width: 20px; height: 20px; flex: none; color: var(--su-blue); }
 /* The empty state every page uses (emptyState in ui.js): a heading, a line or two, and sometimes a button. */
 .su-empty-stack { display: block; margin-top: var(--su-space-5); }
