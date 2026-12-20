@@ -1048,5 +1048,13 @@ dialog.ns-pop { width: min(46rem, calc(100vw - 2rem)); height: min(44rem, calc(1
 .pu-add .seg button { flex: 1; border: 0; border-left: 1px solid var(--su-line-strong); background: #fff; padding: .5rem .4rem; font: inherit; font-weight: 600; color: var(--su-ink-2); cursor: pointer; }
 .pu-add .seg button:first-child { border-left: 0; }
 .pu-add .seg button.on { background: var(--su-blue); color: #fff; }
-.pu-find { border: 1px dashed var(--su-line-strong); border-radius: var(--su-radius); padding: var(--su-space-3); text-align: center; color: var(--su-ink-2); margin-top: var(--su-space-3); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pu-find { margin: var(--su-space-3) 0 0; text-align: center; }
 @media (max-width: 560px) { .pu-add .two-col { grid-template-columns: 1fr; } }
+/* Every pop-up fits inside what a phone really shows (100dvh leaves out the browser's own bars), and the buttons at the
+   bottom of the player umpire's and the officer's game forms stay in view while the boxes above them scroll. */
+dialog.rep-pop { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); }
+.pu-add > .row-end, .edit-added > .row-end, .map-added > .row-end { position: sticky; bottom: calc(-1 * var(--su-space-6)); background: var(--su-surface);
+  margin: 0 calc(-1 * var(--su-space-6)) calc(-1 * var(--su-space-6)); padding: var(--su-space-3) var(--su-space-6) var(--su-space-6); border-top: var(--su-border); }
+@media (max-width: 639px) {
+  .pu-add > .row-end, .edit-added > .row-end, .map-added > .row-end { bottom: calc(-1 * var(--su-space-4)); margin: 0 calc(-1 * var(--su-space-4)) calc(-1 * var(--su-space-4)); padding: var(--su-space-3) var(--su-space-4) var(--su-space-4); }
+}

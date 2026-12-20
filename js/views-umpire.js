@@ -486,8 +486,7 @@ export async function viewMy(ctx, mode = 'availability') {
     const p = popup('pu-add-pop', 'Add a game you want to umpire', body);
     draw();
   }
-  const addOwnLink = () => h('div', { class: 'pu-find' }, 'Can’t find your game? It may not be added yet.',
-    h('button', { class: 'link', type: 'button', onclick: openAddOwn }, '+ Add a game you want to umpire'));
+  const addOwnLink = () => h('p', { class: 'pu-find' }, h('button', { class: 'link', type: 'button', onclick: openAddOwn }, 'Can’t find your game?'));
 
   async function drawPlayer() {
     if (!puOn || !playerEditing) { setChildren(playerBody); return; }
