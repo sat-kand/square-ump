@@ -284,17 +284,17 @@ function meetingCard(ctx, { x, m, ph, row }, email) {
   card.classList.add('tappable');
   card.setAttribute('role', 'button'); card.tabIndex = 0;
   card.setAttribute('aria-label', `${m.title}, ${fmtDay(m.date)}. Open the details`);
-  const open = e => { if (!e.target.closest('button, a')) meetingDetails(x, m, multi); };
+  const open = e => { if (!e.target.closest('button, a')) meetingDetails(x, m); };
   card.addEventListener('click', open);
-  card.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === card) { e.preventDefault(); meetingDetails(x, m, multi); } });
+  card.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === card) { e.preventDefault(); meetingDetails(x, m); } });
   return card;
 }
 
 // A meeting in full, in a pop-up (as a match report opens): when, where, how to join, and the agenda.
-function meetingDetails(x, m, multi) {
+function meetingDetails(x, m) {
   const row = (label, ...value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, ...value));
   popup('mt-detail-pop', m.title,
-    multi ? h('p', {}, chip(x.org.name)) : null,
+    h('p', {}, chip(x.org.name)),
     row('When', fmtDay(m.date), ' · ', fmtSpan(m)),
     row('Where', hasVenue(m) ? m.venue : 'Online', m.mode === 'both' ? ' · or online' : ''),
     m.audience === 'admins' ? row('Who', 'Admins only') : null,
