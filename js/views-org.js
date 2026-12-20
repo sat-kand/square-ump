@@ -309,8 +309,17 @@ export async function viewOrgSettings(ctx, section) {
     const draw2 = () => {
       moveNote.hidden = !ui.groups.length;
       // No groups, and none saved either: nothing to save, so no button. After removing the last group it stays, to save that.
-      saveBtn.hidden = !ui.groups.length && !((store.org && store.org.groups) || []).length;
+      const savedGroups = (store.org && store.org.groups) || [];
+      saveBtn.hidden = !ui.groups.length && !savedGroups.length;
       const used = k => grades.some(gr => groupOf(gr) === k);
+      // The last group removed, not saved yet: it is only gone once Save is tapped, so say so rather than No Groups Yet.
+      if (!ui.groups.length && savedGroups.length) {
+        const names = savedGroups.map(g => g.name || 'Group');
+        return setChildren(box,
+          h('h3', {}, 'Groups'),
+          h('p', { class: 'muted' }, `${names.length === 1 ? names[0] : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]} will be removed when you save. Members then have no availability sheet to fill in.`),
+          h('p', {}, h('button', { class: 'btn small', type: 'button', onclick: addGroup }, 'Add group')));
+      }
       if (!ui.groups.length) {
         // No season (or it is over): the season comes first, through the Add dates steps.
         const over = seasonIsOver(season, today);
