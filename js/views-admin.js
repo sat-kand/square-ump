@@ -709,7 +709,9 @@ export async function viewBoard(ctx, rid) {
     return h('tr', { class: (gradeShort(g.grade).length > 3 ? 'long-grade ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
       h('td', { class: 'c-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
       h('td', { class: 'c-fix' }, h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name),
-        g.puOnly && h('div', null, h('span', { class: 'chip pu', title: 'A player umpire chose this game, so it stays on the board even though its grade is not ticked' }, 'Player umpire game')),
+        // Any game a player umpire chose (or is in as one), whether or not its grade is ticked.
+        (g.puOnly || chosenGames.has(g.id) || Object.values(g.alloc || {}).some(arr => (arr || []).some(x => x && x.pu)))
+          && h('div', null, h('span', { class: 'chip pu', title: g.puOnly ? 'A player umpire chose this game, so it stays on the board even though its grade is not ticked' : 'A player umpire chose this game' }, 'Player umpire game')),
         (g.changeNote || seenNotes.get(g.id)) && h('div', { class: 'change' }, '✎ ', g.changeNote || seenNotes.get(g.id), ' ',
           h('button', { class: 'link', type: 'button', onclick: guard(async () => { await dismissNote(g); draw(); }) }, 'dismiss'))),
       h('td', { class: 'c-ground' }, mapsLink(g) ? h('a', { href: mapsLink(g), target: '_blank', rel: 'noopener' }, g.ground || '—') : (g.ground || '—'),
