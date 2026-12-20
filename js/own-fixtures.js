@@ -1,5 +1,5 @@
 // Fixtures an association brings in itself, when it does not sync with PlayHQ (or alongside it): PlayHQ's fixture
-// report uploaded on Allocate, and games added by hand. Both are saved exactly as a PlayHQ sync saves them
+// report uploaded on Allocate, and games added manually. Both are saved exactly as a PlayHQ sync saves them
 // (saveSeasonAndRounds), so rounds, the umpires' dates, notices and allocations behave the same way.
 
 import { changeNotes } from './fixtures.js';
@@ -21,7 +21,7 @@ export function roundName(name) {
   return m ? `Round ${+m[1]}` : t;
 }
 
-// A game added by hand and the file's copy of it: the same teams on the same day, whatever the round is called. When the
+// A game added manually and the file's copy of it: the same teams on the same day, whatever the round is called. When the
 // grade is named differently, they only meet if the officer accepted the file's name (skipNames holds the ones kept as typed).
 export const nameKey = (kind, name) => `${kind}:${norm(name)}`;
 const sameButNames = (m, f, skip) => sameTeamsDay(m, f)
@@ -72,7 +72,7 @@ export function planUpload(report, existing, today, { keepMissing = true, skipNa
     const mine = handMade.find(m => !replacedIds.has(m.id) && sameButNames(m, f, skipNames));
     if (mine) {
       replacedIds.add(mine.id); replaced.push({ game: f, was: mine });
-      return { ...f, slots: mine.slots, alloc: mine.alloc || {} };       // the umpires on the game added by hand stay on
+      return { ...f, slots: mine.slots, alloc: mine.alloc || {} };       // the umpires on the game added manually stay on
     }
     added.push(f);
     return f;
@@ -81,7 +81,7 @@ export function planUpload(report, existing, today, { keepMissing = true, skipNa
   const missing = existing.filter(g => live(g) && !g.manual && lastDay(g) >= today);
   const strip = list => list.map(({ roundId, ...g }) => g);
   const current = strip([
-    ...handMade.filter(g => !replacedIds.has(g.id) && !inFile.has(g.id)),      // games added by hand are never flagged
+    ...handMade.filter(g => !replacedIds.has(g.id) && !inFile.has(g.id)),      // games added manually are never flagged
     ...(keepMissing ? missing : []),
   ]);
   const past = strip(existing.filter(g => live(g) && !g.manual && lastDay(g) < today));   // their dates stay in the list
@@ -126,7 +126,7 @@ async function addGroups(store, made) {
 export async function saveUpload(store, plan, { season, compGroups, newGroups, today }) {
   const opened = await addGroups(store, newGroups);
   await placeGrades(store, plan.games, compGroups);
-  for (const { was } of plan.replaced) {                                   // the copy added by hand gives way to PlayHQ's
+  for (const { was } of plan.replaced) {                                   // the copy added manually gives way to PlayHQ's
     await store.saveGames(was.roundId, [{ ...(({ roundId, ...g }) => g)(was), removed: true, changeNote: 'Replaced by the uploaded fixtures' }]);
   }
   const at = new Date().toISOString();
@@ -139,7 +139,7 @@ export async function saveUpload(store, plan, { season, compGroups, newGroups, t
   return at;
 }
 
-// ----- games added by hand -----
+// ----- games added manually -----
 
 let seq = 0;
 const handId = () => 'hand-' + Date.now().toString(36) + '-' + (seq++).toString(36) + Math.random().toString(36).slice(2, 6);
@@ -163,7 +163,7 @@ export function gamesFromSections(sections, org) {
   return out;
 }
 
-// Save games added by hand into the season, with the rest of its games, as one fetch would.
+// Save games added manually into the season, with the rest of its games, as one fetch would.
 export async function saveHandGames(store, games, sections, { season, today }) {
   // Each grade goes into the group picked for it (a grade can only be in one group).
   const org = store.org || {};

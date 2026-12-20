@@ -219,7 +219,7 @@ export function mergeFixtures(existing, fresh, defaultSlots = () => 1) {
     seen.add(f.id);
     const old = byId.get(f.id);
     if (!old) {
-      out.push({ ...f, slots: f.slots ?? defaultSlots(f), alloc: f.alloc || {} });   // a game added by hand that this replaces passes its own on
+      out.push({ ...f, slots: f.slots ?? defaultSlots(f), alloc: f.alloc || {} });   // a game added manually that this replaces passes its own on
       added++;
       continue;
     }

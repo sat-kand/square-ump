@@ -32,7 +32,7 @@ export const FX_ICONS = {
 
 // Shown in the Settings list beside "Fixtures".
 export function fixturesSummary(org) {
-  if (fixtureSource(org) === 'manual') return 'Upload or add by hand';
+  if (fixtureSource(org) === 'manual') return 'Upload or add manually';
   return org.playhqLinked ? 'PlayHQ · connected' : 'PlayHQ · not connected';
 }
 
@@ -49,7 +49,7 @@ export async function fixturesSection(ctx, { redraw }) {
   const setSource = async (next, quiet = false) => {
     await store.saveOrg({ fixtureSource: next, updatedAt: new Date().toISOString() });
     await ctx.refreshUser();
-    if (!quiet) toast(next === 'manual' ? 'Fixtures now come in by upload or by hand' : 'Fixtures now come from PlayHQ', 'ok');
+    if (!quiet) toast(next === 'manual' ? 'Fixtures are now uploaded or added manually' : 'Fixtures now come from PlayHQ', 'ok');
   };
   // After connecting, the next visit to Allocate fetches everything from PlayHQ at once.
   const fetchSoon = async () => {
@@ -61,7 +61,7 @@ export async function fixturesSection(ctx, { redraw }) {
     const input = h('input', { type: 'radio', name: 'fx-source', value: key, checked: ui.pick === key });
     input.onchange = busy(input, async () => {
       ui.pick = key; ui.editing = false;
-      // Upload or by hand takes effect at once; PlayHQ only once it is connected.
+      // Upload or add manually takes effect at once; PlayHQ only once it is connected.
       if (key === 'manual' && fixtureSource(store.org) !== 'manual') await setSource('manual');
       if (key === 'playhq' && status.linked && fixtureSource(store.org) !== 'playhq') { await setSource('playhq'); await fetchSoon(); }
       draw();
@@ -143,7 +143,7 @@ export async function fixturesSection(ctx, { redraw }) {
         status.error && h('p', { class: 'notice warn' }, `Couldn’t check the PlayHQ connection just now (${status.error}).`),
         h('div', { class: 'fx-opts', role: 'radiogroup', 'aria-label': 'Where fixtures come from' },
           option('playhq', 'Sync from PlayHQ', 'Games come in and stay up to date by themselves. Needs your association’s own PlayHQ API key.'),
-          option('manual', 'Upload or add by hand', 'Upload PlayHQ’s fixture report, or type games in. Nothing to connect.')),
+          option('manual', 'Upload or add manually', 'Upload PlayHQ’s fixture report, or type games in. Nothing to connect.')),
         playhq && status.linked && !ui.editing && connected(),
         playhq && status.linked && ui.editing && connectForm(true),
         playhq && !status.linked && connectForm(false),
@@ -235,7 +235,7 @@ export function openUploadFixtures({ store, onSaved }) {
           h('li', {}, 'Choose the season, ', h('b', {}, 'All Competitions'), ' and ', h('b', {}, 'All Grades'), ', then generate it.'),
           h('li', {}, 'Under ', h('b', {}, 'Generated Reports'), ', download the CSV.'))),
       drop,
-      h('p', { class: 'muted small' }, 'Upload again whenever PlayHQ changes the fixtures. Games you added by hand are kept.'),
+      h('p', { class: 'muted small' }, 'Upload again whenever PlayHQ changes the fixtures. Games added manually are kept.'),
       h('div', { class: 'fx-foot' }, h('span'), h('button', { type: 'button', class: 'btn', onclick: () => p.close() }, 'Cancel')));
   }
 
@@ -287,7 +287,7 @@ export function openUploadFixtures({ store, onSaved }) {
     const gameLine = g => `${g.home.name} v ${g.away.name} (${g.grade}, ${g.roundName}, ${fmtDay(g.days[0].date)})`;
     const rows = [
       ...pl.changed.map(c => row('chg', `Changed · ${c.game.grade} · ${c.game.roundName}`, `${c.game.home.name} v ${c.game.away.name}: ${c.notes.join('; ')}`)),
-      ...pl.replaced.map(r => row('rep', `Replaces a game added by hand · ${r.game.grade}`, `${gameLine(r.game)}. PlayHQ’s copy takes its place and keeps its umpires.`)),
+      ...pl.replaced.map(r => row('rep', `Replaces a game added manually · ${r.game.grade}`, `${gameLine(r.game)}. PlayHQ’s copy takes its place and keeps its umpires.`)),
       ...pl.added.map(g => row('new', `New · ${g.grade} · ${g.roundName}`, `${g.home.name} v ${g.away.name}, ${fmtDay(g.days[0].date)}`)),
       ...pl.errors.map(e => row('err', 'Skipped', e)),
     ];
@@ -323,7 +323,7 @@ export function openUploadFixtures({ store, onSaved }) {
         pl.changed.length > 0 && tile(pl.changed.length, 'Changed', 'chg'), pl.missing.length > 0 && tile(pl.missing.length, 'Upcoming Games Not in This File', 'miss')),
       pl.nameMatches.length > 0 && h('section', { class: 'fx-sec' },
         h('h3', {}, 'Match Names'),
-        h('p', { class: 'muted small' }, 'Games you added by hand use grade names this file doesn’t. Match them so they join the file’s games instead of sitting beside them.'),
+        h('p', { class: 'muted small' }, 'Games added manually use grade names this file doesn’t. Match them so they join the file’s games instead of sitting beside them.'),
         h('div', { class: 'fx-names' }, pl.nameMatches.map(m => {
           const key = nameKey('g', m.from);
           const pick = h('select', { 'aria-label': `Grade ${m.from}`, onchange: e => {

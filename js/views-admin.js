@@ -247,7 +247,7 @@ export async function viewAdminHome(ctx) {
       // has any games at all does the page say so, so it is never left blank.
       !shown.sets.length && (state.syncing ? h('div', { class: 'su-empty' }, ICONS.info(), 'Loading fixtures…')
         : emptyState('No Upcoming Games Yet', syncsFromPlayhq(store) ? 'They appear here once PlayHQ publishes them.'
-          : 'Upload PlayHQ’s fixture report, or add games by hand.')),
+          : 'Upload PlayHQ’s fixture report, or add games manually.')),
       shown.hasMore && h('div', { class: 'load-more' }, h('button', { class: 'su-btn su-btn-secondary', type: 'button', onclick: () => { state.more = ++homeWeeks.more; draw(); } }, 'Load next week')));
   }
 
