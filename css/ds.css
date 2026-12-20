@@ -970,3 +970,41 @@ dialog.modal .fx-add .fx-bad, .fx-add .fx-bad { border-color: var(--su-bad) !imp
 .fx-names { display: flex; flex-direction: column; }
 .fx-name { display: grid; grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1.1fr); gap: var(--su-space-3); align-items: center; padding: 10px 0; border-top: var(--su-border); font-size: var(--su-text-sm); }
 .fx-name select { height: 36px; width: 100%; min-width: 0; }
+
+/* ---------- New season, step by step (Add dates) ---------- */
+/* One height for every step, so the pop-up and its buttons never jump; a long step scrolls inside. */
+dialog.ns-pop { width: min(46rem, calc(100vw - 2rem)); height: min(44rem, calc(100dvh - 2rem)); }
+.ns-pop .rep-pop-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ns-pop .ns-body { flex: 1; min-height: 0; overflow-y: auto; }
+.ns-pop .add-dates-foot { flex: none; }
+.ns-steps { list-style: none; display: flex; gap: var(--su-space-2); margin: 0 0 var(--su-space-4); padding: 0 0 var(--su-space-4); border-bottom: 1px solid var(--su-line); }
+.ns-step { flex: 1; display: flex; align-items: center; gap: var(--su-space-2); font-size: var(--su-text-sm); font-weight: var(--su-weight-semibold); color: var(--su-muted); }
+.ns-mark { width: 24px; height: 24px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; font-size: var(--su-text-xs); background: var(--su-bg); color: var(--su-muted); }
+.ns-step.now { color: var(--su-blue-deep); } .ns-step.now .ns-mark { background: var(--su-blue); color: #fff; }
+.ns-step.done { color: var(--su-ink); } .ns-step.done .ns-mark { background: var(--su-mint); color: var(--su-blue-deep); }
+.ns-label-big { margin: 0; font-size: var(--su-text-md); font-weight: var(--su-weight-bold); color: var(--su-blue-deep); }
+.ns-sub { margin: 2px 0 0; }
+.ns-options { display: flex; flex-direction: column; gap: var(--su-space-2); }
+.ns-option { margin: 0; display: flex; align-items: center; gap: var(--su-space-3); min-height: 52px; padding: 0 var(--su-space-4); border: 1.5px solid var(--su-line); border-radius: var(--su-radius-lg); font-size: var(--su-text-base); font-weight: var(--su-weight-bold); cursor: pointer; }
+.ns-option.on { border-color: var(--su-blue); background: var(--su-blue-50); }
+.ns-option input[type=radio] { width: 18px; height: 18px; accent-color: var(--su-blue); margin: 0; }
+.ns-option input[type=text] { flex: 1; min-width: 0; font: inherit; font-weight: var(--su-weight-medium); height: var(--su-control-h-sm); padding: 0 var(--su-space-3); border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); background: #fff; }
+.ns-link { align-self: flex-start; font-weight: var(--su-weight-semibold); }
+.ns-rows { display: flex; flex-direction: column; gap: var(--su-space-2); }
+.ns-row { display: flex; align-items: center; gap: var(--su-space-2); }
+.ns-row input { flex: 1; min-width: 0; font: inherit; height: var(--su-control-h); padding: 0 var(--su-space-3); border: 1px solid var(--su-line-strong); border-radius: var(--su-radius); }
+.ns-picks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--su-space-2); }
+.ns-tip { background: var(--su-blue-50); border: 1px solid var(--su-blue-100); border-radius: var(--su-radius-lg); padding: var(--su-space-3) var(--su-space-4); }
+.ns-tip-title { margin: 0 0 var(--su-space-2); font-size: var(--su-text-sm); font-weight: var(--su-weight-bold); color: var(--su-blue); }
+.ns-tip ul { margin: 0; padding-left: 1.1rem; font-size: var(--su-text-sm); line-height: 1.55; color: var(--su-ink-2); }
+.ns-need { margin-left: .4rem; font-size: var(--su-text-xs); font-weight: var(--su-weight-semibold); color: var(--su-warn); background: var(--su-warn-50); border-radius: var(--su-radius-pill); padding: 1px 7px; }
+.ns-sum { margin: 0; display: flex; gap: var(--su-space-2); align-items: baseline; }
+.ns-sum strong { color: var(--su-blue-deep); }
+.ns-open-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--su-space-3); padding: var(--su-space-3) var(--su-space-4); border: 1px solid var(--su-line); border-radius: var(--su-radius-lg); }
+.ns-open-row p { margin: 2px 0 0; }
+.ns-warn { margin: 0; }
+@media (max-width: 639px) {
+  .ns-step:not(.now) .ns-label { display: none; }
+  .ns-step { flex: none; } .ns-steps { justify-content: space-between; }
+  .ns-pop .add-dates-foot .savebar-btns { width: 100%; display: grid; grid-template-columns: 1fr 2fr; }
+}

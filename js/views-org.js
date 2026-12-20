@@ -315,6 +315,14 @@ export async function viewOrgSettings(ctx, section) {
     };
     draw2();
     const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
+    const quietBtn = h('button', { class: 'btn', type: 'submit', hidden: true }, 'Save without notifying');
+    // A group about to open (new, or ticked open again): Save tells members, or the officer can save without telling them.
+    const openBtns = () => {
+      const wasOpen = new Map(((store.org && store.org.groups) || []).map(g => [g.key, !g.closed]));
+      const opening = !saveBtn.disabled && ui.groups.some(g => !g.closed && wasOpen.get(g.key) !== true);
+      if (saveBtn.textContent !== 'Saved') saveBtn.textContent = opening ? 'Save and notify' : 'Save';
+      quietBtn.hidden = !opening;
+    };
     const liveLine = h('p', { class: 'muted small playhq-check', role: 'status', 'aria-live': 'polite', hidden: true });
     const card = saveButton(h('form', { class: 'card groups-card', onsubmit: busy(saveBtn, async e => {
       e.preventDefault();
@@ -325,10 +333,12 @@ export async function viewOrgSettings(ctx, section) {
       const opened = groups.filter(g => !g.closed && wasOpen.get(g.key) !== true).map(g => g.key);
       await store.saveOrg({ groups, gradeGroups, updatedAt: new Date().toISOString() });
       saved.add('groups');
+      quietBtn.hidden = true;
       applyOrg(store.org);
       // Rebuild the weeks and members' availability dates now, with games in their new groups.
       let season = await store.getSeason();
-      if (season && opened.length) {
+      const quiet = e.submitter === quietBtn;                    // Save without notifying: the group opens, members are not told
+      if (season && opened.length && !quiet) {
         season = { ...season, notices: [...(season.notices || []), { id: 'n' + Date.now().toString(36), at: new Date().toISOString(), groups: opened, newGroups: opened }].slice(-20) };
         await store.saveSeason(season);
       }
@@ -338,7 +348,7 @@ export async function viewOrgSettings(ctx, section) {
         const label = h('span', {}, 'Updating the availability dates from PlayHQ…');
         const status = h('p', { class: 'notice sync-status', role: 'status', 'aria-live': 'polite' }, h('span', { class: 'spin-dot', 'aria-hidden': 'true' }), label);
         saveBtn.textContent = 'Updating…';
-        saveBtn.after(status);
+        saveBtn.parentNode.after(status);
         try {
           await syncFixtures(store, { today: todayLocal(), onProgress: (n, of) => { label.textContent = `Updating the availability dates from PlayHQ… ${n} of ${of} grades`; } });
           toast('Availability dates and Allocate are up to date.', 'ok');
@@ -362,7 +372,9 @@ export async function viewOrgSettings(ctx, section) {
     liveLine,
     box,
     h('p', { class: 'muted small' }, 'Moving a grade to another group moves its upcoming games there. Members\' availability is kept per group, so check it after moving grades.'),
-    saveBtn), saveBtn, 'groups');
+    h('div', { class: 'savebar-btns' }, saveBtn, quietBtn)), saveBtn, 'groups');
+    card.addEventListener('change', openBtns);
+    card.addEventListener('click', e => { if (e.target.closest('button[type=button]')) openBtns(); });
     checkPlayhq(seen, liveLine, saveBtn, card);
     return card;
   }

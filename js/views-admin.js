@@ -20,7 +20,7 @@ import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey
 import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, providerGuess, headKey } from './import-members.js';
 import { readXlsx } from './xlsx-read.js';
 import { parseTable } from './import-availability.js';
-import { openAddDates, openGroupChoice, seasonIsOver } from './added-dates.js';
+import { openAddDates, openNewSeason, openGroupChoice, seasonIsOver } from './added-dates.js';
 import { syncFixtures, visibleRounds, needsSync, pullNeedsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
 import { syncsFromPlayhq } from './fixtures.js';
 import { openUploadFixtures, openAddGames, FX_ICONS } from './views-fixtures.js';
@@ -1018,7 +1018,7 @@ export async function viewSeasonAvailability(ctx) {
       emptyState('No Dates Yet', syncsFromPlayhq(store)
         ? 'When PlayHQ publishes the fixtures, their dates show here on their own. To get availability sooner, add the dates you know now.'
         : 'To get availability from umpires, add the competition dates now.',
-      h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: () => openAddDates({ store, season, newSeason: true, onSaved: again }) }, 'Add dates')));
+      h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: () => openNewSeason({ store, season, onSaved: again }) }, 'Add dates')));
   }
   const seasonId = season.id || 'manual';
   const [umpires, availList] = await Promise.all([store.listUmpires(), store.listAvailability(seasonId)]);
