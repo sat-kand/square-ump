@@ -22,9 +22,9 @@
   } catch { /* no storage (private mode): the app draws it itself */ }
 
   const sw = navigator.serviceWorker;
+  let swapped = false;
   try {
     if (sw && sw.controller) {
-      let swapped = false;
       sw.addEventListener('controllerchange', () => { swapped = true; });
       const reg = await sw.getRegistration();
       if (reg) {
@@ -39,6 +39,17 @@
         'supabase-map', 'vendor-supabase', 'withdrawals', 'player-umpire', 'org-setup', 'install', 'app-shell', 'brand', 'flags', 'meetings', 'views-meetings', 'app']) {
         const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = `/js/${f}.js`; document.head.append(l);
       }
+    }
+    // The stylesheets were loaded by the old version before it handed over, so they are loaded again from the new one:
+    // new code with old styles draws new parts of the page unstyled. (The service worker ignores the query, so this is its saved copy.)
+    if (swapped) {
+      await Promise.all([...document.querySelectorAll('link[rel="stylesheet"]')].filter(l => l.href.startsWith(location.origin)).map(old => new Promise(done => {
+        const l = old.cloneNode();
+        l.href = `${old.href.split('?')[0]}?b=${Date.now()}`;
+        l.onload = l.onerror = () => { old.remove(); done(); };
+        old.after(l);
+        setTimeout(done, 3000);
+      })));
     }
   } catch { /* start as it is */ }
   await import('/js/app.js');
