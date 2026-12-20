@@ -1161,7 +1161,7 @@ export async function viewSeasonAvailability(ctx) {
       const p = popup('tools-menu', 'More', h('div', { class: 'menu-list' },
         mayEmail && emails.length > 0 && h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); emailRest(); } }, emailLabel),
         h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); addDates(); } }, 'Add dates'),
-        h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); openImport(); } }, 'Bulk upload')));
+        h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); openImport(); } }, `Bulk upload ${compLabel(ui.comp)}`)));
     } }, '\u22ef');
 
     const btn = (label, onclick) => h('button', { type: 'button', class: 'btn su-btn su-btn-outline tools-wide', onclick }, label);
@@ -1173,7 +1173,7 @@ export async function viewSeasonAvailability(ctx) {
       h('div', { class: 'page-tools su-toolbar noprint' },
         h('span', { class: 'su-search-wrap' }, ICONS.search(), search), filterButton(nOn, openFilter),
         h('span', { class: 'tools-gap' }),
-        btn('Add dates', addDates), btn('Bulk upload', openImport),
+        btn('Add dates', addDates), btn(`Bulk upload ${compLabel(ui.comp)}`, openImport),
         mayEmail && emails.length > 0 && btn(emailLabel, emailRest),
         moreBtn),
       h('div', { class: 'card season-card' },
@@ -1269,11 +1269,12 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
   const mapOut = h('div', { class: 'import-map' });
   const out = h('div', { class: 'import-out' });
   const checkBtn = h('button', { class: 'btn', type: 'button', disabled: true }, 'Check it');
-  const importBtn = h('button', { class: 'btn primary', type: 'button', disabled: true }, 'Import');
+  // Import names the group it brings in (Import Seniors), so it's clear which sheet it is.
+  const importBtn = h('button', { class: 'btn primary', type: 'button', disabled: true }, `Import ${compLabel(comp())}`);
   const addNew = h('input', { type: 'checkbox', onchange: () => { if (plan) drawPlan(); } });
   let rows = null, head = [], choice = [], guesses = [], answers = {}, plan = null, showAll = false;
   const cal = () => calendarFor(season, comp());
-  const stale = () => { plan = null; importBtn.disabled = true; setChildren(out); };
+  const stale = () => { plan = null; importBtn.disabled = true; importBtn.textContent = `Import ${compLabel(comp())}`; setChildren(out); };
   const sample = i => rows.slice(1).map(r => String(r[i] == null ? '' : r[i]).trim()).filter(Boolean).slice(0, 2).join(' · ');
   const roundName = e => `${e.label ? e.label + ': ' : ''}${e.dates.map(fmtDay).join(' + ')}`;
 
@@ -1396,7 +1397,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
     check();
     if (!plan || plan.error) return;
     const n = plan.added.length + plan.updated.length + (addNew.checked ? plan.notMembers.filter(p => p.email).length : 0);
-    if (!await ask(`Bring in ${compLabel(comp())} availability for ${n} ${n === 1 ? 'person' : 'people'}? Their answers for the dates in the sheet are replaced.`, { ok: 'Import' })) return;
+    if (!await ask(`Bring in ${compLabel(comp())} availability for ${n} ${n === 1 ? 'person' : 'people'}? Their answers for the dates in the sheet are replaced.`, { ok: `Import ${compLabel(comp())}` })) return;
     checkBtn.disabled = true;
     try {
       importBtn.textContent = `Importing… 0 of ${plan.people.length}`;
