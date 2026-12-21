@@ -745,8 +745,7 @@ export async function viewBoard(ctx, rid) {
   function openEditGames() {
     const list = visible().filter(g => g.days && g.days.length).sort((a, b) => compareGrades(a.grade, b.grade) || a.days[0].date.localeCompare(b.days[0].date));
     if (!list.length) { toast('No games on this board to edit', 'err'); return; }
-    const nameOfP = pid => { const u = B.umpires.find(x => x.pid === pid) || umpires.find(x => x.pid === pid); return u ? fullName(u) : 'Someone'; };
-    const onIt = g => [...new Set(Object.values(g.alloc || {}).flatMap(arr => (arr || []).filter(Boolean).map(a => a.p)))].map(nameOfP);
+    const onIt = g => [...new Set(Object.values(g.alloc || {}).flatMap(arr => (arr || []).filter(Boolean).map(a => a.n || 'Someone')))];
     const orig = g => ({ dates: g.days.map(d => d.date), time: g.days[0].time || '', home: g.home.name, away: g.away.name, ground: g.ground || '' });
     const now = new Map(list.map(g => [g.id, orig(g)]));
     const gone = new Set();
