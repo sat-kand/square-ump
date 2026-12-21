@@ -120,6 +120,17 @@ export function fixtureList(round, games) {
 }
 
 // Save a freshly fetched set of games into a round, keeping allocations. Returns a summary.
+// A round's dates, counts and the umpires' game list after games in it were changed one by one (the officer's own edits).
+export async function recountRound(store, rid) {
+  const round = store.getRound ? await store.getRound(rid) : null;
+  if (!round) return;
+  const all = await store.listGames(rid);
+  const dates = datesOf(all.filter(g => !g.removed));
+  const patch = { id: rid, dates, start: dates[0] || round.start, end: dates[dates.length - 1] || round.end, ...summarise(all), changedAt: changedStamp(round, all.filter(g => !g.removed)) };
+  await store.saveRound(patch);
+  if (store.saveFixtureList) await store.saveFixtureList(rid, fixtureList({ ...round, ...patch }, all));
+}
+
 export async function applyFresh(store, round, fresh, settings) {
   const old = await store.listGames(round.id);
   const res = mergeFixtures(old, fresh, defaultSlotsFn(settings));
@@ -226,7 +237,7 @@ export async function ensureGroups(store, games, comps = [], added = null) {
 // with their own dates before PlayHQ had it, which joins the first PlayHQ season other than the one before it.
 export function seasonRecord(stored, season) {
   if (!stored) return { ...season };
-  const keep = { added: stored.added, kept: stored.kept };
+  const keep = { added: stored.added, kept: stored.kept, ...(stored.uploaded ? { uploaded: stored.uploaded } : {}) };
   if (stored.id === season.id) return { ...season, ...keep };
   if (stored.playhqId === season.id) return { ...season, id: stored.id, playhqId: season.id, ...keep };
   if (stored.manual && !stored.playhqId) {

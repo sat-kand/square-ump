@@ -1,4 +1,4 @@
-// Fixtures an association brings in itself: PlayHQ's fixture report uploaded on Allocate, and games added by hand.
+// Fixtures an association brings in itself: PlayHQ's fixture report uploaded on Allocate, and games added manually.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gamesFromReport, fixtureSource, syncsFromPlayhq, playhqOn, mergeFixtures } from '../js/fixtures.js';
@@ -106,17 +106,26 @@ test('an upload: new, changed, missing, replaced and played games, counting upco
   assert.ok(plan.games.every(g => !('roundId' in g)));
   const flag = planUpload(report, existing, today, { keepMissing: false });
   assert.ok(!flag.games.some(g => g.id === ID(50)));                                 // left out, so it is flagged
-  assert.ok(flag.games.some(g => g.id === 'hand-2'));                               // games added by hand never are
+  assert.ok(flag.games.some(g => g.id === 'hand-2'));                               // games added manually never are
 });
 
-test('a game replacing one added by hand brings its umpires when it is merged in', () => {
+test('a game taken off the board earlier and in the file again is new: it goes back on the board', () => {
+  const report = gamesFromReport(REPORT);
+  const [, cv] = report.games;
+  const plan = planUpload(report, [{ ...cv, roundId: 'senior-2027-01-04', removed: true, slots: 1, alloc: {} }], '2026-12-18');
+  assert.ok(plan.added.some(g => g.id === cv.id));
+  assert.equal(plan.changed.length, 0);
+  assert.ok(!plan.games.find(g => g.id === cv.id).removed);
+});
+
+test('a game replacing one added manually brings its umpires when it is merged in', () => {
   const r = mergeFixtures([], [{ id: 'x', slots: 1, alloc: { d: [{ p: '1' }] }, days: [] }], () => 0);
   assert.deepEqual(r.games[0].alloc, { d: [{ p: '1' }] });
   assert.equal(r.games[0].slots, 1);
   assert.equal(mergeFixtures([], [{ id: 'y', days: [] }], () => 2).games[0].slots, 2);
 });
 
-test('games added by hand: several grades, each with its own details', () => {
+test('games added manually: several grades, each with its own details', () => {
   const games = gamesFromSections([
     { group: 'senior', grade: 'Senior B01', round: 'Round 8', twoDay: true, day1: '2027-01-02', day2: '2027-01-09', time: '12:30',
       games: [{ home: 'Cedar Vale', away: 'Wattle Park', ground: 'Cedar Vale Reserve' }, { home: 'Redgum', away: 'Stonebridge', ground: '' }] },
@@ -144,7 +153,7 @@ test("the season's stored games are read by round id, as the real store reads th
   assert.deepEqual(got.map(g => [g.id, g.roundId]), [['g1', 'senior-2026-12-19'], ['g2', 'senior-2026-12-19'], ['g3', 'junior-2026-12-19']]);
 });
 
-test('a game added by hand with another grade or round name meets the file’s copy once the officer accepts the file’s names', () => {
+test('a game added manually with another grade or round name meets the file’s copy once the officer accepts the file’s names', () => {
   const report = gamesFromReport(REPORT);
   const hand = (grade, round) => ({ ...gamesFromSections([{ group: 'senior', grade, round, twoDay: false, day1: '2027-01-09', day2: '', time: '13:30', games: [{ home: 'Cedar Vale', away: 'Wattle Park', ground: '' }] }], {})[0], id: 'hand-1', roundId: 'r1' });
   const mine = hand('Senior B-01', 'R8');

@@ -403,6 +403,11 @@ test('nothing is built in: no group is guessed from words like Junior or U24', a
   setGroups({ name: 'Sydney Shires Competition', groups: [{ key: 'shires', name: 'Shires' }, { key: 'frank-gray', name: 'Frank Gray' }] });
   assert.equal(guessGroup("Frank Gray Shield (U24's)"), 'frank-gray');
   assert.equal(guessGroup('Sydney Shires Competition'), 'shires');
+  // a word and its plural are the same word: "Junior" is the Juniors group; no shared word, no group
+  setGroups({ name: 'Parramatta District Cricket Association', groups: [{ key: 'seniors', name: 'Seniors' }, { key: 'juniors', name: 'Juniors' }, { key: 'x', name: 'bew' }] });
+  assert.equal(guessGroup('PDCA Junior Competition'), 'juniors');
+  assert.equal(guessGroup('PDCA Senior Competition'), 'seniors');
+  assert.equal(guessGroup('PDCA Sunday T20'), null);
   usePdcaGroups();
 });
 

@@ -255,3 +255,28 @@ test('a board opened again with nothing new saves nothing (a choice still waitin
   await applyPlayerUmpires(s, { today: TODAY });
   assert.equal(saves, 0);
 });
+
+import { resolvePick } from '../js/player-umpire.js';
+import { matchScore } from '../js/pu-games.js';
+
+test('a game a player umpire added: on a board once the officer\'s app has put it there, or mapped to another game', () => {
+  const added = { gameId: 'pu-1', comp: 'senior', grade: 'Senior B2', label: 'Westfield CC v Brookvale CC', dates: ['2026-11-21'],
+    custom: { grade: 'Senior B2', home: 'Westfield CC', away: 'Brookvale CC', ground: 'Pine Oval', matchType: 'One Day', days: [{ day: 1, date: '2026-11-21', time: '13:00' }] } };
+  const avail = { picks: [added] };
+  assert.deepEqual(wantedKeys(avail, TODAY), [], 'not on a board yet');
+  assert.deepEqual(wantedKeys(avail, TODAY, { puGames: { 'pu-1': 'r1' } }), [pickKey('r1', 'pu-1', '2026-11-21')]);
+  assert.deepEqual(wantedKeys(avail, TODAY, { puGames: { 'pu-1': 'r1' }, puMap: { 'pu-1': { gameId: 'g9', roundId: 'r1' } } }), [pickKey('r1', 'g9', '2026-11-21')], 'mapped to a game on the board');
+  assert.equal(resolvePick({ ...added, roundId: 'r2' }, { puGames: { 'pu-1': 'r1' } }).roundId, 'r2', 'a choice that knows its round keeps it');
+  const umpires = [{ pid: 'p1', email: 'sk@x.test' }];
+  const { claimOf } = claimsFrom([{ email: 'sk@x.test', picks: [added] }], umpires, true, { puMap: { 'pu-1': { gameId: 'g9', roundId: 'r1' } } });
+  assert.equal(claimOf('p1', '2026-11-21', 'senior'), 'g9');
+});
+
+test('the likely match for a game a player umpire added comes first', () => {
+  const added = { grade: 'Senior B2', home: { name: 'Westfield CC' }, away: { name: 'Brookvale CC' } };
+  const same = { grade: 'Senior B2', home: { name: 'Westfield' }, away: { name: 'Brookvale' } };
+  const other = { grade: 'Senior B2', home: { name: 'Northgate CC' }, away: { name: 'Lakeside CC' } };
+  assert.ok(matchScore(added, same) > matchScore(added, other));
+  assert.ok(matchScore(added, same) > 4, 'enough to be called a likely match');
+  assert.equal(matchScore(added, other), 4, 'the same grade alone is not');
+});

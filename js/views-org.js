@@ -396,7 +396,7 @@ export async function viewOrgSettings(ctx, section) {
           if (season) await store.saveSeason({ ...season, updatedAt: '1970-01-01T00:00:00.000Z' });
           toast('Saved, but the dates could not be updated now. They will be next time Allocate opens.', 'warn');
         } finally { status.remove(); }
-      } else if (store.playhq && store.mode !== 'demo') {         // fixtures uploaded or added by hand: regrouped from what is stored
+      } else if (store.playhq && store.mode !== 'demo') {         // fixtures uploaded or added manually: regrouped from what is stored
         saveBtn.textContent = 'Updating…';
         try { await regroupStored(store, todayLocal()); toast('Availability dates and Allocate are up to date.', 'ok'); }
         catch (err) { console.error(err); toast('Saved, but Allocate could not be regrouped just now. Save again to retry.', 'warn'); }

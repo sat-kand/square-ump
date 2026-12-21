@@ -4,7 +4,7 @@
 import { h, toast, setChildren, busy, popup, ask, todayLocal } from './ui.js';
 import { gamesFromReport, fixtureSource } from './fixtures.js';
 import { planUpload, saveUpload, uploadSeason, seasonGames, gamesFromSections, saveHandGames, seasonIdOf, nameKey } from './own-fixtures.js';
-import { COMPS, fmtDay, groupKeyOf, suggestGroupName } from './logic.js';
+import { COMPS, fmtDay, groupKeyOf, suggestGroupName, guessGroup } from './logic.js';
 import { seasonIsOver } from './added-dates.js';
 
 const narrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
@@ -32,7 +32,7 @@ export const FX_ICONS = {
 
 // Shown in the Settings list beside "Fixtures".
 export function fixturesSummary(org) {
-  if (fixtureSource(org) === 'manual') return 'Upload or add by hand';
+  if (fixtureSource(org) === 'manual') return 'Upload or add manually';
   return org.playhqLinked ? 'PlayHQ · connected' : 'PlayHQ · not connected';
 }
 
@@ -49,7 +49,7 @@ export async function fixturesSection(ctx, { redraw }) {
   const setSource = async (next, quiet = false) => {
     await store.saveOrg({ fixtureSource: next, updatedAt: new Date().toISOString() });
     await ctx.refreshUser();
-    if (!quiet) toast(next === 'manual' ? 'Fixtures now come in by upload or by hand' : 'Fixtures now come from PlayHQ', 'ok');
+    if (!quiet) toast(next === 'manual' ? 'Fixtures are now uploaded or added manually' : 'Fixtures now come from PlayHQ', 'ok');
   };
   // After connecting, the next visit to Allocate fetches everything from PlayHQ at once.
   const fetchSoon = async () => {
@@ -61,7 +61,7 @@ export async function fixturesSection(ctx, { redraw }) {
     const input = h('input', { type: 'radio', name: 'fx-source', value: key, checked: ui.pick === key });
     input.onchange = busy(input, async () => {
       ui.pick = key; ui.editing = false;
-      // Upload or by hand takes effect at once; PlayHQ only once it is connected.
+      // Upload or add manually takes effect at once; PlayHQ only once it is connected.
       if (key === 'manual' && fixtureSource(store.org) !== 'manual') await setSource('manual');
       if (key === 'playhq' && status.linked && fixtureSource(store.org) !== 'playhq') { await setSource('playhq'); await fetchSoon(); }
       draw();
@@ -143,7 +143,7 @@ export async function fixturesSection(ctx, { redraw }) {
         status.error && h('p', { class: 'notice warn' }, `Couldn’t check the PlayHQ connection just now (${status.error}).`),
         h('div', { class: 'fx-opts', role: 'radiogroup', 'aria-label': 'Where fixtures come from' },
           option('playhq', 'Sync from PlayHQ', 'Games come in and stay up to date by themselves. Needs your association’s own PlayHQ API key.'),
-          option('manual', 'Upload or add by hand', 'Upload PlayHQ’s fixture report, or type games in. Nothing to connect.')),
+          option('manual', 'Upload or add manually', 'Upload PlayHQ’s fixture report, or type games in. Nothing to connect.')),
         playhq && status.linked && !ui.editing && connected(),
         playhq && status.linked && ui.editing && connectForm(true),
         playhq && !status.linked && connectForm(false),
@@ -168,10 +168,10 @@ export async function fixturesSection(ctx, { redraw }) {
 // Upload fixtures
 // ======================================================================================================
 
-export function openUploadFixtures({ store, onSaved }) {
+export function openUploadFixtures({ store, onSaved, by = '' }) {
   const today = todayLocal();
   const body = h('div', { class: 'fx-up' });
-  const state = { report: null, file: '', plan: null, season: null, existing: [], keepMissing: true, skipNames: new Set(), compGroups: {}, newNames: {}, all: false };
+  const state = { report: null, file: '', plan: null, season: null, existing: [], keepMissing: true, skipNames: new Set(), compGroups: {}, newNames: {}, all: false, err: null };
   const p = popup('fx-pop', 'Upload fixtures', body);
 
   const fileIn = h('input', { type: 'file', accept: '.csv,text/csv', class: 'sr-only', 'aria-label': 'Choose PlayHQ’s fixture report' });
@@ -185,30 +185,36 @@ export function openUploadFixtures({ store, onSaved }) {
       h('strong', { role: 'status' }, `Reading ${name}…`),
       h('span', { class: 'muted small' }, 'Checking it against your games'), fileIn);
   };
-  const failRead = msg => { drawPick(); toast(msg, 'err'); };
+  // Why a file can't be used stays in the pop-up, above the drop area, until another file is chosen.
+  const failRead = err => { state.err = err; drawPick(); body.querySelector('.fx-err')?.scrollIntoView({ block: 'nearest' }); };
   const read = async file => {
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { toast('That file is too big for a fixture report', 'err'); return; }
-    reading(file.name);
+    const name = file.name || 'This file';
+    if (!/\.csv$/i.test(name) && !/csv/i.test(file.type || '')) { failRead({ file: name, kind: 'notcsv' }); return; }
+    if (file.size > 5 * 1024 * 1024) { failRead({ file: name, kind: 'big' }); return; }
+    state.err = null;
+    reading(name);
     await new Promise(r => requestAnimationFrame(() => setTimeout(r)));     // let it show before the work starts
     let report;
-    try { report = gamesFromReport(await file.text()); } catch (e) { failRead(e.message); return; }
-    if (!report.games.length) { failRead('That report has no games in it'); return; }
+    try { report = gamesFromReport(await file.text()); } catch (e) { failRead(e.columns ? { file: name, kind: 'columns', ...e.columns } : { file: name, kind: 'other', text: e.message }); return; }
+    if (!report.games.length) { failRead({ file: name, kind: 'nogames' }); return; }
     let stored;
     try {
       stored = store.getSeason ? await store.getSeason().catch(() => null) : null;
       state.season = uploadSeason(stored, report.season);
       state.existing = state.season.same ? await seasonGames(store, state.season.id) : [];
-    } catch (e) { failRead('Couldn’t check it against your games. Try again.'); return; }
+    } catch (e) { failRead({ file: name, kind: 'other', text: 'Couldn’t check it against your games. Try again.' }); return; }
     state.report = report; state.file = file.name;
     const org = store.org || {};
-    // Each competition goes in the group most of its grades are in now, else the group its name suggests.
+    // Each competition goes in the group most of its grades are in now, else the group whose name matches its own words
+    // (Juniors for "PDCA Junior Competition"), else a new group named from those words.
     state.compGroups = {}; state.newNames = {};
     for (const c of report.comps) {
       const grades = [...new Set(report.games.filter(g => g.comp === c.name).map(g => g.grade))];
       const now = grades.map(gr => (org.gradeGroups || {})[gr]).filter(k => COMPS.some(x => x.key === k));
       const top = now.sort((a, b) => now.filter(x => x === b).length - now.filter(x => x === a).length)[0];
-      state.compGroups[c.name] = top || guessGroupKey(c.name);
+      state.compGroups[c.name] = top || guessGroup(c.name) || (COMPS.length ? NEW : (COMPS[0] || {}).key);
+      if (state.compGroups[c.name] === NEW) state.newNames[c.name] = suggestGroupName(c.name, org.name || '');
     }
     plan();
     drawCheck();
@@ -216,26 +222,58 @@ export function openUploadFixtures({ store, onSaved }) {
   fileIn.onchange = () => read(fileIn.files[0]).finally(() => { fileIn.value = ''; });
   const plan = () => { state.plan = planUpload(state.report, state.existing, today, { keepMissing: state.keepMissing, skipNames: state.skipNames }); };
 
+  // The reason a file can't be used: which file, what is wrong, and what to do next.
+  function errorBox(err) {
+    const mark = ok => h('span', { class: 'fx-err-mark ' + (ok ? 'ok' : 'no'), 'aria-hidden': 'true' }, ok ? '✓' : '✕');
+    const parts = {
+      columns: () => [`${err.file} Isn’t the Advanced Fixture Report`,
+        h('p', {}, `Square Ump needs these ${err.found.length + err.missing.length} columns. ${err.missing.length} ${err.missing.length === 1 ? 'is' : 'are'} missing:`),
+        h('ul', { class: 'fx-err-cols' },
+          ...err.found.map(n => h('li', { class: 'ok' }, mark(true), n)),
+          ...err.missing.map(m => h('li', { class: 'no' }, mark(false), h('span', {}, h('b', {}, m.name), ' is missing',
+            m.near && h('small', {}, 'Your file has ', h('b', {}, m.near), ' instead, so it comes from a different PlayHQ report.'))))),
+        h('p', {}, 'Download the Advanced fixture report with the steps above, then choose it here.')],
+      nogames: () => [`${err.file} Has No Games`,
+        h('p', {}, 'It has the right columns, but every row is a bye or has no teams.'),
+        h('p', {}, 'Check you chose ', h('b', {}, 'All Competitions'), ' and ', h('b', {}, 'All Grades'), ' before generating the report.')],
+      notcsv: () => [`${err.file} Isn’t a CSV File`,
+        h('p', {}, 'Under ', h('b', {}, 'Generated Reports'), ' in PlayHQ, download the report as ', h('b', {}, 'CSV'), ', then choose it here.')],
+      big: () => [`${err.file} Is Too Big for a Fixture Report`,
+        h('p', {}, 'Check it’s the Advanced fixture report, downloaded as CSV, then choose it here.')],
+      other: () => [`Couldn’t Use ${err.file}`, h('p', {}, err.text)],
+    };
+    const [title, ...rest] = (parts[err.kind] || parts.other)();
+    return h('div', { class: 'fx-err', role: 'alert' }, h('h3', {}, h('span', { class: 'fx-err-icon', 'aria-hidden': 'true' }, '!'), title), ...rest);
+  }
+
   function drawPick() {
-    const drop = h('div', { class: 'fx-drop' },
-      h('span', { class: 'fx-drop-icon' }, FX_ICONS.upload()),
-      !narrow() && h('strong', {}, 'Drop the CSV here'),
-      !narrow() && h('span', { class: 'muted small' }, 'or'),
-      h('button', { type: 'button', class: 'btn', onclick: () => fileIn.click() }, 'Choose file'),
-      h('span', { class: 'muted small' }, 'PlayHQ Advanced Fixture Report (.csv)'),
-      fileIn);
+    const err = state.err;
+    // After a file that can't be used, the drop area is one line, so the reason and the next step both fit.
+    const drop = err
+      ? h('div', { class: 'fx-drop fx-drop-slim' },
+        !narrow() && h('span', { class: 'muted' }, 'Drop another CSV here, or'),
+        h('button', { type: 'button', class: 'btn', onclick: () => fileIn.click() }, 'Choose another file'),
+        fileIn)
+      : h('div', { class: 'fx-drop' },
+        h('span', { class: 'fx-drop-icon' }, FX_ICONS.upload()),
+        !narrow() && h('strong', {}, 'Drop the CSV here'),
+        !narrow() && h('span', { class: 'muted small' }, 'or'),
+        h('button', { type: 'button', class: 'btn', onclick: () => fileIn.click() }, 'Choose file'),
+        h('span', { class: 'muted small' }, 'PlayHQ Advanced Fixture Report (.csv)'),
+        fileIn);
     drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
     drop.addEventListener('dragleave', () => drop.classList.remove('over'));
     drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); read(e.dataTransfer.files[0]); });
     setChildren(body,
       h('p', {}, 'Bring in your games from PlayHQ.'),
-      h('div', { class: 'fx-steps' }, h('strong', {}, 'Get the File From PlayHQ'),
+      h('div', { class: 'fx-steps' }, h('strong', {}, 'Get the File From your competition’s PlayHQ admin'),
         h('ol', {},
-          h('li', {}, 'Open ', h('b', {}, 'Reports'), ' › ', h('b', {}, 'Competitions'), ' › ', h('b', {}, 'Advanced fixture report'), '.'),
+          h('li', {}, 'Open ', h('b', {}, 'Reports'), ' › ', h('b', {}, 'Legacy Reports'), ' › ', h('b', {}, 'Competitions'), ' › ', h('b', {}, 'Advanced fixture report'), '.'),
           h('li', {}, 'Choose the season, ', h('b', {}, 'All Competitions'), ' and ', h('b', {}, 'All Grades'), ', then generate it.'),
           h('li', {}, 'Under ', h('b', {}, 'Generated Reports'), ', download the CSV.'))),
+      err && errorBox(err),
       drop,
-      h('p', { class: 'muted small' }, 'Upload again whenever PlayHQ changes the fixtures. Games you added by hand are kept.'),
+      h('p', { class: 'muted small' }, 'Upload again whenever PlayHQ changes the fixtures. Games added manually are kept.'),
       h('div', { class: 'fx-foot' }, h('span'), h('button', { type: 'button', class: 'btn', onclick: () => p.close() }, 'Cancel')));
   }
 
@@ -287,7 +325,7 @@ export function openUploadFixtures({ store, onSaved }) {
     const gameLine = g => `${g.home.name} v ${g.away.name} (${g.grade}, ${g.roundName}, ${fmtDay(g.days[0].date)})`;
     const rows = [
       ...pl.changed.map(c => row('chg', `Changed · ${c.game.grade} · ${c.game.roundName}`, `${c.game.home.name} v ${c.game.away.name}: ${c.notes.join('; ')}`)),
-      ...pl.replaced.map(r => row('rep', `Replaces a game added by hand · ${r.game.grade}`, `${gameLine(r.game)}. PlayHQ’s copy takes its place and keeps its umpires.`)),
+      ...pl.replaced.map(r => row('rep', `Replaces a game added manually · ${r.game.grade}`, `${gameLine(r.game)}. PlayHQ’s copy takes its place and keeps its umpires.`)),
       ...pl.added.map(g => row('new', `New · ${g.grade} · ${g.roundName}`, `${g.home.name} v ${g.away.name}, ${fmtDay(g.days[0].date)}`)),
       ...pl.errors.map(e => row('err', 'Skipped', e)),
     ];
@@ -296,7 +334,7 @@ export function openUploadFixtures({ store, onSaved }) {
       h('strong', {}, `Not in this file · ${plural(pl.missing.length, 'game')}`),
       h('span', {}, `${gameLine(pl.missing[0])}${pl.missing.length > 1 ? ` and ${plural(pl.missing.length - 1, 'more', 'more')}` : ''}. A club’s report only has that club’s games, so these may still be on.`),
       h('div', { class: 'fx-radios', role: 'radiogroup', 'aria-label': 'Games not in this file' },
-        [[true, 'Leave them as they are'], [false, 'Flag them as no longer in the fixture']].map(([v, t]) =>
+        [[true, 'Leave them as they are'], [false, 'Remove them']].map(([v, t]) =>
           h('label', {}, h('input', { type: 'radio', name: 'fx-miss', checked: state.keepMissing === v, onchange: () => { state.keepMissing = v; plan(); drawCheck(); } }), t))));
     // Nothing to save when no game is new or changed and no competition is going into a different group.
     const gg = (store.org && store.org.gradeGroups) || {};
@@ -308,7 +346,7 @@ export function openUploadFixtures({ store, onSaved }) {
     save.onclick = busy(save, async () => {
       const made = groups.length ? newGroupsFor(comps) : { compGroups: null, newGroups: [] };
       if (!made) return;
-      await saveUpload(store, state.plan, { season: state.season, compGroups: made.compGroups, newGroups: made.newGroups, today });
+      await saveUpload(store, state.plan, { season: state.season, compGroups: made.compGroups, newGroups: made.newGroups, today, by });
       p.close();
       const n = pl.added.length + pl.replaced.length;
       toast(n || pl.changed.length ? `Fixtures saved: ${plural(n, 'new game')}${pl.changed.length ? `, ${pl.changed.length} changed` : ''}` : 'Fixtures saved', 'ok');
@@ -323,7 +361,7 @@ export function openUploadFixtures({ store, onSaved }) {
         pl.changed.length > 0 && tile(pl.changed.length, 'Changed', 'chg'), pl.missing.length > 0 && tile(pl.missing.length, 'Upcoming Games Not in This File', 'miss')),
       pl.nameMatches.length > 0 && h('section', { class: 'fx-sec' },
         h('h3', {}, 'Match Names'),
-        h('p', { class: 'muted small' }, 'Games you added by hand use grade names this file doesn’t. Match them so they join the file’s games instead of sitting beside them.'),
+        h('p', { class: 'muted small' }, 'Games added manually use grade names this file doesn’t. Match them so they join the file’s games instead of sitting beside them.'),
         h('div', { class: 'fx-names' }, pl.nameMatches.map(m => {
           const key = nameKey('g', m.from);
           const pick = h('select', { 'aria-label': `Grade ${m.from}`, onchange: e => {
@@ -347,13 +385,6 @@ export function openUploadFixtures({ store, onSaved }) {
   }
   drawPick();
   return p;
-}
-
-// The group a competition's name suggests among the association's groups (Senior in "PDCA Senior Competition").
-function guessGroupKey(name) {
-  const n = String(name || '').toLowerCase();
-  const hit = COMPS.find(c => n.includes(String(c.label || '').toLowerCase()));
-  return (hit || COMPS[0] || {}).key;
 }
 
 // ======================================================================================================
@@ -564,7 +595,7 @@ export async function openAddGames({ store, onSaved, group = null }) {
     await saveHandGames(store, games, secs, { season, today });
     p.close();
     toast(`${plural(games.length, 'game')} added`, 'ok');
-    if (onSaved) await onSaved();
+    if (onSaved) await onSaved(games);                 // the games just added, so a board can show the ones in its week
   });
   draw();
   return p;

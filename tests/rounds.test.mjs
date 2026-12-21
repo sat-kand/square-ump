@@ -1,7 +1,7 @@
 import test from 'node:test';
 import './pdca-groups.mjs';
 import assert from 'node:assert/strict';
-import { roundWindows, roundSets, visibleRounds, nextRoundWindow, majorityRound, currentRound, needsSync, pullNeedsSync, PULL_GAP_MS, saveSeasonAndRounds, applyFresh, defaultSlotsFn, STALE_MS, SCHEMA } from '../js/rounds.js';
+import { roundWindows, roundSets, visibleRounds, nextRoundWindow, majorityRound, currentRound, needsSync, pullNeedsSync, PULL_GAP_MS, saveSeasonAndRounds, applyFresh, defaultSlotsFn, STALE_MS, SCHEMA, seasonRecord } from '../js/rounds.js';
 import { summarise, isPicked } from '../js/logic.js';
 
 const SEN = 'PDCA Senior Competition', JUN = 'PDCA Junior Competition', T20 = 'PDCA T20 Competition';
@@ -413,4 +413,10 @@ test('a pull to refresh on Allocate fetches only if the last fetch was at least 
   assert.equal(pullNeedsSync(at(3600e3), now), true);
   assert.equal(pullNeedsSync(null, now), true, 'no season yet');
   assert.equal(pullNeedsSync({}, now), true, 'never fetched');
+});
+
+test('the last fixture upload (when and by whom) stays with the season when games are added or fixtures saved again', () => {
+  const stored = { id: 'own-1', name: 'Summer 2026/27', manual: true, uploaded: { at: '2026-12-21T08:00:00.000Z', by: 'Oxle Techh' } };
+  assert.deepEqual(seasonRecord(stored, { id: 'own-1', name: 'Summer 2026/27' }).uploaded, stored.uploaded);
+  assert.equal(seasonRecord({ id: 'own-1', name: 'S' }, { id: 'own-1', name: 'S' }).uploaded, undefined, 'never uploaded: nothing to say');
 });

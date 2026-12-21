@@ -7,6 +7,7 @@ import { h, toast, setChildren, busy, popup, todayLocal } from './ui.js';
 import { COMPS, fmtDay, mergeAdded, playhqEntries, firstGroup, groupKeyOf, restamp, stampDates } from './logic.js';
 import { applyOrg } from './org-setup.js';
 import { SCHEMA } from './rounds.js';
+import { syncsFromPlayhq } from './fixtures.js';
 
 const iso = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 const monthName = (y, m) => new Date(Date.UTC(y, m, 1)).toLocaleDateString('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -46,7 +47,7 @@ function calendar(ui, { have = new Set(), sel, today, toggle, redraw }) {
         Array.from({ length: lead }, () => h('span', {})),
         Array.from({ length: days }, (_, i) => {
           const d = iso(y, m, i + 1), fixed = have.has(d), on = sel.has(d), past = d < today;
-          const label = `${fmtDay(d)}${fixed ? ', from PlayHQ' : on ? ', added' : ''}`;
+          const label = `${fmtDay(d)}${fixed ? ', ' + (ui.from || 'From Uploaded Fixtures').toLowerCase() : on ? ', added' : ''}`;
           return h('button', { type: 'button', class: 'cal-day' + (fixed ? ' phq' : on ? ' on' : ''), 'data-date': d, 'aria-pressed': String(fixed || on), 'aria-label': label, title: label,
             disabled: fixed || past ? '' : null, onclick: () => toggle(d) }, String(i + 1));
         })));
@@ -68,6 +69,8 @@ export function openAddDates({ store, season, comp = null, onSaved }) {
   const work = Object.fromEntries(groups.map(g => [g.key, new Set((season && season.added && season.added[g.key]) || [])]));
   const before = JSON.stringify(Object.fromEntries(groups.map(g => [g.key, [...work[g.key]].sort()])));
   const ui = { comp: groups.some(g => g.key === comp) ? comp : (groups[0] ? groups[0].key : null), naming: !groups.length };
+  // Where the fixed dates came from: PlayHQ only when the association really syncs from it, otherwise its uploaded fixtures.
+  ui.from = syncsFromPlayhq(store) ? 'From PlayHQ' : 'From Uploaded Fixtures';
   // Open on the month of the first upcoming date that matters, else this month.
   const first = (ui.comp ? [...work[ui.comp], ...phq(ui.comp)] : []).filter(d => d >= today).sort()[0] || today;
   ui.y = Number(first.slice(0, 4)); ui.m = Number(first.slice(5, 7)) - 1;
@@ -111,7 +114,7 @@ export function openAddDates({ store, season, comp = null, onSaved }) {
         h('label', { class: 'field add-season' }, h('span', {}, 'New Group Name'), groupIn),
         h('button', { type: 'button', class: 'btn', onclick: makeGroup }, 'Add group')),
       !ui.naming && h('div', { class: 'cal-tools' },
-        ui.comp && phq(ui.comp).size > 0 && h('span', { class: 'cal-key muted small' }, h('span', { class: 'cal-swatch phq', 'aria-hidden': 'true' }), 'From PlayHQ', h('span', { class: 'cal-swatch on', 'aria-hidden': 'true' }), 'Added')),
+        ui.comp && phq(ui.comp).size > 0 && h('span', { class: 'cal-key muted small' }, h('span', { class: 'cal-swatch phq', 'aria-hidden': 'true' }), ui.from, h('span', { class: 'cal-swatch on', 'aria-hidden': 'true' }), 'Added')),
       ui.naming ? null : calendar(ui, { have: ui.comp ? phq(ui.comp) : new Set(), sel: ui.comp ? work[ui.comp] : new Set(), today, toggle, redraw: draw }));
   }
 
