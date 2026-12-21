@@ -20,7 +20,7 @@ export function memberTypesCard(ctx) {
 
   function draw() {
     const tag = (t, isDefault) => {
-      const b = h('button', { type: 'button', class: 'type-tag' + (isDefault ? ' is-default' : ''), 'aria-label': `Edit ${t.name}${isDefault ? ' (default)' : ''}` }, t.name, isDefault && h('small', {}, 'Default'), pen());
+      const b = h('button', { type: 'button', class: 'type-tag', 'aria-label': `Edit ${t.name}${isDefault ? ' (default)' : ''}` }, t.name, isDefault && h('small', {}, 'Default'), pen());
       b.onclick = busy(b, () => edit(t, isDefault));
       return b;
     };
