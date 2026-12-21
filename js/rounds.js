@@ -120,6 +120,17 @@ export function fixtureList(round, games) {
 }
 
 // Save a freshly fetched set of games into a round, keeping allocations. Returns a summary.
+// A round's dates, counts and the umpires' game list after games in it were changed one by one (the officer's own edits).
+export async function recountRound(store, rid) {
+  const round = store.getRound ? await store.getRound(rid) : null;
+  if (!round) return;
+  const all = await store.listGames(rid);
+  const dates = datesOf(all.filter(g => !g.removed));
+  const patch = { id: rid, dates, start: dates[0] || round.start, end: dates[dates.length - 1] || round.end, ...summarise(all), changedAt: changedStamp(round, all.filter(g => !g.removed)) };
+  await store.saveRound(patch);
+  if (store.saveFixtureList) await store.saveFixtureList(rid, fixtureList({ ...round, ...patch }, all));
+}
+
 export async function applyFresh(store, round, fresh, settings) {
   const old = await store.listGames(round.id);
   const res = mergeFixtures(old, fresh, defaultSlotsFn(settings));

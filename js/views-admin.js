@@ -13,6 +13,7 @@ import { can, isFullAdmin } from './perms.js';
 import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
 import { applyPlayerUmpires, claimsFrom, playerUmpireAllowed } from './player-umpire.js';
 import { mapAddedGame, editAddedGame, matchScore } from './pu-games.js';
+import { saveGameEdits } from './game-edits.js';
 const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.playerUmpire && store.org.playerUmpire.enabled);
 import { membershipTypes, feeFor, money } from './views-org.js';
 import { membershipLink } from './views-member.js';
@@ -281,9 +282,11 @@ export async function viewAdminHome(ctx) {
 // Add games and (when fixtures don't come from PlayHQ) Upload fixtures: beside the season on Allocate, and on a group's board.
 // Who is uploading, for "Fixtures uploaded 6 min ago by …".
 const whoOf = S => (S && ((S.umpire && S.umpire.name) || (S.user && ((S.user.user_metadata && S.user.user_metadata.name) || S.user.email)))) || '';
-function fixtureBar(store, after, group = null, by = '') {
+function fixtureBar(store, after, group = null, by = '', onEdit = null) {
   return h('span', { class: 'fx-bar' },
     h('button', { type: 'button', class: 'su-btn su-btn-secondary su-btn-sm', onclick: () => openAddGames({ store, onSaved: after, group }) }, FX_ICONS.plus(), 'Add games'),
+    // On a board, one button to change or remove its games (PlayHQ's are changed in PlayHQ).
+    onEdit && !syncsFromPlayhq(store) && h('button', { type: 'button', class: 'su-btn su-btn-secondary su-btn-sm', onclick: onEdit }, '✎ Edit games'),
     !syncsFromPlayhq(store) && h('button', { type: 'button', class: 'su-btn su-btn-primary su-btn-sm', onclick: () => openUploadFixtures({ store, onSaved: after, by }) }, FX_ICONS.upload(), 'Upload fixtures'));
 }
 
@@ -738,6 +741,87 @@ export async function viewBoard(ctx, rid) {
     await store.saveSettings({ slotsByGrade });
   }
 
+  // ---- Edit games: change or remove the games on this board, all in one list ----
+  function openEditGames() {
+    const list = visible().filter(g => g.days && g.days.length).sort((a, b) => compareGrades(a.grade, b.grade) || a.days[0].date.localeCompare(b.days[0].date));
+    if (!list.length) { toast('No games on this board to edit', 'err'); return; }
+    const nameOfP = pid => { const u = B.umpires.find(x => x.pid === pid) || umpires.find(x => x.pid === pid); return u ? fullName(u) : 'Someone'; };
+    const onIt = g => [...new Set(Object.values(g.alloc || {}).flatMap(arr => (arr || []).filter(Boolean).map(a => a.p)))].map(nameOfP);
+    const orig = g => ({ dates: g.days.map(d => d.date), time: g.days[0].time || '', home: g.home.name, away: g.away.name, ground: g.ground || '' });
+    const now = new Map(list.map(g => [g.id, orig(g)]));
+    const gone = new Set();
+    const open = new Set();
+    const body = h('div', { class: 'edit-games' });
+    const warn = h('div', { class: 'eg-warn', role: 'status' });
+    const count = h('span', { class: 'muted small' });
+    const changes = () => {
+      let edited = 0;
+      for (const g of list) { if (gone.has(g.id)) continue; if (JSON.stringify(now.get(g.id)) !== JSON.stringify(orig(g))) edited++; }
+      return { edited, removed: gone.size };
+    };
+    const save = h('button', { class: 'btn primary', type: 'button' }, 'Save changes');
+    const refresh = () => {
+      const { edited, removed } = changes(), n = edited + removed;
+      count.textContent = n ? `${n} change${n === 1 ? '' : 's'}: ${[edited && `${edited} game${edited === 1 ? '' : 's'} edited`, removed && `${removed} removed`].filter(Boolean).join(', ')}` : 'No changes yet';
+      save.disabled = !n;
+      const lines = list.filter(g => gone.has(g.id)).map(g => {
+        const who = onIt(g);
+        return who.length ? h('p', {}, h('b', {}, who.join(', ')), ` ${who.length === 1 ? 'is' : 'are'} on ${g.home.name} v ${g.away.name}. Removing it takes ${who.length === 1 ? 'them' : 'them all'} off; once you re-publish, they no longer see it.`)
+          : h('p', {}, `Removing ${g.home.name} v ${g.away.name}: nobody is on it.`);
+      });
+      setChildren(warn, ...lines); warn.hidden = !lines.length;
+    };
+    const field = (g, k, label, type, i = null) => {
+      const cur = now.get(g.id), was = orig(g);
+      const val = i == null ? cur[k] : cur[k][i], before = i == null ? was[k] : was[k][i];
+      const inp = h('input', { type, value: val, 'aria-label': `${label}, ${g.home.name} v ${g.away.name}`, disabled: gone.has(g.id), class: val !== before ? 'eg-ch' : '',
+        oninput: e => { const c = now.get(g.id); if (i == null) c[k] = e.target.value; else c[k] = c[k].map((x, j) => (j === i ? e.target.value : x)); e.target.classList.toggle('eg-ch', e.target.value !== before); refresh(); } });
+      return h('label', { class: 'eg-f eg-' + k }, h('span', {}, label), inp);
+    };
+    const drawEG = () => setChildren(body,
+      h('p', { class: 'muted' }, 'Change a game’s date, start time, teams or ground, or remove it. Umpires on a game stay on it.'),
+      h('div', { class: 'eg-list' }, h('div', { class: 'eg-head', 'aria-hidden': 'true' }, h('span'), h('span', {}, 'Date'), h('span', {}, 'Start'), h('span', {}, 'Home team'), h('span', {}, 'Away team'), h('span', {}, 'Ground'), h('span'), h('span')),
+        list.map(g => {
+          const off = gone.has(g.id), two = g.days.length > 1;
+          const bin = off ? h('button', { class: 'link', type: 'button', onclick: () => { gone.delete(g.id); drawEG(); refresh(); } }, 'Undo')
+            : h('button', { class: 'icon-btn eg-bin', type: 'button', title: 'Remove', 'aria-label': `Remove ${g.home.name} v ${g.away.name}`, onclick: () => { gone.add(g.id); drawEG(); refresh(); } }, FX_ICONS.bin());
+          return h('div', { class: 'eg-row' + (off ? ' off' : '') + (open.has(g.id) ? ' open' : '') },
+            h('button', { class: 'eg-title', type: 'button', onclick: () => { if (open.has(g.id)) open.delete(g.id); else open.add(g.id); drawEG(); } },
+              h('span', { class: 'chip grade' }, gradeShort(g.grade)), ' ', `${g.home.name} v ${g.away.name}`),
+            h('span', { class: 'eg-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
+            h('span', { class: 'eg-dates' }, field(g, 'dates', two ? 'Day 1' : 'Date', 'date', 0), two && field(g, 'dates', 'Day 2', 'date', 1)),
+            field(g, 'time', 'Start', 'time'), field(g, 'home', 'Home team', 'text'), field(g, 'away', 'Away team', 'text'), field(g, 'ground', 'Ground', 'text'),
+            h('span', { class: 'eg-src' }, h('span', { class: 'chip src' }, g.manual ? 'Added manually' : 'Uploaded')),
+            h('span', { class: 'eg-act' }, bin));
+        })),
+      warn,
+      h('div', { class: 'row-end eg-foot' }, count, h('span', { class: 'sp' }), h('button', { class: 'btn', type: 'button', onclick: () => p.close() }, 'Cancel'), save));
+    const p = popup('edit-games-pop', `Edit games · ${B.round.title || ''}`.replace(/ · $/, ''), body);
+    drawEG(); refresh();
+    save.onclick = busy(save, async () => {
+      for (const g of list) {
+        if (gone.has(g.id)) continue;
+        const c = now.get(g.id);
+        if (!c.home.trim() || !c.away.trim() || !c.dates.every(Boolean)) { toast('Every game needs its date and both teams', 'err'); return; }
+        if (c.dates.length > 1 && c.dates[1] <= c.dates[0]) { toast(`${c.home} v ${c.away}: Day 2 comes after Day 1`, 'err'); return; }
+      }
+      const edits = {};
+      for (const g of list) {
+        if (gone.has(g.id)) continue;
+        const c = now.get(g.id), w = orig(g);
+        if (JSON.stringify(c) === JSON.stringify(w)) continue;
+        edits[g.id] = { dates: c.dates, time: c.time, home: c.home.trim(), away: c.away.trim(), ground: c.ground.trim() };
+      }
+      await saveDraft();
+      const season = await store.getSeason();
+      await saveGameEdits(store, { season, edits, removals: [...gone], today: todayLocal() });
+      p.close();
+      const { edited, removed } = changes();
+      toast([edited && `${edited} game${edited === 1 ? '' : 's'} saved`, removed && `${removed} removed`].filter(Boolean).join(', '), 'ok');
+      await reloadFromCloud(); draw();
+    });
+  }
+
   // ---- games a player umpire added themselves ----
   const sourceOf = x => (x.manual ? 'Added manually' : syncsFromPlayhq(store) ? 'PlayHQ' : 'Uploaded');
   const reloadBoard = rid2 => navigate(`/round/${rid2 || rid}`, { replace: true });
@@ -987,7 +1071,7 @@ export async function viewBoard(ctx, rid) {
     return [
       ...roundHead(B.round, rid, '', isFullAdmin(ctx.S)),
       h('div', { class: 'su-toolbar home-head' }, h('span', { class: 'su-toolbar-sub' }, B.round.season && B.round.season.name),
-        fixtureBar(store, async added => { await showAdded(added); await reloadFromCloud(); draw(); }, B.round.comp || (COMPS[0] || {}).key, whoOf(ctx.S))),
+        fixtureBar(store, async added => { await showAdded(added); await reloadFromCloud(); draw(); }, B.round.comp || (COMPS[0] || {}).key, whoOf(ctx.S), openEditGames)),
       h('div', { class: 'board-tools' },
         h('div', { class: 'actions' }, gradesBtn, clearBtn),
         // Two steps, one button at a time: with changes only on this device it is Save for review (other admins can then see them);
