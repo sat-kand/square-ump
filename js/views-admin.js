@@ -810,8 +810,11 @@ export async function viewBoard(ctx, rid) {
     const { edited, removed } = editCounts();
     await saveDraft();
     const season = await store.getSeason();
-    await saveGameEdits(store, { season, edits, removals: [...E.gone], today: todayLocal() });
-    toast([edited && `${edited} game${edited === 1 ? '' : 's'} saved`, removed && `${removed} removed`].filter(Boolean).join(', '), 'ok');
+    const where = await saveGameEdits(store, { season, edits, removals: [...E.gone], today: todayLocal() });
+    // A game whose date now falls in another week goes to that week's board.
+    const moved = Object.entries(where).filter(([, r]) => r !== rid);
+    toast([edited && `${edited} game${edited === 1 ? '' : 's'} saved`, removed && `${removed} removed`,
+      moved.length && (moved.length === 1 ? `1 moved to the ${fmtDay(edits[moved[0][0]].dates[0])} board` : `${moved.length} moved to other weeks’ boards`)].filter(Boolean).join(', '), 'ok');
     stopEdit(false);
     await reloadFromCloud(); draw();
   }
@@ -829,7 +832,6 @@ export async function viewBoard(ctx, rid) {
     return h('div', { class: 'eg-bar', role: 'region', 'aria-label': 'Editing games' },
       h('div', { class: 'eg-bar-top' },
         h('strong', {}, '✎ Editing games'),
-        h('span', { class: 'eg-sub' }, 'Change a game’s teams, ground, date or start, or remove it. Umpires stay on.'),
         h('span', { class: 'eg-acts' }, counts[0], cancel(), saveBtn())),
       warn,
       // On a phone, Cancel and Save changes stay at the bottom of the screen.

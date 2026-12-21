@@ -1063,8 +1063,7 @@ dialog.rep-pop { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem)
 /* Edit games: the board itself in edit mode. A blue bar in place of the board's buttons; each game's details become boxes. */
 .assign-board .eg-bar { background: var(--su-blue, #1638A8); color: #fff; border-radius: var(--su-radius-lg); padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
 .assign-board .eg-bar-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.assign-board .eg-bar-top strong { font-size: 1rem; }
-.assign-board .eg-sub { flex: 1; font-size: var(--su-text-sm); opacity: .88; min-width: 12rem; }
+.assign-board .eg-bar-top strong { font-size: 1rem; flex: 1; }
 .assign-board .eg-acts { display: flex; align-items: center; gap: 8px; }
 .assign-board .eg-count { font-size: var(--su-text-sm); font-weight: 600; background: rgba(255,255,255,.16); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
 .assign-board .eg-bar .btn { background: #fff; color: #0B2A6E; border-color: #fff; }
