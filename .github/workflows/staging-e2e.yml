@@ -9,10 +9,6 @@ on:
     paths-ignore: ['**/*.md']        # a change to the documentation alone runs no tests (each run adds to Supabase's log usage)
   workflow_dispatch:
 
-concurrency:
-  group: staging-e2e
-  cancel-in-progress: true
-
 env:
   STAGING_URL: https://staging.squareump.com.au
 
@@ -28,6 +24,12 @@ jobs:
 
   e2e:
     needs: unit
+    # A push that only changes wording: put [text only] in its last commit's message and the staging tests are left out
+    # (the unit and visual checks still run). A run already going for an earlier push carries on.
+    if: ${{ !contains(github.event.head_commit.message, '[text only]') }}
+    concurrency:
+      group: staging-e2e
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
