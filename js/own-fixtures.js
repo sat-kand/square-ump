@@ -64,7 +64,8 @@ export function planUpload(report, existing, today, { keepMissing = true, skipNa
     upcomingByComp[f.comp] = (upcomingByComp[f.comp] || 0) + 1;
     if (old) {
       const g = { ...f, address: f.address || old.address || '', lat: f.lat ?? old.lat ?? null, lng: f.lng ?? old.lng ?? null };
-      const notes = old.removed ? [] : changeNotes(old, g);
+      if (old.removed) { added.push(g); return g; }           // taken off the board earlier (Edit games, or gone from a list): it comes back
+      const notes = changeNotes(old, g);
       if (notes.length) changed.push({ game: g, notes });
       return g;
     }

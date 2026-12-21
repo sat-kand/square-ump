@@ -109,6 +109,15 @@ test('an upload: new, changed, missing, replaced and played games, counting upco
   assert.ok(flag.games.some(g => g.id === 'hand-2'));                               // games added manually never are
 });
 
+test('a game taken off the board earlier and in the file again is new: it goes back on the board', () => {
+  const report = gamesFromReport(REPORT);
+  const [, cv] = report.games;
+  const plan = planUpload(report, [{ ...cv, roundId: 'senior-2027-01-04', removed: true, slots: 1, alloc: {} }], '2026-12-18');
+  assert.ok(plan.added.some(g => g.id === cv.id));
+  assert.equal(plan.changed.length, 0);
+  assert.ok(!plan.games.find(g => g.id === cv.id).removed);
+});
+
 test('a game replacing one added manually brings its umpires when it is merged in', () => {
   const r = mergeFixtures([], [{ id: 'x', slots: 1, alloc: { d: [{ p: '1' }] }, days: [] }], () => 0);
   assert.deepEqual(r.games[0].alloc, { d: [{ p: '1' }] });
