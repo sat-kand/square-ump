@@ -94,7 +94,6 @@ export async function viewOrgSettings(ctx, section) {
     h('p', { class: 'muted small' }, 'In these groups:'),
     h('div', { class: 'row-gap' }, groupBoxes.map(([k, b]) => h('label', { class: 'inline' }, b, ' ', COMPS.find(c => c.key === k).label))),
     groupErr,
-    h('p', { class: 'muted small' }, 'When this is off, members only give their availability. Games already chosen stay where they are.'),
     h('label', {}, 'What it is called (leave empty for "Player umpire")', title),
     h('label', {}, 'Note for umpires (leave empty to show nothing)', text),
     saveBtn), saveBtn, 'playerUmpire');
@@ -472,8 +471,7 @@ export async function viewOrgSettings(ctx, section) {
           h('button', { class: 'btn', type: 'button', onclick: () => adminPopup(null) }, '+ Add admin'));
       },
       'membership-form': () => [
-        h('div', { class: 'card' }, h('h2', {}, 'Link for Umpires'),
-          h('p', { class: 'muted' }, 'Send this link to your umpires.'),
+        h('div', { class: 'card' }, h('h2', {}, 'Invitation Link'),
           h('p', {}, h('code', { class: 'join-link' }, link)),
           h('button', { class: 'btn', type: 'button', onclick: async () => { const ok = await copyText(link); toast(ok ? 'Link copied' : 'Could not copy', ok ? 'ok' : 'err'); } }, 'Copy link')),
         viewJoinForm(ctx)],
