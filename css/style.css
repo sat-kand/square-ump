@@ -1729,7 +1729,7 @@ html.lp-off #landing { display: none; }
   .lp-foot { flex-direction: column; align-items: flex-start; }
 }
 
-/* ---- Meetings (behind the 'meetings' flag) ---- */
+/* ---- Meetings ---- */
 .btn.block { display: flex; width: 100%; box-sizing: border-box; margin-top: .5rem; }
 .btn.danger-text { color: var(--red); }
 .mt-chip { display: inline-flex; align-items: center; font-size: .78rem; font-weight: 600; padding: .15rem .55rem; border-radius: 999px; background: #EEF1F6; color: #334155; white-space: nowrap; margin-right: .35rem; }

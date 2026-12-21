@@ -1,4 +1,4 @@
-// Meetings (behind each association's 'meetings' feature flag): admins call a meeting (in person, online or both);
+// Meetings: admins call a meeting (in person, online or both);
 // members see it on My Appointments with a notice, and can send an apology (or reply in person / online when the
 // admin asks). Attendance is recorded by the members themselves: scanning the meeting's printed check-in sheet at
 // the venue, or joining online through the app. No roll call; an admin changes a member's line only for exceptions.
@@ -9,7 +9,7 @@ import { fmtDay } from './logic.js';
 import { nowIn, orgZone } from './reports.js';
 import { can } from './perms.js';
 import { logo } from './brand.js';
-import { MODES, STATUS, meetingsOn, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl, attendanceCsv,
+import { MODES, STATUS, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl, attendanceCsv,
   record, invitedMembers, fmtTime, fmtSpan, checkMeeting, nameOf, statusOf } from './meetings.js';
 
 const whenLine = m => `${fmtDay(m.date)} · ${fmtSpan(m)}`;
@@ -35,7 +35,6 @@ const nowOf = org => nowIn(orgZone(org));
 const MEETINGS_FOCUS = '90% 50%';
 export async function viewMeetings(ctx) {
   const { store, S } = ctx;
-  if (!meetingsOn(S.org)) return notOn();
   const [meetings, rows] = await Promise.all([store.listMeetings(), store.listMeetingAttendance(null)]);
   const now = nowOf(S.org);
   const attendedBy = new Map();
@@ -56,11 +55,6 @@ export async function viewMeetings(ctx) {
     held.length ? [sectionHead('Held'), h('ul', { class: 'plain mt-list card' }, held.map(row))] : null,
     !meetings.length ? emptyState('No Meetings Yet', 'Call a meeting and your members see it on My Appointments. They check in by scanning the printed sheet at the venue, or by joining online through Square Ump.',
       h('button', { type: 'button', class: 'btn su-btn su-btn-primary', onclick: () => meetingForm(ctx, null) }, 'New meeting')) : null);
-}
-
-function notOn() {
-  return h('div', { class: 'meetings-page su-redesign' }, pageBanner({ title: 'Meetings', photo: 'meetings', focus: MEETINGS_FOCUS }),
-    h('section', { class: 'card' }, h('p', { class: 'muted' }, 'Meetings are not switched on for this association.')));
 }
 
 // New meeting, or changing one.
@@ -100,7 +94,6 @@ function meetingForm(ctx, old) {
 // One meeting: who attended, the check-in sheet, and changing a member's line for exceptions.
 export async function viewMeeting(ctx, mid) {
   const { store, S, go } = ctx;
-  if (!meetingsOn(S.org)) return notOn();
   const m = (await store.listMeetings()).find(x => x.id === mid);
   if (!m) return h('div', { class: 'narrow-page meeting-page su-redesign' }, ...titleBar('Meeting'), h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
   const [umpires, admins, rows] = await Promise.all([store.listUmpires(), store.listAdmins(), store.listMeetingAttendance(mid)]);
@@ -180,7 +173,6 @@ const tile = (label, n, sub, kind) => h('div', { class: `card mt-tile ${kind || 
 // The printed check-in sheet: one QR code per meeting, for the entry desk.
 export async function viewMeetingSheet(ctx, mid) {
   const { store, S } = ctx;
-  if (!meetingsOn(S.org)) return notOn();
   const m = (await store.listMeetings()).find(x => x.id === mid);
   const token = m && await store.getMeetingKey(mid);
   if (!m || !token) return h('div', { class: 'narrow-page' }, h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
@@ -204,7 +196,7 @@ export async function viewMeetingSheet(ctx, mid) {
 // A member's meetings on their profile (admins with Meetings): how many they attended over the last year.
 export async function memberMeetingsCard(ctx, u) {
   const { store, S } = ctx;
-  if (!meetingsOn(S.org) || !can(S, 'meetings') || !u || !u.email || !store.listMeetings) return null;
+  if (!can(S, 'meetings') || !u || !u.email || !store.listMeetings) return null;
   try {
     const [meetings, rows] = await Promise.all([store.listMeetings(), store.listAttendanceOf(u.email)]);
     const now = nowOf(S.org), by = new Map(rows.map(r => [r.meetingId, r]));
@@ -220,14 +212,14 @@ export async function memberMeetingsCard(ctx, u) {
 // ===================================================== members ====================================================
 
 
-// My Appointments: the meetings to come in every association they are in (with the meetings flag on), each with
+// My Appointments: the meetings to come in every association they are in, each with
 // Send apology (or In person / Online / Apology when asked) and, while it is on, Join online meeting.
 // readers: the person's associations (views-reports.js). Returns null when there are none.
 export async function myMeetingsSection(ctx, readers) {
   const { S } = ctx;
   const email = String(S.user.email).toLowerCase();
   const items = [];
-  await Promise.all(readers.filter(x => meetingsOn(x.org) && x.sv.listMyMeetings).map(async x => {
+  await Promise.all(readers.filter(x => x.sv.listMyMeetings).map(async x => {
     try {
       const { meetings, rows } = await x.sv.listMyMeetings(email);
       const now = nowOf(x.org);
@@ -323,7 +315,6 @@ export async function viewCheckIn(ctx, aid, mid, token) {
   const page = (...kids) => h('div', { class: 'narrow-page mt-checkin su-redesign' }, h('section', { class: 'card mt-checkin-card' }, ...kids));
   if (!org || !m) return page(h('div', { class: 'mt-big bad', 'aria-hidden': 'true' }, '!'), h('h1', {}, 'This meeting is not on your list'),
     h('p', { class: 'muted' }, 'Check you are signed in with the email your association knows. If you should be on the list, ask an admin.'), h('a', { class: 'btn primary block', href: '/appointments' }, 'My Appointments'));
-  if (!meetingsOn(org)) return page(h('h1', {}, 'Meetings are not switched on'), h('p', { class: 'muted' }, `${org.name} does not use meetings in Square Ump yet.`));
   try { await sv.checkInMeeting(mid, token); }
   catch (e) {
     console.warn('check in', e);

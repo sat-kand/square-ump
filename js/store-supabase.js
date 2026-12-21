@@ -19,7 +19,7 @@ const rowToReport = r => ({ ...(r.data || {}), gameId: r.game_id, pid: r.pid, em
 const rowToReopen = r => ({ gameId: r.game_id, pid: r.pid, until: r.until });
 const reportRow = (aid, r) => { const { gameId, pid, email, roundId, date, submittedAt, updatedAt, ...data } = r; return { association_id: aid, game_id: gameId, pid: String(pid), email: String(email).toLowerCase(), round_id: roundId || null, game_date: date || null, data, submitted_at: submittedAt || new Date().toISOString(), updated_at: new Date().toISOString() }; };                                              // PostgREST returns at most 1000 rows a call
 
-// Meetings (migration 0018, behind the 'meetings' flag) as the app reads them.
+// Meetings (migration 0018) as the app reads them.
 const rowToMeeting = r => r && ({ id: r.id, title: r.title, date: r.meeting_date, start: String(r.start_time || '').slice(0, 5), end: String(r.end_time || '').slice(0, 5),
   mode: r.mode, venue: r.venue || '', link: r.link || '', audience: r.audience, agenda: r.agenda || '', askReply: !!r.ask_reply, createdBy: r.created_by || '' });
 const meetingRow = (aid, m) => ({ association_id: aid, title: String(m.title).trim(), meeting_date: m.date, start_time: m.start, end_time: m.end, mode: m.mode,
@@ -451,7 +451,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async reopenReport(gameId, pid, until, by) { await ok(sb.from('report_reopens').upsert({ association_id: A(), game_id: gameId, pid: String(pid), until, by_email: by || null })); },
     async closeReport(gameId, pid) { await ok(sb.from('report_reopens').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
     async deleteReport(gameId, pid) { await ok(sb.from('match_reports').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
-    // ----- meetings (migration 0018, behind the 'meetings' flag) -----
+    // ----- meetings (migration 0018) -----
     async listMeetings() { return (await all(() => sb.from('meetings').select('*').eq('association_id', A()).order('meeting_date', { ascending: false }))).map(rowToMeeting); },
     async getMeetingKey(mid) { const r = await one(sb.from('meeting_keys').select('token').eq('association_id', A()).eq('meeting_id', mid)); return r ? r.token : ''; },
     async listMeetingAttendance(mid) { return (await all(() => { const q = sb.from('meeting_attendance').select('*').eq('association_id', A()); return mid ? q.eq('meeting_id', mid) : q; })).map(rowToAttendance); },     // no meeting: all of them
