@@ -600,7 +600,7 @@ export async function openAddGames({ store, onSaved, group = null }) {
     await saveHandGames(store, games, secs, { season, today });
     p.close();
     toast(`${plural(games.length, 'game')} added`, 'ok');
-    if (onSaved) await onSaved();
+    if (onSaved) await onSaved(games);                 // the games just added, so a board can show the ones in its week
   });
   draw();
   return p;

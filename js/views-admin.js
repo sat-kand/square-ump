@@ -714,6 +714,30 @@ export async function viewBoard(ctx, rid) {
       warn.length > 0 && warnIcon(warn));
   }
 
+  // Games added manually from this board that fall in its week are shown at once: their grade is ticked in Select grades,
+  // as if the officer had ticked it (so its other games this week show too).
+  async function showAdded(added) {
+    if (!Array.isArray(added) || !added.length) return;
+    const ids = new Set(added.map(g => g.id));
+    const [games, settings] = await Promise.all([store.listGames(rid), store.getSettings()]);
+    const comp = B.round.comp || firstGroup();
+    const grades = new Set(games.filter(g => ids.has(g.id) && !g.removed && compKeyOf(g) === comp).map(g => g.grade));
+    if (!grades.size) return;
+    const per = gr => (settings && settings.slotsByGrade && settings.slotsByGrade[gr]) || 1;
+    const changed = [];
+    for (const g of games) {
+      if (g.removed || !grades.has(g.grade) || compKeyOf(g) !== comp) continue;
+      const n = g.slots || per(g.grade);
+      if (n !== (g.slots || 0) || g.puOnly) { g.slots = n; g.puOnly = false; changed.push({ ...g }); }
+    }
+    if (!changed.length) return;
+    await store.saveGames(rid, changed);
+    await store.saveRound({ id: rid, ...summarise(games), changedAt: changedStamp(B.round, games) });
+    const slotsByGrade = { ...((settings && settings.slotsByGrade) || {}) };
+    for (const gr of grades) slotsByGrade[gr] = slotsByGrade[gr] || 1;          // remembered for the next round, as Select grades does
+    await store.saveSettings({ slotsByGrade });
+  }
+
   // ---- games a player umpire added themselves ----
   const sourceOf = x => (x.manual ? 'Added manually' : syncsFromPlayhq(store) ? 'PlayHQ' : 'Uploaded');
   const reloadBoard = rid2 => navigate(`/round/${rid2 || rid}`, { replace: true });
@@ -963,7 +987,7 @@ export async function viewBoard(ctx, rid) {
     return [
       ...roundHead(B.round, rid, '', isFullAdmin(ctx.S)),
       h('div', { class: 'su-toolbar home-head' }, h('span', { class: 'su-toolbar-sub' }, B.round.season && B.round.season.name),
-        fixtureBar(store, async () => { await reloadFromCloud(); draw(); }, B.round.comp || (COMPS[0] || {}).key, whoOf(ctx.S))),
+        fixtureBar(store, async added => { await showAdded(added); await reloadFromCloud(); draw(); }, B.round.comp || (COMPS[0] || {}).key, whoOf(ctx.S))),
       h('div', { class: 'board-tools' },
         h('div', { class: 'actions' }, gradesBtn, clearBtn),
         // Two steps, one button at a time: with changes only on this device it is Save for review (other admins can then see them);
