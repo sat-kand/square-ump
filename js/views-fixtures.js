@@ -4,7 +4,7 @@
 import { h, toast, setChildren, busy, popup, ask, todayLocal } from './ui.js';
 import { gamesFromReport, fixtureSource } from './fixtures.js';
 import { planUpload, saveUpload, uploadSeason, seasonGames, gamesFromSections, saveHandGames, seasonIdOf, nameKey } from './own-fixtures.js';
-import { COMPS, fmtDay, groupKeyOf, suggestGroupName } from './logic.js';
+import { COMPS, fmtDay, groupKeyOf, suggestGroupName, guessGroup } from './logic.js';
 import { seasonIsOver } from './added-dates.js';
 
 const narrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
@@ -206,13 +206,15 @@ export function openUploadFixtures({ store, onSaved, by = '' }) {
     } catch (e) { failRead({ file: name, kind: 'other', text: 'Couldn’t check it against your games. Try again.' }); return; }
     state.report = report; state.file = file.name;
     const org = store.org || {};
-    // Each competition goes in the group most of its grades are in now, else the group its name suggests.
+    // Each competition goes in the group most of its grades are in now, else the group whose name matches its own words
+    // (Juniors for "PDCA Junior Competition"), else a new group named from those words.
     state.compGroups = {}; state.newNames = {};
     for (const c of report.comps) {
       const grades = [...new Set(report.games.filter(g => g.comp === c.name).map(g => g.grade))];
       const now = grades.map(gr => (org.gradeGroups || {})[gr]).filter(k => COMPS.some(x => x.key === k));
       const top = now.sort((a, b) => now.filter(x => x === b).length - now.filter(x => x === a).length)[0];
-      state.compGroups[c.name] = top || guessGroupKey(c.name);
+      state.compGroups[c.name] = top || guessGroup(c.name) || (COMPS.length ? NEW : (COMPS[0] || {}).key);
+      if (state.compGroups[c.name] === NEW) state.newNames[c.name] = suggestGroupName(c.name, org.name || '');
     }
     plan();
     drawCheck();
@@ -383,13 +385,6 @@ export function openUploadFixtures({ store, onSaved, by = '' }) {
   }
   drawPick();
   return p;
-}
-
-// The group a competition's name suggests among the association's groups (Senior in "PDCA Senior Competition").
-function guessGroupKey(name) {
-  const n = String(name || '').toLowerCase();
-  const hit = COMPS.find(c => n.includes(String(c.label || '').toLowerCase()));
-  return (hit || COMPS[0] || {}).key;
 }
 
 // ======================================================================================================

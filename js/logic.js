@@ -29,9 +29,19 @@ let ORG_NAME = '';
 export const groupKeyOf = name => (name || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'group';
 
 // The group a competition name would be suggested into, if the association has it.
+// The group whose name shares the most of the competition's own words ("Junior" in "PDCA Junior Competition" is the
+// Juniors group: a word and its plural count as the same), else null.
+const nameWords = s => (String(s || '').match(/[A-Za-z0-9']+/g) || []).map(w => w.toLowerCase().replace(/'s$/, '').replace(/s$/, '')).filter(Boolean);
 export function guessGroup(compName) {
-  const key = groupKeyOf(suggestGroupName(compName || '', ORG_NAME));
-  return COMPS.some(c => c.key === key) ? key : null;
+  const want = new Set(nameWords(suggestGroupName(compName || '', ORG_NAME)));
+  let best = null, score = 0;
+  for (const c of COMPS) {
+    const have = nameWords(c.label || c.key);
+    const n = have.filter(w => want.has(w)).length;
+    const s = n / Math.max(have.length, want.size || 1);         // the closer the names, the better
+    if (s > score) { score = s; best = c.key; }
+  }
+  return best;
 }
 
 export function setGroups(org) {
