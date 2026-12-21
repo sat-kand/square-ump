@@ -1084,7 +1084,8 @@ dialog.rep-pop { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem)
 .assign-board .eg-where { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; }
 .assign-board .eg-f { display: flex; flex-direction: column; min-width: 0; margin: 0; }
 .assign-board .eg-home, .assign-board .eg-away { flex: 1; }
-.assign-board .eg-ground { flex: 1 1 12rem; } .assign-board .eg-date { flex: 0 0 9.5rem; } .assign-board .eg-time { flex: 0 0 7rem; }
+.assign-board .eg-ground { flex: 1 1 12rem; }
+.assign-board .eg-when { align-self: center; font-size: var(--su-text-sm); white-space: nowrap; }
 .assign-board .eg-l { display: none; font-size: var(--su-text-xs); color: var(--su-muted); font-weight: 600; margin-bottom: 2px; }
 .assign-board .eg-f input { margin: 0; width: 100%; min-width: 0; padding: .35rem .5rem; font-size: .92rem; }
 .assign-board .eg-f input.eg-ch { border-color: var(--su-blue, #1638A8); background: #F0F4FF; box-shadow: 0 0 0 1px var(--su-blue, #1638A8); }
@@ -1110,5 +1111,5 @@ dialog.rep-pop { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem)
   .assign-board tr.eg-row.off td.c-ground, .assign-board tr.eg-row.off td.c-ump { display: none; }
   .assign-board .eg-teams { flex-direction: column; align-items: stretch; } .assign-board .eg-v { display: none; }
   .assign-board .eg-l { display: block; }
-  .assign-board .eg-ground { flex-basis: 100%; } .assign-board .eg-date, .assign-board .eg-time { flex: 1 1 calc(50% - 3px); }
+  .assign-board .eg-ground { flex-basis: 100%; }
 }

@@ -742,10 +742,10 @@ export async function viewBoard(ctx, rid) {
 
   // ---- Edit games: change or remove the games on this board, all in one list ----
   // ---- Edit games: the board itself turns into edit mode (no pop-up) ----
-  // Each game's teams, ground, date(s) and start become boxes; a bin removes a game, Undo brings it back. The umpire boxes are
+  // Each game's teams and ground become boxes (its date and start stay as they are); a bin removes a game, Undo brings it back. The umpire boxes are
   // greyed until Save changes or Cancel, so editing and allocating never mix. Umpires stay on an edited game.
   const onIt = g => [...new Set(Object.values(g.alloc || {}).flatMap(arr => (arr || []).filter(Boolean).map(a => a.n || 'Someone')))];
-  const origOf = g => ({ dates: g.days.map(d => d.date), time: g.days[0].time || '', home: g.home.name, away: g.away.name, ground: g.ground || '' });
+  const origOf = g => ({ home: g.home.name, away: g.away.name, ground: g.ground || '' });
   const editCounts = () => {
     const E = B.edit; let edited = 0;
     for (const g of B.games) if (E.now.has(g.id) && !E.gone.has(g.id) && JSON.stringify(E.now.get(g.id)) !== JSON.stringify(origOf(g))) edited++;
@@ -797,25 +797,20 @@ export async function viewBoard(ctx, rid) {
     for (const g of list) {
       if (E.gone.has(g.id)) continue;
       const c = E.now.get(g.id);
-      if (!c.home.trim() || !c.away.trim() || !c.dates.every(Boolean)) { toast('Every game needs its date and both teams', 'err'); return; }
-      if (c.dates.length > 1 && c.dates[1] <= c.dates[0]) { toast(`${c.home} v ${c.away}: Day 2 comes after Day 1`, 'err'); return; }
+      if (!c.home.trim() || !c.away.trim()) { toast('Every game needs both teams', 'err'); return; }
     }
     const edits = {};
     for (const g of list) {
       if (E.gone.has(g.id)) continue;
       const c = E.now.get(g.id);
       if (JSON.stringify(c) === JSON.stringify(origOf(g))) continue;
-      edits[g.id] = { dates: c.dates, time: c.time, home: c.home.trim(), away: c.away.trim(), ground: c.ground.trim() };
+      edits[g.id] = { home: c.home.trim(), away: c.away.trim(), ground: c.ground.trim() };
     }
     const { edited, removed } = editCounts();
     await saveDraft();
-    const season = await store.getSeason();
-    const where = await saveGameEdits(store, { season, edits, removals: [...E.gone], today: todayLocal() });
-    await followGameEdits(store, { season, games: list, edits, where });     // a player umpire's choice follows the game
-    // A game whose date now falls in another week goes to that week's board.
-    const moved = Object.entries(where).filter(([, r]) => r !== rid);
-    toast([edited && `${edited} game${edited === 1 ? '' : 's'} saved`, removed && `${removed} removed`,
-      moved.length && (moved.length === 1 ? `1 moved to the ${fmtDay(edits[moved[0][0]].dates[0])} board` : `${moved.length} moved to other weeks’ boards`)].filter(Boolean).join(', '), 'ok');
+    await saveGameEdits(store, { rid, edits, removals: [...E.gone] });
+    await followGameEdits(store, { season: { id: (B.round.season && B.round.season.id) || 'manual' }, edits });     // a player umpire's choice shows the new details
+    toast([edited && `${edited} game${edited === 1 ? '' : 's'} saved`, removed && `${removed} removed`].filter(Boolean).join(', '), 'ok');
     stopEdit(false);
     await reloadFromCloud(); draw();
   }
@@ -839,14 +834,12 @@ export async function viewBoard(ctx, rid) {
       h('div', { class: 'eg-dock' }, counts[1], cancel(), saveBtn()));
   }
   function editRow(g, normal) {
-    const E = B.edit, off = E.gone.has(g.id), two = g.days.length > 1;
-    const field = (k, label, type, i = null, cls = '') => {
-      const cur = E.now.get(g.id), was = origOf(g);
-      const val = i == null ? cur[k] : cur[k][i], before = i == null ? was[k] : was[k][i];
-      const inp = h('input', { type, class: 'in' + (val !== before ? ' eg-ch' : ''), value: val, disabled: off, 'aria-label': `${label}, ${g.home.name} v ${g.away.name}`,
+    const E = B.edit, off = E.gone.has(g.id);
+    const field = (k, label, cls) => {
+      const val = E.now.get(g.id)[k], before = origOf(g)[k];
+      const inp = h('input', { type: 'text', class: 'in' + (val !== before ? ' eg-ch' : ''), value: val, disabled: off, 'aria-label': `${label}, ${g.home.name} v ${g.away.name}`,
         oninput: e => {
-          const c = E.now.get(g.id);
-          if (i == null) c[k] = e.target.value; else c[k] = c[k].map((x, j) => (j === i ? e.target.value : x));
+          E.now.get(g.id)[k] = e.target.value;
           e.target.classList.toggle('eg-ch', e.target.value !== before);
           refreshEdit();
         } });
@@ -861,9 +854,9 @@ export async function viewBoard(ctx, rid) {
     return h('tr', { class: 'eg-row' + (off ? ' off' : '') },
       h('td', { class: 'c-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
       h('td', { class: 'c-fix' }, off ? h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name)
-        : h('div', { class: 'eg-teams' }, field('home', 'Home team', 'text', null, 'eg-home'), h('span', { class: 'muted eg-v' }, 'v'), field('away', 'Away team', 'text', null, 'eg-away'))),
-      h('td', { class: 'c-ground' }, !off && h('div', { class: 'eg-where' }, field('ground', 'Ground', 'text', null, 'eg-ground'),
-        field('dates', two ? 'Day 1' : 'Date', 'date', 0, 'eg-date'), two && field('dates', 'Day 2', 'date', 1, 'eg-date'), field('time', 'Start', 'time', null, 'eg-time'))),
+        : h('div', { class: 'eg-teams' }, field('home', 'Home team', 'eg-home'), h('span', { class: 'muted eg-v' }, 'v'), field('away', 'Away team', 'eg-away'))),
+      h('td', { class: 'c-ground' }, !off && h('div', { class: 'eg-where' }, field('ground', 'Ground', 'eg-ground'),
+        h('span', { class: 'muted eg-when' }, g.days.map(d => fmtDay(d.date)).join(' & '), g.days[0].time && ` · ${g.days[0].time}`))),
       h('td', { class: 'c-ump' }, lock),
       h('td', { class: 'c-eg' }, act));
   }

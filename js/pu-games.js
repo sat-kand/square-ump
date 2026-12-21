@@ -35,26 +35,17 @@ export async function mapAddedGame(store, { game, target, rid, seasonId }) {
   await store.saveGame(rid, { ...game, removed: true, alloc: {}, changeNote: '' });
 }
 
-// After the officer edits games on the board (Edit games): a player umpire's choice of an edited game follows it, to its new
-// dates (Day 1 stays Day 1), board, teams and ground; and a game a player umpire added keeps its board recorded.
-// `games` are the games as they were before the edit, `edits` { id → next }, `where` { id → the round it is in now }.
-export async function followGameEdits(store, { season, games, edits, where }) {
-  const ids = Object.keys(edits);
-  if (!ids.length) return;
-  const byId = new Map(games.map(g => [g.id, g]));
-  const settings = (await store.getSettings()) || {};
-  const added = ids.filter(id => byId.get(id) && byId.get(id).addedBy && where[id]);
-  if (added.length) await store.saveSettings({ puGames: { ...(settings.puGames || {}), ...Object.fromEntries(added.map(id => [id, where[id]])) } });
-  const avail = store.listAvailability ? await store.listAvailability(season.id) : [];
-  for (const a of avail) {
+// After the officer edits games on the board (Edit games): a player umpire's choice of an edited game shows its new teams
+// and ground. `edits` is { id → { home, away, ground } }.
+export async function followGameEdits(store, { season, edits }) {
+  if (!Object.keys(edits).length || !store.listAvailability) return;
+  for (const a of await store.listAvailability(season.id)) {
     if (!(a.picks || []).some(p => edits[p.gameId])) continue;
     const picks = a.picks.map(p => {
-      const next = edits[p.gameId], g = byId.get(p.gameId);
-      if (!next || !g) return p;
-      const map = Object.fromEntries(g.days.map((d, i) => [d.date, next.dates[i] || next.dates[0]]));
-      return { ...p, roundId: where[p.gameId] || p.roundId, label: `${next.home} v ${next.away}`, ground: next.ground,
-        dates: [...new Set(p.dates.map(d => map[d] || d))],
-        custom: p.custom ? { ...p.custom, home: next.home, away: next.away, ground: next.ground, days: next.dates.map((date, i) => ({ day: i + 1, date, time: next.time })) } : p.custom };
+      const next = edits[p.gameId];
+      if (!next) return p;
+      return { ...p, label: `${next.home} v ${next.away}`, ground: next.ground,
+        custom: p.custom ? { ...p.custom, home: next.home, away: next.away, ground: next.ground } : p.custom };
     });
     await store.saveAvailability({ ...a, picks, officerAt: new Date().toISOString() });
   }
