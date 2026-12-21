@@ -12,7 +12,7 @@ import { saveReportPdf } from './report-pdf.js';
 import { can, isFullAdmin } from './perms.js';
 import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
 import { applyPlayerUmpires, claimsFrom, playerUmpireAllowed } from './player-umpire.js';
-import { mapAddedGame, editAddedGame, matchScore } from './pu-games.js';
+import { mapAddedGame, followGameEdits, matchScore } from './pu-games.js';
 import { saveGameEdits } from './game-edits.js';
 const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.playerUmpire && store.org.playerUmpire.enabled);
 import { membershipTypes, feeFor, money } from './views-org.js';
@@ -811,6 +811,7 @@ export async function viewBoard(ctx, rid) {
     await saveDraft();
     const season = await store.getSeason();
     const where = await saveGameEdits(store, { season, edits, removals: [...E.gone], today: todayLocal() });
+    await followGameEdits(store, { season, games: list, edits, where });     // a player umpire's choice follows the game
     // A game whose date now falls in another week goes to that week's board.
     const moved = Object.entries(where).filter(([, r]) => r !== rid);
     toast([edited && `${edited} game${edited === 1 ? '' : 's'} saved`, removed && `${removed} removed`,
@@ -869,7 +870,7 @@ export async function viewBoard(ctx, rid) {
 
   // ---- games a player umpire added themselves ----
   const sourceOf = x => (x.manual ? 'Added manually' : syncsFromPlayhq(store) ? 'PlayHQ' : 'Uploaded');
-  const reloadBoard = rid2 => navigate(`/round/${rid2 || rid}`, { replace: true });
+  const reloadBoard = () => navigate(`/round/${rid}`, { replace: true });
   function openMapAdded(g) {
     const day = g.days[0].date;
     const others = B.games.filter(x => x.id !== g.id && !x.removed && !x.addedBy && x.days.some(d => d.date === day))
@@ -903,34 +904,6 @@ export async function viewBoard(ctx, rid) {
       reloadBoard();
     });
   }
-  function openEditAdded(g) {
-    const two = g.days.length > 1;
-    const f = { grade: g.grade, round: g.roundName || '', home: g.home.name, away: g.away.name, ground: g.ground || '', time: g.days[0].time || '', d1: g.days[0].date, d2: (g.days[1] || {}).date || '' };
-    const err = h('p', { class: 'group-err', role: 'alert', hidden: true });
-    const inp = (k, label, type = 'text') => h('label', { class: 'field' }, h('span', {}, label),
-      h('input', { class: 'in', type, value: f[k], required: true, oninput: e => { f[k] = e.target.value; } }));
-    const save = h('button', { class: 'btn primary', type: 'button' }, 'Save');
-    const p = popup('edit-added-pop', 'Edit game', h('div', { class: 'edit-added' },
-      h('p', { class: 'muted small' }, `Added by ${g.addedBy.name || 'a player umpire'}. They stay on it.`),
-      h('div', { class: 'two-col' }, inp('grade', 'Grade'), inp('round', 'Round')),
-      h('div', { class: 'two-col' }, inp('home', 'Home team'), inp('away', 'Away team')),
-      h('div', { class: 'two-col' }, inp('d1', two ? 'Day 1' : 'Date', 'date'), two ? inp('d2', 'Day 2', 'date') : inp('time', 'Start time', 'time')),
-      h('div', { class: 'two-col' }, two && inp('time', 'Start time', 'time'), inp('ground', 'Ground')),
-      err,
-      h('div', { class: 'row-end' }, h('button', { class: 'btn', type: 'button', onclick: () => p.close() }, 'Cancel'), save)));
-    save.onclick = busy(save, async () => {
-      const need = ['grade', 'round', 'home', 'away', 'ground', 'time', 'd1', ...(two ? ['d2'] : [])].filter(k => !String(f[k] || '').trim());
-      if (need.length) { err.textContent = 'Fill in every box.'; err.hidden = false; return; }
-      if (two && f.d2 <= f.d1) { err.textContent = 'Day 2 comes after Day 1.'; err.hidden = false; return; }
-      const season = await store.getSeason();
-      const rid2 = await editAddedGame(store, { game: g, season, today: todayLocal(),
-        next: { grade: f.grade.trim(), round: f.round.trim(), home: f.home.trim(), away: f.away.trim(), ground: f.ground.trim(), time: f.time, matchType: g.matchType, days: two ? [f.d1, f.d2] : [f.d1] } });
-      p.close();
-      toast('Game saved', 'ok');
-      reloadBoard(rid2);
-    });
-  }
-
   function gameRow(g, busyMap, loads) {
     if (B.edit && B.edit.now.has(g.id)) { const E = B.edit; B.edit = null; const normal = gameRow(g, busyMap, loads); B.edit = E; return editRow(g, normal); }
     const n = slotCount(g);
@@ -941,9 +914,8 @@ export async function viewBoard(ctx, rid) {
         (g.puOnly || chosenGames.has(g.id) || Object.values(g.alloc || {}).some(arr => (arr || []).some(x => x && x.pu)))
           && h('div', null, h('span', { class: 'chip pu', title: g.puOnly ? 'A player umpire chose this game, so it stays on the board even though its grade is not ticked' : 'A player umpire chose this game' }, 'Player umpire game'),
             g.addedBy && h('span', { class: 'chip added-by', title: 'A player umpire added this game themselves' }, `Added by ${g.addedBy.name || 'a player umpire'}`)),
-        // A game a player umpire added: fix its details, or say it is a game already on the board.
+        // A game a player umpire added: say it is a game already on the board (its details are changed with Edit games).
         g.addedBy && h('div', { class: 'added-acts' },
-          h('button', { class: 'link', type: 'button', onclick: () => openEditAdded(g) }, 'Edit'),
           h('button', { class: 'link', type: 'button', onclick: () => openMapAdded(g) }, 'Map to game already in board')),
         (g.changeNote || seenNotes.get(g.id)) && h('div', { class: 'change' }, '✎ ', g.changeNote || seenNotes.get(g.id), ' ',
           h('button', { class: 'link', type: 'button', onclick: guard(async () => { await dismissNote(g); draw(); }) }, 'dismiss'))),

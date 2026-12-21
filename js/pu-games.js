@@ -1,9 +1,7 @@
 // Games a player umpire added themselves (see player-umpire.js): what the officer can do with one on the board.
-// Edit it, or map it to a game already on the board (uploaded, from PlayHQ or added manually), which moves the
+// Map it to a game already on the board (uploaded, from PlayHQ or added manually), which moves the
 // player umpire onto that game and takes the added copy off.
 
-import { roundName } from './own-fixtures.js';
-import { saveGameEdits } from './game-edits.js';
 
 // How alike two games are, for listing the likely one first: same grade, then team names that share words.
 const words = s => new Set(String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 1 && !['cc', 'cricket', 'club', 'v'].includes(w)));
@@ -37,22 +35,27 @@ export async function mapAddedGame(store, { game, target, rid, seasonId }) {
   await store.saveGame(rid, { ...game, removed: true, alloc: {}, changeNote: '' });
 }
 
-// Edit the added game: its grade, round, teams, ground, start time and dates. A new date moves it to that week's board; the
-// player umpire's choice follows the new dates. Returns the round it is in now.
-export async function editAddedGame(store, { game, next, season, today }) {
-  const where = await saveGameEdits(store, { season, today, edits: { [game.id]: { grade: next.grade, roundName: roundName(next.round || game.roundName || ''),
-    home: next.home, away: next.away, ground: next.ground, time: next.time, matchType: next.matchType, dates: next.days } } });
-  const rid = where[game.id] || null;
+// After the officer edits games on the board (Edit games): a player umpire's choice of an edited game follows it, to its new
+// dates (Day 1 stays Day 1), board, teams and ground; and a game a player umpire added keeps its board recorded.
+// `games` are the games as they were before the edit, `edits` { id → next }, `where` { id → the round it is in now }.
+export async function followGameEdits(store, { season, games, edits, where }) {
+  const ids = Object.keys(edits);
+  if (!ids.length) return;
+  const byId = new Map(games.map(g => [g.id, g]));
   const settings = (await store.getSettings()) || {};
-  if (rid) await store.saveSettings({ puGames: { ...(settings.puGames || {}), [game.id]: rid } });
-  if (game.addedBy && game.addedBy.email) {
-    const before = game.days.map(d => d.date);
-    await rewritePick(store, season.id, game.addedBy.email, game.id, p => {
-      const map = Object.fromEntries(before.map((d, i) => [d, next.days[i] || next.days[0]]));
-      return { ...p, roundId: rid || p.roundId, grade: next.grade, label: `${next.home} v ${next.away}`, ground: next.ground,
-        dates: [...new Set(p.dates.map(d => map[d] || d))], custom: p.custom ? { ...p.custom, grade: next.grade, round: roundName(next.round || p.custom.round || ''), home: next.home, away: next.away,
-          ground: next.ground, matchType: next.matchType, days: next.days.map((date, i) => ({ day: i + 1, date, time: next.time })) } : p.custom };
+  const added = ids.filter(id => byId.get(id) && byId.get(id).addedBy && where[id]);
+  if (added.length) await store.saveSettings({ puGames: { ...(settings.puGames || {}), ...Object.fromEntries(added.map(id => [id, where[id]])) } });
+  const avail = store.listAvailability ? await store.listAvailability(season.id) : [];
+  for (const a of avail) {
+    if (!(a.picks || []).some(p => edits[p.gameId])) continue;
+    const picks = a.picks.map(p => {
+      const next = edits[p.gameId], g = byId.get(p.gameId);
+      if (!next || !g) return p;
+      const map = Object.fromEntries(g.days.map((d, i) => [d.date, next.dates[i] || next.dates[0]]));
+      return { ...p, roundId: where[p.gameId] || p.roundId, label: `${next.home} v ${next.away}`, ground: next.ground,
+        dates: [...new Set(p.dates.map(d => map[d] || d))],
+        custom: p.custom ? { ...p.custom, home: next.home, away: next.away, ground: next.ground, days: next.dates.map((date, i) => ({ day: i + 1, date, time: next.time })) } : p.custom };
     });
+    await store.saveAvailability({ ...a, picks, officerAt: new Date().toISOString() });
   }
-  return rid;
 }

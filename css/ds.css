@@ -1029,16 +1029,16 @@ dialog.ns-pop { width: min(46rem, calc(100vw - 2rem)); height: min(44rem, calc(1
 /* Games a player umpire added themselves: their tag on the board, and the Edit and Map pop-ups. */
 .assign-board .chip.added-by { background: #FFF4E0; color: #8A5300; border-radius: 4px; font-size: .72rem; font-weight: 600; white-space: nowrap; margin-left: .3rem; }
 .added-acts { display: flex; gap: var(--su-space-3); margin-top: 4px; font-size: var(--su-text-sm); }
-.map-added, .edit-added { display: flex; flex-direction: column; gap: var(--su-space-3); }
-.map-added p, .edit-added p { margin: 0; line-height: 1.5; }
+.map-added { display: flex; flex-direction: column; gap: var(--su-space-3); }
+.map-added p { margin: 0; line-height: 1.5; }
 .map-games { display: flex; flex-direction: column; gap: var(--su-space-2); max-height: 50vh; overflow: auto; }
 .map-game { display: flex; align-items: center; gap: var(--su-space-3); border: var(--su-border); border-radius: var(--su-radius); padding: var(--su-space-2) var(--su-space-3); cursor: pointer; }
 .map-game.on { border-color: var(--su-blue); box-shadow: 0 0 0 1px var(--su-blue); background: var(--su-blue-50); }
 .map-game-main { flex: 1; min-width: 0; }
 .map-game-main small { display: block; color: var(--su-ink-2); font-size: var(--su-text-sm); }
 .map-game .chip.src { background: var(--su-bg); color: var(--su-ink-2); white-space: nowrap; }
-.edit-added .field, .pu-add .field { display: flex; flex-direction: column; gap: 4px; font-size: var(--su-text-sm); font-weight: 600; color: var(--su-ink-2); min-width: 0; }
-.edit-added .two-col, .pu-add .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: var(--su-space-3); }
+.pu-add .field { display: flex; flex-direction: column; gap: 4px; font-size: var(--su-text-sm); font-weight: 600; color: var(--su-ink-2); min-width: 0; }
+.pu-add .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: var(--su-space-3); }
 .row-end { display: flex; justify-content: flex-end; gap: var(--su-space-2); }
 @media (max-width: 560px) { .map-game { flex-wrap: wrap; } .map-game { column-gap: var(--su-space-2); } .map-game > input { margin: 0; } .map-game-main { flex: 1 1 calc(100% - 40px); } .map-game > .chip { margin-left: 26px; } .map-game > .chip + .chip { margin-left: 0; } }
 .pu-add { display: flex; flex-direction: column; gap: var(--su-space-3); }
@@ -1053,10 +1053,10 @@ dialog.ns-pop { width: min(46rem, calc(100vw - 2rem)); height: min(44rem, calc(1
 /* Every pop-up fits inside what a phone really shows (100dvh leaves out the browser's own bars), and the buttons at the
    bottom of the player umpire's and the officer's game forms stay in view while the boxes above them scroll. */
 dialog.rep-pop { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); }
-.pu-add > .row-end, .edit-added > .row-end, .map-added > .row-end { position: sticky; bottom: calc(-1 * var(--su-space-6)); background: var(--su-surface);
+.pu-add > .row-end, .map-added > .row-end { position: sticky; bottom: calc(-1 * var(--su-space-6)); background: var(--su-surface);
   margin: 0 calc(-1 * var(--su-space-6)) calc(-1 * var(--su-space-6)); padding: var(--su-space-3) var(--su-space-6) var(--su-space-6); border-top: var(--su-border); }
 @media (max-width: 639px) {
-  .pu-add > .row-end, .edit-added > .row-end, .map-added > .row-end { bottom: calc(-1 * var(--su-space-4)); margin: 0 calc(-1 * var(--su-space-4)) calc(-1 * var(--su-space-4)); padding: var(--su-space-3) var(--su-space-4) var(--su-space-4); }
+  .pu-add > .row-end, .map-added > .row-end { bottom: calc(-1 * var(--su-space-4)); margin: 0 calc(-1 * var(--su-space-4)) calc(-1 * var(--su-space-4)); padding: var(--su-space-3) var(--su-space-4) var(--su-space-4); }
 }
 .appt-tags .chip.pu { background: var(--mint-l, #E6FBF3); color: var(--mint-ink, #0B5C42); margin-left: 0; font-weight: 600; }
 
