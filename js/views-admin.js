@@ -1,6 +1,6 @@
 // Screens for the appointments officer.
 
-import { h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, sectionHead, emptyState } from './ui.js';
+import { markFields, h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, sectionHead, emptyState } from './ui.js';
 import { ICONS, isAppMode } from './app-shell.js';
 import {
   fmtDay, fmtRange, newSinceSaved, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
@@ -792,11 +792,8 @@ export async function viewBoard(ctx, rid) {
   async function saveEdit() {
     const E = B.edit;
     const list = B.games.filter(g => E.now.has(g.id));
-    for (const g of list) {
-      if (E.gone.has(g.id)) continue;
-      const c = E.now.get(g.id);
-      if (!c.home.trim() || !c.away.trim()) { toast('Every game needs both teams', 'err'); return; }
-    }
+    // Every game needs both teams: each empty box is marked.
+    if (!markFields([...document.querySelectorAll('.eg-home input:not(:disabled), .eg-away input:not(:disabled)')].filter(i => !i.value.trim()).map(i => [i, '']))) return;
     const edits = {};
     for (const g of list) {
       if (E.gone.has(g.id)) continue;

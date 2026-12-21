@@ -1100,6 +1100,7 @@ dialog.rep-pop { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem)
   .assign-board .eg-dock { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; align-items: center; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--su-line, #E2E8F0); box-shadow: 0 -6px 16px rgba(11,42,110,.08); }
   .assign-board .eg-dock .eg-count { flex: 1; background: none; color: var(--su-muted); padding: 0; }
   .assign-board:has(.eg-dock) { padding-bottom: 72px; }
+  html.app .assign-board .eg-dock { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); padding-bottom: 10px; }       /* above the app's tab bar, not under it */
   .assign-board .alloc-board.editing tr.eg-row { grid-template-columns: auto 1fr; grid-template-rows: none; }
   .assign-board .alloc-board.editing tr.eg-row.off td.c-fix { margin-left: 0; }
   .assign-board .alloc-board.editing tr.eg-row td.c-grade { grid-column: 1; grid-row: 1; }

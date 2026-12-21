@@ -1231,6 +1231,11 @@ dialog.rep-pop[open] { display: flex; }
 .rep-checks { display: flex; flex-direction: column; gap: .35rem; }
 .rep-edit-form .rep-check, .rep-check { flex-direction: row; align-items: center; gap: .5rem; font-weight: 400; cursor: pointer; display: flex; }
 .rep-check input { width: 1.15rem; height: 1.15rem; accent-color: var(--royal); }
+/* A field that still needs an answer, after Save: red until it is filled in (markFields in ui.js) */
+.field-bad { border-color: #B42318 !important; background-color: #FFF1F0 !important; box-shadow: 0 0 0 1px #B42318 !important; }
+.field-why { display: block; margin-top: .25rem; color: #B42318; font-size: .82rem; font-weight: 600; }
+.rep-qbox.missing, .rep-part.missing, .rep-detail.missing, .admin-pop .missing { background: #FFF1F0 !important; box-shadow: 0 0 0 1.5px #B42318 !important; border-radius: 10px; }
+.rep-part.missing, .rep-detail.missing, .admin-pop .missing { padding: .6rem; }
 .form-err { color: var(--red); margin: 0; font-size: .9rem; }
 .rep-choice-box { display: flex; flex-direction: column; gap: .35rem; }
 .rep-choice-box[hidden] { display: none; }

@@ -181,19 +181,20 @@ const empty = (type, v) => {
   return false;
 };
 
-// What is still needed before a report can be sent: one line per missing answer.
-export function missingAnswers(form, game, answers) {
+// What is still needed before a report can be sent: each missing answer's question, its part (a day or a team), whether it is
+// the detail asked for after a Yes, and its name in words.
+export function missingParts(form, game, answers) {
   const qs = form.questions, out = [];
   for (const q of qs) {
     const parts = shownParts(q, game, answers, qs);
     if (parts === false) continue;
     if (q.required) {
-      if (parts) { for (const p of parts) if (empty(q.type, partValue(answers, q, p.key))) out.push(`${q.label} (${p.label})`); }
-      else if (empty(q.type, (answers || {})[q.id])) out.push(q.label);
+      if (parts) { for (const p of parts) if (empty(q.type, partValue(answers, q, p.key))) out.push({ q: q.id, part: p.key, label: `${q.label} (${p.label})` }); }
+      else if (empty(q.type, (answers || {})[q.id])) out.push({ q: q.id, label: q.label });
     }
     if (q.type === 'yesno' && q.detail) {
       const yes = parts ? parts.some(p => partValue(answers, q, p.key) === 'yes') : (answers || {})[q.id] === 'yes';
-      if (yes && !String((answers || {})[q.id + '__detail'] || '').trim()) out.push(q.detail);
+      if (yes && !String((answers || {})[q.id + '__detail'] || '').trim()) out.push({ q: q.id, detail: true, label: q.detail });
     }
   }
   return out;

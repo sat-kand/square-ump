@@ -2,7 +2,7 @@
 // details (mobile, date of birth...) and the association's own questions are one list: moved up and down, edited, or
 // removed to the question bank and added back. Every change is saved as it is made.
 
-import { h, setChildren, toast, ask, popup } from './ui.js';
+import { h, setChildren, toast, ask, popup, markFields } from './ui.js';
 import { joinSettings, joinFieldsFor, joinBank, JOIN_FIELDS, DEFAULT_JOIN_FIELDS, QUESTION_TYPES, customQuestions } from './logic.js';
 import { applyOrg } from './org-setup.js';
 import { formQuestions, bankQuestions } from './views-reports.js';
@@ -86,7 +86,8 @@ export function viewJoinForm(ctx) {
     (had.length ? had : ['', '']).forEach(o => addRow(o));
     const choices = h('div', { class: 'rep-choice-box' }, h('span', { class: 'rep-lab' }, 'Choices'), rows,
       h('div', {}, h('button', { type: 'button', class: 'btn small', onclick: () => addRow().querySelector('input').focus() }, 'Add a choice')));
-    type.onchange = () => { choices.hidden = type.value !== 'choice'; };
+    // The first two choices are needed, so they are marked together with an empty question.
+    type.onchange = () => { choices.hidden = type.value !== 'choice'; [...rows.querySelectorAll('input')].slice(0, 2).forEach(i => { i.required = !choices.hidden; }); };
     type.onchange();
     const err = h('p', { class: 'form-err', role: 'alert', hidden: true });
     const fail = t => { err.textContent = t; err.hidden = false; };
@@ -99,7 +100,7 @@ export function viewJoinForm(ctx) {
         const options = [...new Set([...rows.querySelectorAll('input')].map(i => i.value.trim()).filter(Boolean))];
         if (!text) return fail('Write the question.');
         if ([...JOIN_FIELDS, ...set.custom, ...set.bank].some(q => q.key !== (f && f.key) && q.label.toLowerCase() === text.toLowerCase())) return fail('That question is already on the form or in the question bank.');
-        if (type.value === 'choice' && options.length < 2) return fail('Add at least two choices.');
+        if (type.value === 'choice' && options.length < 2) { fail('Add at least two choices.'); markFields([...rows.querySelectorAll('input')].filter(i => !i.value.trim()).map(i => [i, ''])); return; }
         const [q] = customQuestions([{ key: f ? f.key : 'q' + Date.now().toString(36), label: text, type: type.value, options, level }]);
         pop.close();
         save({ ...set, custom: f ? set.custom.map(x => (x.key === q.key ? q : x)) : [...set.custom, q] }, f ? 'Question saved' : 'Question added');

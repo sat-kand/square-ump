@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shift, windowOf, phase, statusOf, attendanceLines, tally, record, invitedMembers, fmtTime, checkMeeting, checkinUrl, attendanceCsv } from '../js/meetings.js';
+import { shift, windowOf, phase, statusOf, attendanceLines, tally, record, invitedMembers, fmtTime, meetingProblems, checkinUrl, attendanceCsv } from '../js/meetings.js';
 import { canOpen } from '../js/perms.js';
 
 const m = { id: 'm1', title: 'January Monthly Meeting', date: '2027-01-12', start: '19:30', end: '21:00', mode: 'both', venue: 'Clubrooms', link: 'https://zoom.us/j/1', audience: 'all' };
@@ -53,12 +53,14 @@ test('invited: approved members, or admins only', () => {
 
 test('times, checks and the check-in address', () => {
   assert.equal(fmtTime('19:30'), '7:30 pm'); assert.equal(fmtTime('00:05'), '12:05 am'); assert.equal(fmtTime('12:00'), '12:00 pm');
-  assert.equal(checkMeeting(m), '');
-  assert.match(checkMeeting({ ...m, title: ' ' }), /title/);
-  assert.match(checkMeeting({ ...m, end: '19:00' }), /end after/);
-  assert.match(checkMeeting({ ...m, link: 'zoom.us/j/1' }), /link/);
-  assert.match(checkMeeting({ ...m, mode: 'in_person', venue: '' }), /where/);
-  assert.equal(checkMeeting({ ...m, mode: 'in_person', link: '' }), '');
+  const bad = x => meetingProblems({ ...m, ...x }).map(p => p[0]);
+  assert.deepEqual(bad({}), []);
+  assert.deepEqual(bad({ title: ' ', date: '', start: '', end: '', venue: '', link: '' }), ['title', 'date', 'start', 'end', 'venue', 'link'], 'everything missing, all at once');
+  assert.match(meetingProblems({ ...m, end: '19:00' })[0][1], /end after/);
+  assert.match(meetingProblems({ ...m, link: 'zoom.us/j/1' })[0][1], /https/);
+  assert.deepEqual(bad({ mode: 'in_person', venue: '' }), ['venue']);
+  assert.deepEqual(bad({ mode: 'in_person', link: '' }), []);
+  assert.deepEqual(bad({ mode: 'online', venue: '' }), []);
   assert.equal(checkinUrl('https://www.squareump.com.au', 'pdca', 'm1', 'abc'), 'https://www.squareump.com.au/checkin/pdca/m1/abc');
 });
 

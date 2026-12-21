@@ -3,7 +3,7 @@
 // on the same date they simply use those answers (see mergeAdded in logic.js); only an added date PlayHQ leaves empty
 // while it has later games is put to the officer (see addedConflicts).
 
-import { h, toast, setChildren, busy, popup, todayLocal } from './ui.js';
+import { h, toast, setChildren, busy, popup, todayLocal, markFields } from './ui.js';
 import { COMPS, fmtDay, mergeAdded, playhqEntries, firstGroup, groupKeyOf, restamp, stampDates } from './logic.js';
 import { applyOrg } from './org-setup.js';
 import { SCHEMA } from './rounds.js';
@@ -79,7 +79,7 @@ export function openAddDates({ store, season, comp = null, onSaved }) {
   // A new group: named here, saved with its dates.
   const makeGroup = () => {
     const name = groupIn.value.trim().replace(/\s+/g, ' ');
-    if (!name) { toast('Give the new group a name, e.g. Friday Night.', 'err'); groupIn.focus(); return; }
+    if (!name) { markFields([[groupIn, '']]); return; }
     if (groups.some(g => g.label.toLowerCase() === name.toLowerCase()) || COMPS.some(g => g.label.toLowerCase() === name.toLowerCase())) { toast(`There is already a group called ${name}.`, 'err'); return; }
     let key = groupKeyOf(name), n = 2;
     while (COMPS.some(g => g.key === key) || groups.some(g => g.key === key)) key = `${groupKeyOf(name)}-${n++}`;

@@ -4,13 +4,13 @@
 // the venue, or joining online through the app. No roll call; an admin changes a member's line only for exceptions.
 // The rules are in meetings.js; the database checks the same (supabase/migrations/0018_meetings.sql).
 
-import { h, setChildren, toast, busy, popup, ask, pageBanner, titleBar, sectionHead, isNetworkError, emptyState } from './ui.js';
+import { h, setChildren, toast, busy, popup, ask, markFields, pageBanner, titleBar, sectionHead, isNetworkError, emptyState } from './ui.js';
 import { fmtDay } from './logic.js';
 import { nowIn, orgZone } from './reports.js';
 import { can } from './perms.js';
 import { logo } from './brand.js';
 import { MODES, STATUS, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl, attendanceCsv,
-  record, invitedMembers, fmtTime, fmtSpan, checkMeeting, nameOf, statusOf } from './meetings.js';
+  record, invitedMembers, fmtTime, fmtSpan, meetingProblems, nameOf, statusOf } from './meetings.js';
 
 const whenLine = m => `${fmtDay(m.date)} · ${fmtSpan(m)}`;
 const whereLine = m => m.mode === 'online' ? 'Online' : m.mode === 'both' ? `${m.venue} · or online` : m.venue;
@@ -61,15 +61,16 @@ export async function viewMeetings(ctx) {
 function meetingForm(ctx, old) {
   const { store, S, go } = ctx;
   const m = old ? { ...old } : { title: '', date: '', start: '19:30', end: '21:00', mode: 'in_person', venue: '', link: '', audience: 'all', agenda: '', askReply: false };
-  const input = (k, attrs = {}) => h('input', { value: m[k] || '', oninput: e => { m[k] = e.target.value; }, ...attrs });
+  const els = {};
+  const input = (k, attrs = {}) => (els[k] = h('input', { value: m[k] || '', oninput: e => { m[k] = e.target.value; }, ...attrs }));
   const venue = field('Where', input('venue', { maxlength: 200 }));
   const link = field('Online meeting link', input('link', { type: 'url', maxlength: 500 }));
   const showWhere = () => { venue.hidden = !hasVenue(m); link.hidden = m.mode === 'in_person'; };
   const err = h('p', { class: 'mt-err', role: 'alert', hidden: true });
   const save = h('button', { type: 'button', class: 'btn primary' }, old ? 'Save changes' : 'Call meeting');
   save.onclick = busy(save, async () => {
-    const problem = checkMeeting(m);
-    if (problem) { err.textContent = problem; err.hidden = false; return; }
+    err.hidden = true;
+    if (!markFields(meetingProblems(m).map(([k, why]) => [els[k], why]))) return;
     try {
       const id = await store.saveMeeting(m);
       pop.close();

@@ -1,7 +1,7 @@
 // Where an association's fixtures come from (Settings › Fixtures), and the two ways to bring them in by hand from
 // Allocate: Upload fixtures (PlayHQ's fixture report) and Add games.
 
-import { h, toast, setChildren, busy, popup, ask, todayLocal } from './ui.js';
+import { h, toast, setChildren, busy, popup, ask, todayLocal, markFields } from './ui.js';
 import { gamesFromReport, fixtureSource } from './fixtures.js';
 import { planUpload, saveUpload, uploadSeason, seasonGames, gamesFromSections, saveHandGames, seasonIdOf, nameKey } from './own-fixtures.js';
 import { COMPS, fmtDay, groupKeyOf, suggestGroupName, guessGroup } from './logic.js';
@@ -71,8 +71,8 @@ export async function fixturesSection(ctx, { redraw }) {
   }
 
   function connectForm(replacing) {
-    const orgIn = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', inputmode: 'text', class: 'fx-mono', 'data-1p-ignore': 'true', 'data-lpignore': 'true' });
-    const keyIn = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', 'data-1p-ignore': 'true', 'data-lpignore': 'true' });
+    const orgIn = h('input', { type: 'text', required: true, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', inputmode: 'text', class: 'fx-mono', 'data-1p-ignore': 'true', 'data-lpignore': 'true' });
+    const keyIn = h('input', { type: 'password', required: true, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', 'data-1p-ignore': 'true', 'data-lpignore': 'true' });
     const show = h('button', { type: 'button', class: 'fx-show', 'aria-pressed': 'false', 'aria-label': 'Show the API key' }, 'Show');
     show.onclick = () => { const on = keyIn.type === 'password'; keyIn.type = on ? 'text' : 'password'; show.textContent = on ? 'Hide' : 'Show'; show.setAttribute('aria-pressed', String(on)); };
     const go = h('button', { type: 'submit', class: 'btn primary' }, 'Check and connect');
@@ -82,7 +82,6 @@ export async function fixturesSection(ctx, { redraw }) {
     const form = h('form', { class: 'fx-connect', autocomplete: 'off', onsubmit: busy(go, async e => {
       e.preventDefault();
       const orgId = orgIn.value.trim(), key = keyIn.value.trim();
-      if (!orgId || !key) { toast('Type both your Organisation ID and API key', 'err'); return; }
       // Sent once over HTTPS to Square Ump's server, which tries it with PlayHQ and only then stores it, encrypted.
       let res;
       try { res = await store.playhq('linkSave', { orgId, key }); } finally { keyIn.value = ''; keyIn.type = 'password'; }
@@ -303,7 +302,7 @@ export function openUploadFixtures({ store, onSaved, by = '' }) {
     for (const c of comps) {
       if (state.compGroups[c.name] !== NEW) { compGroups[c.name] = state.compGroups[c.name]; continue; }
       const nm = String(state.newNames[c.name] || '').trim().replace(/\s+/g, ' ');
-      if (!nm) { toast(`Give the new group for ${c.name} a name.`, 'err'); return null; }
+      if (!nm) { markFields([...document.querySelectorAll('.fx-comp-pick input')].filter(i => !i.value.trim()).map(i => [i, ''])); return null; }
       const same = [...groups, ...newGroups].find(g => g.name.toLowerCase() === nm.toLowerCase());
       if (same) { compGroups[c.name] = same.key; continue; }
       let key = groupKeyOf(nm), n = 2;
@@ -576,16 +575,17 @@ export async function openAddGames({ store, onSaved, group = null }) {
       const known = knownGrades.find(g => sameName(g, grade));
       secs.push({ group: s.group, grade: known || grade, round: tidy(s.round), twoDay: s.twoDay, day1: s.day1, day2: s.day2, time: s.time, games });
     }
-    if (needSeason && !state.season.trim()) { msg = msg || 'Name the new season, e.g. Summer 2027/28'; }
+    const seasonBox = () => (needSeason && !state.season.trim() ? body.querySelector('.fx-season input') : null);
     if (miss.size) {
       state.miss = miss;
       state.open = Math.min(...[...miss].map(k => +k.split('|')[0]));
       draw();
-      toast(msg || 'Fill in the highlighted boxes', 'err');
+      if (seasonBox()) seasonBox().classList.add('field-bad');
+      toast(msg || 'Fill in the fields marked in red.', 'err');
       const first = body.querySelector('.fx-bad'); if (first) { first.scrollIntoView({ block: 'center' }); const f = first.matches('input,select') ? first : first.querySelector('button'); if (f) f.focus({ preventScroll: true }); }
       return;
     }
-    if (needSeason && !state.season.trim()) { toast(msg, 'err'); return; }
+    if (seasonBox()) { markFields([[seasonBox(), '']]); return; }
     let season;
     if (needSeason) {
       const name = state.season.trim();

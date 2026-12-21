@@ -7,7 +7,7 @@ import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle,
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
 import { logo } from './brand.js';
-import { h, setChildren, spinner, toast, navigate, setSameGroup, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal, keepBannerPhoto } from './ui.js';
+import { h, setChildren, spinner, toast, navigate, setSameGroup, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal, keepBannerPhoto, watchFields } from './ui.js';
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
 import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
@@ -770,5 +770,6 @@ async function boot() {
   });
 }
 
+watchFields();
 boot();
 window.__pdca = { S, go, render }; // handy for debugging in the browser console

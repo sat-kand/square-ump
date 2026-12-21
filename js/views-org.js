@@ -1,7 +1,7 @@
 // Screens about associations: choosing one, creating one, and its settings.
 // Every association has its own umpires, officers, fixtures and allocations.
 
-import { h, toast, busy, copyText, setChildren, todayLocal, ask, popup, pageHead, titleBar, sectionHead, emptyState, navigate } from './ui.js';
+import { h, toast, busy, copyText, setChildren, todayLocal, ask, popup, checkFields, pageHead, titleBar, sectionHead, emptyState, navigate } from './ui.js';
 import { openNewSeason, seasonIsOver } from './added-dates.js';
 import { syncFixtures } from './rounds.js';
 import { regroupStored } from './own-fixtures.js';
@@ -383,19 +383,22 @@ export async function viewOrgSettings(ctx, section) {
     const tick = (box, label, hint, cls = '') => h('label', { class: 'perm-tick ' + cls }, box, h('span', {}, h('strong', {}, label), hint ? h('small', { class: 'muted' }, hint) : null));
     const save = h('button', { class: 'btn primary', type: 'button' }, isNew ? 'Add admin' : 'Save');
     const remove = !isNew && h('button', { class: 'btn danger', type: 'button' }, 'Remove admin');
+    const permList = h('div', { onchange: () => permList.classList.remove('missing') }, tick(fullBox, 'Full Admin', 'Everything, including settings and admins', 'perm-full'),
+      PERMS.map(x => tick(boxes[x.key], x.label, x.hint)));
     const p = popup('admin-pop', isNew ? 'Add admin' : 'Change admin',
       isNew ? h('label', {}, 'Email Address', email) : h('p', { class: 'muted' }, o.email),
-      tick(fullBox, 'Full Admin', 'Everything, including settings and admins', 'perm-full'),
-      PERMS.map(x => tick(boxes[x.key], x.label, x.hint)),
+      permList,
       h('p', { class: 'admin-pop-btns' }, save, remove));
     save.onclick = busy(save, async () => {
       const perms = fullBox.checked ? null : PERM_KEYS.filter(k => boxes[k].checked);
-      if (perms && !perms.length) { toast('Tick at least one thing they can do', 'err'); return; }
+      const none = perms && !perms.length, filled = checkFields(p.dlg);
+      permList.classList.toggle('missing', !!none);
+      if (none) toast('Tick at least one thing they can do', 'err');
+      if (none || !filled) return;
       if (perms && store.permsReady === false) { toast('Permissions need the database update first. They can only be a Full Admin for now.', 'err'); return; }
       try {
         if (isNew) {
           const e = emailKey(email.value);
-          if (!e) { toast('Type their email address', 'err'); return; }
           if (officers.some(x => x.email === e)) { toast(`${e} is already an admin`, 'err'); return; }
           await store.addAdmin(e, perms);
           toast(`${e} is now an admin. They sign in at ${location.host} with that email.`, 'ok');

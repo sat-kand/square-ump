@@ -2,11 +2,11 @@
 // questions (picked from the question bank or written by the admin), and the umpire's own report after a game.
 
 import { isFullAdmin, can } from './perms.js';
-import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead, emptyState } from './ui.js';
+import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, markFields, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead, emptyState } from './ui.js';
 import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName } from './logic.js';
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
-  missingAnswers, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, weekOf, inWeek, reportGamesFor, reportOpen, startOfLastDay, isClosed, reopenUntil, SENT_TILE_DAYS, REOPEN_HOURS, nowIn, orgZone,
+  missingParts, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, weekOf, inWeek, reportGamesFor, reportOpen, startOfLastDay, isClosed, reopenUntil, SENT_TILE_DAYS, REOPEN_HOURS, nowIn, orgZone,
   detailColumns, lastDayOf, firstDayOf, dueDate, isOverdue, dueText, gameTitle, reportKey, DEFAULT_QUESTIONS, GAME_FORMATS, optionsFor, isTwoDay,
 } from './reports.js';
 
@@ -379,7 +379,7 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
         h('label', { class: 'rep-check' }, noPlay, h('span', {}, 'Still Ask When Play Was Abandoned')));
     const err = h('p', { class: 'form-err', role: 'alert', hidden: true });
     const sync = () => {
-      choiceBox.hidden = type.value !== 'choice'; detailBox.hidden = type.value !== 'yesno'; teamBox.hidden = type.value === 'team';
+      choiceBox.hidden = type.value !== 'choice'; [...choiceRows.querySelectorAll('.c-text')].slice(0, 2).forEach(i => { i.required = !choiceBox.hidden; });       // two are needed, marked together with an empty question detailBox.hidden = type.value !== 'yesno'; teamBox.hidden = type.value === 'team';
       if (perDay.checked) perTeam.checked = false;
     };
     perDay.onchange = () => { if (perDay.checked) perTeam.checked = false; };
@@ -400,7 +400,7 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
           if (whenQ.value) next.when = { q: whenQ.value, values: vals, not: whenNot.value === 'not' };
         }
         const problem = questionProblem(next, form.questions);
-        if (problem) { err.textContent = problem; err.hidden = false; return; }
+        if (problem) { err.textContent = problem; err.hidden = false; if (type.value === 'choice' && ch.length < 2) markFields([...choiceRows.querySelectorAll('.c-text')].filter(i => !i.value.trim()).map(i => [i, ''])); return; }
         const clean = cleanQuestion(next);
         pop.close();
         setQs(orig ? form.questions.map(x => (x.id === q.id ? clean : x)) : [...form.questions, clean], orig ? 'Question saved' : 'Question added');
@@ -624,18 +624,24 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
       return h('fieldset', { class: 'card rep-qbox', 'data-q': q.id },
         h('legend', {}, `${n}. ${q.label}`, q.required && h('span', { class: 'req', 'aria-label': 'required' }, ' *')),
         q.help && h('p', { class: 'muted small' }, q.help),
-        parts ? parts.map(p => h('div', { class: 'rep-part' }, h('div', { class: 'rep-part-label' }, p.label, p.sub && h('span', { class: 'muted' }, ` · ${p.sub}`)), control(q, p.key, `${q.label}, ${p.label}`)))
+        parts ? parts.map(p => h('div', { class: 'rep-part', 'data-part': p.key }, h('div', { class: 'rep-part-label' }, p.label, p.sub && h('span', { class: 'muted' }, ` · ${p.sub}`)), control(q, p.key, `${q.label}, ${p.label}`)))
           : control(q, null, q.label),
         yes && h('label', { class: 'rep-detail' }, h('span', {}, q.detail, h('span', { class: 'req' }, ' *')),
           h('textarea', { rows: 3, oninput: e => { answers[q.id + '__detail'] = e.target.value; keep(); } }, answers[q.id + '__detail'] || '')));
     }));
   }
-  // What is still to answer: shown when they try to send, then kept up to date (and gone) as they answer.
+  // What is still to answer: listed, and each marked in red, when they try to send; then kept up to date (and gone) as they answer.
   function showMissing(scroll) {
-    const miss = missingAnswers({ ...form, questions: qs }, g, answers);
+    const miss = missingParts({ ...form, questions: qs }, g, answers);
+    list.querySelectorAll('.missing').forEach(el => el.classList.remove('missing'));
+    for (const x of miss) {
+      const box = [...list.children].find(el => el.dataset.q === x.q);
+      const el = box && (x.detail ? box.querySelector('.rep-detail') : x.part != null ? [...box.querySelectorAll('.rep-part')].find(p => p.dataset.part === String(x.part)) : box);
+      if (el) el.classList.add('missing');
+    }
     err.hidden = !miss.length;
-    if (miss.length) setChildren(err, h('strong', {}, 'Still to answer: '), miss.slice(0, 6).join(', '), miss.length > 6 ? ` and ${miss.length - 6} more` : '');
-    if (miss.length && scroll) err.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (miss.length) setChildren(err, h('strong', {}, 'Still to answer: '), miss.slice(0, 6).map(x => x.label).join(', '), miss.length > 6 ? ` and ${miss.length - 6} more` : '');
+    if (miss.length && scroll) { toast('Answer the questions marked in red.', 'err'); list.querySelector('.missing')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
     return miss.length;
   }
   list.addEventListener('input', () => { if (!err.hidden) showMissing(false); });

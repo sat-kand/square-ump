@@ -88,13 +88,11 @@ export function fmtTime(t) {
 }
 export const fmtSpan = m => `${fmtTime(m.start)} – ${fmtTime(m.end)}`;
 
-// What the meeting form asks, checked before saving. Returns an error message, or ''.
-export function checkMeeting(m) {
-  if (!String(m.title || '').trim()) return 'Please give the meeting a title.';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(m.date || '')) return 'Please choose the date.';
-  if (!m.start || !m.end) return 'Please choose when it starts and ends.';
-  if (m.end <= m.start) return 'The meeting must end after it starts.';
-  if (hasVenue(m) && !String(m.venue || '').trim()) return 'Please say where the meeting is.';
-  if ((m.mode === 'online' || m.mode === 'both') && !/^https:\/\/\S+$/i.test(String(m.link || '').trim())) return 'Please add the online meeting link (starting https://).';
-  return '';
+// What the meeting form asks, checked before saving: every field that needs fixing at once, as [field, what is wrong ('' when it is empty)].
+export function meetingProblems(m) {
+  const blank = k => !String(m[k] || '').trim(), out = [];
+  for (const k of ['title', 'date', 'start', 'end', ...(hasVenue(m) ? ['venue'] : []), ...(m.mode === 'in_person' ? [] : ['link'])]) if (blank(k)) out.push([k, '']);
+  if (!blank('start') && !blank('end') && m.end <= m.start) out.push(['end', 'The meeting must end after it starts.']);
+  if (m.mode !== 'in_person' && !blank('link') && !/^https:\/\/\S+$/i.test(m.link.trim())) out.push(['link', 'The link must start with https://']);
+  return out;
 }
