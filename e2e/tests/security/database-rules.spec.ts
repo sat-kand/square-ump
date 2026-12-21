@@ -79,7 +79,7 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
         tries['change another member\'s details'] = await api(ump, 'PATCH', `people?email=eq.${OTHER}`, { email: OTHER });
         tries['add a person'] = await api(ump, 'POST', 'rpc/officer_add_person', { aid: A, p: { email: 'e2e-probe@thirdumpire.test', name: 'Probe' } });
         tries['switch a feature on'] = await api(ump, 'POST', 'rpc/platform_set_flag', { p_id: A, p_key: 'player_umpire', p_on: true });
-        tries['change a feature switch'] = await api(ump, 'PATCH', 'feature_flags?key=eq.meetings', { key: 'meetings' });
+        tries['change a feature switch'] = await api(ump, 'PATCH', 'feature_flags?key=eq.playhq', { key: 'playhq' });
         tries['make an association'] = await api(ump, 'POST', 'rpc/platform_setup_association', { p_id: 'e2e-probe', p_name: 'Probe', p_playhq_org_id: 'x', p_officer_email: UMPIRE });
       });
       await Then('every attempt is refused', () => {

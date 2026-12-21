@@ -8,7 +8,7 @@ export const PERMS = [
   { key: 'availability', label: 'Availabilities', hint: 'See answers, add dates and groups' },
   { key: 'members', label: 'Members', hint: 'Add, approve, edit, remove' },
   { key: 'reports', label: 'Match Reports', hint: 'Read reports, set questions' },
-  { key: 'meetings', label: 'Meetings', hint: 'Call meetings, see attendance', flag: 'meetings' },     // only where the association has meetings switched on
+  { key: 'meetings', label: 'Meetings', hint: 'Call meetings, see attendance' },
 ];
 export const PERM_KEYS = PERMS.map(p => p.key);
 
@@ -37,7 +37,6 @@ export function pathPerm(path) {
 export const canOpen = (S, path) => {
   const p = pathPerm(path);
   if (p === 'member') return can(S, 'members') || can(S, 'allocate') || can(S, 'availability');
-  if (p === 'meetings') return !!(S && S.org && S.org.flags && S.org.flags.meetings) && can(S, 'meetings');     // and only with the feature switched on
   return !p || can(S, p);
 };
 

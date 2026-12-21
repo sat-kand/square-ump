@@ -77,10 +77,10 @@ test('saving the association never sends the plan, the flags or the PlayHQ organ
 
 test('useOrg reads the association\'s feature flags: defaults first, then its own', async () => {
   const { s } = await mk({ associations: [{ id: 'pdca', name: 'P', plan: 'trial', config: {} }],
-    feature_flags: [{ key: 'player_umpire', enabled_by_default: false }, { key: 'clash_checks', enabled_by_default: true }],
+    feature_flags: [{ key: 'player_umpire', enabled_by_default: false }, { key: 'playhq', enabled_by_default: true }],
     association_flags: [{ key: 'player_umpire', enabled: true }] });
   const o = await s.useOrg('pdca');
-  assert.deepEqual(o.flags, { player_umpire: true, clash_checks: true });
+  assert.deepEqual(o.flags, { player_umpire: true, playhq: true });
 });
 
 test('playhq asks the Edge Function for the open association and surfaces its error message', async () => {

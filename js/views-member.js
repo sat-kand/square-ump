@@ -201,7 +201,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
 
   const stat = (big, label) => h('div', { class: 'stat' }, h('strong', {}, big), h('span', { class: 'muted' }, label));
 
-  const meetingsCard = self ? null : await memberMeetingsCard(ctx, u);         // only with the meetings feature on, for admins with Meetings
+  const meetingsCard = self ? null : await memberMeetingsCard(ctx, u);         // only for admins with Meetings
   return h('div', { class: 'member-profile su-redesign' + (self ? '' : ' member-admin') },
     self ? titleBar({ center: true, title: u.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') })
       : titleBar({ title: u.name || `${n.firstName} ${n.lastName}` }),

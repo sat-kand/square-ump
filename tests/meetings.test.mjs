@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { shift, windowOf, phase, statusOf, attendanceLines, tally, record, invitedMembers, fmtTime, checkMeeting, checkinUrl, attendanceCsv } from '../js/meetings.js';
+import { canOpen } from '../js/perms.js';
 
 const m = { id: 'm1', title: 'January Monthly Meeting', date: '2027-01-12', start: '19:30', end: '21:00', mode: 'both', venue: 'Clubrooms', link: 'https://zoom.us/j/1', audience: 'all' };
 
@@ -59,4 +60,12 @@ test('times, checks and the check-in address', () => {
   assert.match(checkMeeting({ ...m, mode: 'in_person', venue: '' }), /where/);
   assert.equal(checkMeeting({ ...m, mode: 'in_person', link: '' }), '');
   assert.equal(checkinUrl('https://www.squareump.com.au', 'pdca', 'm1', 'abc'), 'https://www.squareump.com.au/checkin/pdca/m1/abc');
+});
+
+test('Meetings is on for every association: any admin with the permission can open it, others cannot', () => {
+  const S = perms => ({ isAdmin: true, perms, org: { id: 'a', flags: {} } });
+  assert.equal(canOpen(S(null), '/meetings'), true);
+  assert.equal(canOpen(S(['meetings']), '/meeting/m1'), true);
+  assert.equal(canOpen(S(['allocate']), '/meetings'), false);
+  assert.equal(canOpen({ ...S(null), isAdmin: false }, '/meetings'), false);
 });

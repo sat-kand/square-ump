@@ -254,7 +254,7 @@ export function createDemoStore() {
     async closeReport(gameId, pid) { delete (o().reopens || {})[`${gameId}__${pid}`]; save(); },
     async deleteReport(gameId, pid) { delete (o().reports || {})[`${gameId}__${pid}`]; save(); },
 
-    // Meetings (behind the 'meetings' flag).
+    // Meetings.
     async listMeetings() { return Object.values(clone(o().meetings || {})).sort((a, b) => b.date.localeCompare(a.date)); },
     async getMeetingKey(mid) { return (o().meetingKeys || {})[mid] || ''; },
     async listMeetingAttendance(mid) { return Object.values(clone(o().attendance || {})).filter(r => !mid || r.meetingId === mid); },

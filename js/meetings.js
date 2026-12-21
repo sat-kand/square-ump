@@ -1,11 +1,9 @@
-// Meetings (behind the 'meetings' feature flag): the rules, with no page code, so they can be tested on their own.
+// Meetings: the rules, with no page code, so they can be tested on their own.
 // A meeting is open for checking in and joining from half an hour before it starts to half an hour after it ends,
 // in its association's own time zone (the database checks the same window: supabase/migrations/0018_meetings.sql).
 // No times are kept for replies, check-ins or joins: only what each member did.
 
 import { csvOf } from './reports.js';
-
-export const meetingsOn = org => !!(org && org.flags && org.flags.meetings);
 
 export const MODES = { in_person: 'In person', online: 'Online', both: 'In person and online' };
 export const STATUS = { in_person: 'In person', online: 'Online', apology: 'Apology', absent: 'Absent', pending: 'Not checked in' };
