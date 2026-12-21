@@ -48,7 +48,7 @@ export function uploadSeason(stored, name) {
 
 // What an upload would change, without saving anything. existing: the season's games as stored (seasonGames).
 // keepMissing: games here that are not in the file stay as they are (a club's report has only that club's games);
-// otherwise they are flagged "No longer in the fixture list", like a PlayHQ sync does. Games already played are
+// otherwise they are removed (noted "No longer in the fixture list"), like a PlayHQ sync does. Games already played are
 // used for the umpires' date list only: past rounds are not touched.
 export function planUpload(report, existing, today, { keepMissing = true, skipNames = new Set() } = {}) {
   const byId = new Map(existing.map(g => [g.id, g]));

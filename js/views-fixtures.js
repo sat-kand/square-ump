@@ -332,7 +332,7 @@ export function openUploadFixtures({ store, onSaved, by = '' }) {
       h('strong', {}, `Not in this file · ${plural(pl.missing.length, 'game')}`),
       h('span', {}, `${gameLine(pl.missing[0])}${pl.missing.length > 1 ? ` and ${plural(pl.missing.length - 1, 'more', 'more')}` : ''}. A club’s report only has that club’s games, so these may still be on.`),
       h('div', { class: 'fx-radios', role: 'radiogroup', 'aria-label': 'Games not in this file' },
-        [[true, 'Leave them as they are'], [false, 'Flag them as no longer in the fixture']].map(([v, t]) =>
+        [[true, 'Leave them as they are'], [false, 'Remove them']].map(([v, t]) =>
           h('label', {}, h('input', { type: 'radio', name: 'fx-miss', checked: state.keepMissing === v, onchange: () => { state.keepMissing = v; plan(); drawCheck(); } }), t))));
     // Nothing to save when no game is new or changed and no competition is going into a different group.
     const gg = (store.org && store.org.gradeGroups) || {};
