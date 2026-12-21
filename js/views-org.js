@@ -108,11 +108,11 @@ export async function viewOrgSettings(ctx, section) {
   // from the fixtures; the officer adjusts once.
   async function groupsCard() {
     const org = store.org;
-    let lists = [];
-    try { lists = store.listFixtureLists ? await store.listFixtureLists() : []; } catch (e) { console.error(e); }
     // The grades and competitions from the last fixture sync, as PlayHQ lists them. Before the first sync, from the games held.
     const seen = new Map(Object.entries(org.gradeComps || {}));
     if (!seen.size) {
+      let lists = [];
+      try { lists = await store.listFixtureLists(); } catch (e) { console.error(e); }
       for (const l of lists) for (const g of l.games || []) if (!g.removed && !seen.has(g.grade)) seen.set(g.grade, g.comp || '');
       for (const gr of Object.keys(org.gradeGroups || {})) if (!seen.has(gr)) seen.set(gr, '');
     }
@@ -420,7 +420,8 @@ export async function viewOrgSettings(ctx, section) {
   async function build() {
     const org = store.org;
     // Admins and what each may do (perms null = Full Admin). Only a Full Admin sees Settings, except Match Reports.
-    officers = (store.listOfficers ? await store.listOfficers() : (await store.listAdmins()).map(email => ({ email, perms: null })))
+    const [admins0] = await Promise.all([store.listOfficers(), section === 'groups' ? store.getSeason().catch(() => null) : null]);      // the season: the Availability Sheet asks for it next
+    officers = admins0
       .sort((a, b) => (b.email === S.user.email) - (a.email === S.user.email) || a.email.localeCompare(b.email));
     const admins = officers.map(o => o.email);
     const link = joinLink(org.id);

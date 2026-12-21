@@ -151,25 +151,20 @@ if (CONFIG.supabase && CONFIG.supabase.url) { const l = document.createElement('
 // Warm the next page: pointing at (or touching) a menu link starts the reads that page makes first, so by the click they are in memory.
 const WARM = [[/^\/members$/, st => [st.listUmpires(), st.getSeason()]], [/^\/availability$/, st => [st.getSeason(), st.listUmpires()]],
   [/^\/allocate$/, st => [st.listRounds(), st.getSeason()]], [/^\/reports$/, st => [warmReports(st)]], [/^\/(allocate\/)?past$/, st => [st.listRounds()]],
-  [/^\/settings(\/[a-z-]+)?$/, st => [st.listFixtureLists && st.listFixtureLists(), st.listOfficers && st.listOfficers()]],
+  [/^\/settings(\/[a-z-]+)?$/, st => [st.listOfficers(), st.getSeason()]],
+  // Only what every meeting, or every member's page, shares: pointing along a list does not read each one.
+  [/^\/meetings?(\/[^/]+)?$/, st => [st.listMeetings(), st.listUmpires(), st.listAdmins()]], [/^\/member\/[^/]+$/, st => [st.getSeason(), st.listRounds(), st.listWithdrawals()]],
   // A round's tabs: the reads all three make (its games, the people, the rounds), ready before the tap lands.
   [/^\/round\/[^/]+(\/(availability|report))?$/, (st, href) => { const rid = decodeURIComponent(href.split('/')[2]); return [st.listGames(rid), st.listUmpires(), st.listRounds(), st.getRound(rid)]; }]];
 // Pages that are tabs of one page (Allocate's Upcoming and Past, Settings' sections): moving between them swaps the
 // content in place, with no fade-in of the whole page (the banner stays as it is).
 const familyOf = p => /^\/settings(\/|$)/.test(p) ? 'settings' : /^\/round\/([^/]+)(\/(availability|report))?$/.test(p) ? 'round:' + p.split('/')[2] : /^\/(allocate(\/past)?|past)$/.test(p) ? 'allocate' : p === '/availability' ? 'availability' : p === '/reports' ? 'reports' : '';
 setSameGroup((a, b) => (!!familyOf(a) && familyOf(a) === familyOf(b)) || (/^\/profile(\/edit)?$/.test(a) && /^\/profile(\/edit)?$/.test(b)));
-let settingsWarmFor = '';
-// Settings: the Availability Sheet reads every fixture, which took seconds the first time. Read once the page is up.
-function warmSettingsSoon() {
-  if (!S.user || !S.org || !S.isAdmin || !S.store || S.store.mode !== 'supabase' || !/^\/settings(\/|$)/.test(routePath())) return;
-  const key = `${S.user.email}|${S.org.id}`;
-  if (settingsWarmFor === key) return;
-  settingsWarmFor = key;
-  setTimeout(() => { for (const p of [S.store.listFixtureLists && S.store.listFixtureLists(), S.store.listOfficers && S.store.listOfficers()]) Promise.resolve(p).catch(() => {}); }, 300);
-}
 function warm(ev) {
   const a = ev.target.closest && ev.target.closest('a[href^="/"]');
-  if (!a || !S.store || !S.isAdmin || S.store.mode !== 'supabase') return;
+  if (!a || !S.user || !S.store || S.store.mode !== 'supabase') return;
+  if (a.getAttribute('href') === '/stats') { warmStats(S.store, S.user.email).catch(() => {}); return; }        // members too
+  if (!S.isAdmin) return;
   const hit = WARM.find(([re]) => re.test(a.getAttribute('href')));
   if (hit) for (const p of hit[1](S.store, a.getAttribute('href'))) Promise.resolve(p).catch(() => {});
 }
@@ -177,7 +172,6 @@ function warm(ev) {
 setupAppMode(() => render(true), async () => {
   if (!navigator.onLine) return;
   pages.clear(); if (S.store && S.store.refreshData) S.store.refreshData();
-  settingsWarmFor = '';
   reportsWarmFor = '';                                              // everything is read again: the reports too, once the page is drawn
   if (routePath() === '/allocate') S.pulledAt = Date.now();         // Allocate also fetches the fixtures from PlayHQ (not more often than every 2 minutes)
   if (S.user) await loadUser(S.user);
@@ -607,7 +601,7 @@ async function renderPage(quiet) {
   restoreScroll(path);
   checkNewDates();
   if (isAppMode() && !launching) setTimeout(prewarmTabs, 400);       // the other tabs, made ready while the person looks at this one
-  warmReportsSoon(); warmSettingsSoon();
+  warmReportsSoon();
 }
 // Match Reports reads the most (every game, then the week's reports), so an officer's first visit waited the longest. Once the page
 // on screen is drawn, those reads are made quietly (once for each sign-in and association), so the tab opens at once. The list of

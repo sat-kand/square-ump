@@ -95,9 +95,9 @@ function meetingForm(ctx, old) {
 // One meeting: who attended, the check-in sheet, and changing a member's line for exceptions.
 export async function viewMeeting(ctx, mid) {
   const { store, S, go } = ctx;
-  const m = (await store.listMeetings()).find(x => x.id === mid);
+  const [meetings, umpires, admins, rows] = await Promise.all([store.listMeetings(), store.listUmpires(), store.listAdmins(), store.listMeetingAttendance(mid)]);
+  const m = meetings.find(x => x.id === mid);
   if (!m) return h('div', { class: 'narrow-page meeting-page su-redesign' }, ...titleBar('Meeting'), h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
-  const [umpires, admins, rows] = await Promise.all([store.listUmpires(), store.listAdmins(), store.listMeetingAttendance(mid)]);
   const ph = phase(m, nowOf(S.org));
   const people = invitedMembers(m, umpires, admins);
   // Someone with a line who is no longer on the list (left, or the meeting became admins only) still shows.

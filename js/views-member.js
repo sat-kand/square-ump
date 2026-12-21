@@ -5,7 +5,7 @@
 // (association, active or not), never another association's availability or games.
 
 import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask, titleBar, sectionHead } from './ui.js';
-import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
+import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
 import { myAssociationsList } from './views-join.js';
 import { phoneFrom } from './import-members.js';
 import { can } from './perms.js';
@@ -25,26 +25,25 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   // An admin without Members (Allocate or Availabilities only) sees the profile, contact details included, but changes nothing.
   const manage = self || can(ctx.S, 'members');
   const editAvail = !self && (manage || can(ctx.S, 'availability'));
-  const u = self ? ctx.S.umpire : store.getUmpireByPid ? await store.getUmpireByPid(pid) : (await store.listUmpires()).find(x => x.pid === pid);
+  const [u, season] = await Promise.all([self ? ctx.S.umpire : store.getUmpireByPid(pid), store.getSeason()]);
   if (!u) return h('p', { class: 'notice warn' }, 'Member not found. ', h('a', { href: '/members' }, 'Back to Members'));
 
   // Everything at once: one round trip's wait, not one after another.
-  const season = await store.getSeason();
-  const [avail, rounds, withdrawals, gamesBy, othersRaw] = await Promise.all([
+  const [avail, rounds, withdrawals, othersRaw, meetingsCard] = await Promise.all([
     season ? store.getAvailability(season.id, u.email) : null,
     store.listRounds(),
     !self && store.listWithdrawals ? store.listWithdrawals() : [],
-    !self && store.gamesByRound ? store.gamesByRound() : null,
     store.listMemberships ? store.listMemberships(u.email).catch(e => { console.error('memberships', e); return []; }) : [],
+    self ? null : memberMeetingsCard(ctx, u),                                    // only for admins with Meetings
   ]);
 
   // ---- appointments in this association: every round, every game day they are in
   const appts = [];
   const gameById = new Map();
   const shown = rounds.filter(r => !self || r.published);    // members only ever see published rounds
-  const lists = gamesBy ? shown.map(r => gamesBy.get(r.id) || []) : await Promise.all(shown.map(r => store.listGames(r.id)));
-  for (const [i, r] of shown.entries()) {
-    const games = lists[i];
+  const gamesBy = await gamesOfMember(store, u.pid, shown, self ? ((avail && avail.declined) || []).map(x => x.gameId) : []);
+  for (const r of shown) {
+    const games = gamesBy.get(r.id) || [];
     for (const g of games) gameById.set(g.id, g);
     for (const g of games) {
       if (g.removed) continue;
@@ -174,7 +173,6 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
 
   const stat = (big, label) => h('div', { class: 'stat' }, h('strong', {}, big), h('span', { class: 'muted' }, label));
 
-  const meetingsCard = self ? null : await memberMeetingsCard(ctx, u);         // only for admins with Meetings
   return h('div', { class: 'member-profile su-redesign' + (self ? '' : ' member-admin') },
     self ? titleBar({ center: true, title: u.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') })
       : titleBar({ title: u.name || `${n.firstName} ${n.lastName}` }),

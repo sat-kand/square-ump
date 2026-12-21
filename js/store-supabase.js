@@ -63,13 +63,13 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
   // Games with their days and appointments, for one round (or all of an association's)
   const gamesOf = async (aid, rid) => {
     const q = () => sb.from('games').select('*, game_days(*)').eq('association_id', aid).order('id');
-    const gs = await all(() => Array.isArray(rid) ? q().in('round_id', rid) : rid ? q().eq('round_id', rid) : q());
     const aq = () => sb.from('appointments').select('*').eq('association_id', aid);
+    const [gs, everyAppt] = await Promise.all([all(() => Array.isArray(rid) ? q().in('round_id', rid) : rid ? q().eq('round_id', rid) : q()), rid ? null : all(aq)]);
     const ids = new Set(gs.map(g => g.id));
     // Appointments of just these games, in batches asked for together (a long list in one request is too long for the address).
     const idList = [...ids], batches = [];
     for (let i = 0; i < idList.length; i += 80) batches.push(idList.slice(i, i + 80));
-    const appts = rid ? (await Promise.all(batches.map(b => all(() => aq().in('game_id', b))))).flat() : (await all(aq)).filter(a => ids.has(a.game_id));
+    const appts = rid ? (await Promise.all(batches.map(b => all(() => aq().in('game_id', b))))).flat() : everyAppt.filter(a => ids.has(a.game_id));
     return assemble(gs, appts);
   };
   const assemble = (gs, appts) => {
@@ -81,8 +81,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
   };
   // Only the games one person is appointed to (with everyone on them): their appointments first, then those games, in small batches
   // asked for together. Far less than the whole season when all that is wanted is "my games".
-  const gamesOfPerson = async (aid, pid) => {
-    const ids = [...new Set((await all(() => sb.from('appointments').select('game_id').eq('association_id', aid).eq('pid', pid))).map(a => a.game_id))];
+  const gamesOfPerson = async (aid, pid, also = []) => {
+    const ids = [...new Set([...also, ...(await all(() => sb.from('appointments').select('game_id').eq('association_id', aid).eq('pid', pid))).map(a => a.game_id)])];
     const batches = [];
     for (let i = 0; i < ids.length; i += 80) batches.push(ids.slice(i, i + 80));
     const parts = await Promise.all(batches.map(async b => {
@@ -122,7 +122,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async listGames(rid) { return gamesOf(id, rid); },
     // Every round's games in two queries (not two per round), each round's list by its id.
     async gamesByRound(rounds) { return byRound(await gamesOf(id, rounds)); },
-    async gamesOfPerson(pid) { return gamesOfPerson(id, pid); },
+    async gamesOfPerson(pid, also) { return gamesOfPerson(id, pid, also); },
     async getAvailability(seasonId, email) { const r = await one(sb.from('availability').select('data').eq('association_id', id).eq('season_id', seasonId).eq('email', email)); return r ? r.data : null; },
     // Answering from another association's card on My availability, without opening that association.
     async saveAvailability(a) { await ok(sb.from('availability').upsert({ association_id: id, season_id: a.seasonId, email: a.email, data: a, updated_at: new Date().toISOString() })); track('availability_saved', id); },
@@ -393,7 +393,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     listGames(rid) { return gamesOf(A(), rid); },
     // Every round's games in two queries (not two per round), each round's list by its id.
     async gamesByRound(rounds) { return byRound(await gamesOf(A(), rounds)); },
-    async gamesOfPerson(pid) { return gamesOfPerson(A(), pid); },
+    async gamesOfPerson(pid, also) { return gamesOfPerson(A(), pid, also); },
     async saveGame(rid, g) { await saveItems(A(), rid, [g]); },
     async saveGames(rid, games) { await saveItems(A(), rid, games); },
 
@@ -472,8 +472,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     // Members read the fixtures straight from the games tables (appointments are held back until a round is published).
     async saveFixtureList() {},
     async listFixtureLists() {
-      const rounds = (await all(() => sb.from('rounds').select('*').eq('association_id', A()))).map(rowToRound);
-      const games = await gamesOf(A());
+      const [rows, games] = await Promise.all([all(() => sb.from('rounds').select('*').eq('association_id', A())), gamesOf(A())]);
+      const rounds = rows.map(rowToRound);
       const byRound = new Map();
       for (const g of games) { const k = games.roundOf.get(g.id); (byRound.get(k) || byRound.set(k, []).get(k)).push(g); }
       return rounds.map(r => fixtureList(r, byRound.get(r.id) || []));
@@ -496,7 +496,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 // empties it, so the person's own changes always show straight away; other people's changes appear within TTL.
 // Each caller gets its own copy of every row, so a page that edits what it was given cannot change what is kept.
 const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'listAdmins', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
-  'listGames', 'gamesByRound', 'gamesOfPerson', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists', 'listReports', 'listMyReports', 'listReopens', 'listMyReopens'];
+  'listGames', 'gamesByRound', 'gamesOfPerson', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists', 'listReports', 'listMyReports', 'listReopens', 'listMyReopens',
+  'listOfficers', 'listMeetings'];      // who came to a meeting is not kept: people check in while the page is open
 // A read answered from a list already in memory (one member, or one umpire's availability, from the whole list).
 const FROM_LIST = {
   getUmpireByPid: { list: 'listUmpires', args: () => [], pick: (all, [pid]) => all.find(u => String(u.pid) === String(pid)) || null },

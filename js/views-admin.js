@@ -1208,7 +1208,7 @@ export async function viewSeasonAvailability(ctx) {
   const mayEmail = isFullAdmin(ctx.S);                // emailing members is for Full Admins only
   const { store } = ctx;
   const today = todayLocal();
-  const season = await store.getSeason();
+  const [season, umpires] = await Promise.all([store.getSeason(), store.listUmpires()]);
   const again = () => navigate(location.pathname + location.search, { replace: true });
   // Nothing left to answer (no season yet, or the last one is over): the next season can start with the officer's own
   // dates, before PlayHQ has published even its first round.
@@ -1220,7 +1220,7 @@ export async function viewSeasonAvailability(ctx) {
       h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: () => openNewSeason({ store, season, onSaved: again }) }, 'Add dates')));
   }
   const seasonId = season.id || 'manual';
-  const [umpires, availList] = await Promise.all([store.listUmpires(), store.listAvailability(seasonId)]);
+  const availList = await store.listAvailability(seasonId);
   const by = Object.fromEntries(availList.map(a => [a.email, a]));
   // Everyone whose availability is held, members first. Only active members can be appointed, so the
   // rest are marked: they still appear, because their answers came in with the season's import.

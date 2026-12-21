@@ -405,6 +405,15 @@ export function publishedAllocFor(round, game, date) {
   return allocFor(game, date);
 }
 
+// The games one person is on, by round: their appointments now, those in what was published (which can differ from the board
+// once an admin has changed it), and any others asked for by id. Never the whole association's games.
+export function gamesOfMember(store, pid, rounds, also = []) {
+  const ids = new Set(also);
+  for (const r of rounds) for (const [id, days] of Object.entries(r.publishedAlloc || {}))
+    if (Object.values(days || {}).some(list => (list || []).some(a => a && a.p === pid))) ids.add(id);
+  return store.gamesOfPerson(pid, [...ids].filter(Boolean).sort());
+}
+
 export function allocFor(game, date) {
   const n = slotCount(game);
   const cur = (game.alloc && game.alloc[date]) || [];

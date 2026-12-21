@@ -3,7 +3,7 @@
 
 import { isFullAdmin, can } from './perms.js';
 import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, markFields, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead, emptyState } from './ui.js';
-import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName } from './logic.js';
+import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName, gamesOfMember } from './logic.js';
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
   missingParts, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, weekOf, inWeek, reportGamesFor, reportOpen, startOfLastDay, isClosed, reopenUntil, SENT_TILE_DAYS, REOPEN_HOURS, nowIn, orgZone,
@@ -429,19 +429,20 @@ export async function readers(ctx) {
   const out = [];
   if (S.umpire && store.org && membershipOf(S.umpire) === 'member') out.push({ id: store.org.id, sv: store, org: store.org, pid: S.umpire.pid });
   try {
-    for (const st of (store.listStandings ? await store.listStandings(S.user.email) : [])) {
-      if (!st.u || membershipOf(st.u) !== 'member' || out.some(x => x.id === st.orgId) || !store.memberView) continue;
+    const others = (store.listStandings && store.memberView ? await store.listStandings(S.user.email) : [])
+      .filter(st => st.u && membershipOf(st.u) === 'member' && !out.some(x => x.id === st.orgId));
+    const found = await Promise.all(others.map(async st => {
       const sv = store.memberView(st.orgId);
-      const org = sv.getOrg ? await sv.getOrg() : null;
-      if (org) out.push({ id: st.orgId, sv, org, pid: st.u.pid });
-    }
+      return { id: st.orgId, sv, org: sv.getOrg ? await sv.getOrg() : null, pid: st.u.pid };
+    }));
+    out.push(...found.filter(x => x.org));
   } catch (e) { console.warn('reports: other associations', e); }
   return out;
 }
 async function gamesOf(sv, pid) {
   const rounds = (await sv.listRounds()).filter(r => r.published);
   // Only the games this person is appointed to (not the whole season's), each round's list by its id.
-  const all = !rounds.length ? new Map() : sv.gamesOfPerson ? await sv.gamesOfPerson(pid) : await sv.gamesByRound();
+  const all = rounds.length ? await gamesOfMember(sv, pid, rounds) : new Map();
   return { rounds, by: new Map(rounds.map(r => [r.id, all.get(r.id) || []])) };
 }
 
@@ -490,9 +491,8 @@ export async function reportsDueSection(ctx, started) {
 export async function loadReportStates(sv, org, email, pid) {
   const form = reportForm(org);
   if (!form.enabled || !sv.listMyReports) return null;
-  let sent = [], reopens = [];
-  try { sent = await sv.listMyReports(email); } catch { return null; }
-  if (sv.listMyReopens) { try { reopens = await sv.listMyReopens(); } catch { /* table not there yet */ } }
+  const [sent, reopens] = await Promise.all([sv.listMyReports(email).catch(() => null), sv.listMyReopens ? sv.listMyReopens().catch(() => []) : []]);      // reopens: the table may not be there yet
+  if (!sent) return null;
   return { form, pid, orgId: org.id, zone: orgZone(org), sent: new Map(sent.map(r => [r.gameId, r])), reopens };
 }
 export function reportBadge(states, roundId, g) {
