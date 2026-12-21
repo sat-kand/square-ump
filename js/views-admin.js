@@ -260,7 +260,7 @@ export async function viewAdminHome(ctx) {
       shown.hasMore && h('div', { class: 'load-more' }, h('button', { class: 'su-btn su-btn-secondary', type: 'button', onclick: () => { state.more = ++homeWeeks.more; draw(); } }, 'Load next week')));
   }
 
-  const fixtureButtons = () => fixtureBar(store, async () => { await load(); draw(); }, null, whoOf(S));
+  const fixtureButtons = () => fixtureBar(store, async () => { await load(); draw(); }, whoOf(S));
 
   async function sync() {
     if (state.syncing) return;
@@ -279,14 +279,12 @@ export async function viewAdminHome(ctx) {
   return wrap;
 }
 
-// Add games and (when fixtures don't come from PlayHQ) Upload fixtures: beside the season on Allocate, and on a group's board.
+// Add games and (when fixtures don't come from PlayHQ) Upload fixtures, beside the season on Allocate.
 // Who is uploading, for "Fixtures uploaded 6 min ago by …".
 const whoOf = S => (S && ((S.umpire && S.umpire.name) || (S.user && ((S.user.user_metadata && S.user.user_metadata.name) || S.user.email)))) || '';
-function fixtureBar(store, after, group = null, by = '', onEdit = null) {
+function fixtureBar(store, after, by = '') {
   return h('span', { class: 'fx-bar' },
-    h('button', { type: 'button', class: 'su-btn su-btn-secondary su-btn-sm', onclick: () => openAddGames({ store, onSaved: after, group }) }, FX_ICONS.plus(), 'Add games'),
-    // On a board, one button to change or remove its games (PlayHQ's are changed in PlayHQ).
-    onEdit && !syncsFromPlayhq(store) && h('button', { type: 'button', class: 'su-btn su-btn-secondary su-btn-sm', onclick: onEdit }, '✎ Edit games'),
+    h('button', { type: 'button', class: 'su-btn su-btn-secondary su-btn-sm', onclick: () => openAddGames({ store, onSaved: after }) }, FX_ICONS.plus(), 'Add games'),
     !syncsFromPlayhq(store) && h('button', { type: 'button', class: 'su-btn su-btn-primary su-btn-sm', onclick: () => openUploadFixtures({ store, onSaved: after, by }) }, FX_ICONS.upload(), 'Upload fixtures'));
 }
 
@@ -447,6 +445,7 @@ export async function viewBoard(ctx, rid) {
     const anchor = act && act.matches && act.matches('select.slot') ? act : slots().find(s => { const t = s.getBoundingClientRect().top; return t >= 0 && t < innerHeight; });
     const key = anchor && anchor.getAttribute('aria-label'), top = anchor ? anchor.getBoundingClientRect().top : 0, had = anchor === act;
     setChildren(wrap, build());
+    if (B.edit) refreshEdit();               // the editing bar is drawn afresh: its count and notes follow
     window.scrollTo(0, y);
     const now = key && slots().find(s => s.getAttribute('aria-label') === key);
     if (now) {
@@ -742,83 +741,128 @@ export async function viewBoard(ctx, rid) {
   }
 
   // ---- Edit games: change or remove the games on this board, all in one list ----
-  function openEditGames() {
-    const list = visible().filter(g => g.days && g.days.length).sort((a, b) => compareGrades(a.grade, b.grade) || a.days[0].date.localeCompare(b.days[0].date));
+  // ---- Edit games: the board itself turns into edit mode (no pop-up) ----
+  // Each game's teams, ground, date(s) and start become boxes; a bin removes a game, Undo brings it back. The umpire boxes are
+  // greyed until Save changes or Cancel, so editing and allocating never mix. Umpires stay on an edited game.
+  const onIt = g => [...new Set(Object.values(g.alloc || {}).flatMap(arr => (arr || []).filter(Boolean).map(a => a.n || 'Someone')))];
+  const origOf = g => ({ dates: g.days.map(d => d.date), time: g.days[0].time || '', home: g.home.name, away: g.away.name, ground: g.ground || '' });
+  const editCounts = () => {
+    const E = B.edit; let edited = 0;
+    for (const g of B.games) if (E.now.has(g.id) && !E.gone.has(g.id) && JSON.stringify(E.now.get(g.id)) !== JSON.stringify(origOf(g))) edited++;
+    return { edited, removed: E.gone.size };
+  };
+  // Leaving the board with edits not saved asks first (a link inside the app), or the browser asks (refresh, closing the tab).
+  const editDirty = () => { if (!B.edit) return false; const { edited, removed } = editCounts(); return edited + removed > 0; };
+  const onUnload = e => { if (editDirty()) { e.preventDefault(); e.returnValue = ''; } };
+  const onLink = e => {
+    const a = e.target.closest && e.target.closest('a[href^="/"]');
+    if (!a || !editDirty() || !document.contains(wrap)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    ask('Leave without saving your changes to the games?', { ok: 'Leave', danger: true }).then(yes => { if (yes) { stopEdit(false); navigate(a.getAttribute('href')); } });
+  };
+  function startEdit() {
+    const list = visible().filter(g => g.days && g.days.length);
     if (!list.length) { toast('No games on this board to edit', 'err'); return; }
-    const onIt = g => [...new Set(Object.values(g.alloc || {}).flatMap(arr => (arr || []).filter(Boolean).map(a => a.n || 'Someone')))];
-    const orig = g => ({ dates: g.days.map(d => d.date), time: g.days[0].time || '', home: g.home.name, away: g.away.name, ground: g.ground || '' });
-    const now = new Map(list.map(g => [g.id, orig(g)]));
-    const gone = new Set();
-    const open = new Set();
-    const body = h('div', { class: 'edit-games' });
-    const warn = h('div', { class: 'eg-warn', role: 'status' });
-    const count = h('span', { class: 'muted small' });
-    const changes = () => {
-      let edited = 0;
-      for (const g of list) { if (gone.has(g.id)) continue; if (JSON.stringify(now.get(g.id)) !== JSON.stringify(orig(g))) edited++; }
-      return { edited, removed: gone.size };
-    };
-    const save = h('button', { class: 'btn primary', type: 'button' }, 'Save changes');
-    const refresh = () => {
-      const { edited, removed } = changes(), n = edited + removed;
-      count.textContent = n ? `${n} change${n === 1 ? '' : 's'}: ${[edited && `${edited} game${edited === 1 ? '' : 's'} edited`, removed && `${removed} removed`].filter(Boolean).join(', ')}` : 'No changes yet';
-      save.disabled = !n;
-      const lines = list.filter(g => gone.has(g.id)).map(g => {
-        const who = onIt(g);
-        return who.length ? h('p', {}, h('b', {}, who.join(', ')), ` ${who.length === 1 ? 'is' : 'are'} on ${g.home.name} v ${g.away.name}. Removing it takes ${who.length === 1 ? 'them' : 'them all'} off; once you re-publish, they no longer see it.`)
-          : h('p', {}, `Removing ${g.home.name} v ${g.away.name}: nobody is on it.`);
-      });
-      setChildren(warn, ...lines); warn.hidden = !lines.length;
-    };
-    const field = (g, k, label, type, i = null) => {
-      const cur = now.get(g.id), was = orig(g);
-      const val = i == null ? cur[k] : cur[k][i], before = i == null ? was[k] : was[k][i];
-      const inp = h('input', { type, value: val, 'aria-label': `${label}, ${g.home.name} v ${g.away.name}`, disabled: gone.has(g.id), class: val !== before ? 'eg-ch' : '',
-        oninput: e => { const c = now.get(g.id); if (i == null) c[k] = e.target.value; else c[k] = c[k].map((x, j) => (j === i ? e.target.value : x)); e.target.classList.toggle('eg-ch', e.target.value !== before); refresh(); } });
-      return h('label', { class: 'eg-f eg-' + k }, h('span', {}, label), inp);
-    };
-    const drawEG = () => setChildren(body,
-      h('p', { class: 'muted' }, 'Change a game’s date, start time, teams or ground, or remove it. Umpires on a game stay on it.'),
-      h('div', { class: 'eg-list' }, h('div', { class: 'eg-head', 'aria-hidden': 'true' }, h('span'), h('span', {}, 'Date'), h('span', {}, 'Start'), h('span', {}, 'Home team'), h('span', {}, 'Away team'), h('span', {}, 'Ground'), h('span'), h('span')),
-        list.map(g => {
-          const off = gone.has(g.id), two = g.days.length > 1;
-          const bin = off ? h('button', { class: 'link', type: 'button', onclick: () => { gone.delete(g.id); drawEG(); refresh(); } }, 'Undo')
-            : h('button', { class: 'icon-btn eg-bin', type: 'button', title: 'Remove', 'aria-label': `Remove ${g.home.name} v ${g.away.name}`, onclick: () => { gone.add(g.id); drawEG(); refresh(); } }, FX_ICONS.bin());
-          return h('div', { class: 'eg-row' + (off ? ' off' : '') + (open.has(g.id) ? ' open' : '') },
-            h('button', { class: 'eg-title', type: 'button', onclick: () => { if (open.has(g.id)) open.delete(g.id); else open.add(g.id); drawEG(); } },
-              h('span', { class: 'chip grade' }, gradeShort(g.grade)), ' ', `${g.home.name} v ${g.away.name}`),
-            h('span', { class: 'eg-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
-            h('span', { class: 'eg-dates' }, field(g, 'dates', two ? 'Day 1' : 'Date', 'date', 0), two && field(g, 'dates', 'Day 2', 'date', 1)),
-            field(g, 'time', 'Start', 'time'), field(g, 'home', 'Home team', 'text'), field(g, 'away', 'Away team', 'text'), field(g, 'ground', 'Ground', 'text'),
-            h('span', { class: 'eg-src' }, h('span', { class: 'chip src' }, g.manual ? 'Added manually' : 'Uploaded')),
-            h('span', { class: 'eg-act' }, bin));
-        })),
-      warn,
-      h('div', { class: 'row-end eg-foot' }, count, h('span', { class: 'sp' }), h('button', { class: 'btn', type: 'button', onclick: () => p.close() }, 'Cancel'), save));
-    const p = popup('edit-games-pop', `Edit games · ${B.round.title || ''}`.replace(/ · $/, ''), body);
-    drawEG(); refresh();
-    save.onclick = busy(save, async () => {
-      for (const g of list) {
-        if (gone.has(g.id)) continue;
-        const c = now.get(g.id);
-        if (!c.home.trim() || !c.away.trim() || !c.dates.every(Boolean)) { toast('Every game needs its date and both teams', 'err'); return; }
-        if (c.dates.length > 1 && c.dates[1] <= c.dates[0]) { toast(`${c.home} v ${c.away}: Day 2 comes after Day 1`, 'err'); return; }
-      }
-      const edits = {};
-      for (const g of list) {
-        if (gone.has(g.id)) continue;
-        const c = now.get(g.id), w = orig(g);
-        if (JSON.stringify(c) === JSON.stringify(w)) continue;
-        edits[g.id] = { dates: c.dates, time: c.time, home: c.home.trim(), away: c.away.trim(), ground: c.ground.trim() };
-      }
-      await saveDraft();
-      const season = await store.getSeason();
-      await saveGameEdits(store, { season, edits, removals: [...gone], today: todayLocal() });
-      p.close();
-      const { edited, removed } = changes();
-      toast([edited && `${edited} game${edited === 1 ? '' : 's'} saved`, removed && `${removed} removed`].filter(Boolean).join(', '), 'ok');
-      await reloadFromCloud(); draw();
+    B.edit = { now: new Map(list.map(g => [g.id, origOf(g)])), gone: new Set(), ui: {} };
+    window.addEventListener('beforeunload', onUnload);
+    document.addEventListener('click', onLink, true);
+    draw();
+    refreshEdit();
+  }
+  function stopEdit(redraw = true) {
+    B.edit = null;
+    window.removeEventListener('beforeunload', onUnload);
+    document.removeEventListener('click', onLink, true);
+    if (redraw) draw();
+  }
+  // The bar's count, Save changes and the note about who is on a game being removed, without redrawing the board (typing keeps its place).
+  function refreshEdit() {
+    const E = B.edit; if (!E || !E.ui.counts) return;
+    const { edited, removed } = editCounts(), n = edited + removed;
+    for (const c of E.ui.counts) {
+      c.textContent = n ? `${n} change${n === 1 ? '' : 's'}` : 'No changes yet';
+      c.title = [edited && `${edited} game${edited === 1 ? '' : 's'} edited`, removed && `${removed} removed`].filter(Boolean).join(', ');
+    }
+    for (const b of E.ui.saves) b.disabled = !n;
+    const lines = B.games.filter(g => E.gone.has(g.id)).map(g => {
+      const who = onIt(g);
+      return who.length ? h('p', {}, h('b', {}, who.join(', ')), ` ${who.length === 1 ? 'is' : 'are'} on ${g.home.name} v ${g.away.name}. Removing it takes ${who.length === 1 ? 'them' : 'them all'} off; once you re-publish, they no longer see it.`)
+        : h('p', {}, `Removing ${g.home.name} v ${g.away.name}: nobody is on it.`);
     });
+    setChildren(E.ui.warn, ...lines); E.ui.warn.hidden = !lines.length;
+  }
+  async function saveEdit() {
+    const E = B.edit;
+    const list = B.games.filter(g => E.now.has(g.id));
+    for (const g of list) {
+      if (E.gone.has(g.id)) continue;
+      const c = E.now.get(g.id);
+      if (!c.home.trim() || !c.away.trim() || !c.dates.every(Boolean)) { toast('Every game needs its date and both teams', 'err'); return; }
+      if (c.dates.length > 1 && c.dates[1] <= c.dates[0]) { toast(`${c.home} v ${c.away}: Day 2 comes after Day 1`, 'err'); return; }
+    }
+    const edits = {};
+    for (const g of list) {
+      if (E.gone.has(g.id)) continue;
+      const c = E.now.get(g.id);
+      if (JSON.stringify(c) === JSON.stringify(origOf(g))) continue;
+      edits[g.id] = { dates: c.dates, time: c.time, home: c.home.trim(), away: c.away.trim(), ground: c.ground.trim() };
+    }
+    const { edited, removed } = editCounts();
+    await saveDraft();
+    const season = await store.getSeason();
+    await saveGameEdits(store, { season, edits, removals: [...E.gone], today: todayLocal() });
+    toast([edited && `${edited} game${edited === 1 ? '' : 's'} saved`, removed && `${removed} removed`].filter(Boolean).join(', '), 'ok');
+    stopEdit(false);
+    await reloadFromCloud(); draw();
+  }
+  function editBar() {
+    const E = B.edit;
+    const counts = [h('span', { class: 'eg-count' }), h('span', { class: 'eg-count' })];
+    const saves = [];
+    const saveBtn = () => { const b = h('button', { class: 'btn primary', type: 'button' }, 'Save changes'); b.onclick = busy(b, guard(saveEdit)); saves.push(b); return b; };
+    const cancel = () => h('button', { class: 'btn', type: 'button', onclick: guard(async () => {
+      if (editDirty() && !await ask('Drop your changes to the games?', { ok: 'Drop changes', danger: true })) return;
+      stopEdit();
+    }) }, 'Cancel');
+    const warn = h('div', { class: 'eg-warn', role: 'status', hidden: true });
+    E.ui = { counts, saves, warn };
+    return h('div', { class: 'eg-bar', role: 'region', 'aria-label': 'Editing games' },
+      h('div', { class: 'eg-bar-top' },
+        h('strong', {}, '✎ Editing games'),
+        h('span', { class: 'eg-sub' }, 'Change a game’s teams, ground, date or start, or remove it. Umpires stay on.'),
+        h('span', { class: 'eg-acts' }, counts[0], cancel(), saveBtn())),
+      warn,
+      // On a phone, Cancel and Save changes stay at the bottom of the screen.
+      h('div', { class: 'eg-dock' }, counts[1], cancel(), saveBtn()));
+  }
+  function editRow(g, normal) {
+    const E = B.edit, off = E.gone.has(g.id), two = g.days.length > 1;
+    const field = (k, label, type, i = null, cls = '') => {
+      const cur = E.now.get(g.id), was = origOf(g);
+      const val = i == null ? cur[k] : cur[k][i], before = i == null ? was[k] : was[k][i];
+      const inp = h('input', { type, class: 'in' + (val !== before ? ' eg-ch' : ''), value: val, disabled: off, 'aria-label': `${label}, ${g.home.name} v ${g.away.name}`,
+        oninput: e => {
+          const c = E.now.get(g.id);
+          if (i == null) c[k] = e.target.value; else c[k] = c[k].map((x, j) => (j === i ? e.target.value : x));
+          e.target.classList.toggle('eg-ch', e.target.value !== before);
+          refreshEdit();
+        } });
+      return h('label', { class: 'eg-f ' + cls }, h('span', { class: 'eg-l' }, label), inp);
+    };
+    const act = off
+      ? h('button', { class: 'link', type: 'button', onclick: () => { E.gone.delete(g.id); draw(); refreshEdit(); } }, 'Undo')
+      : h('button', { class: 'icon-btn eg-bin', type: 'button', title: 'Remove this game', 'aria-label': `Remove ${g.home.name} v ${g.away.name}`, onclick: () => { E.gone.add(g.id); draw(); refreshEdit(); } }, FX_ICONS.bin());
+    const ump = normal.querySelector('td.c-ump');
+    const lock = h('div', { class: 'eg-lock', title: 'Umpires can be changed once you save or cancel the edits' }, ...ump.childNodes);
+    lock.inert = true;
+    return h('tr', { class: 'eg-row' + (off ? ' off' : '') },
+      h('td', { class: 'c-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
+      h('td', { class: 'c-fix' }, off ? h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name)
+        : h('div', { class: 'eg-teams' }, field('home', 'Home team', 'text', null, 'eg-home'), h('span', { class: 'muted eg-v' }, 'v'), field('away', 'Away team', 'text', null, 'eg-away'))),
+      h('td', { class: 'c-ground' }, !off && h('div', { class: 'eg-where' }, field('ground', 'Ground', 'text', null, 'eg-ground'),
+        field('dates', two ? 'Day 1' : 'Date', 'date', 0, 'eg-date'), two && field('dates', 'Day 2', 'date', 1, 'eg-date'), field('time', 'Start', 'time', null, 'eg-time'))),
+      h('td', { class: 'c-ump' }, lock),
+      h('td', { class: 'c-eg' }, act));
   }
 
   // ---- games a player umpire added themselves ----
@@ -886,6 +930,7 @@ export async function viewBoard(ctx, rid) {
   }
 
   function gameRow(g, busyMap, loads) {
+    if (B.edit && B.edit.now.has(g.id)) { const E = B.edit; B.edit = null; const normal = gameRow(g, busyMap, loads); B.edit = E; return editRow(g, normal); }
     const n = slotCount(g);
     return h('tr', { class: (gradeShort(g.grade).length > 3 ? 'long-grade ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
       h('td', { class: 'c-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
@@ -1008,6 +1053,10 @@ export async function viewBoard(ctx, rid) {
         for (const g of saved) if (drafts.games[g.id]) { drafts.games[g.id].slots = g.slots; if (drafts.bases[g.id]) drafts.bases[g.id].slots = g.slots; }
         B.games = overlay(saved); B.settings = await store.getSettings(); B.round = await store.getRound(rid); draw(); } }) },
       'Select grades', nGrades > 0 && h('span', { class: 'count' }, String(nGrades)));
+    // Add games and Edit games sit with Select grades. Upload fixtures is on the Allocate page; PlayHQ games are changed in PlayHQ.
+    const addBtn = h('button', { class: 'btn', type: 'button', onclick: () => openAddGames({ store, group: B.round.comp || (COMPS[0] || {}).key,
+      onSaved: async added => { await showAdded(added); await reloadFromCloud(); draw(); } }) }, FX_ICONS.plus(), 'Add games');
+    const editBtn = !syncsFromPlayhq(store) && h('button', { class: 'btn', type: 'button', onclick: startEdit }, '✎ Edit games');
 
     const clearBtn = h('button', { class: 'btn danger', type: 'button' }, 'Clear all');
     clearBtn.onclick = guard(async () => {
@@ -1069,10 +1118,10 @@ export async function viewBoard(ctx, rid) {
     const openOf = s => s.games.reduce((n, g) => n + (g.removed ? 0 : g.days.reduce((m, d) => m + allocFor(g, d.date).filter(a => !a).length, 0)), 0);
     return [
       ...roundHead(B.round, rid, '', isFullAdmin(ctx.S)),
-      h('div', { class: 'su-toolbar home-head' }, h('span', { class: 'su-toolbar-sub' }, B.round.season && B.round.season.name),
-        fixtureBar(store, async added => { await showAdded(added); await reloadFromCloud(); draw(); }, B.round.comp || (COMPS[0] || {}).key, whoOf(ctx.S), openEditGames)),
-      h('div', { class: 'board-tools' },
-        h('div', { class: 'actions' }, gradesBtn, clearBtn),
+      h('div', { class: 'su-toolbar home-head' }, h('span', { class: 'su-toolbar-sub' }, B.round.season && B.round.season.name)),
+      B.edit && editBar(),
+      !B.edit && h('div', { class: 'board-tools' },
+        h('div', { class: 'actions' }, gradesBtn, addBtn, editBtn, clearBtn),
         // Two steps, one button at a time: with changes only on this device it is Save for review (other admins can then see them);
         // once they are saved it turns into Publish / Re-publish (umpires see them), or says when it was published.
         h('div', { class: 'publish' }, (unsaved() || (!B.round.published && !B.round.draftSavedAt) || (!mayPublish && pub.key !== 'live')) ? draftBtn : publishBtn, mayPublish && B.round.published && unpublishBtn,
@@ -1080,14 +1129,14 @@ export async function viewBoard(ctx, rid) {
         h('div', { class: 'fills' },
           fillRow(st.filled, st.needed, ` of ${st.needed} slots filled`),
           pools.map(p => fillRow(p.n, p.of, ` of ${p.of} Available Umpires Allocated${p.label ? ' · ' + p.label : ''}`, p)))),
-      warnings.length > 0 && h('details', { class: 'warns', open: B.ui.warns, ontoggle: e => { B.ui.warns = e.target.open; } },
+      !B.edit && warnings.length > 0 && h('details', { class: 'warns', open: B.ui.warns, ontoggle: e => { B.ui.warns = e.target.open; } },
         h('summary', {}, h('span', { class: 'w-ico', 'aria-hidden': 'true' }, '\u26a0'), h('strong', {}, `${warnings.length} warning${warnings.length > 1 ? 's' : ''}`),
           h('span', { class: 'w-toggle' }, h('span', { class: 'show' }, 'Review'), h('span', { class: 'hide' }, 'Hide'))),
         h('ul', {}, warnings.map(w => h('li', {}, `${gradeShort(w.g.grade)} ${w.g.home.name} v ${w.g.away.name}, ${fmtDay(w.d.date)} — ${w.text}`)))),
       sections.map(s => h('section', { class: 'card board-sec' },
         h('div', { class: 'sec-head' }, h('h2', {}, s.label),
           h('span', { class: 'muted small' }, fmtRange(s.dates), ' · ', (n => n ? `${n} open` : 'All filled')(openOf(s)))),
-        h('div', { class: 'table-wrap' }, h('table', { class: 'board alloc-board' },        // stacks into cards on a phone
+        h('div', { class: 'table-wrap' }, h('table', { class: 'board alloc-board' + (B.edit ? ' editing' : '') },        // stacks into cards on a phone
           h('thead', {}, h('tr', {}, ['Grade', 'Fixture', 'Ground', 'Umpires'].map(c => h('th', {}, c)))),
           h('tbody', {}, s.games.map(g => gameRow(g, busyMap, loads))))))),
       !sections.length && h('p', { class: 'muted' }, 'No grades selected yet. Press Select grades to choose the grades that need umpires.'),
