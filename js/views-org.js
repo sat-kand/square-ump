@@ -8,10 +8,11 @@ import { regroupStored } from './own-fixtures.js';
 import { fixturesSection, fixturesSummary } from './views-fixtures.js';
 import { fixtureApi, fetchSeasons, fetchCompetitions, syncsFromPlayhq, playhqOn } from './fixtures.js';
 import { playerUmpireAllowed } from './player-umpire.js';
-import { emailKey, joinSettings, JOIN_FIELDS, JOIN_LEVELS, QUESTION_TYPES, customQuestions, COMPS, DEFAULT_GROUPS, firstGroup, guessGroup, groupKeyOf, suggestGroupName, suggestGroups, compareGrades, gradeShort } from './logic.js';
+import { emailKey, joinSettings, COMPS, DEFAULT_GROUPS, firstGroup, guessGroup, groupKeyOf, suggestGroupName, suggestGroups, compareGrades, gradeShort } from './logic.js';
 import { applyOrg } from './org-setup.js';
 import { isAppMode, ICONS } from './app-shell.js';
 import { viewReportForm } from './views-reports.js';
+import { viewJoinForm } from './views-join-form.js';
 import { reportForm, TIME_ZONES, orgZone } from './reports.js';
 import { PERMS, PERM_KEYS, permLabels, isFullAdmin, can } from './perms.js';
 
@@ -51,65 +52,18 @@ export async function viewOrgSettings(ctx, section) {
     return form;
   };
 
-  // New umpires: whether the association is listed for people who sign up, whether they must be approved
-  // before giving availability, and which personal details they are asked for when they join.
-  function joiningCard() {
-    const org = store.org;
-    const set = joinSettings(org);
-    const listed = h('input', { type: 'checkbox', checked: set.open });
-    const notRequired = h('input', { type: 'checkbox', checked: !set.membershipRequired });
-    const levels = JOIN_FIELDS.map(f => [f, h('select', { 'aria-label': `${f.label} when joining`, 'data-field': f.key },
-      JOIN_LEVELS.map(([v, label]) => h('option', { value: v, selected: set.fields[f.key] === v }, label)))]);
-    // The association's own questions, beside the standard details.
-    const qs = set.custom.map(q => ({ ...q, options: [...q.options] }));
-    const qBox = h('div', { class: 'question-list' });
-    const drawQs = () => setChildren(qBox, qs.map((q, i) => h('div', { class: 'question-row' },
-      h('input', { value: q.label, 'aria-label': `Question ${i + 1}`, oninput: e => { q.label = e.target.value; } }),
-      h('div', { class: 'question-opts' },
-        h('select', { 'aria-label': `Answer type for question ${i + 1}`, onchange: e => { q.type = e.target.value; drawQs(); } },
-          QUESTION_TYPES.map(([v, label]) => h('option', { value: v, selected: q.type === v }, label))),
-        q.type === 'choice' && h('input', { class: 'question-choices', value: q.options.join(', '), 'aria-label': `Choices for question ${i + 1}`,
-          oninput: e => { q.options = e.target.value.split(',').map(x => x.trim()).filter(Boolean); } }),
-        h('select', { 'aria-label': `Question ${i + 1} when joining`, onchange: e => { q.level = e.target.value; } },
-          JOIN_LEVELS.filter(([v]) => v !== 'off').map(([v, label]) => h('option', { value: v, selected: q.level === v }, label))),
-        h('button', { class: 'link', type: 'button', onclick: () => { qs.splice(i, 1); drawQs(); } }, 'Remove')))));
-    drawQs();
-    const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
-    return saveButton(h('form', { class: 'card joining-card', onsubmit: busy(saveBtn, async e => {
-      e.preventDefault();
-      if (qs.some(q => q.label.trim() && q.type === 'choice' && !q.options.length)) { toast('Add the choices for each "Choose from a list" question', 'err'); return; }
-      await store.saveOrg({ joining: { open: listed.checked, membershipRequired: !notRequired.checked,
-        fields: Object.fromEntries(levels.map(([f, sel]) => [f.key, sel.value])), custom: customQuestions(qs) }, updatedAt: new Date().toISOString() });
-      saved.add('joining');
-      await ctx.refreshUser();
-      toast('Saved', 'ok');
-      await draw();
-    }) },
-    h('h2', {}, 'New Umpires'),
-    h('label', { class: 'inline' }, listed, ' Open for new members'),
-    h('p', { class: 'muted small' }, 'Untick to stop new requests. People already in are not affected.'),
-    h('label', { class: 'inline' }, notRequired, ' Membership is not required to umpire'),
-    h('p', { class: 'muted small' }, 'When ticked, umpires give their availability as soon as they join, and you can allocate them before you approve them. When not ticked, they wait for your approval first.'),
-    h('h3', {}, 'Details to Ask for'),
-    h('p', { class: 'muted small' }, 'Name and email are always asked for.'),
-    levels.map(([f, sel]) => h('div', { class: 'join-field-row' }, h('span', {}, f.label), sel)),
-    h('h3', {}, 'Your Own Questions'),
-    h('p', { class: 'muted small' }, 'Anything else your association wants to know, such as shirt size or years of experience.'),
-    qBox,
-    h('p', {}, h('button', { class: 'btn small', type: 'button', onclick: () => { qs.push({ key: 'q' + Date.now().toString(36), label: '', type: 'text', options: [], level: 'optional' }); drawQs(); qBox.querySelector('.question-row:last-child input')?.focus(); } }, 'Add a question')),
-    saveBtn), saveBtn, 'joining');
-  }
-
   // Player umpires: whether members may choose their own games, in which groups, and the line they see about it.
+  // It shares its page with the groups: what is ticked or typed here is kept when they are saved, and saving here leaves them alone.
+  let puDraft = null;
   function playerUmpireCard() {
     const org = store.org;
     if (!playerUmpireAllowed(org)) return null;           // switched on per association by the platform owner
-    const p = org.playerUmpire || {};
-    const on = h('input', { type: 'checkbox', checked: !!p.enabled });
-    const text = h('textarea', { rows: 2 }, p.description || '');
-    const chosen = Array.isArray(p.groups) ? p.groups : [];             // none until the officer ticks some
+    const p = org.playerUmpire || {}, now = puDraft || p;
+    const on = h('input', { type: 'checkbox', checked: !!now.enabled });
+    const text = h('textarea', { rows: 2 }, now.description || '');
+    const chosen = Array.isArray(now.groups) ? now.groups : [];             // none until the officer ticks some
     const groupBoxes = COMPS.map(c => [c.key, h('input', { type: 'checkbox', checked: chosen.includes(c.key) })]);
-    const title = h('input', { value: p.title || '', 'aria-label': 'Name for Player Umpiring' });
+    const title = h('input', { value: now.title || '', 'aria-label': 'Name for Player Umpiring' });
     const groupErr = h('p', { class: 'notice warn', hidden: true, role: 'alert' }, 'Choose at least one group, or switch player umpires off.');
     groupBoxes.forEach(([, bx]) => bx.addEventListener('change', () => { if (groupBoxes.some(([, x]) => x.checked)) groupErr.hidden = true; }));
     // Off clears and locks the groups; on lets them be ticked (at least one is needed to save).
@@ -117,7 +71,7 @@ export async function viewOrgSettings(ctx, section) {
     on.addEventListener('change', () => { syncBoxes(); if (!on.checked) groupErr.hidden = true; });
     syncBoxes();
     const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
-    return saveButton(h('form', { class: 'card', onsubmit: busy(saveBtn, async e => {
+    const card = saveButton(h('form', { class: 'card player-card', onsubmit: busy(saveBtn, async e => {
       e.preventDefault();
       const groups = groupBoxes.filter(([, b]) => b.checked).map(([k]) => k);
       if (on.checked && !groups.length) {                 // switched on with nowhere to choose games: nothing for members to see
@@ -130,9 +84,10 @@ export async function viewOrgSettings(ctx, section) {
       const added = on.checked && groups.length && (!p.enabled || !(p.groups || []).length || groups.some(k => !(p.groups || []).includes(k)));
       await store.saveOrg({ playerUmpire: { ...p, enabled: on.checked, groups, title: title.value.trim(), description: text.value.trim(),
         ...(added ? { addedAt: new Date().toISOString() } : {}) }, updatedAt: new Date().toISOString() });
+      puDraft = null;
       await ctx.refreshUser();
       toast('Saved', 'ok');
-      await draw();
+      card.replaceWith(playerUmpireCard());
     }) },
     h('h2', {}, 'Player Umpires'),
     h('label', { class: 'inline' }, on, ' Let members choose their own games to umpire'),
@@ -143,6 +98,10 @@ export async function viewOrgSettings(ctx, section) {
     h('label', {}, 'What it is called (leave empty for "Player umpire")', title),
     h('label', {}, 'Note for umpires (leave empty to show nothing)', text),
     saveBtn), saveBtn, 'playerUmpire');
+    if (puDraft) saveBtn.disabled = false;
+    const keep = () => { puDraft = { enabled: on.checked, groups: groupBoxes.filter(([, b]) => b.checked).map(([k]) => k), title: title.value, description: text.value }; };
+    card.addEventListener('input', keep); card.addEventListener('change', keep);
+    return card;
   }
 
   // Groups and grades: which grades are allocated together (Allocate tiles, availability, reports). Suggested
@@ -400,8 +359,7 @@ export async function viewOrgSettings(ctx, section) {
     { key: 'association', title: 'Association', icon: '🏏', app: 'association', tint: 'green' },
     { key: 'fixtures', title: 'Fixtures', icon: '📅', app: 'allocate', tint: 'blue' },
     { key: 'groups', title: 'Availability Sheet', icon: '🗂', app: 'sheet', tint: 'blue' },
-    { key: 'new-umpires', title: 'New Umpires', icon: '✉️', app: 'mail', tint: 'amber' },
-    { key: 'player-umpires', title: 'Player Umpires', icon: '🙋', app: 'player', tint: 'purple' },
+    { key: 'membership-form', title: 'Membership Form', icon: '✉️', app: 'mail', tint: 'amber' },
     { key: 'match-reports', title: 'Match Reports', icon: '📝', app: 'sheet', tint: 'green' },
   ];
 
@@ -464,22 +422,21 @@ export async function viewOrgSettings(ctx, section) {
     const admins = officers.map(o => o.email);
     const link = joinLink(org.id);
     const full = isFullAdmin(S);
-    const list = SECTIONS.filter(x => (x.key !== 'player-umpires' || playerUmpireAllowed(org)) && (x.key !== 'fixtures' || playhqOn(org)) && (full || (x.key === 'match-reports' && can(S, 'reports'))));
+    const list = SECTIONS.filter(x => (x.key !== 'fixtures' || playhqOn(org)) && (full || (x.key === 'match-reports' && can(S, 'reports'))));
     const cur = list.find(x => x.key === section) || list[0];
     const join = joinSettings(org), pu = org.playerUmpire || {};
     const nGroups = Array.isArray(org.groups) ? org.groups.length : 0;
     const summary = {
       association: `${org.name || ''} · ${admins.length} admin${admins.length === 1 ? '' : 's'}`,
       fixtures: fixturesSummary(org),
-      groups: nGroups ? `${nGroups} group${nGroups === 1 ? '' : 's'}` : 'Group the grades',
-      'new-umpires': !join.open ? 'Closed to new members' : join.membershipRequired ? 'Open · you approve' : 'Open · no approval',
-      'player-umpires': pu.enabled ? 'On' : 'Off',
+      groups: (nGroups ? `${nGroups} group${nGroups === 1 ? '' : 's'}` : 'Group the grades') + (playerUmpireAllowed(org) && pu.enabled ? ' · Player umpires on' : ''),
+      'membership-form': !join.open ? 'Closed to new members' : join.membershipRequired ? 'Open · you approve' : 'Open · no approval',
       'match-reports': (rf => rf.enabled ? `On · ${rf.questions.length} questions` : 'Off')(reportForm(org)),
     };
 
     const body = {
       association: () => [body._assoc(), body._admins()],                // the admins sit under the association
-      groups: () => groupsCard(),
+      groups: async () => [await groupsCard(), playerUmpireCard()],         // player umpires choose from the same groups
       fixtures: () => fixturesSection(ctx, { redraw: () => { const el = document.querySelector('.settings-link.active .settings-text .muted, .su-tab.on'); if (el && el.matches('.muted')) el.textContent = fixturesSummary(store.org); } }),
       _assoc: () => {
         const name = h('input', { required: true, value: org.name || '' });
@@ -497,7 +454,7 @@ export async function viewOrgSettings(ctx, section) {
         }) },
         h('h2', {}, 'Association'),
         h('label', {}, 'Name', name),
-        h('label', {}, 'Time Zone', tz, h('span', { class: 'muted small' }, 'Where your grounds are. It decides when a game starts and when a match report is due.')),
+        h('label', {}, 'Time Zone', tz),
         save), save, 'assoc');
       },
       _admins: () => {
@@ -514,13 +471,12 @@ export async function viewOrgSettings(ctx, section) {
           h('ul', { class: 'plain admins-list' }, officers.map(rowOf)),
           h('button', { class: 'btn', type: 'button', onclick: () => adminPopup(null) }, '+ Add admin'));
       },
-      'new-umpires': () => [
+      'membership-form': () => [
         h('div', { class: 'card' }, h('h2', {}, 'Link for Umpires'),
           h('p', { class: 'muted' }, 'Send this link to your umpires.'),
           h('p', {}, h('code', { class: 'join-link' }, link)),
           h('button', { class: 'btn', type: 'button', onclick: async () => { const ok = await copyText(link); toast(ok ? 'Link copied' : 'Could not copy', ok ? 'ok' : 'err'); } }, 'Copy link')),
-        joiningCard()],
-      'player-umpires': () => playerUmpireCard(),
+        viewJoinForm(ctx)],
       'match-reports': () => viewReportForm(ctx, { embedded: true }),
     };
 

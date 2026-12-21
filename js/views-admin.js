@@ -1761,7 +1761,7 @@ export async function viewUmpires(ctx) {
             choice[i] === 'new' && h('span', { class: 'chip new' }, 'New Field'),
             choice[i] === 'new' && h('button', { class: 'link map-remove', type: 'button', 'aria-label': `Do not bring in ${hd || 'column ' + (i + 1)}`,
               onclick: () => { choice[i] = ''; plan = null; importBtn.disabled = true; drawMap(); } }, 'Remove'))))),
-        customCols().some(c => c.fresh) && h('p', { class: 'muted small' }, 'New fields are added to your association (Settings → New umpires → Your own questions) and each member\'s answer is kept. Remove any you do not need.'),
+        customCols().some(c => c.fresh) && h('p', { class: 'muted small' }, 'New fields are added to your association (Settings → Membership Form) and each member\'s answer is kept. Remove any you do not need.'),
         removed.length > 0 && h('p', { class: 'muted small map-removed' }, 'Not brought in: ',
           removed.map((i, n) => [n ? ', ' : '', h('button', { class: 'link', type: 'button', title: 'Bring this column in', onclick: () => unremove(i) }, head[i] || `Column ${i + 1}`)])),
         !('email' in c) && h('p', { class: 'notice warn' }, 'Choose which column has the email address.'),
@@ -1863,7 +1863,7 @@ export async function viewUmpires(ctx) {
   }
 
   // Adding one person by hand, in a pop-up: name and email, then the details this association asks people who join
-  // for (Settings → New umpires, its own questions included), all optional here. They become a member straight away.
+  // for (Settings → Membership Form), all optional here. They become a member straight away.
   function addMemberModal() {
     const fields = joinFieldsFor(store.org);
     const inp = (attrs) => h('input', { autocomplete: 'off', ...attrs });

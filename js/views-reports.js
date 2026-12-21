@@ -266,6 +266,23 @@ function detailTable(rows, cols, open) {
 // ======================= the questions (admin) =======================
 const qSub = q => [typeLabel(q.type) === q.label ? '' : typeLabel(q.type), q.perDay && 'Each Day', q.perTeam && 'Each Team', q.required && 'Required', q.type === 'choice' && `${(q.options || []).length} choices`, q.type === 'choice' && Object.keys(q.optionFormats || {}).length > 0 && 'Some Depend on the Game', q.type === 'yesno' && q.detail && 'Asks for Details on Yes', conditionOf(q) && 'Depends on an Answer', q.noPlay && !['attended', 'playStatus'].includes(q.bank) && 'Asked When Abandoned']
   .filter(Boolean).join(' · ');
+// The questions on a form, numbered, each with up, down, Edit and Remove. Shared with the membership form (views-join-form.js).
+// sub: the line under a question; own: whether the association wrote it.
+const questionText = (q, { sub, own }) => h('div', { class: 'rep-q-text' }, h('strong', {}, q.label), h('span', { class: 'muted small' }, sub(q)), own && own(q) ? h('span', { class: 'chip new' }, 'Your Own') : null);
+export const formQuestions = (qs, o) => h('ol', { class: 'plain rep-qs' }, qs.map((q, i) => h('li', { class: 'rep-q' },
+  h('span', { class: 'rep-q-n' }, String(i + 1)),
+  questionText(q, o),
+  h('div', { class: 'rep-q-tools' },
+    h('button', { type: 'button', class: 'btn small icon', 'aria-label': `Move ${q.label} up`, disabled: i === 0, onclick: () => o.move(i, -1) }, '↑'),
+    h('button', { type: 'button', class: 'btn small icon', 'aria-label': `Move ${q.label} down`, disabled: i === qs.length - 1, onclick: () => o.move(i, 1) }, '↓'),
+    h('button', { type: 'button', class: 'btn small', onclick: () => o.edit(q) }, 'Edit'),
+    h('button', { type: 'button', class: 'btn small danger', onclick: () => o.remove(q) }, 'Remove')))));
+// The question bank: what can be added. drop: deletes one of the association's own for good.
+export const bankQuestions = (qs, o) => h('ul', { class: 'plain rep-qs bank' }, qs.map(q => h('li', { class: 'rep-q' },
+  questionText(q, o),
+  h('div', { class: 'rep-q-tools' }, o.drop && o.own(q) && h('button', { type: 'button', class: 'btn small danger', onclick: () => o.drop(q) }, 'Delete'),
+    h('button', { type: 'button', class: 'btn small', onclick: () => o.add(q) }, 'Add')))));
+
 export async function viewReportForm(ctx, { embedded = false } = {}) {
   const { store } = ctx;
   let form = reportForm(store.org);
@@ -299,23 +316,14 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
       h('section', { class: 'card' },
         h('div', { class: 'row-between' }, h('h2', {}, `Questions on the Form · ${qs.length}`),
           h('button', { class: 'btn primary', type: 'button', onclick: () => editQuestion(null) }, 'Add your own question')),
-        qs.length ? h('ol', { class: 'plain rep-qs' }, qs.map((q, i) => h('li', { class: 'rep-q' },
-          h('span', { class: 'rep-q-n' }, String(i + 1)),
-          h('div', { class: 'rep-q-text' }, h('strong', {}, q.label), h('span', { class: 'muted small' }, qSub(q)), q.bank ? null : h('span', { class: 'chip new' }, 'Your Own')),
-          h('div', { class: 'rep-q-tools' },
-            h('button', { type: 'button', class: 'btn small icon', 'aria-label': `Move ${q.label} up`, disabled: i === 0, onclick: () => move(i, -1) }, '↑'),
-            h('button', { type: 'button', class: 'btn small icon', 'aria-label': `Move ${q.label} down`, disabled: i === qs.length - 1, onclick: () => move(i, 1) }, '↓'),
-            h('button', { type: 'button', class: 'btn small', onclick: () => editQuestion(q) }, 'Edit'),
-            h('button', { type: 'button', class: 'btn small danger', onclick: async () => {
-              if (!await ask(`Remove "${q.label}" from the form?${q.bank ? '\n\nIt stays in the question bank, so you can add it back.' : ''}`, { ok: 'Remove', danger: true })) return;
-              setQs(qs.filter(x => x.id !== q.id), 'Question removed');
-            } }, 'Remove'))))) : h('p', { class: 'muted' }, 'No questions yet. Add some from the question bank below, or write your own.')),
+        qs.length ? formQuestions(qs, { sub: qSub, own: q => !q.bank, move, edit: editQuestion, remove: async q => {
+          if (!await ask(`Remove "${q.label}" from the form?${q.bank ? '\n\nIt stays in the question bank, so you can add it back.' : ''}`, { ok: 'Remove', danger: true })) return;
+          setQs(qs.filter(x => x.id !== q.id), 'Question removed');
+        } }) : h('p', { class: 'muted' }, 'No questions yet. Add some from the question bank below, or write your own.')),
       h('section', { class: 'card' },
         h('h2', {}, 'Question Bank'),
         h('p', { class: 'muted small' }, 'Ready-made questions. Add one and it goes to the end of the form; you can edit it there.'),
-        unused.length ? h('ul', { class: 'plain rep-qs bank' }, unused.map(b => h('li', { class: 'rep-q' },
-          h('div', { class: 'rep-q-text' }, h('strong', {}, b.label), h('span', { class: 'muted small' }, qSub(b))),
-          h('div', { class: 'rep-q-tools' }, h('button', { type: 'button', class: 'btn small', onclick: () => setQs([...qs, bankQuestion(b.id)], `Added "${b.label}"`) }, 'Add'))))) :
+        unused.length ? bankQuestions(unused, { sub: qSub, add: b => setQs([...qs, bankQuestion(b.id)], `Added "${b.label}"`) }) :
           h('p', { class: 'muted' }, 'Every question in the bank is on the form.'),
         qs.length === 0 && h('button', { class: 'btn', type: 'button', onclick: () => setQs(DEFAULT_QUESTIONS(), 'Questions added') }, 'Use the standard questions')));
   }

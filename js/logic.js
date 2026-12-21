@@ -262,7 +262,7 @@ export const notAppointableReason = u => ({
 }[membershipOf(u)] || 'Not a member of this association');
 // Whether someone can be appointed: a member (approved, and not suspended).
 export const canUmpire = u => { const m = membershipOf(u); return m === 'member' || (openUmpiring && m === 'applied'); };
-// An association can say membership is not needed to umpire (Settings -> New umpires): then someone who has asked to
+// An association can say membership is not needed to umpire (Settings -> Membership Form): then someone who has asked to
 // join is treated as a member for availability and allocation, until the officer turns them down or suspends them.
 // Set whenever an association is opened (see org-setup.js), like its groups.
 let openUmpiring = false;
@@ -279,13 +279,15 @@ export const JOIN_FIELDS = [
   { key: 'accreditation', label: 'Umpire Accreditation Number', type: 'text' },
   { key: 'accreditationProvider', label: 'Accreditation Provider', type: 'text', list: 'acc-providers' },
 ];
-export const JOIN_LEVELS = [['off', 'Do not ask'], ['optional', 'Ask (optional)'], ['required', 'Ask (required)']];
 export const DEFAULT_JOIN_FIELDS = { phone: 'required', dob: 'optional', address: 'optional', accreditation: 'optional', accreditationProvider: 'optional' };
 export function joinSettings(org) {
   const j = (org && org.joining) || {};
   const fields = {};
   for (const f of JOIN_FIELDS) fields[f.key] = ['off', 'optional', 'required'].includes((j.fields || {})[f.key]) ? j.fields[f.key] : DEFAULT_JOIN_FIELDS[f.key];
-  return { open: j.open !== false, membershipRequired: j.membershipRequired !== false, fields, custom: customQuestions(j.custom) };
+  const custom = customQuestions(j.custom);
+  // order: the keys on the form, as the admin arranged them. bank: the association's own questions taken off the form.
+  return { open: j.open !== false, membershipRequired: j.membershipRequired !== false, fields, custom,
+    order: Array.isArray(j.order) ? j.order.map(String) : [], bank: customQuestions(j.bank).filter(q => !custom.some(c => c.key === q.key)) };
 }
 // The association's own questions for people who join, beside the standard details: a short answer, yes or no,
 // or one of a list. [{ key, label, type: 'text'|'yesno'|'choice', options: [...], level: 'optional'|'required' }]
@@ -298,11 +300,18 @@ export function customQuestions(list) {
     level: q.level === 'required' ? 'required' : 'optional',
   })).filter(q => q.type !== 'choice' || q.options.length);
 }
-// The details asked for, in order, with how they are asked: the standard ones, then the association's own questions.
-export const joinFieldsFor = org => [
-  ...JOIN_FIELDS.map(f => ({ ...f, level: joinSettings(org).fields[f.key] })).filter(f => f.level !== 'off'),
-  ...joinSettings(org).custom.map(q => ({ ...q, custom: true })),
-];
+// The details asked for, in the admin's order (anything not placed yet goes at the end), with how they are asked.
+export function joinFieldsFor(org) {
+  const s = joinSettings(org);
+  const at = f => { const i = s.order.indexOf(f.key); return i < 0 ? s.order.length : i; };
+  return [...JOIN_FIELDS.map(f => ({ ...f, level: s.fields[f.key] })).filter(f => f.level !== 'off'), ...s.custom.map(q => ({ ...q, custom: true }))]
+    .sort((a, b) => at(a) - at(b));
+}
+// The question bank: what is not asked now, ready to add back.
+export function joinBank(org) {
+  const s = joinSettings(org);
+  return [...JOIN_FIELDS.filter(f => s.fields[f.key] === 'off').map(f => ({ ...f, level: DEFAULT_JOIN_FIELDS[f.key] })), ...s.bank.map(q => ({ ...q, custom: true }))];
+}
 // A member's answer to a detail: the standard ones are on the person, the association's own questions in answers.
 export const answerOf = (d, f) => (f.custom ? ((d && d.answers) || {})[f.key] : (d || {})[f.key]);
 // Required details still blank, as labels. Names are always required.
