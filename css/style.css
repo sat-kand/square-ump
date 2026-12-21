@@ -1159,6 +1159,15 @@ input:not([type=checkbox]):not([type=radio]):focus, select:focus, textarea:focus
 
 /* ---------- Match reports ---------- */
 .row-gap { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+/* A membership type of the association's own (Life Member...) */
+.chip.type { background: #E3EAFF; color: #1638A8; font-weight: 600; }
+.type-pick { margin: 0; max-width: 16rem; }
+.type-tags { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .8rem; }
+.type-tag { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.6rem; padding: 0 1rem; border: 1px solid #C9D3F2; border-radius: 999px; background: #fff; color: var(--ink); font: inherit; font-size: .95rem; font-weight: 600; cursor: pointer; max-width: 100%; }
+.type-tag svg { color: var(--muted); flex: none; } .type-tag small { font-weight: 500; font-size: .8rem; }
+.type-tag.is-default { background: var(--ok-l); border-color: var(--ok-l); color: var(--ok); } .type-tag.is-default svg { color: inherit; }
+.type-tag.add { border: 1px dashed #1638A8; background: none; color: #1638A8; }
+.type-tag:hover { border-color: #1638A8; }
 .chip.no { background: var(--red-l); color: var(--red); }
 .reports-page.busy { opacity: .6; transition: opacity .15s; }
 .rep-bar { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; margin: 0 0 .7rem; }

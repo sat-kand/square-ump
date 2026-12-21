@@ -303,7 +303,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async listStandings(email) {
       const d = live(email);
       const [m, o] = d ? [d.memberships, d.officers] : await Promise.all([
-        ok(sb.from('memberships').select('association_id, pid, email, active, approved, rejected, suspended, deactivated, non_member, created_at').eq('email', email)),
+        ok(sb.from('memberships').select('association_id, pid, email, active, approved, rejected, suspended, deactivated, non_member, membership, created_at').eq('email', email)),
         ok(sb.from('officers').select('association_id').eq('email', email)),
       ]);
       const officer = new Set(o.map(r => r.association_id));

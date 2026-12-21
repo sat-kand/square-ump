@@ -34,18 +34,20 @@ const FIELDS = [
   ['address', /address|suburb/],
   ['accreditationProvider', /provider|accredited (by|with)|eligib|qualifi/],
   ['accreditation', /accreditation|accred|umpire (no|number)|card (no|number)|level/],
+  ['type', /^(member(ship)? )?(type|category)$|type of member|^membership$/],
 ];
 
 // The fields a column can go to, as the admin sees them when matching columns.
 export const MEMBER_FIELDS = [
   ['email', 'Email'], ['firstName', 'First Name'], ['lastName', 'Last Name'], ['name', 'Full Name'], ['phone', 'Mobile'],
   ['dob', 'Date of Birth'], ['address', 'Address'], ['accreditation', 'Accreditation No.'], ['accreditationProvider', 'Accreditation Provider'],
+  ['type', 'Membership Type'],
 ];
 // Fields whose values can be translated one by one (a short list of answers, like a form's options).
 export const VALUE_FIELDS = ['accreditationProvider'];
 export const headKey = hd => norm(hd);
-// Columns Square Ump does not keep (a membership type, or whether someone is active): not brought in, and not offered as a new field.
-export const notKept = hd => /^(member(ship)? )?(type|category|status)$|type of member|^membership$|^(active|inactive|umpiring|role)$/.test(norm(hd));
+// Columns Square Ump does not keep (whether someone is active): not brought in, and not offered as a new field.
+export const notKept = hd => /^(member(ship)? )?status$|^(active|inactive|umpiring|role)$/.test(norm(hd));
 
 // The columns of a sheet: a saved choice for a heading wins, then the guess from its name. Returns field -> column.
 export function matchColumns(head, saved = {}) {
@@ -108,10 +110,12 @@ export function dateFrom(cell) {
   return '';
 }
 
+const typeKeysOf = set => new Set(set.types.map(t => t.key));
 // Work out what a membership file would do, without changing anything.
 // rows (from a file) or text (pasted); cols overrides the column guess; values translates answers per field.
+// memberTypes: the association's membership types (logic.js); a type that is not one of them is ignored.
 // custom: [{ i, key, label }] columns kept as the association's own fields (answers on the membership).
-export function planMembers({ text, rows: given, cols: chosen, values = {}, members = [], custom = [] }) {
+export function planMembers({ text, rows: given, cols: chosen, values = {}, members = [], memberTypes = { default: 'Member', types: [] }, custom = [] }) {
   const rows = given || parseTable(text);
   if (!rows.length) return { error: 'Paste the list, or choose a file.', people: [] };
   let cols = chosen || columnsOf(rows[0]);
@@ -122,6 +126,8 @@ export function planMembers({ text, rows: given, cols: chosen, values = {}, memb
     else return { error: chosen ? 'Choose which column has the email address.' : 'No Email column found. The first row should be the headings, with one called Email.', people: [] };
   }
   const byEmail = new Map(members.map(u => [u.email, u]));
+  const typeKeys = new Map([[norm(memberTypes.default), ''], ...memberTypes.types.map(t => [norm(t.name), t.key])]);
+  const unknown = new Set();
   const seen = new Set();
   const people = [], bad = [];
   for (const row of body) {
@@ -138,6 +144,9 @@ export function planMembers({ text, rows: given, cols: chosen, values = {}, memb
       if (first && last && norm(first).endsWith(' ' + norm(last))) first = first.slice(0, first.length - last.length).trim();   // 'Jane Smith' | 'Smith'
       p = { email, firstName: first, lastName: last, phone: phoneFrom(get('phone')), dob: dateFrom(get('dob')), address: get('address'),
         accreditation: get('accreditation'), accreditationProvider: get('accreditationProvider') };
+      const type = get('type');
+      if (typeKeys.has(norm(type))) { p.membership = typeKeys.get(norm(type)); p.typeName = type; }
+      else if (type) p.unknownType = type;
     } else {
       const parts = row.map(c => (c || '').trim());
       const at = parts.findIndex(x => EMAIL.test(x));
@@ -155,6 +164,7 @@ export function planMembers({ text, rows: given, cols: chosen, values = {}, memb
     const had = byEmail.get(p.email) || null;
     if (!had && !p.firstName) { bad.push(row.join(', ')); continue; }
     p.existing = had;
+    if (p.unknownType) unknown.add(p.unknownType);
     p.name = had ? had.name : fullName(p.firstName, p.lastName);
     if (had) {
       // What the file would change: blanks it fills in, becoming a member.
@@ -170,6 +180,7 @@ export function planMembers({ text, rows: given, cols: chosen, values = {}, memb
       p.changes = [
         ...FILLABLE.filter(([k]) => k in p.fills).map(([, label]) => label),
         ...newAns.map(c => c.label),
+        ...(p.membership !== undefined && p.membership !== (typeKeysOf(memberTypes).has(had.membership) ? had.membership : '') ? ['Membership Type'] : []),
         ...(!['member', 'suspended'].includes(membershipOf(had)) ? ['Membership'] : []),
       ];
       p.status = p.changes.length ? 'updated' : 'existing';
@@ -182,6 +193,7 @@ export function planMembers({ text, rows: given, cols: chosen, values = {}, memb
     added: people.filter(p => p.status === 'new'),
     updated: people.filter(p => p.status === 'updated'),
     unchanged: people.filter(p => p.status === 'existing'),
+    unknownTypes: [...unknown],
   };
 }
 
@@ -191,7 +203,7 @@ export async function applyMembers(store, plan, { newPid, onProgress } = {}) {
   let added = 0, updated = 0, unchanged = 0, done = 0;
   const now = new Date().toISOString();
   for (const p of plan.people) {
-    const assoc = { approved: true, nonMember: false };
+    const assoc = { approved: true, nonMember: false, ...(p.membership !== undefined ? { membership: p.membership } : {}) };
     if (p.existing && p.status === 'existing') unchanged++;            // nothing to change: no write
     else if (p.existing) {
       const was = p.existing;

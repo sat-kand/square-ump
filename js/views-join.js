@@ -7,7 +7,7 @@
 
 import { agreeLine } from './legal.js';
 import { h, NAME_RULE, providerInput, toast, busy, routePath, ask , titleBar, sectionHead } from './ui.js';
-import { membershipOf, joinSettings, joinFieldsFor, missingJoinDetails, nameParts, fullName, JOIN_STATUS_LABEL, JOIN_STATUS_CHIP } from './logic.js';
+import { membershipOf, standingOf, joinSettings, joinFieldsFor, missingJoinDetails, nameParts, fullName, JOIN_STATUS_LABEL, JOIN_STATUS_CHIP } from './logic.js';
 
 const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
 const statusOf = st => (st.officer && !st.u ? 'officer' : membershipOf(st.u));
@@ -20,7 +20,8 @@ export function standingChip(st, org) {
   const early = s === 'applied' && !joinSettings(org).membershipRequired;
   // Someone who is both an admin and a member shows both tags.
   const tags = [st.officer && 'officer', s].filter(Boolean);
-  return h('span', { class: 'standing' }, tags.map(t => h('span', { class: 'chip ' + JOIN_STATUS_CHIP[t] }, JOIN_STATUS_LABEL[t])),
+  return h('span', { class: 'standing' }, tags.map(t => t === 'member' ? h('span', { class: 'chip ' + standingOf(org, st.u).chip }, standingOf(org, st.u).label)       // their membership type
+    : h('span', { class: 'chip ' + JOIN_STATUS_CHIP[t] }, JOIN_STATUS_LABEL[t])),
     early && h('span', { class: 'muted small' }, ' You can give your availability now'));
 }
 

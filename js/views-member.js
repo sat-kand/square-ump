@@ -5,7 +5,7 @@
 // (association, active or not), never another association's availability or games.
 
 import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask, titleBar, sectionHead } from './ui.js';
-import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, joinSettings } from './logic.js';
+import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
 import { myAssociationsList } from './views-join.js';
 import { phoneFrom } from './import-members.js';
 import { can } from './perms.js';
@@ -137,13 +137,24 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
     drawStatus();
     toast(msg, 'ok');
   };
+  const chip = () => { const s = standingOf(store.org, u); return h('span', { class: 'chip ' + s.chip }, s.label); };
+  // A member's type: picked from the association's list (Settings › Membership Form), or just shown when there is nothing to pick.
+  const typePicker = () => {
+    const set = memberTypes(store.org);
+    if (!manage || !set.types.length) return chip();
+    const now = standingOf(store.org, u).key;
+    const sel = h('select', { class: 'in-sm type-pick', 'aria-label': 'Membership Type' }, h('option', { value: '' }, set.default),
+      set.types.map(t => h('option', { value: t.key, selected: t.key === now }, t.name)));
+    sel.onchange = busy(sel, () => saveStatus({ membership: sel.value }, 'Saved'));
+    return sel;
+  };
   function drawStatus() {
     const btn = (label, cls, fn) => { if (!manage) return null; const b = h('button', { type: 'button', class: `btn small ${cls}` }, label); b.onclick = busy(b, fn); return b; };
     const m = membershipOf(u);
     const set = (kind, msg) => saveStatus(MEMBER_CHANGE[kind](u), msg);
     setChildren(statusBox,
-      h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership'), h('div', { class: 'status-line' },
-        h('span', { class: 'chip ' + MEMBERSHIP_CHIP[m] }, MEMBERSHIP_LABEL[m]),
+      h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership Type'), h('div', { class: 'status-line' },
+        m === 'member' ? typePicker() : chip(),
                 m === 'applied' && [btn('Approve', 'primary', () => set('approve', 'Approved as a member')), ' ',
           btn('Reject', 'danger', () => set('reject', 'Application rejected'))],
         m === 'member' && btn('Suspend', 'danger', () => set('suspend', 'Membership suspended')),
@@ -180,10 +191,10 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       row('Accreditation No.', u.accreditation), row('Accreditation Provider', u.accreditationProvider),
       joinSettings(store.org).custom.map(q => row(q.label, (u.answers || {})[q.key])),
       self
-        ? [h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Status'), h('span', {}, h('span', { class: 'chip ' + MEMBERSHIP_CHIP[membershipOf(u)] }, MEMBERSHIP_LABEL[membershipOf(u)]))),
-           h('p', { class: 'muted small' }, 'The association sets your membership. Your date of birth, address and mobile are only visible to them.')]
+        ? [h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership Type'), h('span', {}, chip())),
+           h('p', { class: 'muted small' }, 'The association sets your membership type. Your date of birth, address and mobile are only visible to them.')]
         : [statusBox,
-           h('p', { class: 'muted small' }, manage ? 'Members keep their own details up to date. You set their membership.' : 'Members keep their own details up to date.')]),
+           h('p', { class: 'muted small' }, manage ? 'Members keep their own details up to date. You set their membership type.' : 'Members keep their own details up to date.')]),
 
     h('section', { class: 'card' }, h('h2', {}, 'Availability'),
       !season ? h('p', { class: 'muted' }, 'No season set up yet.')

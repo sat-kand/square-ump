@@ -12,6 +12,7 @@ import { emailKey, joinSettings, COMPS, DEFAULT_GROUPS, firstGroup, guessGroup, 
 import { applyOrg } from './org-setup.js';
 import { isAppMode, ICONS } from './app-shell.js';
 import { viewReportForm } from './views-reports.js';
+import { memberTypesCard } from './views-member-types.js';
 import { viewJoinForm } from './views-join-form.js';
 import { reportForm, TIME_ZONES, orgZone } from './reports.js';
 import { PERMS, PERM_KEYS, permLabels, isFullAdmin, can } from './perms.js';
@@ -471,6 +472,7 @@ export async function viewOrgSettings(ctx, section) {
           h('button', { class: 'btn', type: 'button', onclick: () => adminPopup(null) }, '+ Add admin'));
       },
       'membership-form': () => [
+        memberTypesCard(ctx),
         h('div', { class: 'card' }, h('h2', {}, 'Invitation Link'),
           h('p', {}, h('code', { class: 'join-link' }, link)),
           h('button', { class: 'btn', type: 'button', onclick: async () => { const ok = await copyText(link); toast(ok ? 'Link copied' : 'Could not copy', ok ? 'ok' : 'err'); } }, 'Copy link')),
