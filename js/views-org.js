@@ -15,29 +15,6 @@ import { viewReportForm } from './views-reports.js';
 import { reportForm, TIME_ZONES, orgZone } from './reports.js';
 import { PERMS, PERM_KEYS, permLabels, isFullAdmin, can } from './perms.js';
 
-// Used when the tool's owner sets up an association; it then edits its own list in Settings.
-export const DEFAULT_TYPES = [
-  { name: 'Ordinary member', fee: 0 },
-  { name: 'Junior member', fee: 0 },
-  { name: 'Life member', fee: 0 },
-];
-export const membershipTypes = org => ((org && org.membership && org.membership.types) || []).filter(t => t.name);
-export const feeFor = (org, type) => { const t = membershipTypes(org).find(x => x.name === type); return t ? t.fee : null; };
-// Membership renews on the same day every year, so only a day and month are stored, as 'MM-DD'.
-export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-export const daysInMonth = m => [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][(Number(m) || 1) - 1];
-export function renewalOf(org) {
-  const m = (org && org.membership) || {};
-  if (m.renewalDay) return m.renewalDay;
-  return m.renewalDate ? m.renewalDate.slice(5, 10) : '';       // an older association stored a full date
-}
-export function renewalText(org) {
-  const v = renewalOf(org);
-  const [mm, dd] = v.split('-').map(Number);
-  return mm && dd ? `${dd} ${MONTHS[mm - 1]} each year` : '';
-}
-export const money = v => (v || v === 0 ? `$${Number(v).toFixed(2).replace(/\.00$/, '')}` : '');
-
 // A PlayHQ page link or the bare id -> the organisation id.
 export function playhqIdFrom(text) {
   const m = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(text || '');
@@ -73,41 +50,6 @@ export async function viewOrgSettings(ctx, section) {
     form.addEventListener('click', e => { if (e.target.closest('button[type=button]')) changed(); });   // Add / Remove
     return form;
   };
-
-  // Membership: when it falls due, and the types an association offers, each with its own fee.
-  // Not shown for now: membership types and fees come back with payments.
-  // eslint-disable-next-line no-unused-vars
-  function membershipCard() {
-    const org = store.org;
-    const m = org.membership || {};
-    const rows = [...(m.types || [])];
-    if (!rows.length) rows.push({ name: '', fee: '' });
-    const list = h('div', { class: 'type-rows' });
-    const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Save membership');
-
-    const drawRows = () => setChildren(list, rows.map((t, i) => h('div', { class: 'type-row' },
-      (() => { const n = h('input', { value: t.name, 'aria-label': 'Membership Type' }); n.oninput = () => { rows[i].name = n.value; }; return n; })(),
-      (() => { const f = h('input', { type: 'number', min: '0', step: '0.01', value: t.fee === '' || t.fee == null ? '' : t.fee, 'aria-label': 'Membership Fee' }); f.oninput = () => { rows[i].fee = f.value; }; return f; })(),
-      h('button', { class: 'link', type: 'button', onclick: () => { rows.splice(i, 1); if (!rows.length) rows.push({ name: '', fee: '' }); drawRows(); } }, 'Remove'))));
-    drawRows();
-
-    return saveButton(h('form', { class: 'card', onsubmit: busy(saveBtn, async e => {
-      e.preventDefault();
-      const types = rows.filter(t => (t.name || '').trim()).map(t => ({ name: t.name.trim(), fee: t.fee === '' || t.fee == null ? 0 : Number(t.fee) }));
-      if (types.some(t => Number.isNaN(t.fee))) { toast('A fee is not a number', 'err'); return; }
-      // Renewal (and membership lapsing) is not built yet, so only the types are kept here.
-      await store.saveOrg({ membership: { ...(org.membership || {}), types }, updatedAt: new Date().toISOString() });
-      saved.add('membership');
-      await ctx.refreshUser();
-      toast('Membership saved', 'ok');
-      await draw();
-    }) },
-    h('h2', {}, 'Membership'),
-    h('p', { class: 'muted small' }, 'Membership types and their fees. Members are given one of these on the Members page.'),
-    list,
-    h('p', {}, h('button', { class: 'btn small', type: 'button', onclick: () => { rows.push({ name: '', fee: '' }); drawRows(); } }, 'Add type')),
-    saveBtn), saveBtn, 'membership');
-  }
 
   // New umpires: whether the association is listed for people who sign up, whether they must be approved
   // before giving availability, and which personal details they are asked for when they join.
@@ -524,13 +466,12 @@ export async function viewOrgSettings(ctx, section) {
     const full = isFullAdmin(S);
     const list = SECTIONS.filter(x => (x.key !== 'player-umpires' || playerUmpireAllowed(org)) && (x.key !== 'fixtures' || playhqOn(org)) && (full || (x.key === 'match-reports' && can(S, 'reports'))));
     const cur = list.find(x => x.key === section) || list[0];
-    const types = membershipTypes(org), join = joinSettings(org), pu = org.playerUmpire || {};
+    const join = joinSettings(org), pu = org.playerUmpire || {};
     const nGroups = Array.isArray(org.groups) ? org.groups.length : 0;
     const summary = {
       association: `${org.name || ''} · ${admins.length} admin${admins.length === 1 ? '' : 's'}`,
       fixtures: fixturesSummary(org),
       groups: nGroups ? `${nGroups} group${nGroups === 1 ? '' : 's'}` : 'Group the grades',
-      membership: types.length ? `${types.length} type${types.length === 1 ? '' : 's'}` : 'No types yet',
       'new-umpires': !join.open ? 'Closed to new members' : join.membershipRequired ? 'Open · you approve' : 'Open · no approval',
       'player-umpires': pu.enabled ? 'On' : 'Off',
       'match-reports': (rf => rf.enabled ? `On · ${rf.questions.length} questions` : 'Off')(reportForm(org)),

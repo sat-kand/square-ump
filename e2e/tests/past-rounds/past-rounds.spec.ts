@@ -1,11 +1,9 @@
 import { test, expect } from '../../fixtures/test';
 import { PastAllocationsPage } from '../../pages/PastAllocationsPage';
 import { MatchReportsPage } from '../../pages/MatchReportsPage';
-import { MembersPage } from '../../pages/MembersPage';
 import { StatisticsPage } from '../../pages/StatisticsPage';
 import { Given, When, Then, And } from '../../support/bdd';
 import { snap } from '../../support/snap';
-import { UMP2, UMP3 } from '../../support/test-data';
 
 // Background: the test association setup has seeded three published, played rounds with games in each format, some with
 // two umpires, and four match reports from the test umpire.
@@ -32,15 +30,6 @@ test.describe('Feature: played rounds in the test association', () => {
       const text = await reports.mainText();
       expect(text).not.toContain('Match Reports Are Off');
       expect(text).toContain('Submitted');
-    });
-  });
-
-  test('Scenario: members on played games are Active Umpires, with no availability', async ({ testOfficerPage: page }) => {
-    const members = new MembersPage(page);
-    await Given('the officer is signed in', () => members.start());
-    await When('they open Members', () => members.open());
-    await Then('Sam Rivers and Jo Carter, who umpired played games but answered no availability, are Active Umpires', async () => {
-      for (const u of [UMP2, UMP3]) await expect(members.row(u.name), u.name).toContainText('Active Umpire');
     });
   });
 

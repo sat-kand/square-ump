@@ -11,8 +11,7 @@
 insert into associations (id, name, plan, playhq_org_id, timezone, week_start, created_by, config)
 values ('testassoc', 'Third Umpire Test Association', 'trial', '00000000-0000-4000-8000-00000000e2e0', 'Australia/Sydney', 1, 'oxleytech@gmail.com',
         '{"timezone":"Australia/Sydney",
-          "joining":{"open":true,"fields":{"dob":"required","phone":"required","address":"off","accreditation":"optional","accreditationProvider":"optional"},"membershipRequired":true},
-          "membership":{"types":[{"fee":0,"name":"Existing Member"},{"fee":0,"name":"New Member"}]}}'::jsonb)
+          "joining":{"open":true,"fields":{"dob":"required","phone":"required","address":"off","accreditation":"optional","accreditationProvider":"optional"},"membershipRequired":true}}'::jsonb)
 on conflict (id) do nothing;
 
 -- Marked as connected to PlayHQ (its own key is faked by the tests), since there is no shared key to fall back on.
@@ -22,8 +21,8 @@ insert into officers (association_id, email)
 values ('testassoc', 'test-officer@thirdumpire.test'), ('testassoc', 'oxleytech@gmail.com')
 on conflict do nothing;
 
-insert into memberships (association_id, email, pid, active, approved, membership, member_since)
-values ('testassoc', 'test-umpire@thirdumpire.test', 'p-test-umpire', true, true, 'Ordinary member', current_date)
+insert into memberships (association_id, email, pid, active, approved, member_since)
+values ('testassoc', 'test-umpire@thirdumpire.test', 'p-test-umpire', true, true, current_date)
 on conflict do nothing;
 
 select a.id, a.name, (select count(*) from officers o where o.association_id = a.id) as officers,

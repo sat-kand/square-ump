@@ -2,7 +2,7 @@
 // No network, no DOM: unit-tested in tests/supabase-map.test.mjs.
 
 const PERSON_F = ['firstName', 'lastName', 'name', 'dob', 'address', 'phone', 'accreditation', 'accreditationProvider'];
-const MEMBER_F = ['answers', 'membership', 'memberSince', 'wantsToUmpire', 'approved', 'deactivated', 'nonMember', 'rejected', 'suspended', 'active'];
+const MEMBER_F = ['answers', 'memberSince', 'wantsToUmpire', 'approved', 'deactivated', 'nonMember', 'rejected', 'suspended', 'active'];
 const snake = k => k.replace(/[A-Z]/g, c => '_' + c.toLowerCase());
 const camel = k => k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 const blank = v => (v === '' ? null : v);
@@ -106,7 +106,7 @@ export const withdrawalToRow = (aid, w) => { const { id, email, pid, handled, ..
 export const rowToWithdrawal = r => ({ ...(r.data || {}), id: r.id, email: r.email, pid: r.pid, handled: !!r.handled });
 
 // ----- membership across associations -----
-export const rowToMembershipLine = m => ({ orgId: m.association_id, orgName: (m.associations && m.associations.name) || m.association_id, membership: m.membership || '', active: !!m.active });
+export const rowToMembershipLine = m => ({ orgId: m.association_id, orgName: (m.associations && m.associations.name) || m.association_id, active: !!m.active });
 
 export { camel, snake };
 
