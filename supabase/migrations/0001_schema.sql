@@ -133,7 +133,7 @@ create table availability (
   association_id text not null references associations(id) on delete cascade,
   season_id      text not null,
   email          text not null,
-  data           jsonb not null default '{}'::jsonb,     -- answers by date (part-of-day later, behind a flag)
+  data           jsonb not null default '{}'::jsonb,     -- answers by date
   updated_at     timestamptz not null default now(),
   primary key (association_id, season_id, email)
 );
