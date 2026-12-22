@@ -91,12 +91,13 @@ async function memberPlaces() {
   if (!email) return out;
   if (S.umpire && S.org && membershipOf(S.umpire) === 'member') out.push({ orgId: S.org.id, orgName: S.org.name, org: null, view: S.store, email: S.umpire.email || email });
   try {
-    for (const st of (S.store.listStandings ? await S.store.listStandings(email) : [])) {
-      if (!st.u || membershipOf(st.u) !== 'member' || (S.org && st.orgId === S.org.id) || !S.store.memberView) continue;
-      const view = S.store.memberView(st.orgId);
-      const org = view.getOrg ? await view.getOrg() : null;
-      if (org) out.push({ orgId: st.orgId, orgName: org.name || st.orgId, org, view, email: st.u.email || email });
-    }
+    const others = (S.store.listStandings && S.store.memberView ? await S.store.listStandings(email) : [])
+      .filter(st => st.u && membershipOf(st.u) === 'member' && !(S.org && st.orgId === S.org.id));
+    const found = await Promise.all(others.map(async st => {
+      const view = S.store.memberView(st.orgId), org = await view.getOrg();
+      return org && { orgId: st.orgId, orgName: org.name || st.orgId, org, view, email: st.u.email || email };
+    }));
+    out.push(...found.filter(Boolean));
   } catch (e) { console.warn('associations', e); }
   return out;
 }

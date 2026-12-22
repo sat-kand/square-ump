@@ -6,7 +6,7 @@ import './pdca-groups.mjs';
 const fakeStore = (org, rounds = []) => {
   const calls = [], t0 = Date.now();
   const read = (name, value) => (...args) => { calls.push({ name, args, at: Date.now() - t0 }); return new Promise(r => setTimeout(() => r(typeof value === 'function' ? value() : value), 40)); };
-  return { org, calls, listRounds: read('listRounds', rounds), gamesByRound: read('gamesByRound', () => new Map()), listUmpires: read('listUmpires', []),
+  return { org, calls, listRounds: read('listRounds', rounds), gamesAppointed: read('gamesAppointed', () => new Map()), listUmpires: read('listUmpires', []),
     listReopens: read('listReopens', []), listReports: read('listReports', []) };
 };
 
@@ -16,7 +16,7 @@ test('reports warm-up: the four first reads start together, not one after anothe
   const st = fakeStore({ id: 'o', reportForm: { enabled: true } });
   await warmReports(st);
   const first = st.calls.filter(c => c.name !== 'listReports');
-  assert.deepEqual(first.map(c => c.name).sort(), ['gamesByRound', 'listReopens', 'listRounds', 'listUmpires']);
+  assert.deepEqual(first.map(c => c.name).sort(), ['gamesAppointed', 'listReopens', 'listRounds', 'listUmpires']);
   assert.ok(Math.max(...first.map(c => c.at)) < 30, 'all four started at once');
   assert.equal(st.calls.filter(c => c.name === 'listReports').length, 0, 'no finished games: no week to read');
 });

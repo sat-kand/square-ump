@@ -414,6 +414,16 @@ export function gamesOfMember(store, pid, rounds, also = []) {
   return store.gamesOfPerson(pid, [...ids].filter(Boolean).sort());
 }
 
+// Every game that has (or, when published, had) an umpire, by round, and the rounds: for the reports of an association.
+export async function appointedGames(store) {
+  const [rounds, by] = await Promise.all([store.listRounds(), store.gamesAppointed()]);
+  const have = new Set([...by.values()].flat().map(g => g.id)), missing = [];
+  for (const r of rounds) for (const [id, days] of Object.entries((r.published && r.publishedAlloc) || {}))
+    if (!have.has(id) && Object.values(days || {}).some(list => (list || []).some(a => a && a.p))) missing.push(id);
+  if (missing.length) for (const [rid, list] of await store.gamesWithIds(missing.sort())) by.set(rid, [...(by.get(rid) || []), ...list]);
+  return { rounds, byRound: by };
+}
+
 export function allocFor(game, date) {
   const n = slotCount(game);
   const cur = (game.alloc && game.alloc[date]) || [];

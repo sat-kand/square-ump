@@ -174,8 +174,8 @@ const tile = (label, n, sub, kind) => h('div', { class: `card mt-tile ${kind || 
 // The printed check-in sheet: one QR code per meeting, for the entry desk.
 export async function viewMeetingSheet(ctx, mid) {
   const { store, S } = ctx;
-  const m = (await store.listMeetings()).find(x => x.id === mid);
-  const token = m && await store.getMeetingKey(mid);
+  const [meetings, token] = await Promise.all([store.listMeetings(), store.getMeetingKey(mid)]);
+  const m = meetings.find(x => x.id === mid);
   if (!m || !token) return h('div', { class: 'narrow-page' }, h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
   const { qrSvg } = await import('./vendor-qr.js');
   const t = h('template'); t.innerHTML = qrSvg(checkinUrl(location.origin, S.org.id, mid, token), { size: 300 });
@@ -311,8 +311,7 @@ const errText = (e, m) => {
 export async function viewCheckIn(ctx, aid, mid, token) {
   const { store, S } = ctx;
   const sv = store.org && store.org.id === aid ? store : store.memberView ? store.memberView(aid) : null;
-  const org = sv && (sv === store ? store.org : sv.getOrg ? await sv.getOrg().catch(() => null) : null);
-  const m = sv && sv.getMeeting ? await sv.getMeeting(mid).catch(() => null) : null;
+  const [org, m] = sv ? await Promise.all([sv === store ? store.org : sv.getOrg().catch(() => null), sv.getMeeting ? sv.getMeeting(mid).catch(() => null) : null]) : [];
   const page = (...kids) => h('div', { class: 'narrow-page mt-checkin su-redesign' }, h('section', { class: 'card mt-checkin-card' }, ...kids));
   if (!org || !m) return page(h('div', { class: 'mt-big bad', 'aria-hidden': 'true' }, '!'), h('h1', {}, 'This meeting is not on your list'),
     h('p', { class: 'muted' }, 'Check you are signed in with the email your association knows. If you should be on the list, ask an admin.'), h('a', { class: 'btn primary block', href: '/appointments' }, 'My Appointments'));

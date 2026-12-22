@@ -373,11 +373,8 @@ export async function viewBoard(ctx, rid) {
   const early = Promise.all([store.listUmpires(), store.listRounds()]);
   try { await applyWithdrawals(store); } catch (e) { console.error('dropouts', e); }               // anyone who pulled out, first
   try { await applyPlayerUmpires(store, { today: todayLocal(), enabled: puEnabled(store) }); } catch (e) { console.error('player umpires', e); }   // games members chose themselves
-  const round = await store.getRound(rid);
+  const [{ round, availList }, games, [umpires, rounds], settings] = await Promise.all([roundAndAnswers(store, rid), store.listGames(rid), early, store.getSettings()]);
   if (!round) return h('p', { class: 'notice warn' }, 'Round not found.');
-  const [games, [umpires, rounds], availList, settings] = await Promise.all([
-    store.listGames(rid), early, store.listAvailability((round.season && round.season.id) || 'manual'), store.getSettings(),
-  ]);
   // Anyone with availability can be picked (non-members in a group of their own); suspended or rejected
   // people are never offered, whatever their availability says.
   const pickable = umpires.filter(u => !barred(u));
@@ -1013,7 +1010,7 @@ export async function viewBoard(ctx, rid) {
         // The picker has just saved how many umpires each game needs: that wins over a slot count kept in this device's unsaved edits.
         const saved = await store.listGames(rid);
         for (const g of saved) if (drafts.games[g.id]) { drafts.games[g.id].slots = g.slots; if (drafts.bases[g.id]) drafts.bases[g.id].slots = g.slots; }
-        B.games = overlay(saved); B.settings = await store.getSettings(); B.round = await store.getRound(rid); draw(); } }) },
+        [B.settings, B.round] = await Promise.all([store.getSettings(), store.getRound(rid)]); B.games = overlay(saved); draw(); } }) },
       'Select grades', nGrades > 0 && h('span', { class: 'count' }, String(nGrades)));
     // Add games and Edit games sit with Select grades. Upload fixtures is on the Allocate page; PlayHQ games are changed in PlayHQ.
     const addBtn = h('button', { class: 'btn', type: 'button', onclick: () => openAddGames({ store, group: B.round.comp || (COMPS[0] || {}).key,
@@ -1120,11 +1117,16 @@ export async function viewBoard(ctx, rid) {
 // Availability overview
 // ---------------------------------------------------------------------------
 
+// A round and everyone's availability for its season (which season is known only from the round).
+async function roundAndAnswers(store, rid) {
+  const round = await store.getRound(rid);
+  return { round, availList: round ? await store.listAvailability((round.season && round.season.id) || 'manual') : [] };
+}
+
 export async function viewAvailabilityOverview(ctx, rid) {
   const { store } = ctx;
-  const round = await store.getRound(rid);
+  const [{ round, availList }, umpires, allGames, settings] = await Promise.all([roundAndAnswers(store, rid), store.listUmpires(), store.listGames(rid), store.getSettings().catch(() => null)]);
   if (!round) return h('p', { class: 'notice warn' }, 'Round not found.');
-  const [umpires, availList, allGames] = await Promise.all([store.listUmpires(), store.listAvailability((round.season && round.season.id) || 'manual'), store.listGames(rid)]);
   const by = Object.fromEntries(availList.map(a => [a.email, a]));
   // Members, then people who are not members (yet) but gave availability; never suspended or rejected.
   const active = umpires.filter(u => canUmpire(u) || (!barred(u) && by[u.email] && Object.keys(by[u.email].days || {}).length)).sort(compareMembers);
@@ -1133,7 +1135,7 @@ export async function viewAvailabilityOverview(ctx, rid) {
   const cols = roundColumns(allGames);
   // Player umpires: the game they chose shows in its competition's column; other competitions show
   // their answers as usual.
-  const { pickOf } = claimsFrom(availList, umpires, puEnabled(store), await store.getSettings().catch(() => null));
+  const { pickOf } = claimsFrom(availList, umpires, puEnabled(store), settings);
   const multi = new Set(cols.map(c => c.comp)).size > 1;
   const colName = c => (multi ? `${compLabel(c.comp)} · ` : '') + fmtDay(c.date);
   const ICON = { yes: ['✓', 'ok'], no: ['✗', 'no'], none: ['–', 'none'] };

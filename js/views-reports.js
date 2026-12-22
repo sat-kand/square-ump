@@ -3,7 +3,7 @@
 
 import { isFullAdmin, can } from './perms.js';
 import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, markFields, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead, emptyState } from './ui.js';
-import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName, gamesOfMember } from './logic.js';
+import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName, gamesOfMember, appointedGames } from './logic.js';
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
   missingParts, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, weekOf, inWeek, reportGamesFor, reportOpen, startOfLastDay, isClosed, reopenUntil, SENT_TILE_DAYS, REOPEN_HOURS, nowIn, orgZone,
@@ -38,7 +38,7 @@ const chip = s => h('span', { class: `chip rep-st ${STATUS[s][0]}` }, STATUS[s][
 let warmedAt = 0;                                       // when the reports were last read ahead of time
 const WARM_FRESH_MS = 20000;                            // ahead of the click for longer than this: checked again behind the scenes
 async function firstReads(store) {
-  const [rounds, byRound, umpires, reopens] = await Promise.all([store.listRounds(), store.gamesByRound(), store.listUmpires(), store.listReopens().catch(() => [])]);
+  const [{ rounds, byRound }, umpires, reopens] = await Promise.all([appointedGames(store), store.listUmpires(), store.listReopens().catch(() => [])]);
   return { rounds, byRound, umpires, reopens };
 }
 export async function warmReports(store) {
@@ -516,15 +516,15 @@ export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
   if (!x) return nope('You are not a member of that association.');
   const form = reportForm(x.org);
   if (!form.enabled) return nope('This association is not asking for match reports.');
-  const round = (await x.sv.listRounds()).find(r => r.id === roundId && r.published);
-  const g = round && (await x.sv.listGames(round.id)).find(y => y.id === gameId);
+  const [rounds, games, sent, reopens] = await Promise.all([x.sv.listRounds(), x.sv.listGames(roundId), x.sv.listMyReports(S.user.email),
+    x.sv.listMyReopens ? x.sv.listMyReopens().catch(() => []) : []]);                    // reopens: the table may not be there yet
+  const round = rounds.find(r => r.id === roundId && r.published);
+  const g = round && games.find(y => y.id === gameId);
   const line = g && appointedUmpires({ rounds: [round], gamesByRound: new Map([[round.id, [g]]]), allocOf: publishedAllocFor }).find(l => String(l.pid) === String(x.pid));
   if (!line) return nope('This game is not one of yours.');
   const { date: today, time: nowT } = nowIn(orgZone(x.org));
   if (!reportOpen(g, today, nowT)) { const o = startOfLastDay(g); return nope(`You can fill in this report once the game starts (${fmtDay(o.date)}${o.time ? ' at ' + o.time : ''}).`); }
-  const had = (await x.sv.listMyReports(S.user.email)).find(r => r.gameId === g.id) || null;
-  let reopens = [];
-  try { reopens = x.sv.listMyReopens ? await x.sv.listMyReopens() : []; } catch { /* table not there yet */ }
+  const had = sent.find(r => r.gameId === g.id) || null;
   const ru = reopenUntil(reopens, g.id, x.pid);
   return renderReport(ctx, { x, orgId, form, round, g, line, had, today, ru, closed: isClosed(g, form, today, ru) });
 }

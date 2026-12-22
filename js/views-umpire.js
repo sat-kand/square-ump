@@ -11,7 +11,7 @@ import { recordWithdrawal } from './withdrawals.js';
 import { roundName } from './own-fixtures.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
-import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, allocFor, publishedAllocFor, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings } from './logic.js';
+import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, publishedAllocFor, gamesOfMember, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings } from './logic.js';
 import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn } from './views-join.js';
 
 export function viewLogin(ctx) {
@@ -316,7 +316,8 @@ export async function viewMy(ctx, mode = 'availability') {
   const mine = [];
   // Every published round that is not over yet (not just the latest few, which could miss the next game).
   const upcoming = rounds.filter(r => r.published && (r.end || r.start || '') >= today);
-  const byRound = upcoming.length ? await store.gamesByRound(upcoming.map(r => r.id)) : new Map();       // just these rounds' games, in two queries
+  // Their own games in every published round: the match reports section asks for the same, so it is read once.
+  const byRound = upcoming.length ? await gamesOfMember(store, u.pid, rounds.filter(r => r.published)) : new Map();
   for (const r of upcoming) {
     for (const g of byRound.get(r.id) || []) {
       if (g.removed) continue;
@@ -494,7 +495,7 @@ export async function viewMy(ctx, mode = 'availability') {
     if (!lists) {
       setChildren(playerBody, h('p', { class: 'muted' }, 'Loading the fixtures\u2026'));
       try {
-        lists = (await store.listFixtureLists()).map(l => ({ ...l, games: l.games || [] }))
+        lists = (await store.listFixtureLists(today)).map(l => ({ ...l, games: l.games || [] }))
           .filter(l => PLAYER_UMPIRE_COMPS.includes(l.comp) && groupOpen(l.comp) && (l.end || '') >= today && l.games.length).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
       }
       catch (e) { console.error(e); lists = []; }
@@ -807,6 +808,11 @@ async function placeOtherOrgs(ctx, root, current, email, skipId, host = apptHost
   if (joinCard) root.append(joinCard);                 // last: associations they have not joined (with a Join button)
 }
 
+// This person's games in an association's published rounds.
+async function publishedGamesOf(sv, pid) {
+  const rounds = (await sv.listRounds()).filter(r => r.published);
+  return { rounds, byRound: rounds.length ? await gamesOfMember(sv, pid, rounds) : new Map() };
+}
 async function otherOrgCards(ctx, email, today, host) {
   const { store } = ctx;
   if (!store.listStandings || !store.memberView) return [];
@@ -814,19 +820,27 @@ async function otherOrgCards(ctx, email, today, host) {
   const ms = (await store.listStandings(email)).filter(st => st.orgId !== (store.org && store.org.id) && st.u
     && ['member', 'applied'].includes(membershipOf(st.u))).map(st => ({ orgId: st.orgId, orgName: '', u: st.u, st }));
   const cards = [];
-  for (const m of ms) {
+  // Every association is read at the same time; the cards are then drawn in order.
+  const reads = ms.map(async m => {
+    const view = store.memberView(m.orgId);
+    const [org, season] = await Promise.all([view.getOrg(), view.getSeason()]);
+    const waiting = !!org && membershipOf(m.u) === 'applied' && joinSettings(org).membershipRequired;
+    if (!org || waiting || !season) return { view, org, season, waiting };
+    const [avail, games] = await Promise.all([view.getAvailability(season.id, m.u.email || email), host ? publishedGamesOf(view, m.u.pid) : null]);
+    return { view, org, season, avail, games };
+  });
+  reads.forEach(p => p.catch(() => {}));                       // handled below, one association at a time
+  for (const [i, m] of ms.entries()) {
     try {
-      const view = store.memberView(m.orgId);
-      const [org, season] = await Promise.all([view.getOrg ? view.getOrg() : null, view.getSeason()]);
+      const { view, org, season, waiting, avail, games } = await reads[i];
       if (!org) continue;
-      if (membershipOf(m.u) === 'applied' && joinSettings(org).membershipRequired) {            // still waiting: its own card, with where they stand
+      if (waiting) {            // still waiting: its own card, with where they stand
         cards.push({ orgId: m.orgId, el: h('section', { class: 'card avail-card other-org waiting-org', 'data-org': m.orgId },
           h('div', { class: 'avail-head head-status' }, h('h2', {}, org.name || m.orgId), standingChip(m.st, org)),
           h('p', { class: 'muted' }, 'The association has to approve your request before you can give your availability. It will show here as soon as they do.'),
           h('p', {}, cancelButton(ctx, org))) });
         continue;
       }
-      const avail = season ? await view.getAvailability(season.id, m.u.email || email) : null;
       const groups = (org.groups && org.groups.length) ? org.groups : [{ key: 'all', name: 'All grades' }];
       const comps = season ? upcomingDates(season.calendar, today, groups.map(g => ({ key: g.key, label: g.name })), { byDate: true }) : [];   // that association's groups, not the open one's
       const saved = (avail && avail.days) || {};
@@ -938,7 +952,7 @@ async function otherOrgCards(ctx, email, today, host) {
       const nPicks = ((avail && avail.picks) || []).filter(p => (p.dates || []).length).length;
       if (puOn) items.push(line('player', (pu.title || '').trim() || 'Player Umpire', nPicks ? `${nPicks} game${nPicks === 1 ? '' : 's'} chosen` : '',
         chipOf(nPicks > 0, !nPicks && isNewFor({ key: '\u0000', addedAt: pu.addedAt }, avail))));
-      if (host && season) await addOrgAppointments({ host, sv, org, groups, umpire, today, season,
+      if (host && season) await addOrgAppointments({ games, host, sv, org, groups, umpire, today, season,
         getSaved: () => savedDays, setSaved: next => { savedDays = next; Object.assign(days, next); last = { ...(last || {}), days: next }; paints.forEach(f => f()); },
         getLast: () => last, setLast: v => { last = v; } });
       cards.push({ orgId: m.orgId, el: h('section', { class: 'card avail-card other-org' },
@@ -951,12 +965,12 @@ async function otherOrgCards(ctx, email, today, host) {
 
 // Another association's published games for this umpire, added to the one "My Appointments" list, each day with its own
 // "I can't do this" (marks them Not available that day for that association and tells its officer).
-async function addOrgAppointments({ host, sv, org, groups, umpire, today, season, getSaved, setSaved, getLast, setLast }) {
+async function addOrgAppointments({ games, host, sv, org, groups, umpire, today, season, getSaved, setSaved, getLast, setLast }) {
   const keyOf = g => (org.gradeGroups || {})[g.grade] || g.comp || (groups[0] && groups[0].key) || 'all';
   const nameOf = k => (groups.find(x => x.key === k) || { name: k }).name;
   const mine = [];
-  const upcoming = (await sv.listRounds()).filter(r => r.published && (r.end || r.start || '') >= today);
-  const byRound = upcoming.length ? await sv.gamesByRound(upcoming.map(r => r.id)) : new Map();
+  const { rounds, byRound } = games;
+  const upcoming = rounds.filter(r => (r.end || r.start || '') >= today);
   for (const r of upcoming) {
     for (const g of byRound.get(r.id) || []) {
       if (g.removed) continue;
