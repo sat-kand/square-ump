@@ -17,8 +17,8 @@ test('Scenario: the officer adds a membership type, gives it to a member, rename
       await card.getByRole('button', { name: '+ Add type' }).click();
       await form.getByLabel('Name').fill('E2E Life Member');
       await form.getByRole('button', { name: 'Add type' }).click();
+      await expect(page.locator('#toasts'), 'the message after saving').toContainText('Added "E2E Life Member"');
       await expect(card.getByRole('button', { name: 'Edit E2E Life Member' })).toBeVisible();
-      await expect(page.getByText('Added "E2E Life Member"')).toBeVisible();
     });
     await And('they pick it on Sam Rivers\'s profile', async () => {
       await page.goto(`/member/${UMP2.pid}`);
