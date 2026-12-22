@@ -1160,7 +1160,7 @@ dialog.rep-pop { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem)
 
 /* ---------- An association's own address: its public page (views-site.js) ---------- */
 html:has(.site-page) .site-foot { display: none; }
-main#app:has(> .site-page) { max-width: none; padding: 0; }
+main#app:has(> .site-page) { max-width: none; min-height: 0; padding: 0; }
 .site-page { display: flex; flex-direction: column; min-height: calc(100dvh - var(--head-h, 68px)); }
 .site-in { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 1rem; box-sizing: border-box; }
 .site-hero { color: #fff; background: linear-gradient(90deg, rgba(11, 42, 110, .93), rgba(11, 42, 110, .5)), var(--su-blue-deep) url('/img/banners/cricket-club-1400.webp') center 40% / cover; }
