@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Tries the whole backup on made-up data, with nothing secret: a Supabase-style database with every migration, a pretend
+# bucket, a throwaway key. Then loses data and gets it back. Run by .github/workflows/backup-test.yml.
+source "$(dirname "$0")/lib.sh"
+export DB_NETWORK=backup-test CHECK_DB=backup-check
+t=$(mktemp -d); port=5599
+docker network create "$DB_NETWORK" >/dev/null 2>&1 || true
+cleanup() { drop_db backup-live; drop_db backup-check; docker network rm "$DB_NETWORK" >/dev/null 2>&1 || true; kill $(jobs -p) 2>/dev/null || true; rm -rf "$t"; }
+trap cleanup EXIT
+pass() { echo "  ok: $*"; }
+live() { in_db backup-live "$@"; }
+
+say "A live database with made-up data"
+start_db backup-live
+# The parts Supabase's own services add to a project, which the bare database does not have.
+live supabase_admin <<'S'
+create table if not exists auth.identities (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users on delete cascade, provider text, identity_data jsonb);
+create table if not exists storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+create table if not exists storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
+alter table storage.buckets add column if not exists public boolean, add column if not exists file_size_limit bigint, add column if not exists allowed_mime_types text[];
+create or replace function storage.foldername(name text) returns text[] language sql as $f$ select string_to_array(name, '/') $f$;
+create or replace function auth.jwt() returns jsonb language sql stable as $f$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $f$;
+alter table storage.objects owner to postgres; alter table storage.buckets owner to postgres;
+grant usage, create on schema storage to postgres;
+create extension if not exists pg_cron; grant usage on schema cron to postgres; grant all on all tables in schema cron to postgres;
+create extension if not exists pg_net; create schema if not exists vault; create extension if not exists supabase_vault with schema vault;
+S
+for f in "$here"/../../supabase/migrations/*.sql; do live postgres < "$f" >/dev/null 2>"$t/err" || { cat "$t/err" >&2; stop "$(basename "$f") failed"; }; done
+live postgres < "$here/test-data.sql" >/dev/null
+live supabase_admin -c "alter role backup_reader password 'made-up'" -c "insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000001', 'sam@example.com')" -c "insert into auth.identities (user_id, provider) values ('00000000-0000-0000-0000-000000000001', 'email')" >/dev/null
+[ "$(live postgres -c 'select count(*) from appointments')" -gt 0 ] || stop "no made-up appointments"
+
+say "The backup's account can only read"
+reader() { docker exec -i -e PGPASSWORD=made-up backup-live psql -h 127.0.0.1 -U backup_reader -d postgres -XqAt -v ON_ERROR_STOP=1 "$@"; }
+[ "$(reader -c 'select count(*) from people')" -gt 0 ] && pass "reads everyone"
+if reader -c 'delete from people' >/dev/null 2>&1; then stop "it could delete"; else pass "cannot delete"; fi
+if reader -c 'set default_transaction_read_only = off' -c 'delete from people' >/dev/null 2>&1; then stop "it could delete after switching read-only off"; else pass "cannot delete, even with read-only switched off"; fi
+live postgres -c "select vault.create_secret('made-up-secret', 'try')" >/dev/null 2>&1 || live supabase_admin -c "select vault.create_secret('made-up-secret', 'try')" >/dev/null
+if reader -c 'select decrypted_secret from vault.decrypted_secrets' 2>/dev/null | grep -q made-up-secret; then stop "it could read the Vault"; else pass "cannot read the Vault's secrets"; fi
+
+say "Backing up"
+mkdir -p "$t/logos/tst"; printf 'made-up picture' > "$t/logos/tst/a1.webp"
+( cd "$t/logos" && exec python3 -m http.server 5598 >/dev/null 2>&1 ) &
+( exec moto_server -H 127.0.0.1 -p $port >/dev/null 2>&1 ) &
+for i in $(seq 1 30); do curl -s "http://127.0.0.1:$port" >/dev/null && break; sleep 1; done
+age-keygen -o "$t/key" 2>/dev/null
+export SOURCE_DB="host=backup-live user=backup_reader dbname=postgres" SOURCE_PASSWORD=made-up PUBLIC_KEY=$(age-keygen -y "$t/key") PLACE=test BUCKET=backups \
+  R2_ENDPOINT="http://127.0.0.1:$port" AWS_ACCESS_KEY_ID=x AWS_SECRET_ACCESS_KEY=x LOGO_SITE=http://127.0.0.1:5598
+s3() { AWS_DEFAULT_REGION=us-east-1 aws --endpoint-url "$R2_ENDPOINT" s3 "$@"; }
+s3 mb s3://backups >/dev/null
+old=$(TZ=Australia/Sydney date -d '31 days ago' +%Y-%m-%d)-0200.tar.age; edge=$(TZ=Australia/Sydney date -d '30 days ago' +%Y-%m-%d)-0200.tar.age
+for n in "$old" "$edge" keep-me.txt; do echo x | s3 cp --quiet - "s3://backups/test/$n"; done
+bash "$here/backup.sh" | tee "$t/out"
+s3 ls s3://backups/test/ | awk '{print $4}' > "$t/list"
+! grep -qx "$old" "$t/list" && pass "a 31-day-old copy is removed"
+grep -qx "$edge" "$t/list" && pass "a 30-day-old copy is kept"
+grep -qx keep-me.txt "$t/list" && pass "other files are left alone"
+! grep -qiE '@example|made-up' "$t/out" && pass "nothing from inside the database is printed"
+file=$(grep -vx "$edge" "$t/list" | grep 'age$' | tail -1); s3 cp --quiet "s3://backups/test/$file" "$t/$file"
+
+say "Someone deletes appointments by mistake; the backup is opened and they are put back"
+live postgres -c "select * from appointments order by association_id, game_id, date, slot_index" > "$t/before"
+live postgres -c "delete from appointments" -c "insert into people (email, first_name, last_name) values ('new@example.com', 'New', 'Person')" >/dev/null
+[ "$(live postgres -c 'select count(*) from appointments')" = 0 ] || stop "they were not deleted"
+age-keygen -o "$t/wrong" 2>/dev/null
+if OPENED="$t/open" bash "$here/open.sh" "$t/$file" "$t/wrong" >/dev/null 2>&1; then stop "another key opened it"; else pass "another key cannot open it"; fi
+OPENED="$t/open" bash "$here/open.sh" "$t/$file" "$t/key"
+cmp "$t/open/logos/tst/a1.webp" "$t/logos/tst/a1.webp" && pass "the logo is there"
+[ "$(in_db backup-check supabase_admin -c "select email from auth.users")" = sam@example.com ] && pass "the sign-in account is there"
+in_db backup-check postgres -c "copy (select * from appointments) to stdout" | live postgres -c "alter table appointments disable trigger user" -c "copy appointments from stdin" -c "alter table appointments enable trigger user"
+live postgres -c "select * from appointments order by association_id, game_id, date, slot_index" | cmp - "$t/before" && pass "every appointment is back, exactly as it was"
+[ "$(live postgres -c "select count(*) from people where first_name = 'New'")" = 1 ] && pass "what was added since is still there"
+
+say "A visitor still gets nothing from the restored copy"
+if in_db backup-check supabase_admin -c "set role anon" -c "select count(*) from people" >/dev/null 2>&1; then stop "a signed-out visitor could read people"; else pass "refused"; fi
+if CHECK_DB=backup-check bash "$here/restore.sh" "$t/open" >/dev/null 2>&1; then stop "it restored over a database in use"; else pass "refuses to restore over a database that holds data"; fi
+
+say "A damaged copy is caught"
+in_db backup-check postgres -c "update people set last_name = last_name || 'x' where email = 'sam@example.com'" >/dev/null
+if in_db backup-check supabase_admin < "$here/fingerprint.sql" | cmp -s - "$t/open/fingerprint.txt"; then stop "one changed name went unnoticed"; else pass "one changed name is noticed"; fi
+say "All good"

@@ -1,0 +1,25 @@
+# Tries the whole backup on made-up data whenever the backup or the database's scripts change: every migration, back up,
+# lock, store, lose data, open the backup, put the data back. Uses no secrets and touches no real database.
+name: Backup test
+
+on:
+  push:
+    branches: [dev, staging]
+    paths: ['scripts/backup/**', 'supabase/migrations/**', '.github/workflows/backup-test.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: backup-test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq age >/dev/null && pipx install 'moto[server]' >/dev/null
+      - run: bash scripts/backup/test.sh

@@ -1,0 +1,81 @@
+# The nightly backup of the production database and the association logos (README, "Backups"). It copies everything,
+# restores the copy into a temporary database here to prove it is complete, locks it with the owner's public key (only
+# the owner's private key, which is never on GitHub, opens it) and stores it in a private Cloudflare R2 bucket for 30 days.
+# If it fails, GitHub emails the repository owner. This page is public: the scripts never print anything from the database.
+#
+# Settings, Secrets and variables, Actions:
+#   Secrets:   BACKUP_DB_PASSWORD_PRODUCTION, BACKUP_DB_PASSWORD_STAGING, BACKUP_R2_KEY_ID, BACKUP_R2_SECRET
+#   Variables: BACKUP_PUBLIC_KEY (age1…), BACKUP_R2_ACCOUNT (Cloudflare account ID), BACKUP_BUCKET
+name: Backup
+
+on:
+  schedule:
+    - cron: '23 15 * * *'        # every day, 2:23 am Sydney summer time (1:23 am in winter); runs from main only
+  push:
+    branches: [staging]          # a change to the backup itself is tried on staging's data
+    paths: ['scripts/backup/**', '.github/workflows/backup.yml']
+  workflow_dispatch:
+    inputs:
+      which:
+        description: Which database
+        type: choice
+        options: [production, staging]
+
+permissions:
+  contents: read
+  actions: write                 # only to keep the schedule switched on, below
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+env:
+  WHICH: ${{ github.event_name == 'push' && 'staging' || inputs.which || 'production' }}
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+
+      - name: Is it set up?
+        id: ready
+        env:
+          PASSWORD: ${{ (github.event_name == 'push' || inputs.which == 'staging') && secrets.BACKUP_DB_PASSWORD_STAGING || secrets.BACKUP_DB_PASSWORD_PRODUCTION }}
+          R2_KEY: ${{ secrets.BACKUP_R2_KEY_ID }}
+          R2_SECRET: ${{ secrets.BACKUP_R2_SECRET }}
+          PUBLIC_KEY: ${{ vars.BACKUP_PUBLIC_KEY }}
+          ACCOUNT: ${{ vars.BACKUP_R2_ACCOUNT }}
+          BUCKET: ${{ vars.BACKUP_BUCKET }}
+        run: |
+          missing=(); for n in PASSWORD R2_KEY R2_SECRET PUBLIC_KEY ACCOUNT BUCKET; do [ -n "${!n}" ] || missing+=("$n"); done
+          if [ "${#missing[@]}" = 0 ]; then echo "yes=true" >> "$GITHUB_OUTPUT"
+          elif [ -z "$PASSWORD" ]; then echo "::warning::No backup was made: the backup of $WHICH is not set up yet (missing: ${missing[*]})"
+          else echo "::error::The backup of $WHICH is only partly set up (missing: ${missing[*]})"; exit 1; fi
+
+      - name: Install the lock
+        if: steps.ready.outputs.yes
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age >/dev/null
+
+      - name: Back up, check and store
+        if: steps.ready.outputs.yes
+        env:
+          SOURCE_PASSWORD: ${{ (github.event_name == 'push' || inputs.which == 'staging') && secrets.BACKUP_DB_PASSWORD_STAGING || secrets.BACKUP_DB_PASSWORD_PRODUCTION }}
+          PUBLIC_KEY: ${{ vars.BACKUP_PUBLIC_KEY }}
+          BUCKET: ${{ vars.BACKUP_BUCKET }}
+          R2_ENDPOINT: https://${{ vars.BACKUP_R2_ACCOUNT }}.r2.cloudflarestorage.com
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET }}
+        run: |
+          case "$WHICH" in production) ref=qkgsvnqnutechuoaklic;; staging) ref=vziphltqtkuzlpltudqy;; *) exit 1;; esac
+          export PLACE=$WHICH LOGO_SITE="https://$ref.supabase.co/storage/v1/object/public/association-logos"
+          export SOURCE_DB="host=aws-1-ap-southeast-2.pooler.supabase.com port=5432 user=backup_reader.$ref dbname=postgres sslmode=require"
+          bash scripts/backup/backup.sh
+
+      # GitHub switches off the schedules of a public repo after 60 days without a change to it. Switching it on again resets that.
+      - name: Keep the schedule on
+        if: github.event_name == 'schedule'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh workflow enable backup.yml --repo "$GITHUB_REPOSITORY"
