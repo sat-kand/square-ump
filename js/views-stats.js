@@ -3,7 +3,7 @@
 // Only what Square Ump recorded counts: games before an association started using it are not known.
 
 import { h, setChildren, todayLocal, titleBar, popup } from './ui.js';
-import { gradeShort, publishedAllocFor, gameCount } from './logic.js';
+import { gradeShort, publishedAllocFor, gameCount, gamesOfMember } from './logic.js';
 import { loadReportStates, reportBadge } from './views-reports.js';
 import { reportOpen, nowIn, orgZone } from './reports.js';
 
@@ -23,15 +23,14 @@ export async function loadMyGames(store, email, today) {
   await Promise.all((orgs.length ? orgs : [store.org]).filter(Boolean).map(async org => {
     const view = store.memberView ? store.memberView(org.id) : store;
     try {
-      const u = await view.getUmpire(email);
+      const [u, season] = await Promise.all([view.getUmpire(email), view.getSeason()]);
       if (!u) return;                                              // an officer there, not a member
-      const season = await view.getSeason();
-      // Rounds, reports and availability are fetched together, and every round's games at once, not one round after another.
       const [allRounds, reports, avail] = await Promise.all([view.listRounds(), loadReportStates(view, org, email, u.pid).catch(() => null),
         season ? view.getAvailability(season.id, email) : null]);
       const rounds = allRounds.filter(r => r.published);
       const here = nowIn(orgZone(org));                              // that association's own clock: a game is in Matches from the moment its report opens
-      const byRound = rounds.length ? await view.gamesByRound() : new Map();
+      const pulledOut = ((avail && avail.declined) || []).map(p => p.gameId);       // for the grade of a game they pulled out of
+      const byRound = rounds.length ? await gamesOfMember(view, u.pid, rounds, pulledOut) : new Map();
       const byId = new Map();
       rounds.forEach(r => {
         for (const g of byRound.get(r.id) || []) {

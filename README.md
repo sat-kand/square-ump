@@ -25,25 +25,22 @@ It is a static site (no build step). The data lives in **Supabase** (Postgres wi
 
 ## Members
 
-The **Members** page is the association's list of people. Each person has two things:
+The **Members** page is the association's list of people. Each person has a **Membership**, set by the officer: **Waiting for approval** (applied through the join link in Settings; they can already give availability), **Member**, **Suspended** (on the profile only; a suspended member is not appointed or asked for availability) or **Rejected**. *Not a member* is someone whose availability came in with a spreadsheet only.
 
-- **Membership**, set by the officer: **Waiting for approval** (applied through the join link in Settings; they can already give availability), **Member**, **Suspended** (on the profile only; a suspended member is not appointed or asked for availability) or **Rejected**. *Not a member* is someone whose availability came in with a spreadsheet only.
-- **Umpiring**, never set by hand and separate for each association: a member is an **Active umpire** once they have said Available to at least one date this season (or chosen a game as a player umpire). With no answers, or Not available to everything, they are an **Inactive member**, kept for the association's communications (*Email inactive members*).
-
-The list shows Umpiring and Membership, with search and a *Show* filter. People waiting for approval are always at the top, then everyone by last name. Anyone who has given availability can be picked on the Assign board; people who are not members (yet) are listed under *Available Non-Member*, and suspended or rejected people are never offered. Click **Approve** to make an applicant a Member; tick rows to approve or reject several at once. Approving, rejecting and suspending are also on the member's profile, with member since. Members keep their own details (name, date of birth, address, mobile, accreditation); officers set membership, membership type and member since.
+The list shows each member's **Membership Type**, with search and a filter: the type for a member, else Waiting for Approval, Suspended and so on. The types (Life Member, Principal Member...) are the association's own, set in Settings → Membership Form; everyone approved starts on the default (Member, which can be renamed) and an admin changes it on their profile. People waiting for approval are always at the top, then everyone by last name. Anyone who has given availability can be picked on the Assign board; people who are not members (yet) are listed under *Available Non-Member*, and suspended or rejected people are never offered. Click **Approve** to make an applicant a Member; tick rows to approve or reject several at once. Approving, rejecting and suspending are also on the member's profile, with member since. Members keep their own details (name, date of birth, address, mobile, accreditation); officers set membership.
 
 ### Moving an association to Square Ump
 
 *Bring in your existing lists* on the Members page, in this order:
 
-1. **Membership file** — the association's own list, pasted from Excel or Google Sheets or chosen as a CSV file, with a heading row. Columns are found by name, in any order: First name, Last name (or Name), Email, Mobile, Date of birth, Address, Accreditation, Membership type and Member since. Everyone in the file becomes a member; whether they are an Active umpire follows their availability. *Check it* shows who is new and who is already on the list before anything is saved. Members already on the list keep their own details; only membership type and member since are updated, and only where the file has them (a suspension stays). The old one-line format (`First name, Last name, email, mobile, accreditation no.`) still works.
+1. **Membership file** — the association's own list, pasted from Excel or Google Sheets or chosen as a CSV file, with a heading row. Columns are found by name, in any order: First name, Last name (or Name), Email, Mobile, Date of birth, Address, Accreditation. Everyone in the file becomes a member. *Check it* shows who is new and who is already on the list before anything is saved. Members already on the list keep their own details; the file only fills in blanks (a suspension stays). The old one-line format (`First name, Last name, email, mobile, accreditation no.`) still works.
 2. **Availability files** — one per group (each competition's own form): pick the group, then paste or choose its file (see below).
 
 After that, new members apply through the join link and give their availability in the app.
 
 ## Player umpires
 
-Player umpiring is a feature the platform owner switches on for each association that asks for it (`platform_set_flag`, below). Once it is on, the appointments officer sets it up in **My Organisation → Settings → Player umpires**, which also holds what it is called (empty = “Player umpire”) and the line members are shown about it (empty = nothing shown). When it is off, members only give their availability; games already chosen stay on the boards. When it is on, a member can umpire in two ways, and can do both:
+Player umpiring is a feature the platform owner switches on for each association that asks for it (`platform_set_flag`, below). Once it is on, the appointments officer sets it up in **Settings → Availability Sheet**, which also holds what it is called (empty = “Player umpire”) and the line members are shown about it (empty = nothing shown). When it is off, members only give their availability; games already chosen stay on the boards. When it is on, a member can umpire in two ways, and can do both:
 
 - **Availability** (everyone, unless they only choose games as a player umpire) — tick the association's groups they umpire (any mix), answer each date for those, and the appointments officer gives them games. The groups and the player-umpire option sit together in a card headed with the association's name; the date form comes next, then the games chosen as a player umpire. Player umpiring is never ticked for them. The tick boxes only show or hide parts of the page. Every ticked competition is sent with Save, whether it is a first submit or an edit, so every one of its dates must be answered Available or Not available — a blank date stops the save and is highlighted. Unticked competitions are not checked. Senior, Junior, T20 and Player umpire each show their own status at all times, ticked or not (*Not submitted*, *Unsaved changes*, *✓ Submitted*); Save is greyed out until a ticked part changes and sends only the ticked parts — an unticked competition, Full umpire or Player umpire keeps what was last saved. A game is given back by removing it and saving. Competitions they don't tick are hidden from the form and are left exactly as last saved, and the officer's Availability page doesn't count them as missing.
 - **Choose my own games (player umpire)** — Senior games only, as PDCA allows player umpires in the Senior competition alone: pick a round, narrow it to a grade if they like, then choose any game in it (Day 1, Day 2 or both days of a two-day game). Choosing a game does not touch their date answers, so the officer's Availability sheet only ever shows regular availability. One game per competition per day.
@@ -65,7 +62,6 @@ Only an active member can be appointed, so the availability grid marks anyone el
 
 ## Membership and alerts (Settings)
 
-- **Membership**: the **membership types** the association offers, each with its own fee (Ordinary, Junior, Life, or whatever it uses). Members are given one of these on the Members page. Renewal and payment are not built yet.
 - **Send alerts to**: where to email when an umpire pulls out.
 
 ### Turning down an appointment
@@ -114,6 +110,16 @@ After each game, every umpire on a published round fills in a short **match repo
 - Start-up asks one question, not eight: `0014_start_context.sql` adds `start_context()`, which returns the signed-in person's memberships, officer roles, associations and features in one request (it runs as that person, so the same row-level rules apply). Without it the app starts the slower way, so run it on each project (staging, then live).
 - Reports are kept in the `match_reports` table (migration `0011_match_reports.sql`): an umpire can write only their own report, only for a published game they were on, and (migration `0012_report_lock.sql`) only until the due date unless an admin reopened it (`report_reopens`; the association's time zone, set under Settings → Association (`config.timezone`; Sydney for one that has not set it), decides when a day ends); admins read every report in their association. The questions are kept on the association (`config.reportForm`).
 
+## Association logos
+
+A Full Admin adds one in **Settings → Association**. The app trims the blank edges and makes it at most 192 px on the admin's own device (about 5 to 20 KB), and saves it in the `association-logos` file storage bucket (migration `0024_association_logos.sql`) under a new name each time, kept on the association as `config.logo`. The name comes with the association at start-up, so showing logos asks the database nothing extra, and each phone downloads a picture once. Without one, the association's initials show (`js/org-logo.js`).
+
+## Bug reports and suggestions
+
+Anyone signed in can use **Report a Bug or Suggestion** (account menu; Profile or More in the installed app). It goes to the `feedback` table (migration `0025_feedback.sql`) with the page, association, device and app version, at most 10 a day per person. Only the platform owner (an email in `platform_admins`) can read them, on `/feedback`, and set a status and private notes. Whether someone is the owner, and how many new reports wait, comes with the start-up answer, so it costs no extra request.
+
+**The daily email** (migration `0026_feedback_email.sql`) is sent by the database itself at 7 am Sydney time, only when there is something new, through Resend. It needs three Vault secrets: `resend_api_key`, `feedback_from` and `feedback_site`. To try it: `select send_feedback_email(true);`, then a minute later `select check_feedback_email();`. Reports Resend did not take go into the next day's email.
+
 ## Notes
 
 - **Fixtures** come from the PlayHQ API, through the `playhq` Edge Function: it checks the caller is an officer of the association, reads the association's PlayHQ organisation ID from the database, and answers in the shape the app reads. The browser never sees the key. The app asks for all of an association's grades in one request, and the PlayHQ seasons and grades are cached for five minutes.
@@ -133,15 +139,15 @@ supabase/tests/run-rls.sh  # the row-level security rules, against a local Postg
 
 ## Member profiles
 
-The **Members** list shows only name, status, member since and membership type, with buttons to draft an email (addresses in BCC) to all active or all inactive members. Personal details — email, mobile, date of birth, address, accreditation number and **accreditation provider** (filled in by the member) — are on each profile.
+The **Members** list shows only name and membership, with a button to draft an email (addresses in BCC) to everyone shown. Personal details — email, mobile, date of birth, address, accreditation number and **accreditation provider** (filled in by the member) — are on each profile.
 
 Signing up asks only for a first and last name; everything else (mobile, date of birth, address, accreditation) is added later with **Edit my details**.
 
-Members open **their own profile** by tapping their name at the top: their personal details once (with **Edit my details**), then a card for **each association they belong to** — membership type, status, games umpired, pull-outs, fulfilment rate and past appointments there. **Member since** is editable by the member for each association (lists loaded from a file may not have it); left alone, it stays the date the association approved them. Availability and upcoming games stay on their home page.
+Members open **their own profile** by tapping their name at the top: their personal details once (with **Edit my details**), then a card for **each association they belong to** — status, games umpired, pull-outs, fulfilment rate and past appointments there. **Member since** is editable by the member for each association (lists loaded from a file may not have it); left alone, it stays the date the association approved them. Availability and upcoming games stay on their home page.
 
 **Past allocations:** a finished round never locks. It always opens on its Assign board, so an admin can change its umpires at any time (an umpire replaced on the morning, say) and Save, then Publish or Re-publish it again.
 
-Officers click any member's name (Members page, the season Availability sheet, or a round's Availability tab) to open their profile: membership details (type, fee, status, **Member since**, which is set when a member is added or approved and can be changed there), this season's availability (click a date to change it, as on the Availability sheet), status (approve or reject a new registration; make a member active or inactive), upcoming and past appointments in this association, games umpired here, pull-outs and fulfilment rate (the share of their published games they kept).
+Officers click any member's name (Members page, the season Availability sheet, or a round's Availability tab) to open their profile: membership details (status, **Member since**, which is set when a member is added or approved and can be changed there), this season's availability (click a date to change it, as on the Availability sheet), status (approve or reject a new registration; suspend a member), upcoming and past appointments in this association, games umpired here, pull-outs and fulfilment rate (the share of their published games they kept).
 
 The profile also lists the member's memberships with **other associations** — association, type, active or past, since when — and nothing else from them. An officer sees a member's lines in other associations (membership only, nothing else) when the member belongs to their association; the database rules enforce that.
 
@@ -149,7 +155,7 @@ The profile also lists the member's memberships with **other associations** — 
 
 - An association's rounds, fixtures, season calendar and published games can be read only by its officers and people with a member record there, not by anyone who happens to be signed in.
 - A pull-out ("I can't do this" / Not available after publishing) can only be recorded for yourself: both the email and the umpire id must match your own member record.
-- Officers can change only what the association decides about a member: Active, membership type and Member since (and the member's availability). A member's own details (name, date of birth, address, mobile, accreditation) are changed only by the member. Officers can delete a record only to turn down a registration that is still waiting for approval.
+- Officers can change only what the association decides about a member: their membership (and the member's availability). A member's own details (name, date of birth, address, mobile, accreditation) are changed only by the member. Officers can delete a record only to turn down a registration that is still waiting for approval.
 - Alert emails can only be queued by an association's officers and members, and only to the address set in its Settings.
 
 The rules are in `supabase/migrations/0002_rls.sql` and tested by `supabase/tests/rls.sql`. A new table needs a grant as well as a policy (see `0005_grants.sql`).

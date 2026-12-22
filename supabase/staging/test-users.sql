@@ -19,8 +19,8 @@ insert into people (email, first_name, last_name, name, phone)
 values ('test-umpire@thirdumpire.test', 'Test', 'Umpire', 'Test Umpire', '0400 000 001')
 on conflict (email) do update set first_name = excluded.first_name, last_name = excluded.last_name, name = excluded.name;
 
-insert into memberships (association_id, email, pid, active, membership, member_since, approved)
-values ('pdca', 'test-umpire@thirdumpire.test', 'p-test-umpire', true, 'Ordinary member', current_date, true)
+insert into memberships (association_id, email, pid, active, member_since, approved)
+values ('pdca', 'test-umpire@thirdumpire.test', 'p-test-umpire', true, current_date, true)
 on conflict (association_id, email) do update set approved = true, active = true, rejected = null, suspended = null;
 
 -- The applicant: signed up, not in any association. The test asks to join and then takes the request back,

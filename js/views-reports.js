@@ -2,11 +2,11 @@
 // questions (picked from the question bank or written by the admin), and the umpire's own report after a game.
 
 import { isFullAdmin, can } from './perms.js';
-import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead, emptyState } from './ui.js';
-import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName } from './logic.js';
+import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, markFields, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead, emptyState } from './ui.js';
+import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName, gamesOfMember, appointedGames } from './logic.js';
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
-  missingAnswers, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, weekOf, inWeek, reportGamesFor, reportOpen, startOfLastDay, isClosed, reopenUntil, SENT_TILE_DAYS, REOPEN_HOURS, nowIn, orgZone,
+  missingParts, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, weekOf, inWeek, reportGamesFor, reportOpen, startOfLastDay, isClosed, reopenUntil, SENT_TILE_DAYS, REOPEN_HOURS, nowIn, orgZone,
   detailColumns, lastDayOf, firstDayOf, dueDate, isOverdue, dueText, gameTitle, reportKey, DEFAULT_QUESTIONS, GAME_FORMATS, optionsFor, isTwoDay,
 } from './reports.js';
 
@@ -38,7 +38,7 @@ const chip = s => h('span', { class: `chip rep-st ${STATUS[s][0]}` }, STATUS[s][
 let warmedAt = 0;                                       // when the reports were last read ahead of time
 const WARM_FRESH_MS = 20000;                            // ahead of the click for longer than this: checked again behind the scenes
 async function firstReads(store) {
-  const [rounds, byRound, umpires, reopens] = await Promise.all([store.listRounds(), store.gamesByRound(), store.listUmpires(), store.listReopens().catch(() => [])]);
+  const [{ rounds, byRound }, umpires, reopens] = await Promise.all([appointedGames(store), store.listUmpires(), store.listReopens().catch(() => [])]);
   return { rounds, byRound, umpires, reopens };
 }
 export async function warmReports(store) {
@@ -266,6 +266,23 @@ function detailTable(rows, cols, open) {
 // ======================= the questions (admin) =======================
 const qSub = q => [typeLabel(q.type) === q.label ? '' : typeLabel(q.type), q.perDay && 'Each Day', q.perTeam && 'Each Team', q.required && 'Required', q.type === 'choice' && `${(q.options || []).length} choices`, q.type === 'choice' && Object.keys(q.optionFormats || {}).length > 0 && 'Some Depend on the Game', q.type === 'yesno' && q.detail && 'Asks for Details on Yes', conditionOf(q) && 'Depends on an Answer', q.noPlay && !['attended', 'playStatus'].includes(q.bank) && 'Asked When Abandoned']
   .filter(Boolean).join(' · ');
+// The questions on a form, numbered, each with up, down, Edit and Remove. Shared with the membership form (views-join-form.js).
+// sub: the line under a question; own: whether the association wrote it.
+const questionText = (q, { sub, own }) => h('div', { class: 'rep-q-text' }, h('strong', {}, q.label), h('span', { class: 'muted small' }, sub(q)), own && own(q) ? h('span', { class: 'chip new' }, 'Your Own') : null);
+export const formQuestions = (qs, o) => h('ol', { class: 'plain rep-qs' }, qs.map((q, i) => h('li', { class: 'rep-q' },
+  h('span', { class: 'rep-q-n' }, String(i + 1)),
+  questionText(q, o),
+  h('div', { class: 'rep-q-tools' },
+    h('button', { type: 'button', class: 'btn small icon', 'aria-label': `Move ${q.label} up`, disabled: i === 0, onclick: () => o.move(i, -1) }, '↑'),
+    h('button', { type: 'button', class: 'btn small icon', 'aria-label': `Move ${q.label} down`, disabled: i === qs.length - 1, onclick: () => o.move(i, 1) }, '↓'),
+    h('button', { type: 'button', class: 'btn small', onclick: () => o.edit(q) }, 'Edit'),
+    h('button', { type: 'button', class: 'btn small danger', onclick: () => o.remove(q) }, 'Remove')))));
+// The question bank: what can be added. drop: deletes one of the association's own for good.
+export const bankQuestions = (qs, o) => h('ul', { class: 'plain rep-qs bank' }, qs.map(q => h('li', { class: 'rep-q' },
+  questionText(q, o),
+  h('div', { class: 'rep-q-tools' }, o.drop && o.own(q) && h('button', { type: 'button', class: 'btn small danger', onclick: () => o.drop(q) }, 'Delete'),
+    h('button', { type: 'button', class: 'btn small', onclick: () => o.add(q) }, 'Add')))));
+
 export async function viewReportForm(ctx, { embedded = false } = {}) {
   const { store } = ctx;
   let form = reportForm(store.org);
@@ -299,23 +316,14 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
       h('section', { class: 'card' },
         h('div', { class: 'row-between' }, h('h2', {}, `Questions on the Form · ${qs.length}`),
           h('button', { class: 'btn primary', type: 'button', onclick: () => editQuestion(null) }, 'Add your own question')),
-        qs.length ? h('ol', { class: 'plain rep-qs' }, qs.map((q, i) => h('li', { class: 'rep-q' },
-          h('span', { class: 'rep-q-n' }, String(i + 1)),
-          h('div', { class: 'rep-q-text' }, h('strong', {}, q.label), h('span', { class: 'muted small' }, qSub(q)), q.bank ? null : h('span', { class: 'chip new' }, 'Your Own')),
-          h('div', { class: 'rep-q-tools' },
-            h('button', { type: 'button', class: 'btn small icon', 'aria-label': `Move ${q.label} up`, disabled: i === 0, onclick: () => move(i, -1) }, '↑'),
-            h('button', { type: 'button', class: 'btn small icon', 'aria-label': `Move ${q.label} down`, disabled: i === qs.length - 1, onclick: () => move(i, 1) }, '↓'),
-            h('button', { type: 'button', class: 'btn small', onclick: () => editQuestion(q) }, 'Edit'),
-            h('button', { type: 'button', class: 'btn small danger', onclick: async () => {
-              if (!await ask(`Remove "${q.label}" from the form?${q.bank ? '\n\nIt stays in the question bank, so you can add it back.' : ''}`, { ok: 'Remove', danger: true })) return;
-              setQs(qs.filter(x => x.id !== q.id), 'Question removed');
-            } }, 'Remove'))))) : h('p', { class: 'muted' }, 'No questions yet. Add some from the question bank below, or write your own.')),
+        qs.length ? formQuestions(qs, { sub: qSub, own: q => !q.bank, move, edit: editQuestion, remove: async q => {
+          if (!await ask(`Remove "${q.label}" from the form?${q.bank ? '\n\nIt stays in the question bank, so you can add it back.' : ''}`, { ok: 'Remove', danger: true })) return;
+          setQs(qs.filter(x => x.id !== q.id), 'Question removed');
+        } }) : h('p', { class: 'muted' }, 'No questions yet. Add some from the question bank below, or write your own.')),
       h('section', { class: 'card' },
         h('h2', {}, 'Question Bank'),
         h('p', { class: 'muted small' }, 'Ready-made questions. Add one and it goes to the end of the form; you can edit it there.'),
-        unused.length ? h('ul', { class: 'plain rep-qs bank' }, unused.map(b => h('li', { class: 'rep-q' },
-          h('div', { class: 'rep-q-text' }, h('strong', {}, b.label), h('span', { class: 'muted small' }, qSub(b))),
-          h('div', { class: 'rep-q-tools' }, h('button', { type: 'button', class: 'btn small', onclick: () => setQs([...qs, bankQuestion(b.id)], `Added "${b.label}"`) }, 'Add'))))) :
+        unused.length ? bankQuestions(unused, { sub: qSub, add: b => setQs([...qs, bankQuestion(b.id)], `Added "${b.label}"`) }) :
           h('p', { class: 'muted' }, 'Every question in the bank is on the form.'),
         qs.length === 0 && h('button', { class: 'btn', type: 'button', onclick: () => setQs(DEFAULT_QUESTIONS(), 'Questions added') }, 'Use the standard questions')));
   }
@@ -371,7 +379,7 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
         h('label', { class: 'rep-check' }, noPlay, h('span', {}, 'Still Ask When Play Was Abandoned')));
     const err = h('p', { class: 'form-err', role: 'alert', hidden: true });
     const sync = () => {
-      choiceBox.hidden = type.value !== 'choice'; detailBox.hidden = type.value !== 'yesno'; teamBox.hidden = type.value === 'team';
+      choiceBox.hidden = type.value !== 'choice'; [...choiceRows.querySelectorAll('.c-text')].slice(0, 2).forEach(i => { i.required = !choiceBox.hidden; });       // two are needed, marked together with an empty question detailBox.hidden = type.value !== 'yesno'; teamBox.hidden = type.value === 'team';
       if (perDay.checked) perTeam.checked = false;
     };
     perDay.onchange = () => { if (perDay.checked) perTeam.checked = false; };
@@ -392,7 +400,7 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
           if (whenQ.value) next.when = { q: whenQ.value, values: vals, not: whenNot.value === 'not' };
         }
         const problem = questionProblem(next, form.questions);
-        if (problem) { err.textContent = problem; err.hidden = false; return; }
+        if (problem) { err.textContent = problem; err.hidden = false; if (type.value === 'choice' && ch.length < 2) markFields([...choiceRows.querySelectorAll('.c-text')].filter(i => !i.value.trim()).map(i => [i, ''])); return; }
         const clean = cleanQuestion(next);
         pop.close();
         setQs(orig ? form.questions.map(x => (x.id === q.id ? clean : x)) : [...form.questions, clean], orig ? 'Question saved' : 'Question added');
@@ -421,19 +429,20 @@ export async function readers(ctx) {
   const out = [];
   if (S.umpire && store.org && membershipOf(S.umpire) === 'member') out.push({ id: store.org.id, sv: store, org: store.org, pid: S.umpire.pid });
   try {
-    for (const st of (store.listStandings ? await store.listStandings(S.user.email) : [])) {
-      if (!st.u || membershipOf(st.u) !== 'member' || out.some(x => x.id === st.orgId) || !store.memberView) continue;
+    const others = (store.listStandings && store.memberView ? await store.listStandings(S.user.email) : [])
+      .filter(st => st.u && membershipOf(st.u) === 'member' && !out.some(x => x.id === st.orgId));
+    const found = await Promise.all(others.map(async st => {
       const sv = store.memberView(st.orgId);
-      const org = sv.getOrg ? await sv.getOrg() : null;
-      if (org) out.push({ id: st.orgId, sv, org, pid: st.u.pid });
-    }
+      return { id: st.orgId, sv, org: sv.getOrg ? await sv.getOrg() : null, pid: st.u.pid };
+    }));
+    out.push(...found.filter(x => x.org));
   } catch (e) { console.warn('reports: other associations', e); }
   return out;
 }
 async function gamesOf(sv, pid) {
   const rounds = (await sv.listRounds()).filter(r => r.published);
   // Only the games this person is appointed to (not the whole season's), each round's list by its id.
-  const all = !rounds.length ? new Map() : sv.gamesOfPerson ? await sv.gamesOfPerson(pid) : await sv.gamesByRound();
+  const all = rounds.length ? await gamesOfMember(sv, pid, rounds) : new Map();
   return { rounds, by: new Map(rounds.map(r => [r.id, all.get(r.id) || []])) };
 }
 
@@ -482,9 +491,8 @@ export async function reportsDueSection(ctx, started) {
 export async function loadReportStates(sv, org, email, pid) {
   const form = reportForm(org);
   if (!form.enabled || !sv.listMyReports) return null;
-  let sent = [], reopens = [];
-  try { sent = await sv.listMyReports(email); } catch { return null; }
-  if (sv.listMyReopens) { try { reopens = await sv.listMyReopens(); } catch { /* table not there yet */ } }
+  const [sent, reopens] = await Promise.all([sv.listMyReports(email).catch(() => null), sv.listMyReopens ? sv.listMyReopens().catch(() => []) : []]);      // reopens: the table may not be there yet
+  if (!sent) return null;
   return { form, pid, orgId: org.id, zone: orgZone(org), sent: new Map(sent.map(r => [r.gameId, r])), reopens };
 }
 export function reportBadge(states, roundId, g) {
@@ -508,15 +516,15 @@ export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
   if (!x) return nope('You are not a member of that association.');
   const form = reportForm(x.org);
   if (!form.enabled) return nope('This association is not asking for match reports.');
-  const round = (await x.sv.listRounds()).find(r => r.id === roundId && r.published);
-  const g = round && (await x.sv.listGames(round.id)).find(y => y.id === gameId);
+  const [rounds, games, sent, reopens] = await Promise.all([x.sv.listRounds(), x.sv.listGames(roundId), x.sv.listMyReports(S.user.email),
+    x.sv.listMyReopens ? x.sv.listMyReopens().catch(() => []) : []]);                    // reopens: the table may not be there yet
+  const round = rounds.find(r => r.id === roundId && r.published);
+  const g = round && games.find(y => y.id === gameId);
   const line = g && appointedUmpires({ rounds: [round], gamesByRound: new Map([[round.id, [g]]]), allocOf: publishedAllocFor }).find(l => String(l.pid) === String(x.pid));
   if (!line) return nope('This game is not one of yours.');
   const { date: today, time: nowT } = nowIn(orgZone(x.org));
   if (!reportOpen(g, today, nowT)) { const o = startOfLastDay(g); return nope(`You can fill in this report once the game starts (${fmtDay(o.date)}${o.time ? ' at ' + o.time : ''}).`); }
-  const had = (await x.sv.listMyReports(S.user.email)).find(r => r.gameId === g.id) || null;
-  let reopens = [];
-  try { reopens = x.sv.listMyReopens ? await x.sv.listMyReopens() : []; } catch { /* table not there yet */ }
+  const had = sent.find(r => r.gameId === g.id) || null;
   const ru = reopenUntil(reopens, g.id, x.pid);
   return renderReport(ctx, { x, orgId, form, round, g, line, had, today, ru, closed: isClosed(g, form, today, ru) });
 }
@@ -616,18 +624,24 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
       return h('fieldset', { class: 'card rep-qbox', 'data-q': q.id },
         h('legend', {}, `${n}. ${q.label}`, q.required && h('span', { class: 'req', 'aria-label': 'required' }, ' *')),
         q.help && h('p', { class: 'muted small' }, q.help),
-        parts ? parts.map(p => h('div', { class: 'rep-part' }, h('div', { class: 'rep-part-label' }, p.label, p.sub && h('span', { class: 'muted' }, ` · ${p.sub}`)), control(q, p.key, `${q.label}, ${p.label}`)))
+        parts ? parts.map(p => h('div', { class: 'rep-part', 'data-part': p.key }, h('div', { class: 'rep-part-label' }, p.label, p.sub && h('span', { class: 'muted' }, ` · ${p.sub}`)), control(q, p.key, `${q.label}, ${p.label}`)))
           : control(q, null, q.label),
         yes && h('label', { class: 'rep-detail' }, h('span', {}, q.detail, h('span', { class: 'req' }, ' *')),
           h('textarea', { rows: 3, oninput: e => { answers[q.id + '__detail'] = e.target.value; keep(); } }, answers[q.id + '__detail'] || '')));
     }));
   }
-  // What is still to answer: shown when they try to send, then kept up to date (and gone) as they answer.
+  // What is still to answer: listed, and each marked in red, when they try to send; then kept up to date (and gone) as they answer.
   function showMissing(scroll) {
-    const miss = missingAnswers({ ...form, questions: qs }, g, answers);
+    const miss = missingParts({ ...form, questions: qs }, g, answers);
+    list.querySelectorAll('.missing').forEach(el => el.classList.remove('missing'));
+    for (const x of miss) {
+      const box = [...list.children].find(el => el.dataset.q === x.q);
+      const el = box && (x.detail ? box.querySelector('.rep-detail') : x.part != null ? [...box.querySelectorAll('.rep-part')].find(p => p.dataset.part === String(x.part)) : box);
+      if (el) el.classList.add('missing');
+    }
     err.hidden = !miss.length;
-    if (miss.length) setChildren(err, h('strong', {}, 'Still to answer: '), miss.slice(0, 6).join(', '), miss.length > 6 ? ` and ${miss.length - 6} more` : '');
-    if (miss.length && scroll) err.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (miss.length) setChildren(err, h('strong', {}, 'Still to answer: '), miss.slice(0, 6).map(x => x.label).join(', '), miss.length > 6 ? ` and ${miss.length - 6} more` : '');
+    if (miss.length && scroll) { toast('Answer the questions marked in red.', 'err'); list.querySelector('.missing')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
     return miss.length;
   }
   list.addEventListener('input', () => { if (!err.hidden) showMissing(false); });

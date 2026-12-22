@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  QUESTION_BANK, DEFAULT_QUESTIONS, optionsFor, isTwoDay, dueText, reportForm, cleanQuestion, questionProblem, questionParts, missingAnswers, needsAttention,
+  QUESTION_BANK, DEFAULT_QUESTIONS, optionsFor, isTwoDay, dueText, reportForm, cleanQuestion, questionProblem, questionParts, missingParts, needsAttention,
   answerLines, weekOf, weekLabel, appointedUmpires, reportWeeks, inWeek, reportGamesFor, detailColumns, csvOf, isOverdue, dueDate, reportOpen, nowIn, orgZone, isHidden, shownParts, askedAnswers, meansNoPlay,
 } from '../js/reports.js';
 
@@ -10,6 +10,8 @@ const two = { id: 'g1', grade: 'A Grade', home: { name: 'Riverbend' }, away: { n
 const one = { id: 'g2', grade: 'B Grade', home: { name: 'Hillcrest' }, away: { name: 'Stonegate' }, days: [{ day: 1, date: '2026-12-05' }] };
 const form = reportForm({ reportForm: { enabled: true } });
 const Q = id => form.questions.find(q => q.bank === id);
+
+const missingAnswers = (...a) => missingParts(...a).map(x => x.label);
 
 test('a new form has PDCA\'s eight questions, is off until turned on, and is due two days after the game', () => {
   const f = reportForm({});

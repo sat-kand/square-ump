@@ -30,7 +30,7 @@ export async function addExtraUmpires(officer: Page): Promise<void> {
       { aid: A, p: { email: u.email, first_name: u.first, last_name: u.last, name: `${u.first} ${u.last}` } });
     expect([200, 204], `${u.first} ${u.last} added as a person`).toContain(person.status);
     const member = await api(officer, 'POST', 'memberships',
-      { association_id: A, email: u.email, pid: u.pid, active: true, approved: true, membership: 'Ordinary member', member_since: sydneyToday() });
+      { association_id: A, email: u.email, pid: u.pid, active: true, approved: true, member_since: sydneyToday() });
     expect([200, 201], `${u.first} ${u.last} is a member`).toContain(member.status);
   }
 }
@@ -43,7 +43,7 @@ export async function addOfficerAsUmpire(officer: Page): Promise<void> {
   const person = await api(officer, 'POST', 'rpc/officer_add_person', { aid: A, p: { email, first_name: 'Test', last_name: 'Officer', name: OFFICER_UMP.name } });   // kept as it is when the person exists
   expect([200, 204], 'the officer is a person').toContain(person.status);
   const member = await api(officer, 'POST', 'memberships',
-    { association_id: A, email, pid: OFFICER_UMP.pid, active: true, approved: true, membership: 'Ordinary member', member_since: sydneyToday() });
+    { association_id: A, email, pid: OFFICER_UMP.pid, active: true, approved: true, member_since: sydneyToday() });
   expect([200, 201], 'the officer is a member').toContain(member.status);
 }
 

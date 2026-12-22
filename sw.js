@@ -1,7 +1,7 @@
 // Square Ump service worker. It makes the app installable, opens it quickly, and keeps it usable with no signal:
 // - pages, code and styles: the copy saved with this build, at once (every build saves a whole new set, and the app reloads
 //   itself at start-up when a newer one has arrived), so opening the app never waits on the network;
-// - fonts, images and the Supabase library: from the phone once saved (they never change under the same name);
+// - fonts, images, association logos and the Supabase library: from the phone once saved (they never change under the same name);
 // - data reads from the database: fresh when online, the last copy when offline (so umpires still see their appointments).
 // Writes, sign-in and anything else are never touched. Signing out clears the saved data.
 const BUILD = '__BUILD__';
@@ -65,5 +65,7 @@ self.addEventListener('fetch', e => {
     e.respondWith(inBuild(req, url.pathname === '/' ? '/index.html' : url.pathname));
     return;
   }
+  // An association's logo: each picture has a name of its own and never changes, so it is downloaded once.
+  if (url.pathname.startsWith('/storage/v1/object/public/association-logos/') && url.hostname.endsWith('.supabase.co')) { e.respondWith(saved(req, STATIC)); return; }
   if (url.pathname.startsWith('/rest/v1/') && url.hostname.endsWith('.supabase.co')) { e.respondWith(fresh(req, DATA)); return; }
 });

@@ -105,6 +105,41 @@ export function navigate(path, { replace = false } = {}) {
 // A name must have something in it: a space alone is not a name. Spread onto first and last name fields.
 export const NAME_RULE = { pattern: '.*\\S.*', title: 'Please enter a name (a space alone is not a name)' };
 
+// ----- required fields -----
+// Every form checks the same way: pressing save marks everything that still needs an answer in red at once, takes the person to
+// the first, and each field loses its red as soon as it is filled in. A field with something wrong (not just empty) says what.
+const isBlank = el => !String(el.value || '').trim();
+const shows = el => !el.disabled && el.getClientRects().length > 0;
+const unmark = el => { el.classList.remove('field-bad'); el.removeAttribute('aria-invalid'); if (el.nextElementSibling && el.nextElementSibling.matches('.field-why')) el.nextElementSibling.remove(); };
+// list: [[field, what is wrong ('' when it is only empty)]]. True when there is nothing to fix.
+export function markFields(list) {
+  for (const [el, why] of list) {
+    unmark(el);
+    el.classList.add('field-bad'); el.setAttribute('aria-invalid', 'true');
+    if (why) el.after(h('span', { class: 'field-why', role: 'alert' }, why));
+  }
+  if (!list.length) return true;
+  if (list.some(([, why]) => !why)) toast('Fill in the fields marked in red.', 'err');
+  const first = list[0][0];
+  first.scrollIntoView({ block: 'center' }); first.focus({ preventScroll: true });
+  return false;
+}
+// Everything showing in a form or pop-up that is required and empty, or not in the right form (an email, a link).
+export const checkFields = root => markFields([...root.querySelectorAll('input, select, textarea')].filter(shows)
+  .map(el => [el, el.required && isBlank(el) ? '' : el.validity.valid ? null : el.title || el.validationMessage]).filter(([, why]) => why !== null));
+// Takes the place of the browser's own message, which points at one field at a time. Called once, when the app starts.
+export function watchFields() {
+  let busyForm = null;
+  document.addEventListener('invalid', e => {
+    e.preventDefault();
+    const form = e.target.form;
+    if (!form || busyForm === form) return;                 // one event for each field: they are all marked together
+    busyForm = form; queueMicrotask(() => { busyForm = null; checkFields(form); });
+  }, true);
+  document.addEventListener('submit', e => { if (!checkFields(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);      // a space alone is not an answer
+  for (const type of ['input', 'change']) document.addEventListener(type, e => { const el = e.target; if (el.classList && el.classList.contains('field-bad') && !isBlank(el) && el.validity.valid) unmark(el); }, true);
+}
+
 // Accreditation provider: a drop-down of the usual ones, with "Other…" to type any other. (A typed list of
 // suggestions does not show in an installed app on some phones, so this is a real drop-down.) The returned element
 // has a .value like an input, so forms read and set it the same way.

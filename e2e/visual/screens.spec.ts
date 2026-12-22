@@ -29,7 +29,7 @@ for (const way of WAYS) {
 
     for (const [name, path] of [
       ['allocate', '/allocate'], ['past-allocations', '/allocate/past'], ['availabilities', '/availability'], ['reports', '/reports'],
-      ['members', '/members'], ['meetings', '/meetings'], ['settings', '/settings'], ['match-report-settings', '/settings/match-reports'],
+      ['members', '/members'], ['meetings', '/meetings'], ['settings', '/settings'], ['membership-form', '/settings/membership-form'], ['match-report-settings', '/settings/match-reports'],
       ...(way.app ? [['more', '/more']] : []),
     ] as const) {
       test(name, async ({ page }) => {

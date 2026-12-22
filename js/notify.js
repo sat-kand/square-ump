@@ -50,16 +50,15 @@ export function newDatesFor({ season, avail, today, org = null }) {
 // Across every association the member belongs to: [{ orgId, orgName, comp, label, n, newGroup, keys }].
 // places: [{ orgId, orgName, org, view }] (org: null for the association open now, which uses the loaded groups).
 export async function newDatesAcross(places, email, today) {
-  const out = [];
-  for (const p of places) {
+  const lists = await Promise.all(places.map(async p => {              // every association at the same time, listed in order
     try {
       const season = await p.view.getSeason();
-      if (!season) continue;
+      if (!season) return [];
       const avail = await p.view.getAvailability(season.id, p.email || email);   // the email on their member record, as My availability reads it
-      for (const x of newDatesFor({ season, avail, today, org: p.org })) out.push({ ...x, orgId: p.orgId, orgName: p.orgName });
-    } catch (e) { console.warn('new dates', p.orgId, e); }
-  }
-  return out;
+      return newDatesFor({ season, avail, today, org: p.org }).map(x => ({ ...x, orgId: p.orgId, orgName: p.orgName }));
+    } catch (e) { console.warn('new dates', p.orgId, e); return []; }
+  }));
+  return lists.flat();
 }
 
 export const totalOf = list => list.reduce((n, x) => n + x.n, 0);

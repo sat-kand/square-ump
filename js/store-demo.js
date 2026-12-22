@@ -6,6 +6,7 @@
 //   db.orgs[orgId] = { org, admins, umpires, rounds, games, availability, settings, season }
 //   db.users[email] = [orgId, ...]      which associations a person has opened
 
+import { blobToDataUrl } from './org-logo.js';
 import { DEMO_ORG } from './config.js';
 import { newPid } from './logic.js';
 import { phase } from './meetings.js';
@@ -126,6 +127,11 @@ export function createDemoStore() {
       return clone(db.orgs[org.id].org);
     },
     async saveOrg(patch) { Object.assign(o().org, clone(patch)); save(); },
+    async uploadLogo(blob) { return blobToDataUrl(blob); },         // no file storage in the demo: the picture itself is kept
+    async removeLogo() {},
+    async sendFeedback(f) { fresh(); (db.feedback ||= []).unshift({ ...clone(f), id: Date.now(), at: new Date().toISOString(), email: db.session, status: 'new', notes: '', orgName: cur ? o().org.name : '' }); save(); },
+    async listFeedback() { fresh(); return clone(db.feedback || []); },
+    async updateFeedback(id, patch) { Object.assign((db.feedback || []).find(f => f.id === id) || {}, clone(patch)); save(); },
     async listAdmins() { return [...o().admins]; },
     async listOfficers() { return o().admins.map(email => ({ email, perms: (o().perms || {})[email] || null })); },
     async getMyPerms(email) { return (o().perms || {})[email] || null; },
@@ -203,13 +209,8 @@ export function createDemoStore() {
     // Every round's games at once, each round's list by its id.
     async gamesByRound() { return new Map(Object.entries(clone(o().games)).map(([rid, gs]) => [rid, Object.values(gs)])); },
     async gamesOfPerson() { return this.gamesByRound(); },
-    async listAppointed(from, to) {
-      const pids = new Set();
-      for (const r of Object.values(o().rounds)) if (r.published) for (const g of Object.values(o().games[r.id] || {})) {
-        for (const [d, arr] of Object.entries((r.publishedAlloc || {})[g.id] || {})) if (d >= from && d < to) for (const a of arr) if (a && a.p) pids.add(a.p);
-      }
-      return [...pids];
-    },
+    async gamesAppointed() { return this.gamesByRound(); },
+    async gamesWithIds() { return this.gamesByRound(); },
     async getUmpireByPid(pid) { return clone(Object.values(o().umpires).find(u => u.pid === pid)) || null; },
     async saveGame(rid, g) { (o().games[rid] ||= {})[g.id] = clone(g); save(); },
     async saveGames(rid, games) { for (const g of games) (o().games[rid] ||= {})[g.id] = clone(g); save(); },
@@ -230,13 +231,12 @@ export function createDemoStore() {
     async saveFixtureList(rid, list) { (o().fixtures ||= {})[rid] = clone(list); save(); },
     // Memberships across associations: worked out from every association in this browser, plus
     // made-up ones the sample data adds for associations that are not here.
-    async saveMembershipLink() {},
     async listMemberships(email) {
       fresh();
       const out = [];
       for (const [id, x] of Object.entries(db.orgs)) {
         const u = x.umpires && x.umpires[email];
-        if (u) out.push({ orgId: id, orgName: x.org.name || id, membership: u.membership || '', active: !!u.active });
+        if (u) out.push({ orgId: id, orgName: x.org.name || id, active: !!u.active });
       }
       return [...out, ...clone((db.otherMemberships || {})[email] || [])];
     },

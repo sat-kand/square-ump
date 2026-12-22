@@ -30,5 +30,4 @@ export const DEMO_ORG = {
   flags: { player_umpire: true },                              // features switched on (see flags.js)
   notifyEmail: 'admin@demo.test',
   playerUmpire: { description: 'Pick any Senior round, grade or fixture you want to umpire.' },
-  membership: { renewalDay: '06-30', types: [{ name: 'Ordinary member', fee: 60 }, { name: 'Junior member', fee: 25 }, { name: 'Life member', fee: 0 }] },
 };

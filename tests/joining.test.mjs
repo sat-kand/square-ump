@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { joinSettings, joinFieldsFor, missingJoinDetails, canUmpire, setMembershipRequired, membershipOf } from '../js/logic.js';
+import { joinSettings, joinFieldsFor, joinBank, missingJoinDetails, canUmpire, setMembershipRequired, membershipOf } from '../js/logic.js';
 import { rowToUmpire } from '../js/supabase-map.js';
 
 test('an association with no joining settings asks for a mobile, lists itself and needs approval', () => {
@@ -41,4 +41,13 @@ test('someone waiting can be allocated only where membership is not required', (
 
 test('when they asked to join comes back from the membership row', () => {
   assert.equal(rowToUmpire({ pid: 'p', email: 'a@b.c', active: false, created_at: '2026-11-23T01:00:00Z', people: {} }).createdAt, '2026-11-23T01:00:00Z');
+});
+
+test('the form follows the admin\'s order, with anything not placed yet at the end; what is removed waits in the bank', () => {
+  const own = { key: 'q1', label: 'Shirt Size', type: 'choice', options: ['M', 'L'], level: 'required' };
+  const old = { key: 'q2', label: 'Years Umpiring', type: 'text', options: [], level: 'optional' };
+  const org = { joining: { fields: { address: 'off' }, custom: [own], bank: [old, own], order: ['q1', 'dob'] } };
+  assert.deepEqual(joinFieldsFor(org).map(f => f.key), ['q1', 'dob', 'phone', 'accreditation', 'accreditationProvider']);
+  assert.deepEqual(joinBank(org).map(f => [f.key, !!f.custom, f.level]), [['address', false, 'optional'], ['q2', true, 'optional']], 'a question back on the form is not in the bank as well');
+  assert.deepEqual(joinFieldsFor({}).map(f => f.key), ['phone', 'dob', 'address', 'accreditation', 'accreditationProvider'], 'an association that never arranged it keeps the usual order');
 });

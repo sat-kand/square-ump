@@ -1,7 +1,7 @@
 # End-to-end tests (Playwright + TypeScript)
 
 Tests of the deployed **staging** site with real Supabase data. They run in GitHub Actions after every push to `staging`
-(`.github/workflows/staging-e2e.yml`).
+(`.github/workflows/staging-e2e.yml`), except pushes that only change documentation, or only wording: put `[text only]` in the last commit's message for those.
 
 The run starts with two setup steps (projects in `playwright.config.ts`): **sign in** (each account once), then **test association**,
 which clears the staging-only test association and fills it again: coming rounds synced from a faked PlayHQ with their grades chosen,

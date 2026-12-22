@@ -205,13 +205,7 @@ button.chip { border: 0; cursor: pointer; font: inherit; font-size: .8rem; }
 .members input { margin: 0; }
 .two-up { display: flex; gap: .75rem; } .two-up label { flex: 1; }
 @media (max-width: 520px) { .two-up { display: block; } }
-.type-rows { display: grid; gap: .4rem; }
-.type-row { display: flex; gap: .5rem; align-items: center; }
-.type-row input { margin: 0; } .type-row input:first-child { flex: 1; max-width: 18rem; } .type-row input[type=number] { width: 7rem; }
-.member-type { display: flex; gap: .35rem; align-items: center; } .member-type .fee { font-size: .8rem; }
-.members select { margin: 0; min-width: 9rem; }
 .dropouts ul { margin: .4rem 0; } .dropouts a { color: inherit; }
-.daymonth { display: flex; gap: .5rem; } .daymonth select { margin: 0; }
 .appt-action { margin: 0; }
 .appt-game { display: grid; gap: .2rem; }
 .appt-days { display: grid; gap: .35rem; margin-top: .4rem; }
@@ -347,20 +341,10 @@ a.member-link:hover { text-decoration-color: currentColor; }
   .grades-table td:nth-child(3)::before { content: 'Group'; } .grades-table td:nth-child(4)::before { content: 'Umpires'; }
   .grades-table td:nth-child(3)::before, .grades-table td:nth-child(4)::before { display: block; font-size: .78rem; color: var(--muted); margin-bottom: .15rem; }
 
-  /* Members: first and last name with the Umpiring chip at the end of the line, the rest under the name. */
+  /* Members: first and last name, with the Membership chip at the end of the line. */
   table.members tr { grid-template-columns: auto auto 1fr; column-gap: .35rem; align-items: center; }
   table.members td:nth-child(2):empty { display: none; }
   table.members td:nth-child(3) { grid-column: 3; justify-self: end; }
-  table.members td:nth-child(n+4) { grid-column: 1 / -1; }
-  /* No headings on a phone: Membership and its type are pills with their values only. */
-  table.members td:nth-child(n+4) { justify-self: start; }
-  table.members td:nth-child(4) { grid-column: 1 / -1; display: flex !important; flex-wrap: wrap; gap: .35rem; align-items: center; }
-  table.members td:nth-child(5) { display: none !important; }
-  table.members td .m-type-inline { display: inline-block; font-size: .8rem; padding: .1rem .65rem; border-radius: 999px; background: #eef2ef; border: 1px solid var(--line); color: var(--ink); }
-  table.members td .member-type { display: inline-block; font-size: .8rem; padding: .1rem .65rem; border-radius: 999px; background: #eef2ef; border: 1px solid var(--line); color: var(--ink); }
-
-  /* Membership types: the name on its own line, fee and Remove under it. */
-  .type-row { flex-wrap: wrap; } .type-row input:first-child { flex: 1 1 100%; max-width: none; }
 }
 
 /* Sign-up: umpire or member only, as two big choices that fit a phone. */
@@ -401,8 +385,7 @@ button.tagbtn:hover { outline: 2px solid currentColor; outline-offset: 1px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .status-line { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
 /* Short pickers stay short on wide screens. */
-.member-profile .kv select, table.members .member-type select { max-width: 16rem; }
-@media (max-width: 640px) { table.members .member-type select { max-width: none; } }
+.member-profile .kv select { max-width: 16rem; }
 
 /* Availability: one card per group, each with its own Edit, Save and Cancel. */
 .comp-headline { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; min-width: 0; }
@@ -455,8 +438,6 @@ button.tagbtn:hover { outline: 2px solid currentColor; outline-offset: 1px; }
 .org-actions { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; }
 .org-row .btn { white-space: nowrap; }
 .pending-card .chip { margin: 0; }
-.join-field-row { display: flex; justify-content: space-between; align-items: center; gap: .8rem; padding: .4rem 0; border-top: 1px solid var(--line); }
-.join-field-row select { flex: none; max-width: 55%; }
 .badge { display: inline-block; min-width: 1.25rem; padding: 0 .4rem; margin-left: .4rem; border-radius: 999px; background: var(--amber, #b45309); color: #fff;
   font-size: .72rem; font-weight: 700; text-align: center; line-height: 1.25rem; }
 .join-banner a { margin-left: .2rem; }
@@ -583,12 +564,7 @@ main.enter > * { animation: page-in .18s ease-out; }
 .grades-modal .modal-actions { position: sticky; bottom: -1.1rem; background: #fff; padding: .6rem 0 .2rem; margin-bottom: -.2rem; border-top: 1px solid var(--line); }
 .sync-status { display: flex; align-items: center; gap: .55rem; margin-top: .6rem; }
 .spin-dot { width: 1rem; height: 1rem; flex: none; border-radius: 50%; border: 2.5px solid #C9D4EF; border-top-color: var(--green); animation: spin .8s linear infinite; }
-.question-list { display: grid; gap: .6rem; margin: .4rem 0; }
-.question-row { display: grid; gap: .4rem; padding: .6rem .7rem; border: 1px solid var(--line); border-radius: 10px; }
-.question-row input { width: 100%; }
-.question-opts { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .playhq-check { display: flex; align-items: center; gap: .4rem; }
-.question-choices { flex: 1 1 100%; }
 .menu-head > .menu-org { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
 .menu:not(.who-menu) .menu-items { width: max-content; max-width: min(20rem, calc(100vw - 1.5rem)); }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; }
@@ -655,7 +631,6 @@ main.enter > * { animation: page-in .18s ease-out; }
 .col-pop .pop-foot { display: flex; justify-content: flex-end; gap: .4rem; border-top: 1px solid var(--line); margin-top: .3rem; padding-top: .35rem; }
 .member-count { font-size: .85rem; color: var(--muted, #5b6b63); white-space: nowrap; } .member-count .link { font-size: .85rem; }
 /* Members: one name per row. The row is the link: it highlights as one, names turn green together, and a chevron ends it. */
-table.members .m-type-inline { display: none; }
 table.members tr.m-row { cursor: pointer; }
 table.members tr.m-row:hover td { background: #f4f8f5; }
 table.members a.member-link, table.members .m-name { color: var(--ink); font-weight: 600; text-decoration: none; }
@@ -1184,6 +1159,14 @@ input:not([type=checkbox]):not([type=radio]):focus, select:focus, textarea:focus
 
 /* ---------- Match reports ---------- */
 .row-gap { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+/* A membership type of the association's own (Life Member...) */
+.chip.type { background: #E3EAFF; color: #1638A8; font-weight: 600; }
+.type-pick { margin: 0; max-width: 16rem; }
+.type-tags { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .8rem; }
+.type-tag { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.6rem; padding: 0 1rem; border: 1px solid #C9D3F2; border-radius: 999px; background: #fff; color: var(--ink); font: inherit; font-size: .95rem; font-weight: 600; cursor: pointer; max-width: 100%; }
+.type-tag svg { color: var(--muted); flex: none; } .type-tag small { font-weight: 500; font-size: .8rem; color: var(--muted); }
+.type-tag.add { border: 1px dashed #1638A8; background: none; color: #1638A8; }
+.type-tag:hover { border-color: #1638A8; }
 .chip.no { background: var(--red-l); color: var(--red); }
 .reports-page.busy { opacity: .6; transition: opacity .15s; }
 .rep-bar { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; margin: 0 0 .7rem; }
@@ -1234,6 +1217,7 @@ dialog.rep-pop[open] { display: flex; }
 .rep-switch span { display: flex; flex-direction: column; }
 .rep-due-set { display: flex; align-items: center; gap: .5rem; margin: 0; }
 .rep-due-set select { margin: 0; width: auto; }
+.join-switches { display: grid; gap: .9rem; } .join-switches h2 { margin: 0; } .join-switches .rep-switch input { flex: none; }
 .rep-qs { margin: .6rem 0 0; }
 .rep-q { display: flex; align-items: center; gap: .7rem; padding: .6rem .2rem; border-top: 1px solid #EEF0F6; }
 .rep-q-n { flex: none; width: 1.7rem; height: 1.7rem; border-radius: 6px; background: var(--royal-l); color: var(--royal); font-weight: 700; font-size: .85rem; display: grid; place-items: center; }
@@ -1247,12 +1231,18 @@ dialog.rep-pop[open] { display: flex; }
 .rep-checks { display: flex; flex-direction: column; gap: .35rem; }
 .rep-edit-form .rep-check, .rep-check { flex-direction: row; align-items: center; gap: .5rem; font-weight: 400; cursor: pointer; display: flex; }
 .rep-check input { width: 1.15rem; height: 1.15rem; accent-color: var(--royal); }
+/* A field that still needs an answer, after Save: red until it is filled in (markFields in ui.js) */
+.field-bad { border-color: #B42318 !important; background-color: #FFF1F0 !important; box-shadow: 0 0 0 1px #B42318 !important; }
+.field-why { display: block; margin-top: .25rem; color: #B42318; font-size: .82rem; font-weight: 600; }
+.rep-qbox.missing, .rep-part.missing, .rep-detail.missing, .admin-pop .missing { background: #FFF1F0 !important; box-shadow: 0 0 0 1.5px #B42318 !important; border-radius: 10px; }
+.rep-part.missing, .rep-detail.missing, .admin-pop .missing { padding: .6rem; }
 .form-err { color: var(--red); margin: 0; font-size: .9rem; }
 .rep-choice-box { display: flex; flex-direction: column; gap: .35rem; }
 .rep-choice-box[hidden] { display: none; }
 .rep-lab { font-size: .9rem; font-weight: 600; }
 .rep-choices { display: flex; flex-direction: column; gap: .35rem; }
 .rep-choice { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 11rem) 2.2rem; gap: .35rem; align-items: center; }
+.rep-choice.plain-choice { grid-template-columns: minmax(0, 1fr) 2.2rem; } .rep-choice.plain-choice .btn { grid-row: auto; }
 .rep-choice input, .rep-choice select { margin: 0; min-width: 0; width: 100%; }
 @media (max-width: 480px) { .rep-choice { grid-template-columns: minmax(0, 1fr) 2.2rem; } .rep-choice select { grid-column: 1; grid-row: 2; } .rep-choice .btn { grid-row: 1 / span 2; grid-column: 2; } }
 /* the umpire's side */

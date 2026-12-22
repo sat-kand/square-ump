@@ -6,7 +6,7 @@
 // App mode is on when the app is opened from the home screen on a phone-sized screen. To preview it in a
 // browser, open any page with ?app=1 (and ?app=0 to switch the preview off again).
 import { h, pageHead, sectionHead } from './ui.js';
-import { logo } from './brand.js';
+import { orgTile, orgLabel } from './org-logo.js';
 
 const PHONE = '(max-width: 640px)';
 const STANDALONE = '(display-mode: standalone)';
@@ -52,6 +52,7 @@ export const ICONS = {
   meetings: () => svg('<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="14" r="1.8"/><path d="M8.8 19c.5-1.6 1.7-2.5 3.2-2.5s2.7.9 3.2 2.5"/>'),
   availability: () => svg('<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m9.5 15 1.8 1.8 3.4-3.6"/>'),
   members: () => svg('<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9.5" r="2.5"/><path d="M15.8 14.6c2.3.2 4 1.8 4.6 4.9"/>'),
+  feedback: () => svg('<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12.3h5"/>'),
   profile: () => svg('<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.8-3.8 3.7-6 7.5-6s6.7 2.2 7.5 6"/>'),
   more: () => svg('<circle cx="5.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor" stroke="none"/>'),
   back: () => svg('<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>'),
@@ -202,9 +203,9 @@ function pullToRefresh(onRefresh) {
 }
 
 // The officer's More tab: a native list of everything else, in groups, each row with an icon and a chevron.
-export function viewMore({ S, orgName, others, switchTo, signOut, install, allowed = () => true }) {
+export function viewMore({ S, org, report, others, switchTo, signOut, install, allowed = () => true }) {
   const row = (icon, label, opts = {}) => {
-    const inner = [h('span', { class: `list-icon ${opts.tint || 'green'}` }, icon()), h('span', { class: 'list-label' }, label, opts.sub && h('span', { class: 'list-sub' }, opts.sub)),
+    const inner = [opts.org ? orgTile(opts.org, 32) : h('span', { class: `list-icon ${opts.tint || 'green'}` }, icon()), h('span', { class: 'list-label' }, label, opts.sub && h('span', { class: 'list-sub' }, opts.sub)),
       opts.badge > 0 && h('span', { class: 'list-badge' }, opts.badge), !opts.danger && h('span', { class: 'list-chev' }, ICONS.chevron())];
     return h('li', {}, opts.href ? h('a', { class: 'list-row', href: opts.href }, inner)
       : h('button', { type: 'button', class: 'list-row' + (opts.danger ? ' danger' : ''), onclick: opts.onclick }, inner));
@@ -213,28 +214,31 @@ export function viewMore({ S, orgName, others, switchTo, signOut, install, allow
   const name = (S.umpire && S.umpire.name) || S.user.email;
   return h('div', { class: 'more-page' },
     pageHead({ title: 'More' }),
-    h('div', { class: 'more-who' }, logo('icon', { height: 44, alt: '' }),
-      h('div', {}, h('strong', {}, orgName), h('span', { class: 'list-sub' }, `${name} · Officer`))),
+    h('div', { class: 'more-who' }, orgTile(org, 48),
+      h('div', {}, h('strong', {}, (org && org.name) || ''), h('span', { class: 'list-sub' }, `${name} · Officer`))),
     group('Association', [allowed('/meetings') && row(ICONS.meetings, 'Meetings', { href: '/meetings' }), allowed('/settings') && row(ICONS.settings, 'Settings', { href: '/settings', tint: 'grey' })]),
     group('You', [row(ICONS.allocate, 'My Appointments', { href: '/appointments', tint: 'blue' }), row(ICONS.availability, 'My Availability', { href: '/my', tint: 'blue' }), row(ICONS.stats, 'My Statistics', { href: '/stats', tint: 'blue' }), row(ICONS.profile, 'My Profile', { href: '/profile', tint: 'blue', sub: S.user.email })]),
-    others.length > 0 && group('Switch Association', others.map(o => row(ICONS.swap, o.name, { tint: 'amber', onclick: () => switchTo(o.id) }))),
+    others.length > 0 && group('Switch Association', others.map(o => row(null, o.name, { org: o, onclick: () => switchTo(o.id) }))),
+    group('Help', [row(ICONS.feedback, 'Report a Bug or Suggestion', { onclick: report }), S.owner && row(ICONS.sheet, 'Feedback', { href: '/feedback', tint: 'blue', badge: S.owner.waiting })]),
     group('', [install && row(ICONS.allocate, 'Install App', { onclick: install }), row(ICONS.signout, 'Sign Out', { tint: 'red', danger: true, onclick: signOut })]),
     group('About', [row(ICONS.history, 'Terms of Use', { href: '/terms', tint: 'grey' }), row(ICONS.profile, 'Privacy Policy', { href: '/privacy', tint: 'grey' })]));
 }
 
 // Umpires in the app: their account (sign out) sits at the foot of the Profile tab, as in most apps, so there is
 // no second profile button in the top bar.
-export function accountList({ email, signOut, switchTo = [] }) {
+export function accountList({ email, report, owner, signOut, switchTo = [] }) {
   return h('section', { class: 'list-group app-account' }, h('h2', { class: 'list-title' }, 'Account'),
     h('ul', { class: 'list' },
       h('li', {}, h('div', { class: 'list-row static' }, h('span', { class: 'list-icon blue' }, ICONS.profile()), h('span', { class: 'list-label' }, 'Signed in as', h('span', { class: 'list-sub' }, email)))),
-      ...switchTo.map(o => h('li', {}, h('button', { type: 'button', class: 'list-row', onclick: o.onclick }, h('span', { class: 'list-icon blue' }, ICONS.swap()), h('span', { class: 'list-label' }, 'Switch to ' + o.name)))),
+      ...switchTo.map(o => h('li', {}, h('button', { type: 'button', class: 'list-row', onclick: o.onclick }, orgTile(o.org, 32), h('span', { class: 'list-label' }, 'Switch to ' + o.org.name)))),
+      h('li', {}, h('button', { type: 'button', class: 'list-row', onclick: report }, h('span', { class: 'list-icon green' }, ICONS.feedback()), h('span', { class: 'list-label' }, 'Report a Bug or Suggestion'))),
+      owner && h('li', {}, h('a', { class: 'list-row', href: '/feedback' }, h('span', { class: 'list-icon blue' }, ICONS.sheet()), h('span', { class: 'list-label' }, 'Feedback'), owner.waiting > 0 && h('span', { class: 'list-badge' }, String(owner.waiting)))),
       h('li', {}, h('button', { type: 'button', class: 'list-row danger', onclick: signOut }, h('span', { class: 'list-icon red' }, ICONS.signout()), h('span', { class: 'list-label' }, 'Sign Out')))),
     h('p', { class: 'app-legal' }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy')));
 }
 
 // In a browser (not the installed app), the page links live in a drawer that slides in from the left, opened by the
-// hamburger at the top left. groups: [{ head?, items: [{ href?, label, icon, badge?, onclick? }] }]. The current page is tinted.
+// hamburger at the top left. groups: [{ head?, org?, items: [{ href?, label, icon, badge?, onclick? }] }]. The current page is tinted.
 export function navDrawer({ path, groups, go }) {
   const isOn = href => href && (href === '/allocate' ? /^\/allocate$|^\/round\//.test(path) : path === href || path.startsWith(href + '/'));
   const waiting = groups.filter(Boolean).flatMap(g => g.items).reduce((n, it) => n + (it.badge || 0), 0);   // e.g. join requests, shown on the button too
@@ -251,7 +255,7 @@ export function navDrawer({ path, groups, go }) {
   const dlg = h('dialog', { class: 'nav-drawer', 'aria-label': 'Menu' },
     h('div', { class: 'drawer-top' }, h('button', { type: 'button', class: 'drawer-close', 'aria-label': 'Close menu', onclick: close }, ICONS.close())),
     h('nav', { class: 'drawer-body', 'aria-label': 'Main' }, groups.filter(g => g && g.items.length).map((g, i) => h('div', { class: 'drawer-group' },
-      i > 0 && h('hr', { class: 'drawer-rule' }), g.head && h('div', { class: 'drawer-head' + (g.top ? ' drawer-org' : '') }, g.head), g.items.map(row)))),
+      i > 0 && h('hr', { class: 'drawer-rule' }), g.head && h('div', { class: 'drawer-head' + (g.top ? ' drawer-org' : '') }, g.org ? orgLabel(g.org, 36) : g.head), g.items.map(row)))),
     h('p', { class: 'drawer-legal', onclick: e => { if (e.target.closest('a')) close(); } }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy')));
   dlg.addEventListener('click', e => { if (e.target === dlg) close(); });            // a tap on the dimmed page closes it
   dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });              // Escape

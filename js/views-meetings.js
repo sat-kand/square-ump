@@ -4,13 +4,14 @@
 // the venue, or joining online through the app. No roll call; an admin changes a member's line only for exceptions.
 // The rules are in meetings.js; the database checks the same (supabase/migrations/0018_meetings.sql).
 
-import { h, setChildren, toast, busy, popup, ask, pageBanner, titleBar, sectionHead, isNetworkError, emptyState } from './ui.js';
+import { h, setChildren, toast, busy, popup, ask, markFields, pageBanner, titleBar, sectionHead, isNetworkError, emptyState } from './ui.js';
 import { fmtDay } from './logic.js';
 import { nowIn, orgZone } from './reports.js';
 import { can } from './perms.js';
 import { logo } from './brand.js';
+import { orgTile, orgLabel } from './org-logo.js';
 import { MODES, STATUS, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl, attendanceCsv,
-  record, invitedMembers, fmtTime, fmtSpan, checkMeeting, nameOf, statusOf } from './meetings.js';
+  record, invitedMembers, fmtTime, fmtSpan, meetingProblems, nameOf, statusOf } from './meetings.js';
 
 const whenLine = m => `${fmtDay(m.date)} · ${fmtSpan(m)}`;
 const whereLine = m => m.mode === 'online' ? 'Online' : m.mode === 'both' ? `${m.venue} · or online` : m.venue;
@@ -61,15 +62,16 @@ export async function viewMeetings(ctx) {
 function meetingForm(ctx, old) {
   const { store, S, go } = ctx;
   const m = old ? { ...old } : { title: '', date: '', start: '19:30', end: '21:00', mode: 'in_person', venue: '', link: '', audience: 'all', agenda: '', askReply: false };
-  const input = (k, attrs = {}) => h('input', { value: m[k] || '', oninput: e => { m[k] = e.target.value; }, ...attrs });
+  const els = {};
+  const input = (k, attrs = {}) => (els[k] = h('input', { value: m[k] || '', oninput: e => { m[k] = e.target.value; }, ...attrs }));
   const venue = field('Where', input('venue', { maxlength: 200 }));
   const link = field('Online meeting link', input('link', { type: 'url', maxlength: 500 }));
   const showWhere = () => { venue.hidden = !hasVenue(m); link.hidden = m.mode === 'in_person'; };
   const err = h('p', { class: 'mt-err', role: 'alert', hidden: true });
   const save = h('button', { type: 'button', class: 'btn primary' }, old ? 'Save changes' : 'Call meeting');
   save.onclick = busy(save, async () => {
-    const problem = checkMeeting(m);
-    if (problem) { err.textContent = problem; err.hidden = false; return; }
+    err.hidden = true;
+    if (!markFields(meetingProblems(m).map(([k, why]) => [els[k], why]))) return;
     try {
       const id = await store.saveMeeting(m);
       pop.close();
@@ -94,9 +96,9 @@ function meetingForm(ctx, old) {
 // One meeting: who attended, the check-in sheet, and changing a member's line for exceptions.
 export async function viewMeeting(ctx, mid) {
   const { store, S, go } = ctx;
-  const m = (await store.listMeetings()).find(x => x.id === mid);
+  const [meetings, umpires, admins, rows] = await Promise.all([store.listMeetings(), store.listUmpires(), store.listAdmins(), store.listMeetingAttendance(mid)]);
+  const m = meetings.find(x => x.id === mid);
   if (!m) return h('div', { class: 'narrow-page meeting-page su-redesign' }, ...titleBar('Meeting'), h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
-  const [umpires, admins, rows] = await Promise.all([store.listUmpires(), store.listAdmins(), store.listMeetingAttendance(mid)]);
   const ph = phase(m, nowOf(S.org));
   const people = invitedMembers(m, umpires, admins);
   // Someone with a line who is no longer on the list (left, or the meeting became admins only) still shows.
@@ -173,8 +175,8 @@ const tile = (label, n, sub, kind) => h('div', { class: `card mt-tile ${kind || 
 // The printed check-in sheet: one QR code per meeting, for the entry desk.
 export async function viewMeetingSheet(ctx, mid) {
   const { store, S } = ctx;
-  const m = (await store.listMeetings()).find(x => x.id === mid);
-  const token = m && await store.getMeetingKey(mid);
+  const [meetings, token] = await Promise.all([store.listMeetings(), store.getMeetingKey(mid)]);
+  const m = meetings.find(x => x.id === mid);
   if (!m || !token) return h('div', { class: 'narrow-page' }, h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
   const { qrSvg } = await import('./vendor-qr.js');
   const t = h('template'); t.innerHTML = qrSvg(checkinUrl(location.origin, S.org.id, mid, token), { size: 300 });
@@ -184,6 +186,7 @@ export async function viewMeetingSheet(ctx, mid) {
       h('a', { class: 'btn', href: `/meeting/${encodeURIComponent(mid)}` }, 'Back to the meeting')),
     h('article', { class: 'mt-sheet' },
       logo('horizontal', { width: 200 }),
+      S.org.logo ? orgTile(S.org, 84) : null,
       h('p', { class: 'mt-sheet-org' }, S.org.name),
       h('h1', {}, m.title),
       h('p', { class: 'mt-sheet-when' }, `${fmtDay(m.date)} · ${fmtTime(m.start)} · ${m.venue}`),
@@ -264,7 +267,7 @@ function meetingCard(ctx, { x, m, ph, row }, email) {
     if (ph === 'open' && !attended && hasOnline(m) && reply !== 'apology') actions.push(h('button', { type: 'button', class: 'btn primary block', onclick: e => join(e.currentTarget) }, 'Join online meeting'));
     if (ph === 'open' && !attended && hasVenue(m) && reply !== 'apology') actions.push(h('p', { class: 'muted small' }, 'At the venue? Scan the check-in sheet at the desk.'));
     setChildren(card,
-      h('div', { class: 'mt-org' }, x.org.name || ''),                  // whose meeting it is, as a game's card says
+      h('div', { class: 'mt-org' }, orgLabel(x.org, 28)),                  // whose meeting it is, as a game's card says
       ph === 'open' ? h('div', {}, chip('● On now', 'ok')) : null,
       h('h3', {}, m.title),
       h('p', { class: 'mt-card-when' }, h('strong', {}, fmtDay(m.date)), ' ', h('span', { class: 'muted' }, fmtSpan(m))),
@@ -310,8 +313,7 @@ const errText = (e, m) => {
 export async function viewCheckIn(ctx, aid, mid, token) {
   const { store, S } = ctx;
   const sv = store.org && store.org.id === aid ? store : store.memberView ? store.memberView(aid) : null;
-  const org = sv && (sv === store ? store.org : sv.getOrg ? await sv.getOrg().catch(() => null) : null);
-  const m = sv && sv.getMeeting ? await sv.getMeeting(mid).catch(() => null) : null;
+  const [org, m] = sv ? await Promise.all([sv === store ? store.org : sv.getOrg().catch(() => null), sv.getMeeting ? sv.getMeeting(mid).catch(() => null) : null]) : [];
   const page = (...kids) => h('div', { class: 'narrow-page mt-checkin su-redesign' }, h('section', { class: 'card mt-checkin-card' }, ...kids));
   if (!org || !m) return page(h('div', { class: 'mt-big bad', 'aria-hidden': 'true' }, '!'), h('h1', {}, 'This meeting is not on your list'),
     h('p', { class: 'muted' }, 'Check you are signed in with the email your association knows. If you should be on the list, ask an admin.'), h('a', { class: 'btn primary block', href: '/appointments' }, 'My Appointments'));

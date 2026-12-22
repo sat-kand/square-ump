@@ -89,9 +89,9 @@ export async function seedDemo(store) {
   }
   // A few of them are (or were) members of other associations too, so the profile page has something to show.
   if (store.seedOtherMemberships) await store.seedOtherMemberships({
-    'umpire1@demo.test': [{ orgId: 'hdca', orgName: 'Hills District Cricket Association', membership: 'Ordinary member', active: true, since: '2019-09-01' }],
-    'umpire2@demo.test': [{ orgId: 'nsca', orgName: 'Nepean Cricket Association', membership: 'Ordinary member', active: false, since: '2014-10-01' },
-      { orgId: 'hdca', orgName: 'Hills District Cricket Association', membership: 'Life member', active: true, since: '2022-08-20' }],
+    'umpire1@demo.test': [{ orgId: 'hdca', orgName: 'Hills District Cricket Association', active: true, since: '2019-09-01' }],
+    'umpire2@demo.test': [{ orgId: 'nsca', orgName: 'Nepean Cricket Association', active: false, since: '2014-10-01' },
+      { orgId: 'hdca', orgName: 'Hills District Cricket Association', active: true, since: '2022-08-20' }],
   });
 
   const [D1, D2] = demoDates();
