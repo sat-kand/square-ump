@@ -11,8 +11,17 @@ stop() { echo "STOPPED: $*" >&2; exit 1; }
 # psql's and pg_restore's messages can quote people's details: keep the message, drop anything quoted and every DETAIL line.
 safe_errors() { { grep -E '(ERROR|FATAL|error|fatal):' "$1" || true; } | sed -E "s/\"[^\"]*\"/\"…\"/g; s/\([^)]*@[^)]*\)/(…)/g" | cut -c1-200 | head -8 >&2; }
 
+# The image comes from Amazon's registry, which sometimes turns GitHub's machines away for the day: then from Docker Hub.
+get_image() {
+  docker image inspect "$DB_IMAGE" >/dev/null 2>&1 && return 0
+  docker pull --quiet "$DB_IMAGE" >/dev/null 2>&1 && return 0
+  local other="docker.io/${DB_IMAGE#public.ecr.aws/}"
+  { docker pull --quiet "$other" >/dev/null 2>&1 && docker tag "$other" "$DB_IMAGE"; } || stop "the temporary database could not be downloaded"
+}
+
 # A blank Supabase-style database in Docker, removed with drop_db.
 start_db() { # name [port]
+  get_image
   docker rm -f "$1" >/dev/null 2>&1 || true
   docker run -d --quiet --name "$1" --network "${DB_NETWORK:-bridge}" ${2:+-p "127.0.0.1:$2:5432"} -e POSTGRES_PASSWORD=postgres "$DB_IMAGE" >/dev/null
   local i ok=0
