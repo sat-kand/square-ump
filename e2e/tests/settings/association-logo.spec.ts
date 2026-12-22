@@ -34,7 +34,9 @@ test('Scenario: the officer uploads a logo, an umpire sees it, and it is removed
     });
     await When('the officer removes it', async () => {
       await card.getByRole('button', { name: 'Remove' }).click();
+      const saving = page.waitForResponse(r => r.url().includes('/rest/v1/associations') && r.request().method() === 'PATCH');
       await save.click();
+      expect((await saving).ok(), 'saved before the page is left').toBe(true);
       await expect(card.getByText('Upload logo')).toBeVisible();
     });
     await Then('the initials are back', async () => {

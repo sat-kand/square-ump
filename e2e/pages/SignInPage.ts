@@ -10,7 +10,8 @@ export class SignInPage {
     await this.page.locator('#login-email, .who').first().waitFor();
     await expect(this.page.locator('#pw-email'), 'the test sign-in is on this site (PASSWORD_LOGIN=1 on the staging build)').toBeVisible();
     await this.page.locator('#pw-email').fill(email);
-    await this.page.locator('#pw-password').fill(password);
+    // Not fill(): Playwright writes what is typed into the report's step names, and a public repo's reports can be downloaded.
+    await this.page.locator('#pw-password').evaluate((el: HTMLInputElement, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }, password);
     await this.page.locator('#pw-submit').click();
     await expect(this.page.locator('.who-name')).toBeVisible();
   }
