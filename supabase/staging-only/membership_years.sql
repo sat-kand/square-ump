@@ -10,7 +10,7 @@ from (values ('Oliver', 'Tran'), ('Rosa', 'Keane'), ('Felix', 'Moreau'), ('Priya
 
 delete from membership_years where association_id = 'pdca' and year in (2024, 2025);
 insert into membership_years (association_id, year, email, pid, first_name, last_name, membership, type_name)
-select 'pdca', y, m.email, m.pid, coalesce(p.first_name, p.name), p.last_name, m.membership, coalesce(t.type_name, 'Member')
+select 'pdca', y, m.email, m.pid, coalesce(p.first_name, p.name), p.last_name, coalesce(t.membership, ''), coalesce(t.type_name, 'Member')
 from memberships m join people p on p.email = m.email left join membership_years t on t.association_id = 'pdca' and t.year = 2026 and t.email = m.email
 cross join (values (2025, 92), (2024, 80)) v (y, share)
 where m.association_id = 'pdca' and m.renewed_year is not null and ('x' || substr(md5(m.email), 1, 4))::bit(16)::int % 100 < share;

@@ -11,7 +11,7 @@ create table if not exists membership_years (
   email          text not null references people(email) on update cascade on delete cascade,
   pid            text not null,
   first_name     text, last_name text,                 -- as it was, for someone no longer on the list
-  membership     text,                                 -- the type's key
+  membership     text not null default '',            -- the type's key ('' the default type)
   type_name      text not null,                        -- and its name, for a type removed since
   primary key (association_id, year, email)
 );
@@ -68,10 +68,12 @@ begin
     delete from membership_years where association_id = aid and email = new.email and year = cur;
   elsif new.renewed_year = cur then
     insert into membership_years (association_id, year, email, pid, first_name, last_name, membership, type_name)
-    select aid, cur, new.email, new.pid, coalesce(p.first_name, p.name), p.last_name, new.membership,
-      coalesce((select t ->> 'name' from jsonb_array_elements(case when jsonb_typeof(c #> '{membership,types}') = 'array' then c #> '{membership,types}' else '[]' end) t
-                where t ->> 'key' = new.membership limit 1), nullif(trim(c #>> '{membership,default}'), ''), 'Member')
-    from people p where p.email = new.email
+    select aid, cur, new.email, new.pid, coalesce(p.first_name, p.name), p.last_name, coalesce(ty.key, ''),      -- text from before types had keys is the default type
+      coalesce(ty.name, nullif(trim(c #>> '{membership,default}'), ''), 'Member')
+    from people p left join lateral (
+      select t ->> 'key' as key, t ->> 'name' as name from jsonb_array_elements(case when jsonb_typeof(c #> '{membership,types}') = 'array' then c #> '{membership,types}' else '[]' end) t
+      where t ->> 'key' = new.membership limit 1) ty on true
+    where p.email = new.email
     on conflict (association_id, year, email) do update set membership = excluded.membership, type_name = excluded.type_name,
       first_name = excluded.first_name, last_name = excluded.last_name, pid = excluded.pid;
   end if;
