@@ -5,7 +5,7 @@
 source "$(dirname "$0")/lib.sh"
 from=$(cd "$1" && pwd); log=$(mktemp); trap 'rm -f "$log"' EXIT
 if [ -n "${TARGET_URL:-}" ]; then
-  run() { docker run --rm -i -e TARGET_URL -v "$from:/b:ro" --entrypoint bash "$DB_IMAGE" -c "$1"; }
+  run() { docker run --rm -i --quiet --network "${DB_NETWORK:-bridge}" -e TARGET_URL -v "$from:/b:ro" --entrypoint bash "$DB_IMAGE" -c "$1"; }
   sql='psql "$TARGET_URL" -XqAt -v ON_ERROR_STOP=1'; put='pg_restore -d "$TARGET_URL"'; admin_sql=$sql; admin_put="$put --data-only"
 else
   docker exec "$CHECK_DB" rm -rf /tmp/b; docker cp -q "$from" "$CHECK_DB:/tmp/b"; docker exec -u root "$CHECK_DB" sh -c 'chmod -R a+rX /tmp/b && ln -sfn /tmp/b /b'
