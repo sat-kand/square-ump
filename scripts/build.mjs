@@ -21,6 +21,9 @@ writeFileSync('dist/sw.js', readFileSync('sw.js', 'utf8').replace('__BUILD__', b
 // The installed app tells Chrome on Android which app it is, so a page can know it is already on the phone (js/install.js).
 const ORIGIN = { main: 'https://www.squareump.com.au', staging: 'https://staging.squareump.com.au', dev: 'https://dev.squareump.com.au' }[process.env.CF_PAGES_BRANCH];
 if (ORIGIN) { const m = JSON.parse(readFileSync('dist/manifest.webmanifest', 'utf8')); m.related_applications = [{ platform: 'webapp', url: `${ORIGIN}/manifest.webmanifest` }]; writeFileSync('dist/manifest.webmanifest', JSON.stringify(m, null, 2) + '\n'); }
+// Only the page itself, joining and the search files go through functions/_middleware.js (an association's own address gets its
+// own title, preview and details); every other file is served straight from the cache, at no cost.
+writeFileSync('dist/_routes.json', JSON.stringify({ version: 1, include: ['/', '/join', '/robots.txt', '/sitemap.xml'], exclude: [] }));
 // Search engines: only the production site (built from main) may be listed. Staging, previews and local builds stay hidden.
 const SITE = 'https://www.squareump.com.au';
 if (process.env.CF_PAGES_BRANCH === 'main') {
