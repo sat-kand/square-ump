@@ -24,7 +24,8 @@ step "closing the new project's open access" run "$sql -c 'alter default privile
 
 # Sign-in accounts. A real project already has these two tables; the temporary database takes them from the backup.
 [ -n "${TARGET_URL:-}" ] || step "making room for sign-in accounts" run "$admin_sql -c 'drop table if exists auth.identities, auth.users cascade'"
-step "sign-in accounts" run "$admin_put --no-owner --no-privileges --exit-on-error --single-transaction /b/auth.dump"
+# The accounts before the ways of signing in to them, which point at them.
+step "sign-in accounts" run "pg_restore -l /b/auth.dump > /tmp/all && { grep ' TABLE auth ' /tmp/all; grep ' TABLE DATA auth users ' /tmp/all; grep ' TABLE DATA auth identities ' /tmp/all; grep -v ' TABLE ' /tmp/all | grep -v '^;'; } > /tmp/auth && $admin_put --no-owner --no-privileges --exit-on-error --single-transaction -L /tmp/auth /b/auth.dump"
 
 # Everything else, all or nothing. Left out: the schema itself (it is there) and Supabase's own default access.
 step "the app's data" run "pg_restore -l /b/public.dump | grep -vE ' (SCHEMA|COMMENT|ACL) - (SCHEMA )?public |DEFAULT ACL .* supabase_admin' > /tmp/list && $put --no-owner --exit-on-error --single-transaction -L /tmp/list /b/public.dump"
