@@ -81,17 +81,18 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     out.roundOf = new Map(gs.map(g => [g.id, g.round_id]));
     return out;
   };
-  const gamesWithIds = async (aid, ids) => byRound(assemble(...await Promise.all([
-    inBatches(ids, b => all(() => sb.from('games').select(GAME).eq('association_id', aid).in('id', b).order('id'))), apptsOf(aid, ids)])));
+  const gameRows = (aid, ids) => inBatches(ids, b => all(() => sb.from('games').select(GAME).eq('association_id', aid).in('id', b).order('id')));
+  const gamesWithIds = async (aid, ids) => byRound(assemble(...await Promise.all([gameRows(aid, ids), apptsOf(aid, ids)])));
   // The games one person is appointed to (with everyone on them), and any others asked for by id.
   const gamesOfPerson = async (aid, pid, also = []) => {
     const mine = await all(() => sb.from('appointments').select('game_id').eq('association_id', aid).eq('pid', pid));
     return gamesWithIds(aid, [...new Set([...also, ...mine.map(a => a.game_id)])]);
   };
-  // Only the games with an umpire on them, with everyone on them, in one request.
+  // Only the games with an umpire on them, with everyone on them: who is on what first, then those games. (Joining the two
+  // in one request makes the database go through every game, which took four times as long.)
   const gamesAppointed = async aid => {
-    const gs = await all(() => sb.from('games').select(`${GAME}, appointments!inner(*)`).eq('association_id', aid).order('id'));
-    return byRound(assemble(gs, gs.flatMap(g => g.appointments)));
+    const appts = await all(() => sb.from('appointments').select('*').eq('association_id', aid).order('game_id').order('date').order('slot_index'));
+    return byRound(assemble(await gameRows(aid, [...new Set(appts.map(a => a.game_id))]), appts));
   };
   const byRound = games => {
     const by = new Map();
