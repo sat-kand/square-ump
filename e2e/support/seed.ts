@@ -8,7 +8,8 @@ const A = TEST_ORG.id;
 
 /** Remove everything an earlier run left in the test association (its dates are in the past now). The officer does it. */
 export async function wipeTestAssociation(officer: Page): Promise<void> {
-  for (const t of ['match_reports', 'report_reopens', 'withdrawals', 'appointments', 'game_days', 'games', 'rounds', 'seasons']) {
+  // Games before their appointments: a played round is locked (migration 0030), so its umpires go with the games they are on.
+  for (const t of ['match_reports', 'report_reopens', 'round_reopens', 'withdrawals', 'games', 'appointments', 'game_days', 'rounds', 'seasons']) {
     const r = await api(officer, 'DELETE', `${t}?association_id=eq.${A}`);
     expect(r.status, `cleared ${t}`).toBeLessThan(300);
   }
@@ -81,6 +82,9 @@ export async function seedPastRounds(officer: Page): Promise<string> {
       },
     });
     expect(round.status, `past round ${rid} saved: ${JSON.stringify(round.body).slice(0, 150)}`).toBe(201);
+    // A round played weeks ago is locked (migration 0030): the officer, a Full Admin, opens it to write its umpires, as an admin would.
+    const open = await api(officer, 'POST', 'round_reopens', { association_id: A, round_id: rid, until: new Date(Date.now() + 3600e3).toISOString() });
+    expect(open.status, `${rid} opened for its umpires`).toBe(201);
     for (const g of mine) {
       const game = await api(officer, 'POST', 'games', {
         association_id: A, id: g.id, round_id: rid, grade: grades[g.grade], comp, round_name: `Round ${ri + 1}`, format: g.format,
@@ -97,6 +101,9 @@ export async function seedPastRounds(officer: Page): Promise<string> {
       }))));
       expect(appts.status, `the umpires on ${g.id} saved: ${JSON.stringify(appts.body).slice(0, 150)}`).toBe(201);
     }
+    // Locked again, as a round played weeks ago is.
+    const shut = await api(officer, 'DELETE', `round_reopens?association_id=eq.${A}&round_id=eq.${rid}`);
+    expect(shut.status, `${rid} locked again`).toBeLessThan(300);
   }
   return comp;
 }

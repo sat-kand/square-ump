@@ -76,7 +76,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === location.origin) {
-    if (url.pathname === '/version.json' || url.pathname === '/sw.js') return;
+    if (['/version.json', '/sw.js', '/robots.txt', '/sitemap.xml'].includes(url.pathname)) return;       // straight from the site (search files are made per address)
     if (req.mode === 'navigate') { e.respondWith(inBuild(req, '/index.html')); return; }       // every page is the same index.html
     if (/^\/(fonts|img)\//.test(url.pathname)) { e.respondWith(saved(req, STATIC)); return; }
     e.respondWith(inBuild(req, url.pathname === '/' ? '/index.html' : url.pathname));
