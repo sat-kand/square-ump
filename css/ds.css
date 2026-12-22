@@ -58,6 +58,7 @@
 /* Below desktop the page keeps style.css's 1rem padding (main.wrap), so the banner bleeds by the same amount. */
 @media (max-width: 1023px) { :root { --su-banner-h: 120px; --su-content-pad: 16px; --su-content-pad-top: 16px; } }
 @media (max-width: 639px) { :root { --su-banner-h: 112px; } }
+@media (max-width: 640px) { :root { --su-content-pad: .6rem; } }                 /* phones: the page's side padding there (.wrap in style.css); any more and the page slides sideways */
 
 body { font-family: var(--su-font); font-feature-settings: 'cv11', 'ss01'; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 :focus-visible { outline: none; box-shadow: var(--su-focus); }
