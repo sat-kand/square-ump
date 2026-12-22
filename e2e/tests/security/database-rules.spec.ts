@@ -33,7 +33,7 @@ const rows = async (page: Page, path: string) => {
 
 /** Tables that are about the person (only their own lines) and tables only admins read. */
 const OWN_LINES = ['availability', 'match_reports', 'meeting_attendance', 'officers', 'memberships', 'people'];
-const ADMIN_ONLY = ['withdrawals', 'sync_runs', 'audit_log', 'association_settings', 'meeting_keys', 'mail_queue', 'platform_admins', 'events'];
+const ADMIN_ONLY = ['withdrawals', 'sync_runs', 'audit_log', 'association_settings', 'meeting_keys', 'mail_queue', 'platform_admins', 'events', 'feedback'];
 const OPEN_BY_DESIGN = ['associations', 'feature_flags'];       // names and feature switches, no personal data
 
 test.describe('Feature: the database keeps each person to what is theirs', () => {
@@ -173,5 +173,29 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
       if (mid) await api(officer, 'DELETE', `meetings?association_id=eq.${A}&id=eq.${mid}`);
       await api(officer, 'DELETE', `meetings?association_id=eq.${A}&title=eq.Probe`);
     }
+  });
+
+  test('Scenario: a bug report can be sent, but not read, changed or sent in someone else\'s name', async ({ testUmpirePage: ump, testOfficerPage: officer }) => {
+    const tries: Record<string, ApiResult> = {};
+    await Given('the test umpire and the test association\'s Full Admin, neither the platform owner', () => {});
+    await When('they try, straight at the database, to', async () => {
+      tries['send as someone else'] = await api(ump, 'POST', 'feedback', { kind: 'bug', message: 'E2E probe', email: OTHER });
+      tries['send with a status of their own'] = await api(ump, 'POST', 'feedback', { kind: 'bug', message: 'E2E probe', status: 'fixed' });
+      tries['send an empty one'] = await api(ump, 'POST', 'feedback', { kind: 'bug', message: '  ' });
+      tries['mark reports as fixed'] = await api(officer, 'PATCH', 'feedback?status=eq.new', { status: 'new' });
+      tries['delete reports'] = await api(officer, 'DELETE', 'feedback?id=gt.0');
+      tries['send the owner\'s email'] = await api(officer, 'POST', 'rpc/send_feedback_email', { p_now: false });
+      tries['read the secrets'] = await api(officer, 'POST', 'rpc/feedback_secret', { p_name: 'x' });
+    });
+    await Then('every attempt is refused', () => {
+      const allowed = Object.entries(tries).filter(([, r]) => !refused(r)).map(([what, r]) => `${what} (${r.status})`);
+      expect(allowed, 'things only the platform owner or the database may do').toEqual([]);
+    });
+    await And('neither can read a report', async () => {
+      expect([...await readable(ump, 'feedback?select=id'), ...await readable(officer, 'feedback?select=id')]).toEqual([]);
+    });
+    await And('neither is told anything about waiting reports at start-up', async () => {
+      expect((await api<any>(officer, 'POST', 'rpc/start_context', {})).body.owner).toBeNull();
+    });
   });
 });

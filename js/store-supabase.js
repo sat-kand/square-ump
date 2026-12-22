@@ -263,6 +263,15 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       catch { boot = null; return false; }
     },
     endStart() { boot = null; },
+    // The platform owner, and how many new reports wait for them (null for everyone else): from the start-up answer.
+    getOwner() { return (boot && boot.d.owner) || null; },
+    // ----- bug reports and suggestions (migration 0025): anyone sends, only the platform owner reads -----
+    async sendFeedback(f) { await ok(sb.from('feedback').insert(f)); },
+    async listFeedback() {
+      return (await ok(sb.from('feedback').select('id, at, kind, message, email, name, page, device, version, status, notes, associations(name)').order('at', { ascending: false }).limit(1000)))
+        .map(({ associations, ...f }) => ({ ...f, orgName: (associations && associations.name) || '' }));
+    },
+    async updateFeedback(id, patch) { await ok(sb.from('feedback').update(patch).eq('id', id)); },
     async useOrg(id) {
       const d = boot && boot.d;
       if (d && id) {
@@ -550,7 +559,7 @@ export function withReadCache(store, who = () => '') {
   const writes = {};
   for (const name of Object.keys(store)) {
     const fn = store[name];
-    if (typeof fn !== 'function' || ['onAuth', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart'].includes(name)) continue;       // memberView only hands back a reader
+    if (typeof fn !== 'function' || ['onAuth', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
     if (CACHED.includes(name)) {
       raw[name] = fn;
       store[name] = (...args) => {

@@ -114,6 +114,12 @@ After each game, every umpire on a published round fills in a short **match repo
 
 A Full Admin adds one in **Settings → Association**. The app trims the blank edges and makes it at most 192 px on the admin's own device (about 5 to 20 KB), and saves it in the `association-logos` file storage bucket (migration `0024_association_logos.sql`) under a new name each time, kept on the association as `config.logo`. The name comes with the association at start-up, so showing logos asks the database nothing extra, and each phone downloads a picture once. Without one, the association's initials show (`js/org-logo.js`).
 
+## Bug reports and suggestions
+
+Anyone signed in can use **Report a Bug or Suggestion** (account menu; Profile or More in the installed app). It goes to the `feedback` table (migration `0025_feedback.sql`) with the page, association, device and app version, at most 10 a day per person. Only the platform owner (an email in `platform_admins`) can read them, on `/feedback`, and set a status and private notes. Whether someone is the owner, and how many new reports wait, comes with the start-up answer, so it costs no extra request.
+
+**The daily email** (migration `0026_feedback_email.sql`) is sent by the database itself at 7 am Sydney time, only when there is something new, through Resend. It needs three Vault secrets: `resend_api_key`, `feedback_from` and `feedback_site`. To try it: `select send_feedback_email(true);`, then a minute later `select check_feedback_email();`. Reports Resend did not take go into the next day's email.
+
 ## Notes
 
 - **Fixtures** come from the PlayHQ API, through the `playhq` Edge Function: it checks the caller is an officer of the association, reads the association's PlayHQ organisation ID from the database, and answers in the shape the app reads. The browser never sees the key. The app asks for all of an association's grades in one request, and the PlayHQ seasons and grades are cached for five minutes.

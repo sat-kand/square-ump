@@ -14,6 +14,7 @@ import { seedDemo } from './demo-seed.js';
 import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
 import { viewMeetings, viewMeeting, viewMeetingSheet, viewCheckIn } from './views-meetings.js';
 import { viewStats, warmStats } from './views-stats.js';
+import { viewFeedback, openFeedback } from './views-feedback.js';
 import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
 import { membershipOf } from './logic.js';
@@ -41,10 +42,11 @@ let renderId = 0;
 const go = (path, opts) => navigate(path, opts);
 
 async function loadUser(user) {
-  S.user = user; S.landing = undefined; S.isAdmin = false; S.umpire = null; S.org = null; S.myOrgs = []; S.officerIn = []; S.pending = 0;
+  S.user = user; S.landing = undefined; S.isAdmin = false; S.umpire = null; S.org = null; S.myOrgs = []; S.officerIn = []; S.pending = 0; S.owner = null;
   await S.store.useOrg(null);
   if (!user) return;
   if (S.store.startContext) await S.store.startContext(user.email);          // everything about who they are, in one request (the store drops it again afterwards)
+  S.owner = S.store.getOwner ? S.store.getOwner() : null;                    // the platform owner: { waiting: new reports }
   try {
     // Someone is only ever "in" an association they have asked to join (or are an officer of): a link or a
     // remembered choice for any other one means nothing until they have joined it.
@@ -262,7 +264,7 @@ const ROUTES = [
   [/^\/round\/([^/]+)\/availability$/, rid => viewAvailabilityOverview(ctx, rid), true],
   [/^\/round\/([^/]+)\/report$/, rid => viewReport(ctx, rid), true],
   // The installed app's More tab (officers); in a browser the same things are in the header's menus.
-  [/^\/more$/, () => viewMore({ S, allowed: p => canOpen(S, p), org: S.org, others: switchable(),
+  [/^\/more$/, () => viewMore({ S, report: () => openFeedback(ctx), allowed: p => canOpen(S, p), org: S.org, others: switchable(),
     switchTo: id => chooseOrg(id), install: canInstall() ? () => installApp() : null,
     signOut: appSignOut }), true],
 ];
@@ -377,6 +379,9 @@ function drawHeader() {
               ...(isInstalled() && !S.isAdmin && (S.officerIn || []).length ? switchItems() : []),   // in a browser switching is in the menu drawer
               installMenuItem(),
               h('hr'),
+              h('button', { class: 'nav-link menu-plain', type: 'button', onclick: () => openFeedback(ctx) }, 'Report a Bug or Suggestion'),
+              S.owner && h('a', { href: '/feedback', class: 'nav-link menu-n' }, 'Feedback', S.owner.waiting > 0 && h('span', { class: 'fb-n', 'aria-label': `${S.owner.waiting} new` }, String(S.owner.waiting))),
+              h('hr'),
               h('button', { class: 'nav-link menu-signout', type: 'button', onclick: async () => { clearOfflineData(); await S.store.signOut(); freshStart('/'); } }, 'Sign out'))));
       })()),
     S.org && S.org.plan === 'suspended' && h('div', { class: 'demo-banner' }, 'This association has been set to read-only, so changes cannot be saved.'));
@@ -431,7 +436,7 @@ function prewarmTabs() {
     try {
       let view = await buildPage(path);
       if (!(view instanceof Node) || (view.matches && view.matches('.notice')) || pages.has(who + path)) return;
-      if (!S.isAdmin && path === '/profile') view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut, switchTo: switchable().map(o => ({ org: o, onclick: () => chooseOrg(o.id) })) }));
+      if (!S.isAdmin && path === '/profile') view = h('div', {}, view, accountList({ email: S.user.email, report: () => openFeedback(ctx), owner: S.owner, signOut: appSignOut, switchTo: switchable().map(o => ({ org: o, onclick: () => chooseOrg(o.id) })) }));
       pages.set(who + path, { view, at: Date.now(), ver: S.store.dataVersion });
     } catch (e) { console.warn('could not get', path, 'ready', e); }
   };
@@ -544,6 +549,7 @@ async function renderPage(quiet) {
     else if (joinId) view = await viewJoin(ctx, joinId);                 // the details that association asks for
     else if (!S.umpire && /^\/profile(\/edit)?$/.test(path)) view = await viewPersonProfile(ctx);     // not in an association yet: still their own details
     else if (path === '/associations' && S.org) { go('/'); return; }                  // no page of its own once they are in one: profile has theirs, My availability what they can join
+    else if (path === '/feedback' && S.owner) view = await viewFeedback(ctx);
     else if (!S.org || (!S.umpire && !S.isAdmin)) view = await viewAssociations(ctx);   // new here: choose an association to join
     else {
       let matched = false;
@@ -571,7 +577,7 @@ async function renderPage(quiet) {
   const fresh = main.dataset.path !== path && !sibling;            // a new page fades in; redrawing the same page swaps in place
   main.classList.remove('busy');
   // Umpires in the installed app: Sign out at the foot of the Profile tab (the top bar has no account button for them).
-  if (isAppMode() && S.user && !S.isAdmin && path === '/profile' && view instanceof Node) view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut, switchTo: switchable().map(o => ({ org: o, onclick: () => chooseOrg(o.id) })) }));
+  if (isAppMode() && S.user && !S.isAdmin && path === '/profile' && view instanceof Node) view = h('div', {}, view, accountList({ email: S.user.email, report: () => openFeedback(ctx), owner: S.owner, signOut: appSignOut, switchTo: switchable().map(o => ({ org: o, onclick: () => chooseOrg(o.id) })) }));
   if (keepKey && view instanceof Node && !(view.matches && view.matches('.notice'))) {
     pages.set(keepKey, { view, at: Date.now(), ver: S.store.dataVersion });      // as of now: saves made while the page loaded (a fixtures sync) do not count against it
     if (pages.size > 20) pages.delete(pages.keys().next().value);
