@@ -36,7 +36,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
     !self && store.listWithdrawals ? store.listWithdrawals() : [],
     store.listMemberships ? store.listMemberships(u.email).catch(e => { console.error('memberships', e); return []; }) : [],
     self ? null : memberMeetingsCard(ctx, u),                                    // only for admins with Meetings
-    store.listYearsOf(u.email),
+    store.listYearsOf(u.email).catch(e => { console.error('membership years', e); return []; }),
   ]);
 
   // ---- appointments in this association: every round, every game day they are in

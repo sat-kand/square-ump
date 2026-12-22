@@ -7,8 +7,11 @@ from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamesp
 where c.relkind = 'r' and (n.nspname = 'public' or (n.nspname = 'auth' and c.relname in ('users', 'identities')))
 order by n.nspname, c.relname
 \gexec
-select format('select %L, last_value, is_called from %I.%I;', 'counter ' || c.relname, n.nspname, c.relname)
+-- A counter moves on while the copy is made (it is not part of a snapshot), so what matters is that it is past every number used.
+select format('select %L, coalesce(max(t.%I), 0) <= (select last_value from %I.%I) from %I.%I t;', 'counter ' || c.relname || ' is past its table', a.attname, n.nspname, c.relname, n.nspname, r.relname)
 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+join pg_catalog.pg_depend d on d.classid = 'pg_catalog.pg_class'::regclass and d.objid = c.oid and d.refclassid = 'pg_catalog.pg_class'::regclass and d.deptype in ('a', 'i') and d.refobjsubid > 0
+join pg_catalog.pg_class r on r.oid = d.refobjid join pg_catalog.pg_attribute a on a.attrelid = r.oid and a.attnum = d.refobjsubid
 where c.relkind = 'S' and n.nspname = 'public' order by c.relname
 \gexec
 select 'security ' || c.relname, c.relrowsecurity, c.relforcerowsecurity from pg_catalog.pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' order by 1;

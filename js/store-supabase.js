@@ -10,7 +10,7 @@ import { fixtureList } from './rounds.js';
 import { LOGO_BUCKET } from './org-logo.js';
 import {
   orgToRow, rowToOrg, personRow, membershipRow, rowToUmpire, roundToRow, rowToRound,
-  gameToItem, itemToGame, withdrawalToRow, rowToWithdrawal, rowToMembershipLine, rowToStanding,
+  gameToItem, itemToGame, withdrawalToRow, rowToWithdrawal, rowToMembershipLine, rowToStanding, rowToYear,
 } from './supabase-map.js';
 import { newPid } from './logic.js';
 
