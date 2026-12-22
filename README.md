@@ -122,6 +122,10 @@ Each association's members list runs for a year, from 1 July unless **Settings â
 - **Past years** are kept in `membership_years` (migration `0028_membership_years.sql`): one row per member per year with the type they had, written only by the database and only for the year in progress, so a past list never changes. The year button on Members shows them, read only when picked; **Download** saves the list shown. Someone who has left stays on the lists of the years they were a member.
 - Staging has made-up past years for PDCA: `supabase/staging-only/membership_years.sql`.
 
+## Releases never mix old and new files
+
+`_headers` marks the code files `private, no-cache`: without `private`, Cloudflare keeps them and tells browsers to for 4 hours. The service worker saves a new version only when every code file matches this build's fingerprint (`scripts/build.mjs` writes them into `sw.js`), and `js/boot.js` starts the app again with fresh files if they do not fit together. A commit with `[skip ci]` in its message is not deployed by Cloudflare Pages either.
+
 ## Association addresses
 
 An association can have an address of its own, such as `pdcua.squareump.com.au`. It is this same app and the same deployment, opened on that association (`js/sites.js`).
