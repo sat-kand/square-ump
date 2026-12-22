@@ -414,7 +414,6 @@ function drawHeader() {
       envTag('env-tag-bar'),
       // Desktop: the DEV or STAGING label (the association and its switcher are at the top of the sidebar).
       sideOn && envTag('env-tag-top'),
-      SITE && !S.user && routePath() === '/' && h('a', { class: 'btn primary small site-signin', href: '/signin' }, 'Sign in'),
       // The account menu, top right as on most sites: their name, then profile, availability and Sign out.
       S.user && (() => {
         const name = (S.umpire && S.umpire.name) || S.user.email;
