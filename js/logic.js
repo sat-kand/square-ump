@@ -884,3 +884,23 @@ export function roundShort(name) {
   const m = /^Round\s+(\d+)$/i.exec((name || '').trim());
   return m ? 'R' + m[1] : (name || '').trim();
 }
+
+// ----- past allocations lock (migration 0030) -----
+// A round's umpires can be changed until a week after its last day; after that only while a Full Admin has opened it (24 hours).
+export const ROUND_EDIT_DAYS = 7;
+const plusDays = (iso, n) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+// The round's last day: the latest day of its games; without them (the list of past rounds), the round's end date or the later day
+// of a game that runs on past it ('' when nothing is known).
+export function roundLastDay(round, games) {
+  const r = round || {};
+  const days = (games || []).flatMap(g => (g.days || []).map(d => d.date)).filter(Boolean);
+  if (!days.length) days.push(...[r.end, ...(r.starts || []).flatMap(x => x.later || [])].filter(Boolean));
+  return days.sort().pop() || '';
+}
+// The last day its umpires can still be changed without being opened again ('' when it never locks).
+export const roundEditableUntil = (round, games) => { const last = roundLastDay(round, games); return last ? plusDays(last, ROUND_EDIT_DAYS) : ''; };
+// The first day it is locked (the day after the week ends).
+export const roundLockedFrom = (round, games) => { const end = roundEditableUntil(round, games); return end ? plusDays(end, 1) : ''; };
+// Past the week, on the association's own date (today) and not opened again (until: when an opening ends, or none).
+export const roundPastWindow = (round, games, today) => { const end = roundEditableUntil(round, games); return !!end && today > end; };
+export const roundLocked = (round, games, today, until, now = Date.now()) => roundPastWindow(round, games, today) && !(until && Date.parse(until) > now);

@@ -106,7 +106,13 @@ export const withdrawalToRow = (aid, w) => { const { id, email, pid, handled, ..
 export const rowToWithdrawal = r => ({ ...(r.data || {}), id: r.id, email: r.email, pid: r.pid, handled: !!r.handled });
 
 // ----- membership across associations -----
-export const rowToMembershipLine = m => ({ orgId: m.association_id, orgName: (m.associations && m.associations.name) || m.association_id, active: !!m.active });
+// One line per association: the membership and what is needed to tell whether it is current there (its membership types and year).
+export const rowToMembershipLine = m => {
+  const a = m.associations || {}, u = { orgId: m.association_id, orgName: a.name || m.association_id, active: !!m.active,
+    org: { membership: a.membership || {}, ...(a.timezone ? { timezone: a.timezone } : {}) } };
+  for (const k of ['approved', 'deactivated', 'nonMember', 'rejected', 'suspended', 'membership', 'renewedYear']) if (m[snake(k)] != null) u[k] = m[snake(k)];
+  return u;
+};
 
 // ----- one member in one year's list -----
 export const rowToYear = r => ({ year: r.year, email: r.email, pid: r.pid, firstName: r.first_name || '', lastName: r.last_name || '', membership: r.membership || '', typeName: r.type_name });

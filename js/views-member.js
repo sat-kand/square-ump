@@ -77,7 +77,8 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   const rate = kept + dropped ? kept / (kept + dropped) : null;
 
   // ---- memberships with other associations
-  const others = (othersRaw || []).filter(m => m.orgId !== store.org.id);
+  // Other associations where they are a member now, of any type; asked to join, renewal due, suspended, rejected or past are left out.
+  const others = (othersRaw || []).filter(m => m.orgId !== store.org.id && m.active && !m.deactivated && membershipOf(m) === 'member' && !renewalPending(m.org || {}, m));
 
   // ---- availability this season: every upcoming playing date by competition, from the season calendar
   let rec = avail || (season ? { seasonId: season.id || 'manual', email: u.email, name: u.name, days: {} } : null);
@@ -256,7 +257,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       h('p', { class: 'muted small' }, self ? 'Your memberships with other associations using Square Ump. Only the membership is shared between them.' : 'Membership only. Their availability and appointments elsewhere are not shared.'),
       others.length ? h('ul', { class: 'plain appt-list' }, others.map(m => h('li', { class: 'row-between' },
         h('span', {}, h('strong', {}, m.orgName || m.orgId)),
-        h('span', { class: 'chip ' + (m.active ? 'ok' : 'muted-chip') }, m.active ? 'Active' : 'Past'))))
+        h('span', { class: 'chip ok' }, 'Member'))))
         : h('p', { class: 'muted' }, 'No other memberships on record.')),
 
     !self && manage && deleteCard());

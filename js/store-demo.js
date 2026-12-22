@@ -245,10 +245,12 @@ export function createDemoStore() {
     // made-up ones the sample data adds for associations that are not here.
     async listMemberships(email) {
       fresh();
+      const pick = (o, ks) => Object.fromEntries(ks.filter(k => o[k] != null).map(k => [k, o[k]]));
       const out = [];
       for (const [id, x] of Object.entries(db.orgs)) {
         const u = x.umpires && x.umpires[email];
-        if (u) out.push({ orgId: id, orgName: x.org.name || id, active: !!u.active });
+        if (u) out.push({ ...pick(u, ['approved', 'deactivated', 'nonMember', 'rejected', 'suspended', 'membership', 'renewedYear']), orgId: id, orgName: x.org.name || id, active: !!u.active,
+          org: { membership: x.org.membership || {}, ...(x.org.timezone ? { timezone: x.org.timezone } : {}) } });
       }
       return [...out, ...clone((db.otherMemberships || {})[email] || [])];
     },
@@ -263,6 +265,10 @@ export function createDemoStore() {
     async listReopens() { return Object.values(clone(o().reopens || {})); },
     async listMyReopens() { return this.memberView(cur).listMyReopens(); },
     async reopenReport(gameId, pid, until) { (o().reopens ||= {})[`${gameId}__${pid}`] = { gameId, pid: String(pid), until }; save(); },
+    async getRoundReopen(rid) { const x = (o().roundReopens || {})[rid]; return x ? x.until : null; },
+    async listRoundReopens() { return Object.values(clone(o().roundReopens || {})).filter(x => Date.parse(x.until) > Date.now()); },
+    async reopenRound(rid, until) { (o().roundReopens ||= {})[rid] = { roundId: rid, until }; save(); },
+    async closeRound(rid) { delete (o().roundReopens || {})[rid]; save(); },
     async closeReport(gameId, pid) { delete (o().reopens || {})[`${gameId}__${pid}`]; save(); },
     async deleteReport(gameId, pid) { delete (o().reports || {})[`${gameId}__${pid}`]; save(); },
 

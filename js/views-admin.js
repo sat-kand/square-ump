@@ -7,10 +7,12 @@ import {
   fmtDay, fmtRange, newSinceSaved, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
   joinFieldsFor, joinSettings,
+  roundPastWindow, roundLocked, roundLockedFrom, fmtWhen,
   availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, firstGroup, membershipOf, standingOf, renewalPending, suspendedBefore, isNewMember, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, 
 } from './logic.js';
 import { membershipYear, yearName, yearRange, membersCsv } from './membership-year.js';
 import { saveReportPdf } from './report-pdf.js';
+import { orgZone, nowIn, REOPEN_HOURS } from './reports.js';
 import { can, isFullAdmin } from './perms.js';
 import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
 import { applyPlayerUmpires, claimsFrom, playerUmpireAllowed } from './player-umpire.js';
@@ -303,7 +305,10 @@ const pastUi = { season: '', comp: [], round: [] };
 export async function viewPastAllocations(ctx) {
   const { store } = ctx;
   const today = todayLocal();
-  const past = (await store.listRounds()).filter(r => (r.end || '') < today && (r.published || ((r.stats || {}).filled || 0) > 0))
+  const [rounds, reopens] = await Promise.all([store.listRounds(), store.listRoundReopens().catch(e => { console.error('round reopens', e); return []; })]);
+  const zoneToday = nowIn(orgZone(store.org)).date;
+  const openUntil = Object.fromEntries(reopens.map(x => [x.roundId, x.until]));
+  const past = rounds.filter(r => (r.end || '') < today && (r.published || ((r.stats || {}).filled || 0) > 0))
     .sort((x, y) => (y.start || '').localeCompare(x.start || ''));
   const seasonKey = r => (r.season && (r.season.id || r.season.name)) || '';
   const seasons = [];                                                   // newest first, as the rounds are
@@ -347,6 +352,8 @@ export async function viewPastAllocations(ctx) {
         h('span', { class: 'past-date' }, dayOf(r.start)),
         h('span', { class: 'past-tag' }, roundOf(r) || '\u2014'),
         h('span', { class: 'past-what' }, h('span', { class: 'past-group' }, r.comp ? compLabel(r.comp) : '\u2014'),
+          roundPastWindow(r, [], zoneToday) && (roundLocked(r, [], zoneToday, openUntil[r.id])
+            ? h('span', { class: 'past-lock' }, 'Locked') : h('span', { class: 'past-lock open' }, 'Open for editing')),
           (alsoOf(r).length || !r.published) ? h('span', { class: 'past-note' }, [...alsoOf(r), ...(r.published ? [] : ['Not published'])].join(' \u00b7 ')) : null),
         h('span', { class: 'past-n' }, `${st.filled || 0}/${st.needed || 0}`, h('span', { class: 'past-slots' }, ' slots')),
         h('span', { class: 'past-go', 'aria-hidden': 'true' }, ICONS.chevron()))); };
@@ -377,6 +384,10 @@ export async function viewBoard(ctx, rid) {
   try { await applyPlayerUmpires(store, { today: todayLocal(), enabled: puEnabled(store) }); } catch (e) { console.error('player umpires', e); }   // games members chose themselves
   const [{ round, availList }, games, [umpires, rounds], settings] = await Promise.all([roundAndAnswers(store, rid), store.listGames(rid), early, store.getSettings()]);
   if (!round) return h('p', { class: 'notice warn' }, 'Round not found.');
+  // A week after its last day the round is locked; only then is it worth asking whether a Full Admin has opened it again.
+  const pastWindow = roundPastWindow(round, games, nowIn(orgZone(store.org)).date);
+  const reopenUntil = pastWindow ? await store.getRoundReopen(rid).catch(e => { console.error('round reopen', e); return null; }) : null;
+  const locked = pastWindow && roundLocked(round, games, nowIn(orgZone(store.org)).date, reopenUntil);
   // Anyone with availability can be picked (non-members in a group of their own); suspended or rejected
   // people are never offered, whatever their availability says.
   const pickable = umpires.filter(u => !barred(u));
@@ -385,7 +396,7 @@ export async function viewBoard(ctx, rid) {
   // A game is a player umpire game only while someone has chosen it or is in it as one. Tidy up any
   // left marked from a choice that has since been given back.
   const puIn = g => Object.values(g.alloc || {}).some(arr => (arr || []).some(a => a && a.pu));
-  for (const g of games) {
+  for (const g of locked ? [] : games) {                  // a locked round is left exactly as it is
     if (!(g.puOnly || g.puGame) || chosenGames.has(g.id) || puIn(g)) continue;
     const anyone = Object.values(g.alloc || {}).some(arr => (arr || []).some(Boolean));
     if (g.puOnly && !anyone) { g.slots = 0; g.puOnly = false; }
@@ -855,6 +866,20 @@ export async function viewBoard(ctx, rid) {
       h('td', { class: 'c-eg' }, act));
   }
 
+  // ---- past allocations: locked a week after the round's last day; a Full Admin can open it for 24 hours ----
+  function lockBox() {
+    const full = isFullAdmin(ctx.S);
+    const change = (b, fn) => { b.onclick = busy(b, guard(async () => { await fn(); reloadBoard(); })); return b; };
+    if (!locked) return h('div', { class: 'rep-lock open round-lock' },
+      h('span', {}, h('strong', {}, 'Open for editing'), h('span', { class: 'muted small' }, ` until ${fmtWhen(reopenUntil)}`)),
+      full && change(h('button', { type: 'button', class: 'btn small' }, 'Close editing now'), () => store.closeRound(rid)));
+    return h('div', { class: 'rep-lock round-lock' },
+      h('span', {}, h('strong', {}, 'Locked'), h('span', { class: 'muted small' }, ` since ${fmtDay(roundLockedFrom(B.round, B.games))}. ${full
+        ? 'Allocations can be changed for a week after the last game.' : 'Allocations can be changed for a week after the last game. Ask a Full Admin to open it.'}`)),
+      full && change(h('button', { type: 'button', class: 'btn small primary' }, 'Allow editing for 24 hours'),
+        () => store.reopenRound(rid, new Date(Date.now() + REOPEN_HOURS * 3600e3).toISOString(), ctx.S.user && ctx.S.user.email)));
+  }
+
   // ---- games a player umpire added themselves ----
   const sourceOf = x => (x.manual ? 'Added manually' : syncsFromPlayhq(store) ? 'PlayHQ' : 'Uploaded');
   const reloadBoard = () => navigate(`/round/${rid}`, { replace: true });
@@ -1080,8 +1105,9 @@ export async function viewBoard(ctx, rid) {
     return [
       ...roundHead(B.round, rid, '', isFullAdmin(ctx.S)),
       h('div', { class: 'su-toolbar home-head' }, h('span', { class: 'su-toolbar-sub' }, B.round.season && B.round.season.name)),
+      pastWindow && lockBox(),
       B.edit && editBar(),
-      !B.edit && h('div', { class: 'board-tools' },
+      !B.edit && !locked && h('div', { class: 'board-tools' },
         h('div', { class: 'actions' }, gradesBtn, addBtn, editBtn, clearBtn),
         // Two steps, one button at a time: with changes only on this device it is Save for review (other admins can then see them);
         // once they are saved it turns into Publish / Re-publish (umpires see them), or says when it was published.
@@ -1094,7 +1120,7 @@ export async function viewBoard(ctx, rid) {
         h('summary', {}, h('span', { class: 'w-ico', 'aria-hidden': 'true' }, '\u26a0'), h('strong', {}, `${warnings.length} warning${warnings.length > 1 ? 's' : ''}`),
           h('span', { class: 'w-toggle' }, h('span', { class: 'show' }, 'Review'), h('span', { class: 'hide' }, 'Hide'))),
         h('ul', {}, warnings.map(w => h('li', {}, `${gradeShort(w.g.grade)} ${w.g.home.name} v ${w.g.away.name}, ${fmtDay(w.d.date)} — ${w.text}`)))),
-      sections.map(s => h('section', { class: 'card board-sec' },
+      sections.map(s => h('section', { class: 'card board-sec', inert: locked || null },
         h('div', { class: 'sec-head' }, h('h2', {}, s.label),
           h('span', { class: 'muted small' }, fmtRange(s.dates), ' · ', (n => n ? `${n} open` : 'All filled')(openOf(s)))),
         h('div', { class: 'table-wrap' }, h('table', { class: 'board alloc-board' + (B.edit ? ' editing' : '') },        // stacks into cards on a phone
@@ -1106,7 +1132,7 @@ export async function viewBoard(ctx, rid) {
 
   // A "Teams changed" / ground / time note is shown once: it stays on screen while this page is open, and is cleared in the cloud as
   // soon as it has been drawn, so coming back to the page later does not show it again. (Games with unsaved picks are left alone.)
-  for (const g of B.games) {
+  for (const g of locked ? [] : B.games) {
     if (isPicked(g) && FIXTURE_NOTE.test(g.changeNote || '') && !drafts.games[g.id]) { seenNotes.set(g.id, g.changeNote); g.changeNote = ''; seenSave.push(g); }
   }
   draw();

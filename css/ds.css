@@ -697,6 +697,11 @@ dialog.pick-sheet { box-shadow: 0 -12px 40px rgba(11, 31, 92, .22); }
 .past-page .past-what { display: flex; gap: var(--su-space-2); align-items: baseline; min-width: 0; }
 .past-page .past-group { font-weight: var(--su-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
 .past-page .past-note { color: var(--su-muted); font-size: var(--su-text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 0; }
+.past-page .past-lock { flex: none; padding: 1px 7px; border-radius: 6px; background: var(--su-surface-2, #f1f3f6); color: var(--su-muted); font-size: var(--su-text-xs); font-weight: var(--su-weight-semibold); white-space: nowrap; }
+.past-page .past-lock.open { background: #fff7e0; color: #8a5a00; }
+.round-lock { margin: 0 0 var(--su-space-3); }
+/* A locked round reads as a record: no carets or add buttons, so nothing looks changeable. */
+.board-sec[inert] .slot-add, .board-sec[inert] .caret { display: none; }
 .past-page .past-n { color: var(--su-ink); font-weight: var(--su-weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .past-page .past-slots { color: var(--su-muted); font-weight: var(--su-weight-medium); }
 .past-page .past-go { display: grid; place-items: center; color: var(--su-muted); }

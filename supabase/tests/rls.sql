@@ -20,7 +20,8 @@ insert into officers values ('pdca','off@x.test'), ('other','o2@x.test');
 insert into memberships (association_id,email,pid,active) values ('pdca','u1@x.test','p1',true),('pdca','u2@x.test','p2',true),('other','u1@x.test','q1',true);
 insert into rounds (association_id,id,published) values ('pdca','r-pub',true),('pdca','r-draft',false);
 insert into games (association_id,id,round_id) values ('pdca','g-pub','r-pub'),('pdca','g-draft','r-draft');
-insert into game_days values ('pdca','g-pub',1,'2026-11-28','13:30','Park',null,null,null),('pdca','g-pub',2,'2026-11-29','13:30','Park',null,null,null);
+-- the published round's games are still to come, so its allocations can be changed (0030 locks a round a week after its last day)
+insert into game_days values ('pdca','g-pub',1,current_date + 30,'13:30','Park',null,null,null),('pdca','g-pub',2,current_date + 31,'13:30','Park',null,null,null);
 insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-pub','2026-11-28',0,'p1'),('pdca','g-draft','2026-11-28',0,'p2');
 reset role;
 select as_user('owner@x.test');
@@ -109,8 +110,8 @@ insert into memberships (association_id,email,pid,active) values ('pdca','new@x.
 select expect('officer can create a person record', rows_visible($$select 1 from people where email='new@x.test'$$) = 1);
 select expect('save_games saves a two-day game with an appointment', save_games('pdca','r-draft', $j$[
   {"game":{"id":"g-new","grade":"Senior A Grade","format":"twoDay","slots":1,"home_name":"A","away_name":"B","extra":{}},
-   "days":[{"day_no":1,"date":"2026-12-05","start_time":"13:30","ground":"Park"},{"day_no":2,"date":"2026-12-06","start_time":"13:30","ground":"Park"}],
-   "appts":[{"date":"2026-12-05","slot_index":0,"pid":"p1","name":"U One"},{"date":"2026-12-06","slot_index":0,"pid":"p1","name":"U One"}]}]$j$::jsonb) = 1);
+   "days":[{"day_no":1,"date":"2099-12-05","start_time":"13:30","ground":"Park"},{"day_no":2,"date":"2099-12-06","start_time":"13:30","ground":"Park"}],
+   "appts":[{"date":"2099-12-05","slot_index":0,"pid":"p1","name":"U One"},{"date":"2099-12-06","slot_index":0,"pid":"p1","name":"U One"}]}]$j$::jsonb) = 1);
 select expect('draft round appointments are draft', (select count(*) from appointments where game_id='g-new' and status='draft') = 2);
 update rounds set published = true where association_id='pdca' and id='r-draft';
 select expect('publishing a round publishes its appointments', (select count(*) from appointments where game_id='g-new' and status='published') = 2);
@@ -207,7 +208,8 @@ select expect('an admin of another association reads none', rows_visible($$selec
 -- Reports lock after the due date (0012): 2 days after the game's last day unless the form says otherwise; an admin can reopen one for 24 hours.
 reset role;
 select as_user('owner@x.test');
-insert into games (association_id,id,round_id) values ('pdca','g-old','r-pub');
+insert into rounds (association_id,id,published) values ('pdca','r-old',true);
+insert into games (association_id,id,round_id) values ('pdca','g-old','r-old');
 insert into game_days (association_id,game_id,day_no,date) values ('pdca','g-old',1,(now() at time zone 'Australia/Sydney')::date - 30);
 insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-old','2026-11-01',0,'p1');
 set role authenticated;
@@ -267,4 +269,38 @@ select as_user('owner@x.test');
 select expect('a signed-out visitor reads the public page', (select what::jsonb = (select jsonb_build_object('id', id, 'name', name, 'logo', coalesce(config ->> 'logo', ''), 'contact', '{"name":"Jo","email":"jo@x.test"}'::jsonb, 'bearers', '[]'::jsonb, 'joining', '{"open":true}'::jsonb) from associations where id = 'pdca') from seen limit 1));
 select expect('an unknown address gives nothing', (select what = 'none' from seen offset 1 limit 1));
 select expect('the associations table stays closed to them', (select what = 'refused' from seen offset 2 limit 1));
+set role authenticated;
+
+-- Past allocations lock a week after the round's last day (0030); a Full Admin can open one for 24 hours.
+reset role;
+select as_user('owner@x.test');
+update associations set site = null where id = 'pdca';
+insert into rounds (association_id,id,published) values ('pdca','r-lock',true),('pdca','r-week',true);
+insert into games (association_id,id,round_id) values ('pdca','g-lock','r-lock'),('pdca','g-week','r-week');
+insert into game_days (association_id,game_id,day_no,date) values ('pdca','g-lock',1,(now() at time zone 'Australia/Sydney')::date - 8),
+  ('pdca','g-week',1,(now() at time zone 'Australia/Sydney')::date - 7);
+insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-lock',(now() at time zone 'Australia/Sydney')::date - 8,0,'p1');
+set role authenticated;
+select as_user('off@x.test');
+insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-week',(now() at time zone 'Australia/Sydney')::date - 7,0,'p2');
+select expect('a round can be changed up to a week after its last day', exists (select 1 from appointments where game_id = 'g-week'));
+select denied('a locked round cannot get new umpires', $$insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-lock',(now() at time zone 'Australia/Sydney')::date - 8,1,'p2')$$);
+select denied('a locked round''s umpires cannot be changed', $$update appointments set pid = 'p2' where game_id = 'g-lock'$$);
+select denied('a locked round''s umpires cannot be taken off', $$delete from appointments where game_id = 'g-lock'$$);
+select denied('an opening cannot run longer than a day', $$insert into round_reopens (association_id,round_id,until) values ('pdca','r-lock', now() + interval '3 days')$$);
+insert into round_reopens (association_id,round_id,until,by_email) values ('pdca','r-lock', now() + interval '24 hours', 'off@x.test');
+update appointments set pid = 'p2' where game_id = 'g-lock';
+select expect('an opened round can be changed', exists (select 1 from appointments where game_id = 'g-lock' and pid = 'p2'));
+select as_user('u1@x.test');
+select denied('an umpire cannot open a round', $$insert into round_reopens (association_id,round_id,until) values ('pdca','r-week', now() + interval '1 hour')$$);
+select expect('an umpire cannot see openings', rows_visible($$select 1 from round_reopens$$) = 0);
+select as_user('o2@x.test');
+select expect('another association''s admin cannot see them', rows_visible($$select 1 from round_reopens$$) = 0);
+select as_user('off@x.test');
+delete from round_reopens where round_id = 'r-lock';
+select denied('closed again, it is locked', $$update appointments set pid = 'p1' where game_id = 'g-lock'$$);
+reset role;
+select as_user('owner@x.test');
+delete from games where id = 'g-lock';
+select expect('deleting a game still takes its appointments with it', not exists (select 1 from appointments where game_id = 'g-lock'));
 set role authenticated;

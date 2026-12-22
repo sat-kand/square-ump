@@ -476,6 +476,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async listReopens() { return (await all(() => sb.from('report_reopens').select('*').eq('association_id', A()))).map(rowToReopen); },
     listMyReopens: () => view(A()).listMyReopens(),
     async reopenReport(gameId, pid, until, by) { await ok(sb.from('report_reopens').upsert({ association_id: A(), game_id: gameId, pid: String(pid), until, by_email: by || null })); },
+    // Past allocations opened again for 24 hours (migration 0030): one round's, or every round's for the list of past rounds.
+    async getRoundReopen(rid) { const r = await ok(sb.from('round_reopens').select('until').eq('association_id', A()).eq('round_id', rid).maybeSingle()); return r ? r.until : null; },
+    async listRoundReopens() { return (await ok(sb.from('round_reopens').select('round_id, until').eq('association_id', A()).gt('until', new Date().toISOString()))).map(r => ({ roundId: r.round_id, until: r.until })); },
+    async reopenRound(rid, until, by) { await ok(sb.from('round_reopens').upsert({ association_id: A(), round_id: rid, until, by_email: by || null })); },
+    async closeRound(rid) { await ok(sb.from('round_reopens').delete().eq('association_id', A()).eq('round_id', rid)); },
     async closeReport(gameId, pid) { await ok(sb.from('report_reopens').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
     async deleteReport(gameId, pid) { await ok(sb.from('match_reports').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
     // ----- meetings (migration 0018) -----
@@ -518,7 +523,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 
     // ----- memberships across associations: membership only (association, active) -----
     async listMemberships(email) {
-      const rows = await ok(sb.from('memberships').select('association_id, active, associations(name)').eq('email', email));
+      const rows = await ok(sb.from('memberships').select('association_id, active, approved, deactivated, non_member, rejected, suspended, membership, renewed_year, associations(name, membership:config->membership, timezone:config->>timezone)').eq('email', email));
       return rows.map(rowToMembershipLine);
     },
   };
