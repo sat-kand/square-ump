@@ -59,8 +59,8 @@ test.describe('Feature: match reports', () => {
       });
       await Then('only Match result, Incidents and Comments follow', async () => {
         const shown = await officer.locator('.rep-qbox legend').allInnerTexts();
-        expect(shown.some(t => /Scores|Start and End|Who won/.test(t)), `questions shown: ${shown}`).toBe(false);
-        expect(shown.some(t => t.includes('Match result')) && shown.some(t => t.includes('Incidents'))).toBe(true);
+        expect(shown.some(t => /Scores|Start and end|Who won/i.test(t)), `questions shown: ${shown}`).toBe(false);
+        expect(shown.some(t => /Match result/i.test(t)) && shown.some(t => /incidents/i.test(t)), `questions shown: ${shown}`).toBe(true);
         await settings.send.click();
         await expect(settings.missing).not.toContainText('Scores');
         await snap(officer, 'the form for a game abandoned with no play');
