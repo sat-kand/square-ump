@@ -10,7 +10,7 @@ const G = (id, grade, days, extra = {}) => ({ id, grade, comp: 'PDCA Senior Comp
 function fakeStore({ picks = [], modes = { regular: true, player: true }, games }) {
   const db = {
     season: { id: 's1' },
-    umpires: [{ pid: 'p1', email: 'sk@x.test', name: 'S Kandhaswami', active: true }, { pid: 'p2', email: 'gs@x.test', name: 'G Serrao', active: true }],
+    umpires: [{ pid: 'p1', email: 'sk@x.test', name: 'S Renshaw', active: true }, { pid: 'p2', email: 'gs@x.test', name: 'G Hollins', active: true }],
     avail: [{ seasonId: 's1', email: 'sk@x.test', days: {}, modes, picks }],
     games: { r1: games },
     rounds: {},
@@ -46,7 +46,7 @@ test('a chosen game goes on the board with the name filled in and the grade turn
   assert.equal(res.added.length, 1);
   const [g1, g2] = store.db.games.r1;
   assert.equal(g1.slots, 1, 'the game now needs an umpire, so its grade shows as selected');
-  assert.deepEqual(g1.alloc['2026-11-21'], [{ p: 'p1', n: 'S Kandhaswami', pu: true }]);
+  assert.deepEqual(g1.alloc['2026-11-21'], [{ p: 'p1', n: 'S Renshaw', pu: true }]);
   assert.equal(g1.alloc['2026-11-28'], undefined, 'only the day they chose');
   assert.equal(g2.slots, 0, 'other games of the grade are left for the officer');
   assert.ok(store.db.rounds.r1.changedAt, 'the round is marked as changed, so a published round asks to be re-published');
@@ -61,9 +61,9 @@ test('the officer\'s own change stands, and a withdrawn choice is taken off', as
   await applyPlayerUmpires(store, { today: TODAY });
 
   // The officer puts someone else on the game instead.
-  store.db.games.r1[0].alloc['2026-11-21'] = [{ p: 'p2', n: 'G Serrao' }];
+  store.db.games.r1[0].alloc['2026-11-21'] = [{ p: 'p2', n: 'G Hollins' }];
   await applyPlayerUmpires(store, { today: TODAY });
-  assert.deepEqual(store.db.games.r1[0].alloc['2026-11-21'], [{ p: 'p2', n: 'G Serrao' }], 'not put back');
+  assert.deepEqual(store.db.games.r1[0].alloc['2026-11-21'], [{ p: 'p2', n: 'G Hollins' }], 'not put back');
 
   // A fresh choice by the member, then they change their mind.
   store.db.games.r1[0].alloc['2026-11-21'] = [null];
@@ -81,11 +81,11 @@ test('the officer\'s own change stands, and a withdrawn choice is taken off', as
 test('a game a regular umpire already holds is not given a player umpire as another; they are put in if the place is ever emptied', async () => {
   const day = '2026-11-21';
   for (const slots of [1, 2]) {
-    const store = fakeStore({ picks: [pick('g1', [day])], games: [G('g1', 'Senior A Grade', [day], { slots, alloc: { [day]: [{ p: 'p2', n: 'G Serrao' }] } })] });
+    const store = fakeStore({ picks: [pick('g1', [day])], games: [G('g1', 'Senior A Grade', [day], { slots, alloc: { [day]: [{ p: 'p2', n: 'G Hollins' }] } })] });
     const res = await applyPlayerUmpires(store, { today: TODAY });
     const g = store.db.games.r1[0];
     assert.equal(g.slots, slots);
-    assert.deepEqual(g.alloc[day].filter(Boolean).map(a => a.n), ['G Serrao']);
+    assert.deepEqual(g.alloc[day].filter(Boolean).map(a => a.n), ['G Hollins']);
     assert.equal(res.added.length, 0);
     assert.equal(g.changeNote || '', '', 'the board warns about it; the round is not marked changed');
     // the place is emptied: the next time the officer's app looks, they are put in
@@ -99,7 +99,7 @@ import { claimsFrom } from '../js/player-umpire.js';
 import { slotOptions, assignmentWarnings, autoAllocate } from '../js/logic.js';
 
 test('a player umpire comes first: offered for the game they chose, kept out of every other game that day', () => {
-  const umpires = [{ pid: 'p1', email: 'sk@x.test', name: 'S Kandhaswami', active: true }, { pid: 'p2', email: 'gs@x.test', name: 'G Serrao', active: true }];
+  const umpires = [{ pid: 'p1', email: 'sk@x.test', name: 'S Renshaw', active: true }, { pid: 'p2', email: 'gs@x.test', name: 'G Hollins', active: true }];
   const days = { 'senior:2026-11-21': 'yes', 'junior:2026-11-21': 'yes' };
   const avail = [{ email: 'sk@x.test', days, picks: [pick('g1', ['2026-11-21'])] }, { email: 'gs@x.test', days }];
   const availByEmail = Object.fromEntries(avail.map(a => [a.email, a]));
@@ -140,7 +140,7 @@ test('a chosen game in an unselected grade is turned on by itself; in a selected
 });
 
 test('Suggest allocations puts the player umpire back in their own empty game first', () => {
-  const umpires = [{ pid: 'p1', email: 'sk@x.test', name: 'S Kandhaswami', active: true }, { pid: 'p2', email: 'gs@x.test', name: 'G Serrao', active: true }];
+  const umpires = [{ pid: 'p1', email: 'sk@x.test', name: 'S Renshaw', active: true }, { pid: 'p2', email: 'gs@x.test', name: 'G Hollins', active: true }];
   const avail = [{ email: 'sk@x.test', days: {}, picks: [pick('g1', ['2026-11-21'])] }, { email: 'gs@x.test', days: { 'senior:2026-11-21': 'yes' } }];
   const { claimOf } = claimsFrom(avail, umpires);
   const g1 = G('g1', 'Senior B09', ['2026-11-21'], { slots: 2 });

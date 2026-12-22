@@ -9,6 +9,8 @@
 //            Availability is given separately per competition (senior / t20 / junior),
 //            so a key is `${competition}:${date}`.
 
+import { membershipYear } from './membership-year.js';
+
 export const AVAIL = { YES: 'yes', MAYBE: 'maybe', NO: 'no' };
 
 // ---------- competitions ---------------------------------------------------
@@ -252,34 +254,35 @@ export function membershipOf(u) {
   if (u.approved || u.active || u.deactivated) return 'member';
   return 'applied';
 }
-export const MEMBERSHIP_LABEL = { applied: 'Waiting for Approval', member: 'Member', suspended: 'Suspended', rejected: 'Rejected', nonmember: 'Not a Member' };
-export const MEMBERSHIP_CHIP = { applied: 'warn', member: 'ok', suspended: 'no', rejected: 'muted-chip', nonmember: 'muted-chip' };
+export const MEMBERSHIP_LABEL = { applied: 'Waiting for Approval', member: 'Member', suspended: 'Suspended', rejected: 'Rejected', nonmember: 'Not a Member', pending: 'Renewal Pending' };
+export const MEMBERSHIP_CHIP = { applied: 'warn', pending: 'warn', member: 'ok', suspended: 'no', rejected: 'muted-chip', nonmember: 'muted-chip' };
 // Membership types: the association's own names for its members (Life Member, Principal Member...), kept in its config as
-// { default, types: [{ key, name }] }. A member's row holds the key, so renaming a type renames it for everyone, and a member
+// { default, types: [{ key, name, auto }], yearStart }. auto: renews by itself each year (membership-year.js). A member's row holds the key, so renaming a type renames it for everyone, and a member
 // whose type is gone (or who never had one) is on the default. Types from before they had keys are left out.
 export function memberTypes(org) {
   const m = (org && org.membership) || {};
   return { default: String(m.default || '').trim() || 'Member',
-    types: (Array.isArray(m.types) ? m.types : []).filter(t => t && t.key && String(t.name || '').trim()).map(t => ({ key: String(t.key), name: String(t.name).trim() })) };
+    types: (Array.isArray(m.types) ? m.types : []).filter(t => t && t.key && String(t.name || '').trim()).map(t => ({ key: String(t.key), name: String(t.name).trim(), ...(t.auto ? { auto: true } : {}) })) };
 }
 // What is wrong with a type's name, or ''. key: the type being renamed ('' the default, null a new one).
 export function memberTypeProblem(set, name, key = null) {
   const same = x => x.toLowerCase() === name.toLowerCase();
   if (!name) return 'Type a name.';
   if ([{ key: '', name: set.default }, ...set.types].some(t => t.key !== key && same(t.name))) return 'You already have that type.';
-  if (['applied', 'suspended', 'rejected', 'nonmember'].some(k => same(MEMBERSHIP_LABEL[k]))) return 'That name is already used for where someone stands. Choose another.';
+  if (Object.keys(MEMBERSHIP_LABEL).some(k => k !== 'member' && same(MEMBERSHIP_LABEL[k]))) return 'That name is already used for where someone stands. Choose another.';
   return '';
 }
 // Where someone stands, in one word for the Members list and profiles: a member's type, else waiting, suspended...
-// key: 'member' (the default type), a type's key, or what membershipOf says.
+// key: 'member' (the default type), a type's key, 'pending' (a member who has not renewed for this year), or what membershipOf says.
 export function standingOf(org, u) {
   const m = membershipOf(u);
   if (m !== 'member') return { key: m, label: MEMBERSHIP_LABEL[m], chip: MEMBERSHIP_CHIP[m] };
   const set = memberTypes(org), t = set.types.find(x => x.key === u.membership);
+  if (u.renewedYear && !(t && t.auto) && u.renewedYear < membershipYear(org)) return { key: 'pending', label: MEMBERSHIP_LABEL.pending, chip: MEMBERSHIP_CHIP.pending };
   return t ? { key: t.key, label: t.name, chip: 'type' } : { key: 'member', label: set.default, chip: 'ok' };
 }
 // Every standing there is, in order: the types, then the rest.
-export const standings = org => { const set = memberTypes(org); return [['member', set.default], ...set.types.map(t => [t.key, t.name]), ...['applied', 'suspended', 'rejected', 'nonmember'].map(k => [k, MEMBERSHIP_LABEL[k]])]; };
+export const standings = org => { const set = memberTypes(org); return [['member', set.default], ...set.types.map(t => [t.key, t.name]), ...['pending', 'applied', 'suspended', 'rejected', 'nonmember'].map(k => [k, MEMBERSHIP_LABEL[k]])]; };
 // Why someone cannot be appointed, in words the officer can act on.
 export const notAppointableReason = u => ({
   applied: 'Membership is waiting for approval',
@@ -354,7 +357,7 @@ export const JOIN_STATUS_CHIP = { officer: 'ok', member: 'ok', applied: 'warn', 
 // What each membership change sets. `active` is kept as "a member in good standing" for older data;
 // suspending or rejecting clears it.
 export const MEMBER_CHANGE = {
-  approve: () => ({ approved: true, rejected: false, suspended: false, nonMember: false, active: true, deactivated: false, membership: '' }),     // on the default type
+  approve: org => ({ approved: true, rejected: false, suspended: false, nonMember: false, active: true, deactivated: false, membership: '', renewedYear: membershipYear(org) }),     // on the default type, for this year
   reject: () => ({ rejected: true, approved: false, active: false, deactivated: false }),
   suspend: () => ({ suspended: true, active: false }),
   unsuspend: () => ({ suspended: false, approved: true, active: true, deactivated: false }),

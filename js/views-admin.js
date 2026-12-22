@@ -1,6 +1,6 @@
 // Screens for the appointments officer.
 
-import { markFields, h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, sectionHead, emptyState } from './ui.js';
+import { downloadCsv, markFields, h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, sectionHead, emptyState } from './ui.js';
 import { ICONS, isAppMode } from './app-shell.js';
 import {
   fmtDay, fmtRange, newSinceSaved, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
@@ -8,6 +8,7 @@ import {
   joinFieldsFor, joinSettings,
   availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, firstGroup, membershipOf, standingOf, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, 
 } from './logic.js';
+import { membershipYear, yearName, yearRange, nextYearStart, membersCsv } from './membership-year.js';
 import { saveReportPdf } from './report-pdf.js';
 import { can, isFullAdmin } from './perms.js';
 import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
@@ -27,7 +28,7 @@ import { openUploadFixtures, openAddGames, FX_ICONS } from './views-fixtures.js'
 
 // Suspended or rejected: not offered for games and left off availability sheets.
 const barred = u => ['suspended', 'rejected'].includes(membershipOf(u));
-const homeMembers = { mship: [], openFilter: '', panel: false, draft: null, q: '', sort: null, importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
+const homeMembers = { mship: [], openFilter: '', panel: false, draft: null, q: '', sort: null, year: null, yearShip: [], importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
 
 
 const roundHeading = r => `${r.comp ? compLabel(r.comp) + ' · ' : ''}${r.title}`;
@@ -1640,12 +1641,15 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
 const MEMBERS_FOCUS = '90% 50%';
 export async function viewUmpires(ctx) {
   const { store } = ctx;
-  let members = await store.listUmpires();
+  const ui = homeMembers;                                // the filter and open cards stay while the page is open
+  const FKEY = `tu-member-filters:${(store.org && store.org.id) || ''}`;
+  const thisYear = membershipYear(store.org);
+  if (ui.loadedFor !== FKEY || ui.year >= thisYear) ui.year = null;
+  // The members, and the past year's list when one is picked (null: the year in progress).
+  let [members, past] = await Promise.all([store.listUmpires(), ui.year ? store.listMembershipYear(ui.year) : null]);
   const wrap = h('div', { class: 'members-page su-redesign' });
   const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); } };
-  const ui = homeMembers;                                // the filter and open cards stay while the page is open
   // The sort and filter choices are also kept on this device until they are cleared or the person signs out.
-  const FKEY = `tu-member-filters:${(store.org && store.org.id) || ''}`;
   if (ui.loadedFor !== FKEY) {
     ui.loadedFor = FKEY;
     try { const f = JSON.parse(localStorage.getItem(FKEY) || 'null'); if (f) { ui.mship = Array.isArray(f.mship) ? f.mship : []; ui.sort = f.sort || null; } } catch { /* none kept */ }
@@ -1910,13 +1914,46 @@ export async function viewUmpires(ctx) {
   // The list: waiting for approval first, then everyone else, by first name. Approving and rejecting is done in the
   // Join requests card above it (or on the member's profile); so is suspending.
   // One filter: membership type, which also covers where they stand (waiting, suspended...). With none ticked, rejected people and non-members stay off the list.
-  const inFilter = u => {
-    const k = standingOf(store.org, u).key;
-    return ui.mship.length ? ui.mship.includes(k) : !['rejected', 'nonmember'].includes(k);
+  // A past year has its own ticks, and shows the type each member had then (by its name now, or as it was if since removed).
+  const types = memberTypes(store.org);
+  const standing = u => {
+    if (!past) return standingOf(store.org, u);
+    const t = types.types.find(x => x.key === u.membership);
+    return u.membership ? { key: u.membership, label: t ? t.name : u.typeName, chip: 'type' } : { key: 'member', label: types.default, chip: 'ok' };
   };
+  const inFilter = u => {
+    const k = standing(u).key, ship = past ? ui.yearShip : ui.mship;
+    return ship.length ? ship.includes(k) : past || !['rejected', 'nonmember'].includes(k);
+  };
+  const nameOf = u => u.name || fullName(u.firstName, u.lastName);
+  // The year button: the year in progress and every past year there is a list for, with how many members each had.
+  const onList = () => members.filter(u => ['member', 'suspended'].includes(membershipOf(u)));
+  const people = n => `${n} member${n === 1 ? '' : 's'}`;
+  const yearButton = () => {
+    const b = h('button', { type: 'button', class: 'btn year-btn', 'aria-haspopup': 'dialog', onpointerenter: () => store.membershipYearCounts().catch(() => {}) },
+      h('strong', {}, yearName(ui.year || thisYear, store.org)), h('span', { class: 'muted' }, past ? 'Past year' : 'Current'), h('span', { class: 'year-caret', 'aria-hidden': 'true' }, '\u25be'));
+    b.onclick = busy(b, guard(async () => {
+      const counts = (await store.membershipYearCounts()).filter(c => c.year < thisYear);
+      const row = (year, n) => { const on = year === (ui.year || thisYear);
+        return h('button', { type: 'button', class: 'year-row' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { pop.close(); pick(year); } },
+          h('strong', {}, yearName(year, store.org)), year === thisYear && h('span', { class: 'chip ok' }, 'Current'), h('span', { class: 'muted year-n' }, people(n))); };
+      const pop = popup('year-pop', 'Membership year', row(thisYear, onList().length), counts.map(c => row(c.year, c.members)),
+        h('p', { class: 'muted small' }, `${yearName(thisYear + 1, store.org)} starts by itself on ${nextYearStart(store.org)}. Everyone on this year\u2019s list moves to it as Renewal Pending.`));
+      const at = b.getBoundingClientRect();                          // under the button on a computer (see style.css)
+      pop.dlg.style.setProperty('--x', `${at.left}px`); pop.dlg.style.setProperty('--y', `${at.bottom + 6}px`);
+    }));
+    return b;
+  };
+  const pick = guard(async year => {
+    const y = year === thisYear ? null : year;
+    past = y ? await store.listMembershipYear(y) : null;
+    ui.year = y; ui.yearShip = [];
+    draw();
+    const b = wrap.querySelector('.year-btn'); if (b) b.focus({ preventScroll: true });
+  });
   const change = (list, kind) => guard(async () => {
     for (const u of list) {
-      Object.assign(u, MEMBER_CHANGE[kind](u));
+      Object.assign(u, MEMBER_CHANGE[kind](store.org));
       await store.saveUmpire({ ...u, updatedAt: new Date().toISOString() });
     }
     draw();
@@ -1924,28 +1961,30 @@ export async function viewUmpires(ctx) {
   })();
   const draw = () => {
     keepFilters();
-    const n = fn => members.filter(fn).length;
+    const list = past || members;
+    const n = fn => list.filter(fn).length;
     // Choices without counts; a membership nobody has is left out (unless it is ticked).
-    const mshipOpts = standings(store.org).filter(([k]) => ui.mship.includes(k) || n(u => standingOf(store.org, u).key === k) > 0);
-    ui.mship = ui.mship.filter(v => mshipOpts.some(o => o[0] === v));
+    const mshipOpts = past ? [...new Map(list.map(u => { const s = standing(u); return [s.key, s.label]; }))].sort((a, b) => a[1].localeCompare(b[1]))
+      : standings(store.org).filter(([k]) => ui.mship.includes(k) || n(u => standing(u).key === k) > 0);
+    const ship = past ? ui.yearShip : (ui.mship = ui.mship.filter(v => mshipOpts.some(o => o[0] === v)));
     const q = ui.q.trim().toLowerCase();
     // Default order: people waiting for approval first, then by first name. Clicking a column heading sorts by it
     // (A to Z, then Z to A on the next click); empty values stay at the end either way, and ties go by last then first name.
     const SORTS = {
       first: { label: 'First Name', val: u => nameParts(u).firstName },
       last: { label: 'Last Name', val: u => nameParts(u).lastName },
-      membership: { label: 'Membership Type', val: u => standingOf(store.org, u).label },
+      membership: { label: 'Membership Type', val: u => standing(u).label },
     };
     const text = (a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base', numeric: true });
     const sortBy = ui.sort && SORTS[ui.sort.key];
-    const shown = members.filter(u => inFilter(u) && (!q || `${u.name} ${u.email}`.toLowerCase().includes(q)))
+    const shown = list.filter(u => inFilter(u) && (!q || `${nameOf(u)} ${u.email}`.toLowerCase().includes(q)))
       .sort(sortBy
         ? (a, b) => {
             const x = sortBy.val(a), y = sortBy.val(b);
             if (!x !== !y) return x ? -1 : 1;                           // empty values last, whichever way it is sorted
             return (text(x, y) * (ui.sort.dir === 'desc' ? -1 : 1)) || compareMembers(a, b);
           }
-        : (a, b) => Number(membershipOf(b) === 'applied') - Number(membershipOf(a) === 'applied') || compareMembers(a, b));
+        : past ? compareMembers : (a, b) => Number(membershipOf(b) === 'applied') - Number(membershipOf(a) === 'applied') || compareMembers(a, b));
     const sortOn = (key, dir) => { ui.sort = { key, dir: dir || (ui.sort && ui.sort.key === key && ui.sort.dir === 'asc' ? 'desc' : 'asc') }; draw(); const b = wrap.querySelector(`[data-sort="${key}"]`); if (b) b.focus(); };
     const sortHead = key => {
       const on = ui.sort && ui.sort.key === key ? ui.sort.dir : '';
@@ -1954,19 +1993,19 @@ export async function viewUmpires(ctx) {
           SORTS[key].label, h('span', { class: 'sort-arrow', 'aria-hidden': 'true' }, on === 'asc' ? '\u25b2' : on === 'desc' ? '\u25bc' : '\u21c5')));
     };
     // One Filter pop-up: Membership Type, each choice with its count (ticks add together). Phones have no heading row, so the pop-up also holds the sort there.
-    const nOn = ui.mship.length;
+    const nOn = ship.length;
     const toggleIn = (list, k) => { const at = list.indexOf(k); if (at >= 0) list.splice(at, 1); else list.push(k); };
-    const matchQ = u => !q || `${u.name} ${u.email}`.toLowerCase().includes(q);
+    const matchQ = u => !q || `${nameOf(u)} ${u.email}`.toLowerCase().includes(q);
     const openFilter = () => filterPopup({
       title: window.matchMedia('(max-width: 640px)').matches ? 'Sort & filter' : 'Filter',   // only a phone's pop-up has the sort choices
       groups: () => [
-        { title: 'Membership Type', items: mshipOpts.map(([v, l]) => ({ label: l, n: n(u => matchQ(u) && standingOf(store.org, u).key === v), on: ui.mship.includes(v), toggle: () => toggleIn(ui.mship, v) })) },
+        { title: 'Membership Type', items: mshipOpts.map(([v, l]) => ({ label: l, n: n(u => matchQ(u) && standing(u).key === v), on: ship.includes(v), toggle: () => toggleIn(ship, v) })) },
         { title: 'Sort By', single: true, cls: 'only-phone', items: Object.entries(SORTS).map(([k, st]) => { const on = ui.sort && ui.sort.key === k ? ui.sort.dir : '';
           return { label: st.label + (on === 'asc' ? ' A\u2192Z' : on === 'desc' ? ' Z\u2192A' : ''), on: !!on, toggle: () => { ui.sort = { key: k, dir: on === 'asc' ? 'desc' : 'asc' }; } }; }) }],
-      onChange: draw, onClear: () => { ui.mship = []; } });
+      onChange: draw, onClear: () => { ship.length = 0; } });
 
     const membershipCell = u => {
-      const s = standingOf(store.org, u);
+      const s = standing(u);
       return h('span', { class: 'chip ' + s.chip }, s.label);
     };
     const search = h('input', { type: 'search', class: 'member-search', placeholder: 'Search name or email', value: ui.q, 'aria-label': 'Search members' });
@@ -1974,7 +2013,7 @@ export async function viewUmpires(ctx) {
     search.oninput = () => { ui.q = search.value; draw(); const s2 = wrap.querySelector('.member-search'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } };
     const COLS = ['first', 'last', 'membership'];
     // People who have asked to join, with the details they gave (the list below keeps those off the page).
-    const requests = members.filter(u => membershipOf(u) === 'applied').sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || compareMembers(a, b));
+    const requests = past ? [] : members.filter(u => membershipOf(u) === 'applied').sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || compareMembers(a, b));
     const needApproval = joinSettings(store.org).membershipRequired;
     const asked = joinFieldsFor(store.org);
     const detail = (u, f) => (f.custom ? (u.answers || {})[f.key] : f.key === 'dob' && u.dob ? new Date(`${u.dob}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : u[f.key]);
@@ -2016,29 +2055,44 @@ export async function viewUmpires(ctx) {
     const requestsBar = () => h('button', { type: 'button', class: 'join-bar', onclick: () => openRequests() },
       h('strong', {}, `${requests.length} Join Request${requests.length === 1 ? '' : 's'}`),
       h('span', { class: 'join-bar-names' }, requests.map(u => nameParts(u).firstName || u.name).join(', ')), h('span', { 'aria-hidden': 'true' }, '\u203a'));
-    const mailIcon = () => { const t = document.createElement('template'); t.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>'; return t.content.firstChild; };
-    const emailB = isFullAdmin(ctx.S) && emailBtn('Email these', shown);       // emailing members: Full Admins only
-    if (emailB) emailB.classList.add('tools-wide');
+    // Downloading the list and emailing the members: Full Admins only. Side by side on a computer, under one button on a phone.
+    const listActions = () => (!isFullAdmin(ctx.S) ? [] : [
+      h('button', { type: 'button', class: 'btn', disabled: !shown.length, onclick: () => downloadCsv(`${store.org.name || 'Association'} members ${yearName(ui.year || thisYear, store.org).replace('/', '-')}.csv`.replace(/[^\w .-]+/g, ''),
+        membersCsv(shown.map(u => ({ ...nameParts(u), email: u.email, type: standing(u).label })))) }, 'Download'),
+      !past && emailBtn('Email these', shown)].filter(Boolean));
+    const wide = listActions();
+    wide.forEach(b => b.classList.add('tools-wide'));
+    // Who has still to renew this year, with a way to see only them.
+    const waiting = past ? 0 : n(u => standing(u).key === 'pending');
+    const onlyWaiting = !past && ship.length === 1 && ship[0] === 'pending';
+    const renewNote = () => h('div', { class: 'notice warn year-note' },
+      h('span', {}, h('strong', {}, `${waiting} of ${people(onList().length)} still ${waiting === 1 ? 'has' : 'have'} to renew for ${yearName(thisYear, store.org)}.`), ' They can still give availability and be appointed.'),
+      h('button', { type: 'button', class: 'btn small', onclick: () => { ui.mship = onlyWaiting ? [] : ['pending']; draw(); } }, onlyWaiting ? 'Show everyone' : 'Show them'));
     setChildren(wrap,
       pageBanner({ title: 'Members', photo: 'members-hats', focus: MEMBERS_FOCUS,
-        tabs: h('div', { class: 'mem-bar' }, h('button', { class: 'btn su-btn su-btn-primary add-member-btn', type: 'button', onclick: addMemberModal }, '+ Add a member')) }),
+        tabs: h('div', { class: 'mem-bar', style: past ? 'visibility:hidden' : null }, h('button', { class: 'btn su-btn su-btn-primary add-member-btn', type: 'button', onclick: addMemberModal }, '+ Add a member')) }),
       requests.length > 0 && requestsCard(),
       requests.length > 0 && requestsBar(),
-      h('div', { class: 'page-tools su-toolbar' }, h('span', { class: 'su-search-wrap' }, ICONS.search(), search), filterButton(nOn, openFilter, h('span', {}, h('span', { class: 'sf-sort' }, 'Sort & '), 'Filter')), h('span', { class: 'tools-gap' }), emailB,
-        emailB && h('button', { type: 'button', class: 'btn tools-more', 'aria-label': `Email these ${shown.length}`, onclick: () => emailB.click() }, mailIcon())),
+      h('div', { class: 'page-tools su-toolbar' }, yearButton(), h('span', { class: 'su-search-wrap' }, ICONS.search(), search), filterButton(nOn, openFilter, h('span', {}, h('span', { class: 'sf-sort' }, 'Sort & '), 'Filter')), h('span', { class: 'tools-gap' }), wide,
+        wide.length > 0 && h('button', { type: 'button', class: 'btn tools-more', 'aria-label': 'More', onclick: () => {
+          const acts = listActions(), pop = popup('list-acts', people(shown.length), acts);
+          acts.forEach(b => b.addEventListener('click', () => pop.close()));
+        } }, '\u22ef')),
+      past && h('p', { class: 'notice warn year-note' }, `Members from ${yearRange(ui.year, store.org)}, with the type each one had that year. Changes you make now don\u2019t alter it.`),
+      waiting > 0 && renewNote(),
       h('section', { class: 'card member-card' },
         shown.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'board members' },        // stacks into cards on a phone
           h('thead', {}, h('tr', {}, COLS.map(sortHead), h('th', { class: 'm-go', 'aria-hidden': 'true' }))),
           // The whole row opens the profile: one link (on the first name, read out as the full name), the row lights up
           // as one on hover, and a chevron at the end says it goes somewhere.
-          h('tbody', {}, shown.map(u => { const st = membershipOf(u); return h('tr', { class: 'm-row ' + (st === 'applied' ? 'needs' : ['suspended', 'rejected', 'nonmember'].includes(st) ? 'inactive' : ''), 'data-pid': u.pid,
+          h('tbody', {}, shown.map(u => { const st = past ? 'member' : membershipOf(u), here = !past || members.some(m => m.pid === u.pid); return h('tr', { class: (here ? 'm-row ' : '') + (st === 'applied' ? 'needs' : ['suspended', 'rejected', 'nonmember'].includes(st) ? 'inactive' : ''), 'data-pid': u.pid,
               onclick: e => { if (!e.target.closest('a, button, select, input')) { const a = e.currentTarget.querySelector('a.member-link'); if (a) a.click(); } } },
-            h('td', { class: 'm-first' }, h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, 'aria-label': `${u.name}, open profile` }, nameParts(u).firstName || u.name)),
+            h('td', { class: 'm-first' }, here ? h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, 'aria-label': `${nameOf(u)}, open profile` }, nameParts(u).firstName || u.name) : h('span', { class: 'm-name' }, u.firstName)),
             h('td', { class: 'm-last' }, nameParts(u).lastName ? h('span', { class: 'm-name' }, nameParts(u).lastName) : ''),
             h('td', {}, membershipCell(u)),
-            h('td', { class: 'm-go', 'aria-hidden': 'true' }, '\u203a')); }))))
-          : h('p', { class: 'muted' }, members.length ? 'No one matches.' : 'No members yet. Add them one by one, bulk upload your membership list below, or send people the link from Settings so they can apply.')),
-      h('details', { class: 'card import-card', open: ui.importOpen || !members.length, ontoggle: e => { ui.importOpen = e.currentTarget.open; } },
+            h('td', { class: 'm-go', 'aria-hidden': 'true' }, here ? '\u203a' : '')); }))))
+          : h('p', { class: 'muted' }, list.length ? 'No one matches.' : 'No members yet. Add them one by one, bulk upload your membership list below, or send people the link from Settings so they can apply.')),
+      !past && h('details', { class: 'card import-card', open: ui.importOpen || !members.length, ontoggle: e => { ui.importOpen = e.currentTarget.open; } },
         h('summary', {}, 'Bulk Upload Your Membership List'),
         h('p', { class: 'muted' }, 'Add many members at once. Each person in the file becomes a member and can sign in with their email; anyone already on your list is updated, not added twice.'),
         membershipImport()));

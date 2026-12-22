@@ -2,6 +2,7 @@
 // so the whole flow can be tried without any setup or network.
 
 import { newPid, compKeyOf, compareGrades, COMPS } from './logic.js';
+import { membershipYear } from './membership-year.js';
 import { addDays, saveSeasonAndRounds, buildRound, ensureGroups } from './rounds.js';
 
 // Competitions for the made-up fixtures.
@@ -55,8 +56,8 @@ export const demoGames = ([D1, D2]) => { const two = [D1, D2]; return [
 // Sample umpires, named as they appear on an allocation sheet (initial and surname).
 // Emails stay umpire1@demo.test ... umpire10@demo.test, so anyone can sign in as one in the demo.
 const NAMES = [
-  ['G', 'Serrao'], ['D', 'Everton'], ['K', 'Bakon'], ['B', 'Chellapa'], ['R', 'Dryburgh'],
-  ['W', 'Jayashri'], ['D', 'Henry'], ['M', 'Krish'], ['H', 'Murali'], ['V', 'Palaniappan'],
+  ['G', 'Hollins'], ['D', 'Marlow'], ['K', 'Tindall'], ['B', 'Ferris'], ['R', 'Oakes'],
+  ['W', 'Lindqvist'], ['D', 'Pascoe'], ['M', 'Varga'], ['H', 'Whitby'], ['V', 'Castellan'],
 ];
 
 const todayIso = () => { const d = new Date(); return iso(d); };
@@ -76,16 +77,23 @@ export function demoAnswer(i, comp, k) {
 const APPLICANTS = [['Priya', 'Nair', 'applicant1@demo.test'], ['Tom', 'Walsh', 'applicant2@demo.test'], ['Lena', 'Okafor', 'applicant3@demo.test']];
 
 export async function seedDemo(store) {
+  const year = membershipYear(store.org);
   for (const [i, [firstName, lastName]] of NAMES.entries()) {
     const email = `umpire${i + 1}@demo.test`;
     const had = await store.getUmpire(email);
-    await store.saveUmpire({ pid: had ? had.pid : newPid(), email, name: `${firstName} ${lastName}`, firstName, lastName, phone: '', dob: '', address: '', accreditation: `L${(i % 3) + 1}-${2200 + i}`, active: true });
+    await store.saveUmpire({ pid: had ? had.pid : newPid(), email, name: `${firstName} ${lastName}`, firstName, lastName, phone: '', dob: '', address: '', accreditation: `L${(i % 3) + 1}-${2200 + i}`, active: true, renewedYear: year - (i < 8 ? 0 : 1) });       // the last two have not renewed yet
   }
   // Three people who applied through the join link and are waiting to be approved; the first has
   // already given availability, so they show as Available Non-Member on the board.
   for (const [firstName, lastName, email] of APPLICANTS) {
     const had = await store.getUmpire(email);
     if (!had) await store.saveUmpire({ pid: newPid(), email, name: `${firstName} ${lastName}`, firstName, lastName, active: false, updatedAt: new Date().toISOString() });
+  }
+  // The last two years' members lists, with two people who have since left.
+  if (store.seedYears) {
+    const all = [...(await store.listUmpires()).filter(u => u.active), { pid: 'left1', email: 'left1@demo.test', firstName: 'Oliver', lastName: 'Tran' }, { pid: 'left2', email: 'left2@demo.test', firstName: 'Rosa', lastName: 'Keane' }];
+    const list = (y, people) => Object.fromEntries(people.map(u => [u.email, { year: y, email: u.email, pid: u.pid, firstName: u.firstName, lastName: u.lastName, membership: '', typeName: 'Member' }]));
+    await store.seedYears({ [year - 1]: list(year - 1, all.filter(u => u.pid !== 'left2')), [year - 2]: list(year - 2, all.filter((u, i) => i > 2)) });
   }
   // A few of them are (or were) members of other associations too, so the profile page has something to show.
   if (store.seedOtherMemberships) await store.seedOtherMemberships({

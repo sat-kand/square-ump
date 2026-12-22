@@ -110,6 +110,16 @@ After each game, every umpire on a published round fills in a short **match repo
 - Start-up asks one question, not eight: `0014_start_context.sql` adds `start_context()`, which returns the signed-in person's memberships, officer roles, associations and features in one request (it runs as that person, so the same row-level rules apply). Without it the app starts the slower way, so run it on each project (staging, then live).
 - Reports are kept in the `match_reports` table (migration `0011_match_reports.sql`): an umpire can write only their own report, only for a published game they were on, and (migration `0012_report_lock.sql`) only until the due date unless an admin reopened it (`report_reopens`; the association's time zone, set under Settings → Association (`config.timezone`; Sydney for one that has not set it), decides when a day ends); admins read every report in their association. The questions are kept on the association (`config.reportForm`).
 
+## Membership years
+
+Each association's members list runs for a year, from 1 July unless **Settings → Membership Form → Membership Year** says another month (`config.membership.yearStart`).
+
+- **A new year starts by itself.** Nothing is moved: a member whose `memberships.renewed_year` is an earlier year shows as **Renewal Pending**, and can still give availability and be appointed. Joining or being approved counts as renewed for the year in progress.
+- **Renewing:** an admin presses **Mark as renewed** on the member's profile, and can change their type there. Members cannot renew themselves yet (it comes with payments); the database refuses it.
+- **A type can renew by itself** (Life Member): tick it on the type. The app shows them as renewed at once, and a small nightly job puts them on the new year's list.
+- **Past years** are kept in `membership_years` (migration `0028_membership_years.sql`): one row per member per year with the type they had, written only by the database and only for the year in progress, so a past list never changes. The year button on Members shows them, read only when picked; **Download** saves the list shown. Someone who has left stays on the lists of the years they were a member.
+- Staging has made-up past years for PDCA: `supabase/staging-only/membership_years.sql`.
+
 ## Association logos
 
 A Full Admin adds one in **Settings → Association**. The app trims the blank edges and makes it at most 192 px on the admin's own device (about 5 to 20 KB), and saves it in the `association-logos` file storage bucket (migration `0024_association_logos.sql`) under a new name each time, kept on the association as `config.logo`. The name comes with the association at start-up, so showing logos asks the database nothing extra, and each phone downloads a picture once. Without one, the association's initials show (`js/org-logo.js`).
@@ -137,7 +147,7 @@ GitHub holds only the key that locks. The key that opens is the owner's alone: *
 **Everything is lost:**
 1. Make a new Supabase project, and open the backup as above.
 2. `TARGET_URL="postgresql://postgres.<ref>:<password>@<session pooler host>:5432/postgres" scripts/backup/restore.sh opened-backup` (refused unless the project is empty).
-3. Run migrations 0020, 0024, 0026 and 0027 again in the SQL editor (nightly jobs, logo storage, backup account).
+3. Run migrations 0020, 0024, 0026, 0027 and 0028 again in the SQL editor (nightly jobs, logo storage, backup account).
 4. Upload the folders in `opened-backup/logos` to the `association-logos` bucket.
 5. Set again: the Vault secrets, sign-in settings (Google, email through Resend, addresses), the `playhq` function, `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Cloudflare Pages, and the new project's reference in `backup.yml`. Everyone signs in again.
 

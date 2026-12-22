@@ -72,8 +72,8 @@ test('an unfilled slot shows as a dash, and two umpires on one game both appear'
 
 test('a player umpire is named as one in the report', async () => {
   const { umpireText } = await import('../js/logic.js');
-  const g = game('B9', 'KSS', 'WENTY', 'ERIC MOBBS', ['S Kandhaswami'], ['2026-11-21', '2026-11-28']);
+  const g = game('B9', 'KSS', 'WENTY', 'ERIC MOBBS', ['S Renshaw'], ['2026-11-21', '2026-11-28']);
   g.alloc['2026-11-21'][0].pu = true;
   g.alloc['2026-11-28'] = [null];
-  assert.equal(umpireText(g), 'S KANDHASWAMI (PLAYER UMPIRE) (DAY 1) / \u2014 (DAY 2)');
+  assert.equal(umpireText(g), 'S RENSHAW (PLAYER UMPIRE) (DAY 1) / \u2014 (DAY 2)');
 });

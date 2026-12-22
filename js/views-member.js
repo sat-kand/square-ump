@@ -4,8 +4,9 @@
 // except one card: memberships with other associations. That card shows only the membership itself
 // (association, active or not), never another association's availability or games.
 
-import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask, titleBar, sectionHead } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask, popup, titleBar, sectionHead } from './ui.js';
 import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
+import { membershipYear, yearName, yearRange } from './membership-year.js';
 import { myAssociationsList } from './views-join.js';
 import { phoneFrom } from './import-members.js';
 import { can } from './perms.js';
@@ -29,12 +30,13 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   if (!u) return h('p', { class: 'notice warn' }, 'Member not found. ', h('a', { href: '/members' }, 'Back to Members'));
 
   // Everything at once: one round trip's wait, not one after another.
-  const [avail, rounds, withdrawals, othersRaw, meetingsCard] = await Promise.all([
+  const [avail, rounds, withdrawals, othersRaw, meetingsCard, years] = await Promise.all([
     season ? store.getAvailability(season.id, u.email) : null,
     store.listRounds(),
     !self && store.listWithdrawals ? store.listWithdrawals() : [],
     store.listMemberships ? store.listMemberships(u.email).catch(e => { console.error('memberships', e); return []; }) : [],
     self ? null : memberMeetingsCard(ctx, u),                                    // only for admins with Meetings
+    store.listYearsOf(u.email),
   ]);
 
   // ---- appointments in this association: every round, every game day they are in
@@ -133,14 +135,41 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   const saveStatus = async (patch, msg) => {
     Object.assign(u, patch);
     await store.saveUmpire({ ...u, updatedAt: new Date().toISOString() });
-    drawStatus();
+    drawStatus(); drawHistory();
     toast(msg, 'ok');
   };
   const chip = () => { const s = standingOf(store.org, u); return h('span', { class: 'chip ' + s.chip }, s.label); };
+  const pending = () => standingOf(store.org, u).key === 'pending';
+  // They have renewed outside Square Ump: this year's renewal, on the type they had or another.
+  function markRenewed() {
+    const set = memberTypes(store.org), year = membershipYear(store.org);
+    const sel = set.types.length ? h('select', {}, h('option', { value: '' }, set.default),
+      set.types.map(t => h('option', { value: t.key, selected: t.key === u.membership }, t.name))) : null;
+    const go = h('button', { class: 'btn primary', type: 'submit' }, 'Mark as renewed');
+    const pop = popup('rep-edit', `Mark ${u.name || u.email} as renewed?`, h('form', { class: 'rep-edit-form', onsubmit: busy(go, async e => {
+      e.preventDefault();
+      const was = { renewedYear: u.renewedYear, membership: u.membership };
+      try { await saveStatus({ renewedYear: year, ...(sel ? { membership: sel.value } : {}) }, `Renewed for ${yearName(year, store.org)}`); pop.close(); }
+      catch (err) { Object.assign(u, was); console.error(err); toast(err.message || String(err), 'err'); }
+    }) },
+      h('p', {}, `For ${yearName(year, store.org)}, ${yearRange(year, store.org)}. Use this when they have renewed outside Square Ump.`),
+      sel && h('label', {}, 'Membership Type', sel),
+      h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', onclick: () => pop.close() }, 'Cancel'), go)));
+  }
+  // The type they had each year. This year follows the card above; past years are as the database kept them.
+  const historyBox = h('section', { class: 'card year-history' });
+  function drawHistory() {
+    const now = membershipYear(store.org), set = memberTypes(store.org);
+    const typeOf = y => { const t = set.types.find(x => x.key === y.membership);
+      return y.membership ? h('span', { class: 'chip type' }, t ? t.name : y.typeName) : h('span', { class: 'chip ok' }, set.default); };
+    const row = (year, what) => h('div', { class: 'kv' }, h('strong', {}, yearName(year, store.org)), h('span', {}, what));
+    setChildren(historyBox, h('h2', {}, 'Membership History'),
+      row(now, chip()), years.filter(y => y.year < now).map(y => row(y.year, typeOf(y))));
+  }
   // A member's type: picked from the association's list (Settings › Membership Form), or just shown when there is nothing to pick.
   const typePicker = () => {
     const set = memberTypes(store.org);
-    if (!manage || !set.types.length) return chip();
+    if (!manage || !set.types.length || pending()) return chip();
     const now = standingOf(store.org, u).key;
     const sel = h('select', { class: 'in-sm type-pick', 'aria-label': 'Membership Type' }, h('option', { value: '' }, set.default),
       set.types.map(t => h('option', { value: t.key, selected: t.key === now }, t.name)));
@@ -150,17 +179,18 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   function drawStatus() {
     const btn = (label, cls, fn) => { if (!manage) return null; const b = h('button', { type: 'button', class: `btn small ${cls}` }, label); b.onclick = busy(b, fn); return b; };
     const m = membershipOf(u);
-    const set = (kind, msg) => saveStatus(MEMBER_CHANGE[kind](u), msg);
+    const set = (kind, msg) => saveStatus(MEMBER_CHANGE[kind](store.org), msg);
     setChildren(statusBox,
       h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership Type'), h('div', { class: 'status-line' },
         m === 'member' ? typePicker() : chip(),
+        m === 'member' && pending() && btn('Mark as renewed', 'primary', markRenewed),
                 m === 'applied' && [btn('Approve', 'primary', () => set('approve', 'Approved as a member')), ' ',
           btn('Reject', 'danger', () => set('reject', 'Application rejected'))],
         m === 'member' && btn('Suspend', 'danger', () => set('suspend', 'Membership suspended')),
         m === 'suspended' && btn('Lift suspension', 'primary', () => set('unsuspend', 'Suspension lifted')),
         (m === 'rejected' || m === 'nonmember') && btn('Approve as member', 'primary', () => set('approve', 'Approved')))));
   }
-  drawStatus();
+  drawStatus(); drawHistory();
 
   // One row per game, with all its days ("Sat, 28 Nov & Sat, 5 Dec").
   const apptRow = a => h('li', { class: 'row-between' },
@@ -193,6 +223,8 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
            h('p', { class: 'muted small' }, 'The association sets your membership type. Your date of birth, address and mobile are only visible to them.')]
         : [statusBox,
            h('p', { class: 'muted small' }, manage ? 'Members keep their own details up to date. You set their membership type.' : 'Members keep their own details up to date.')]),
+
+    ['member', 'suspended'].includes(membershipOf(u)) && historyBox,
 
     h('section', { class: 'card' }, h('h2', {}, 'Availability'),
       !season ? h('p', { class: 'muted' }, 'No season set up yet.')

@@ -1796,3 +1796,26 @@ html.lp-off #landing { display: none; }
 .env-staging { background: #B9A4FF; color: #1B1040; }
 .env-tag-bar { display: none; }
 html.app #top.titled .env-tag-bar { display: inline-flex; order: 1; margin-left: 10px; }
+
+/* ---------- Membership years (Members, a profile, Settings) ---------- */
+.year-btn { display: inline-flex; align-items: center; gap: .5rem; flex: none; white-space: nowrap; }
+.year-btn strong { color: #1638A8; } .year-btn .muted { font-weight: 500; font-size: .88rem; } .year-caret { color: #1638A8; }
+.year-row { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.9rem; padding: 0 .8rem; border: 0; border-radius: 10px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.year-row:hover { background: #F2F5FD; } .year-row.on { background: #E8EEFF; } .year-row.on strong { color: #1638A8; }
+.year-n { margin-left: auto; font-size: .9rem; }
+.year-pop .rep-pop-body > p { margin: .7rem 0 0; padding: .7rem .8rem 0; border-top: 1px solid var(--line); }
+.members-page.su-redesign .year-note { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin: var(--su-space-3) 0 0; color: #5a3d00; }
+.year-note .btn { flex: none; background: #fff; }
+.year-start { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-top: .8rem; } .year-start select { width: auto; margin: 0; }
+.rep-edit-form .type-auto { flex-direction: row; align-items: flex-start; gap: .6rem; font-weight: 400; cursor: pointer; }
+.type-auto input { width: 1.15rem; height: 1.15rem; margin: .15rem 0 0; flex: none; accent-color: #1638A8; } .type-auto span { display: block; }
+.list-acts .rep-pop-body { display: flex; flex-direction: column; gap: .6rem; } .list-acts .btn { min-height: 46px; }
+@media (min-width: 641px) {        /* the year list opens under its button */
+  dialog.year-pop { position: fixed; margin: 0; left: var(--x); top: var(--y); width: 20rem; }
+  dialog.modal.year-pop::backdrop { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .year-pop .rep-pop-head { display: none; } .year-pop .rep-pop-body { padding: .5rem; }
+}
+@media (max-width: 640px) {
+  .members-page.su-redesign .page-tools { flex-wrap: wrap; } .members-page .year-btn { flex: 1 0 100%; min-height: 44px; } .year-btn .year-caret { margin-left: auto; }
+}
+@media (max-width: 560px) { .member-profile .year-history .kv { grid-template-columns: 6rem 1fr; } }

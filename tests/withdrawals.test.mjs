@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { applyWithdrawals, dismissWithdrawals } from '../js/withdrawals.js';
 
 const DATE = '2099-11-21';
-function store({ days = {}, picks = [], updatedAt = '2099-01-02T00:00:00Z', alloc = [{ p: 'p1', n: 'D Henry' }, null] } = {}) {
+function store({ days = {}, picks = [], updatedAt = '2099-01-02T00:00:00Z', alloc = [{ p: 'p1', n: 'D Pascoe' }, null] } = {}) {
   const db = {
-    w: { w1: { id: 'w1', email: 'dh@x.test', name: 'D Henry', pid: 'p1', handled: false, createdAt: '2099-01-01T00:00:00Z',
+    w: { w1: { id: 'w1', email: 'dh@x.test', name: 'D Pascoe', pid: 'p1', handled: false, createdAt: '2099-01-01T00:00:00Z',
       games: [{ roundId: 'r1', gameId: 'g1', date: DATE, comp: 'senior', label: 'B09: H v A' }] } },
     games: { r1: [{ id: 'g1', grade: 'Senior B09', slots: 2, days: [{ date: DATE, day: 1 }], alloc: { [DATE]: alloc } }] },
     avail: [{ email: 'dh@x.test', days, picks, updatedAt }],
@@ -37,7 +37,7 @@ test('pulling out frees the place and flags the game', async () => {
 test('if the officer already filled the place, the other umpire stays; the warning still goes', async () => {
   const s = store({ days: { [`senior:${DATE}`]: 'no' } });
   await applyWithdrawals(s);
-  s.db.games.r1[0].alloc[DATE] = [{ p: 'p2', n: 'G Serrao' }, { p: 'p3', n: 'K Bakon' }];
+  s.db.games.r1[0].alloc[DATE] = [{ p: 'p2', n: 'G Hollins' }, { p: 'p3', n: 'K Tindall' }];
   s.db.avail[0].days[`senior:${DATE}`] = 'yes';
   s.db.avail[0].updatedAt = '2099-01-03T00:00:00Z';
   const shown = await applyWithdrawals(s);
@@ -57,7 +57,7 @@ test('dismissing keeps the record whole', async () => {
 test('once the officer puts someone in the freed place, the warning and the banner go', async () => {
   const s = store({ days: { [`senior:${DATE}`]: 'no' } });
   await applyWithdrawals(s);
-  s.db.games.r1[0].alloc[DATE] = [{ p: 'p2', n: 'G Serrao' }, { p: 'p3', n: 'K Bakon' }];
+  s.db.games.r1[0].alloc[DATE] = [{ p: 'p2', n: 'G Hollins' }, { p: 'p3', n: 'K Tindall' }];
   const shown = await applyWithdrawals(s);
   assert.equal(shown.length, 0);
   assert.equal(s.db.games.r1[0].changeNote, '');

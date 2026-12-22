@@ -205,6 +205,12 @@ export function popup(cls, label, ...body) {
   return { dlg, close };
 }
 
+// Hand a spreadsheet to the browser as a download (the mark at the start tells Excel how the letters are stored).
+export function downloadCsv(name, text) {
+  const a = h('a', { href: URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' })), download: name });
+  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
 // The Filter button used above lists: shows how many filters are on.
 export function filterButton(nOn, onclick, label = 'Filter') {
   return h('button', { type: 'button', class: 'btn rep-filter-btn' + (nOn ? ' on' : ''), onclick }, label, nOn ? h('span', { class: 'rep-filter-n' }, String(nOn)) : null);

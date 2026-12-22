@@ -201,6 +201,11 @@ export function createDemoStore() {
     async saveUmpire(u) { o().umpires[u.email] = { ...(o().umpires[u.email] || {}), ...clone(u) }; index(u.email, cur); save(); },
     async deleteUmpire(email) { delete o().umpires[email]; save(); },
     async listUmpires() { return Object.values(clone(o().umpires)); },
+    // Past years' members lists: { [year]: { [email]: { year, email, pid, firstName, lastName, membership, typeName } } }.
+    async membershipYearCounts() { return Object.entries(o().years || {}).map(([year, l]) => ({ year: Number(year), members: Object.keys(l).length })).sort((a, b) => b.year - a.year); },
+    async listMembershipYear(year) { return Object.values(clone((o().years || {})[year] || {})); },
+    async listYearsOf(email) { return Object.values(clone(o().years || {})).map(l => l[email]).filter(Boolean).sort((a, b) => b.year - a.year); },
+    async seedYears(years) { o().years = clone(years); save(); },
 
     async listRounds() { return Object.values(clone(o().rounds)).sort((a, b) => (b.start || '').localeCompare(a.start || '')); },
     async getRound(id) { return clone(o().rounds[id]) || null; },

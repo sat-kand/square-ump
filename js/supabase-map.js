@@ -2,7 +2,7 @@
 // No network, no DOM: unit-tested in tests/supabase-map.test.mjs.
 
 const PERSON_F = ['firstName', 'lastName', 'name', 'dob', 'address', 'phone', 'accreditation', 'accreditationProvider'];
-const MEMBER_F = ['answers', 'membership', 'memberSince', 'wantsToUmpire', 'approved', 'deactivated', 'nonMember', 'rejected', 'suspended', 'active'];
+const MEMBER_F = ['answers', 'membership', 'renewedYear', 'memberSince', 'wantsToUmpire', 'approved', 'deactivated', 'nonMember', 'rejected', 'suspended', 'active'];
 const snake = k => k.replace(/[A-Z]/g, c => '_' + c.toLowerCase());
 const camel = k => k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 const blank = v => (v === '' ? null : v);
@@ -107,6 +107,9 @@ export const rowToWithdrawal = r => ({ ...(r.data || {}), id: r.id, email: r.ema
 
 // ----- membership across associations -----
 export const rowToMembershipLine = m => ({ orgId: m.association_id, orgName: (m.associations && m.associations.name) || m.association_id, active: !!m.active });
+
+// ----- one member in one year's list -----
+export const rowToYear = r => ({ year: r.year, email: r.email, pid: r.pid, firstName: r.first_name || '', lastName: r.last_name || '', membership: r.membership || '', typeName: r.type_name });
 
 export { camel, snake };
 

@@ -312,7 +312,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async listStandings(email) {
       const d = live(email);
       const [m, o] = d ? [d.memberships, d.officers] : await Promise.all([
-        ok(sb.from('memberships').select('association_id, pid, email, active, approved, rejected, suspended, deactivated, non_member, membership, created_at').eq('email', email)),
+        ok(sb.from('memberships').select('association_id, pid, email, active, approved, rejected, suspended, deactivated, non_member, membership, renewed_year, created_at').eq('email', email)),
         ok(sb.from('officers').select('association_id').eq('email', email)),
       ]);
       const officer = new Set(o.map(r => r.association_id));
@@ -397,6 +397,10 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async saveUmpire(u) { return saveUmpire(A(), u); },
     async deleteUmpire(email) { await ok(sb.from('memberships').delete().eq('association_id', A()).eq('email', email)); },
     async getUmpireByPid(pid) { return rowToUmpire(await one(sb.from('memberships').select('*, people(*)').eq('association_id', A()).eq('pid', pid))); },
+    // Past years' members lists (written by the database only): how many each year has, one year's list, one person's years.
+    async membershipYearCounts() { return await ok(sb.rpc('membership_year_counts', { aid: A() })); },
+    async listMembershipYear(year) { return (await all(() => sb.from('membership_years').select('*').eq('association_id', A()).eq('year', year).order('pid'))).map(rowToYear); },
+    async listYearsOf(email) { return (await ok(sb.from('membership_years').select('*').eq('association_id', A()).eq('email', String(email).toLowerCase()).order('year', { ascending: false }))).map(rowToYear); },
     async listUmpires() { return (await all(() => sb.from('memberships').select('*, people(*)').eq('association_id', A()).order('pid'))).map(rowToUmpire); },
 
     // ----- rounds & games -----
@@ -517,7 +521,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 // Each caller gets its own copy of every row, so a page that edits what it was given cannot change what is kept.
 const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'listAdmins', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
   'listGames', 'gamesByRound', 'gamesOfPerson', 'gamesAppointed', 'gamesWithIds', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists', 'listReports', 'listMyReports', 'listReopens', 'listMyReopens',
-  'listOfficers', 'listMeetings'];      // who came to a meeting is not kept: people check in while the page is open
+  'listOfficers', 'listMeetings', 'membershipYearCounts', 'listMembershipYear', 'listYearsOf'];      // who came to a meeting is not kept: people check in while the page is open
 // A read answered from a list already in memory (one member, or one umpire's availability, from the whole list).
 const FROM_LIST = {
   getUmpireByPid: { list: 'listUmpires', args: () => [], pick: (all, [pid]) => all.find(u => String(u.pid) === String(pid)) || null },
