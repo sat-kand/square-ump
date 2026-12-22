@@ -161,6 +161,12 @@ export async function resetRound(officer: Page, roundId: string): Promise<void> 
 /** The association's settings now (the match report questions and due date live there), and a way to put them back exactly as they were. */
 export async function rememberConfig(officer: Page): Promise<() => Promise<void>> {
   const was = (await api(officer, 'GET', `associations?select=config&id=eq.${A}`)).body?.[0]?.config ?? {};
+  // A run that was stopped half way leaves the membership type it added: taken off, here and in what is put back.
+  const types = was.membership?.types;
+  if (Array.isArray(types) && types.some(x => /^E2E /.test(x.name))) {
+    was.membership = { ...was.membership, types: types.filter(x => !/^E2E /.test(x.name)) };
+    expect((await api(officer, 'PATCH', `associations?id=eq.${A}`, { config: was })).status, 'an earlier run\'s membership type taken off').toBeLessThan(300);
+  }
   return async () => {
     const r = await api(officer, 'PATCH', `associations?id=eq.${A}`, { config: was });
     expect(r.status, 'the association\'s settings put back').toBeLessThan(300);
