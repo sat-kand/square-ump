@@ -102,7 +102,8 @@ test('nothing is shared on this computer or a preview build', () => {
 test('the public page names the place from the first word of the association', async () => {
   const { placeOf } = await import('../js/views-site.js').catch(() => ({}));
   if (!placeOf) return;            // needs a page (it draws one); covered in the browser tests
-  assert.equal(placeOf('Parramatta District Cricket Umpires Association'), 'Parramatta');
-  assert.equal(placeOf('The Hills District Umpires'), 'Hills');
+  assert.equal(placeOf('Parramatta District Cricket Umpires Association'), 'Parramatta District');
+  assert.equal(placeOf('The Hills District Umpires'), 'Hills District');
+  assert.equal(placeOf('Penrith'), 'Penrith');
   assert.equal(placeOf(''), '');
 });

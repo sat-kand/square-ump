@@ -70,7 +70,7 @@ test.describe('Feature: an association has its own address', () => {
       await expect(page.locator('.site-page h1')).toHaveText('Parramatta Test Umpires');
       await expect(page.locator('body')).not.toContainText('Hills');
       await expect(page).toHaveTitle(/Parramatta Test Umpires/);
-      await expect(page.locator('.site-card h2')).toHaveText(['Want to Umpire in Parramatta and Nearby?', 'Become an Accredited Umpire', 'Office Bearers', 'Contact the Association']);
+      await expect(page.locator('.site-card h2')).toHaveText(['Want to Umpire in Parramatta Test and Nearby?', 'Become an Accredited Umpire', 'Office Bearers', 'Contact the Association']);
       await expect(page.getByRole('link', { name: 'Upcoming courses' })).toHaveAttribute('href', 'https://www.nswcusa.com.au/upcoming-courses');
       await expect(page.locator('.site-bearers')).toHaveText(/President:\s*Monty Carlo\s*Secretary:\s*Ben Mitchell/);
     });
@@ -97,7 +97,7 @@ test.describe('Feature: an association has its own address', () => {
 
   test('Scenario: a member of another association finds the form filled in', async ({ page }) => {
     await Given('an umpire of another association, signed in on the main address', async () => { await page.goto(MAIN + '/signin'); await signIn(page, 'elsewhere'); await expect(page).toHaveURL(MAIN + '/my'); });
-    await When('they ask to join on this one\'s public page', async () => { await page.goto(OWN + '/'); await page.getByRole('link', { name: 'Request to join' }).click(); });
+    await When('they ask to join on this one\'s public page', async () => { await page.goto(OWN + '/'); await page.getByRole('link', { name: 'Become a member' }).click(); });
     await Then('they are already signed in, with their name filled in', () => expect(page.getByLabel('First Name')).toHaveValue('Sam'));
   });
 
