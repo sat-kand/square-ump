@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures/test';
-import { api, type ApiResult } from '../../support/api';
+import { api, storage, type ApiResult } from '../../support/api';
 import { Given, When, Then, And } from '../../support/bdd';
 import { ACCOUNTS } from '../../support/env';
 import { TABLES } from '../../support/schema';
@@ -81,6 +81,7 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
         tries['switch a feature on'] = await api(ump, 'POST', 'rpc/platform_set_flag', { p_id: A, p_key: 'player_umpire', p_on: true });
         tries['change a feature switch'] = await api(ump, 'PATCH', 'feature_flags?key=eq.playhq', { key: 'playhq' });
         tries['make an association'] = await api(ump, 'POST', 'rpc/platform_setup_association', { p_id: 'e2e-probe', p_name: 'Probe', p_playhq_org_id: 'x', p_officer_email: UMPIRE });
+        tries['add a logo'] = { status: await storage(ump, 'POST', `${A}/e2e-probe.png`, true), body: null };
       });
       await Then('every attempt is refused', () => {
         const allowed = Object.entries(tries).filter(([, r]) => !refused(r)).map(([what, r]) => `${what} (${r.status})`);
@@ -89,6 +90,7 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
     } finally {
       // only if a rule were broken: take back the two things that would have added something
       if (tries['make themselves an admin'] && !refused(tries['make themselves an admin'])) await api(officer, 'DELETE', `officers?association_id=eq.${A}&email=eq.${UMPIRE}`);
+      if (tries['add a logo'] && !refused(tries['add a logo'])) await storage(officer, 'DELETE', `${A}/e2e-probe.png`);
       if (tries['add a person'] && !refused(tries['add a person'])) await api(officer, 'DELETE', 'people?email=eq.e2e-probe@thirdumpire.test');
     }
   });
@@ -105,6 +107,7 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
         tries['give themselves every permission'] = await api(limited, 'PATCH', `officers?association_id=eq.${A}&email=eq.${APPLICANT}`, { perms: null });
         tries['add another admin'] = await api(limited, 'POST', 'officers', { association_id: A, email: 'e2e-probe@thirdumpire.test' });
         tries['call a meeting'] = await api(limited, 'POST', 'meetings', { association_id: A, title: 'Probe', meeting_date: sydneyToday(), start_time: '19:00', end_time: '20:00' });
+        tries['add a logo'] = { status: await storage(limited, 'POST', `${A}/e2e-probe.png`, true), body: null };
       });
       let reports: any[] = [], keys: any[] = [];
       await And('they read match reports and meeting check-in codes', async () => {

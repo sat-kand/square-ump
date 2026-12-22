@@ -120,14 +120,11 @@ html.side-collapsed .side-item .badge { position: absolute; top: 7px; right: 14p
 .org-switch .menu-items { min-width: 16rem; z-index: 60; }
 .org-switch .menu-items .menu-head { font-size: var(--su-text-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--su-muted); padding: .35rem .6rem; }
 .org-switch .menu-items button.nav-link { display: block; width: 100%; text-align: left; background: none; border: 0; font: inherit; font-size: var(--su-text-md); cursor: pointer; white-space: normal; }
-/* Folded: a square tile with the association's initials; its switch list opens beside the strip. */
+/* Folded: the association's logo or initials; its switch list opens beside the strip. */
 html.side-collapsed .org-switch { margin: 0 auto var(--su-space-1); padding: 0; background: none; }
 html.side-collapsed .org-switch > summary { display: block; list-style: none; cursor: pointer; border-radius: var(--su-radius); }
 html.side-collapsed .org-switch > summary::-webkit-details-marker { display: none; }
 html.side-collapsed .org-switch > summary::after { content: none; }
-.side-org-tile { display: grid; place-items: center; width: 40px; height: 40px; border: 2px solid var(--su-mint); border-radius: var(--su-radius); color: #fff;
-  font-size: var(--su-text-xs); font-weight: var(--su-weight-heavy); letter-spacing: .04em; background: rgba(11, 42, 110, .45); }
-html.side-collapsed .org-switch > summary:hover .side-org-tile, html.side-collapsed .org-switch[open] .side-org-tile { background: var(--su-mint); color: var(--su-mint-ink); }
 html.side-collapsed .org-switch .menu-items { top: 0; left: calc(100% + var(--su-space-3)); }
 
 /* ---------- App shell: the top bar on desktop (white) ---------- */
@@ -1115,3 +1112,23 @@ dialog.rep-pop { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem)
   .assign-board .eg-l { display: block; }
   .assign-board .eg-ground { flex-basis: 100%; }
 }
+
+/* ---------- An association's logo ---------- */
+/* A square beside its name: the whole picture on white, or its initials. The initials are drawn here, so they are never read out as part of the name. */
+.org-tile { position: relative; display: inline-grid; place-items: center; flex: none; box-sizing: border-box; overflow: hidden; width: var(--tile); height: var(--tile);
+  border: 1px solid #CBD7F5; border-radius: 22%; background: #E3EAFB; color: var(--su-blue); vertical-align: middle; }
+.org-tile::before { content: attr(data-initials); font-size: calc(var(--tile) * .36); font-weight: var(--su-weight-bold); line-height: 1; letter-spacing: .01em; text-transform: none; }
+.org-tile.has-logo { background: #fff; border-color: var(--su-line); }
+.org-tile.has-logo::before { content: none; }
+.org-tile img { width: 88%; height: 88%; object-fit: contain; display: block; }
+.org-label { display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; vertical-align: middle; }
+.org-label > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.side-org-name { margin-top: var(--su-space-2); }
+.appt-org, .mt-org { margin-bottom: var(--su-space-2); }
+.mt-sheet .org-tile { margin-bottom: var(--su-space-2); }
+.logo-row { display: flex; align-items: center; gap: var(--su-space-4); margin: 0 0 var(--su-space-4); }
+.logo-label { display: block; }
+.logo-actions { display: flex; flex-wrap: wrap; gap: var(--su-space-2); margin-top: 6px; }
+.logo-pick { position: relative; margin: 0; cursor: pointer; }
+.logo-pick input { width: 1px; min-height: 0; padding: 0; }
+.logo-pick:focus-within { box-shadow: var(--su-focus); }

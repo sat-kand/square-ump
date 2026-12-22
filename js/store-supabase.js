@@ -7,6 +7,7 @@ import { mergeFlags } from './flags.js';
 import { merge3 } from './merge.js';
 import { SUPABASE_SDK } from './config.js';
 import { fixtureList } from './rounds.js';
+import { LOGO_BUCKET } from './org-logo.js';
 import {
   orgToRow, rowToOrg, personRow, membershipRow, rowToUmpire, roundToRow, rowToRound,
   gameToItem, itemToGame, withdrawalToRow, rowToWithdrawal, rowToMembershipLine, rowToStanding,
@@ -346,6 +347,14 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       await ok(sb.from('associations').update(row).eq('id', org.id));
       org = next;
     },
+    // The association's logo: the picture goes to file storage under a new name, which saveOrg then keeps on the association.
+    async uploadLogo(blob) {
+      const path = `${A()}/${crypto.randomUUID()}.${blob.type === 'image/webp' ? 'webp' : 'png'}`;
+      const { error } = await sb.storage.from(LOGO_BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: '31536000' });      // kept by phones for a year: the name is never used again
+      if (error) throw error;
+      return path;
+    },
+    async removeLogo(path) { const { error } = await sb.storage.from(LOGO_BUCKET).remove([path]); if (error) throw error; },
     async listAdmins() { return (await ok(sb.from('officers').select('email').eq('association_id', A()))).map(r => r.email); },
     // Admins with what each may do (perms null = Full Admin). Before migration 0013 there are no permissions: all Full.
     async listOfficers() {

@@ -10,6 +10,7 @@ import { fixtureApi, fetchSeasons, fetchCompetitions, syncsFromPlayhq, playhqOn 
 import { playerUmpireAllowed } from './player-umpire.js';
 import { emailKey, joinSettings, COMPS, DEFAULT_GROUPS, firstGroup, guessGroup, groupKeyOf, suggestGroupName, suggestGroups, compareGrades, gradeShort } from './logic.js';
 import { applyOrg } from './org-setup.js';
+import { orgTile, shrinkLogo, blobToDataUrl } from './org-logo.js';
 import { isAppMode, ICONS } from './app-shell.js';
 import { viewReportForm } from './views-reports.js';
 import { memberTypesCard } from './views-member-types.js';
@@ -448,9 +449,26 @@ export async function viewOrgSettings(ctx, section) {
         const zones = TIME_ZONES.some(([k]) => k === zone) ? TIME_ZONES : [...TIME_ZONES, [zone, zone]];
         const tz = h('select', { 'aria-label': 'Time zone' }, zones.map(([k, t]) => h('option', { value: k, selected: k === zone }, t)));
         const save = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
+        // The logo: shown as chosen straight away, saved with the rest of the card.
+        let shown = org.logo || '', chosen = null;                  // chosen: a new picture waiting for Save
+        const logoRow = h('div', { class: 'logo-row' });
+        const drawLogo = () => setChildren(logoRow, orgTile({ name: org.name, logo: shown }, 76), h('div', {}, h('span', { class: 'logo-label' }, 'Logo'),
+          h('div', { class: 'logo-actions' },
+            h('label', { class: 'btn logo-pick' }, shown ? 'Change logo' : 'Upload logo', h('input', { type: 'file', class: 'sr-only', accept: 'image/png,image/jpeg,image/webp,image/svg+xml', onchange: pickLogo })),
+            shown && h('button', { type: 'button', class: 'btn', onclick: () => { shown = ''; chosen = null; drawLogo(); } }, 'Remove'))));
+        const pickLogo = async e => {
+          const file = e.target.files[0];
+          if (!file) return;
+          try { chosen = await shrinkLogo(file); shown = await blobToDataUrl(chosen); drawLogo(); }
+          catch (err) { toast(err.message || String(err), 'err'); e.target.value = ''; }
+        };
+        drawLogo();
         return saveButton(h('form', { class: 'card assoc-card', onsubmit: busy(save, async e => {
           e.preventDefault();
-          await store.saveOrg({ name: name.value.trim(), timezone: tz.value, updatedAt: new Date().toISOString() });
+          const old = org.logo || '', logo = chosen ? await store.uploadLogo(chosen) : shown;
+          try { await store.saveOrg({ name: name.value.trim(), timezone: tz.value, logo, updatedAt: new Date().toISOString() }); }
+          catch (err) { if (chosen) store.removeLogo(logo).catch(() => {}); throw err; }
+          if (old && old !== logo) store.removeLogo(old).catch(err => console.warn('old logo', err));      // nothing shows it any more
           saved.add('assoc');
           await ctx.refreshUser(); ctx.redrawHeader();
           toast('Saved', 'ok');
@@ -459,6 +477,7 @@ export async function viewOrgSettings(ctx, section) {
         h('h2', {}, 'Association'),
         h('label', {}, 'Name', name),
         h('label', {}, 'Time Zone', tz),
+        logoRow,
         save), save, 'assoc');
       },
       _admins: () => {

@@ -7,6 +7,7 @@ import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle,
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
 import { logo } from './brand.js';
+import { orgTile, orgLabel } from './org-logo.js';
 import { h, setChildren, spinner, toast, navigate, setSameGroup, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal, keepBannerPhoto, watchFields } from './ui.js';
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
@@ -146,7 +147,7 @@ function switchItems() {
   const others = switchable();
   if (!others.length) return [];
   return [h('hr'), h('div', { class: 'menu-head muted small' }, 'Switch Association'),
-    ...others.map(o => h('button', { class: 'nav-link menu-switch', type: 'button', onclick: () => chooseOrg(o.id) }, o.name))];
+    ...others.map(o => h('button', { class: 'nav-link menu-switch', type: 'button', onclick: () => chooseOrg(o.id) }, orgLabel(o, 32)))];
 }
 if (CONFIG.supabase && CONFIG.supabase.url) { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = new URL(CONFIG.supabase.url).origin; l.crossOrigin = ''; document.head.append(l); }   // start the connection to the database early
 // Warm the next page: pointing at (or touching) a menu link starts the reads that page makes first, so by the click they are in memory.
@@ -261,7 +262,7 @@ const ROUTES = [
   [/^\/round\/([^/]+)\/availability$/, rid => viewAvailabilityOverview(ctx, rid), true],
   [/^\/round\/([^/]+)\/report$/, rid => viewReport(ctx, rid), true],
   // The installed app's More tab (officers); in a browser the same things are in the header's menus.
-  [/^\/more$/, () => viewMore({ S, allowed: p => canOpen(S, p), orgName: S.org ? S.org.name : '', others: switchable(),
+  [/^\/more$/, () => viewMore({ S, allowed: p => canOpen(S, p), org: S.org, others: switchable(),
     switchTo: id => chooseOrg(id), install: canInstall() ? () => installApp() : null,
     signOut: appSignOut }), true],
 ];
@@ -275,10 +276,10 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') for (const m
 function drawerGroups() {
   const others = switchable();
   const switchGroup = others.length && (S.isAdmin || (S.officerIn || []).length)
-    ? { head: 'Switch Association', items: others.map(o => ({ label: o.name, icon: ICONS.swap, onclick: () => chooseOrg(o.id) })) } : null;
-  if (!S.isAdmin) return [{ head: S.org && S.org.name, top: true, items: [{ href: '/appointments', label: 'My Appointments', icon: ICONS.allocate }, { href: '/my', label: 'My Availability', icon: ICONS.availability, badge: S.newDates }, { href: '/stats', label: 'My Statistics', icon: ICONS.stats }] }, switchGroup];
+    ? { head: 'Switch Association', items: others.map(o => ({ label: o.name, icon: () => orgTile(o, 26), onclick: () => chooseOrg(o.id) })) } : null;
+  if (!S.isAdmin) return [{ head: S.org && S.org.name, org: S.org, top: true, items: [{ href: '/appointments', label: 'My Appointments', icon: ICONS.allocate }, { href: '/my', label: 'My Availability', icon: ICONS.availability, badge: S.newDates }, { href: '/stats', label: 'My Statistics', icon: ICONS.stats }] }, switchGroup];
   return [
-    { head: S.org ? S.org.name : 'My Organisation', top: true, items: [{ href: '/allocate', label: 'Allocate', icon: ICONS.allocate }, { href: '/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/reports', label: 'Reports', icon: ICONS.sheet }, { href: '/meetings', label: 'Meetings', icon: ICONS.meetings },
+    { head: S.org ? S.org.name : 'My Organisation', org: S.org, top: true, items: [{ href: '/allocate', label: 'Allocate', icon: ICONS.allocate }, { href: '/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/reports', label: 'Reports', icon: ICONS.sheet }, { href: '/meetings', label: 'Meetings', icon: ICONS.meetings },
       { href: '/members', label: 'Members', icon: ICONS.members, badge: S.pending },
       { href: '/settings', label: 'Settings', icon: ICONS.settings }] },
     switchGroup].map(g => g && g.items ? { ...g, items: g.items.filter(it => !it.href || canOpen(S, it.href)) } : g);
@@ -321,21 +322,20 @@ function drawSide(on) {
       h('p', { class: 'side-legal' }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy'))));
 }
 // The association at the top of the sidebar: its full name under a small label, and a Switch button for officers of
-// more than one. Folded to icons, it is a square with the association's initials that opens the same list.
+// more than one. Folded to icons, it is the association's logo (or initials), which opens the same list.
 function orgSwitch(folded) {
   const others = switchable(), name = S.org.name;
-  const initials = name.split(/\s+/).filter(w => /^[A-Z]/.test(w)).slice(0, 2).map(w => w[0]).join('') || name[0].toUpperCase();
   const list = () => h('div', { class: 'menu-items' }, h('div', { class: 'menu-head' }, 'Switch To'),
-    ...others.map(o => h('button', { class: 'nav-link menu-switch', type: 'button', onclick: () => chooseOrg(o.id) }, o.name)));
+    ...others.map(o => h('button', { class: 'nav-link menu-switch', type: 'button', onclick: () => chooseOrg(o.id) }, orgLabel(o, 32))));
   if (folded) {
-    const tile = h('span', { class: 'side-org-tile', 'aria-hidden': 'true' }, initials);
+    const tile = orgTile(S.org, 40);
     return others.length
       ? h('details', { class: 'menu org-switch' }, h('summary', { 'aria-label': `${name}: switch association`, title: name }, tile), list())
       : h('div', { class: 'org-switch', title: name }, tile);
   }
   return h('div', { class: 'org-switch' },
     h('span', { class: 'side-org-label' }, 'Association'),
-    h('span', { class: 'side-org-name' }, name),
+    h('span', { class: 'side-org-name' }, orgLabel(S.org, 40)),
     others.length > 0 && h('details', { class: 'menu org-swap' }, h('summary', { 'aria-label': 'Switch association' }, ICONS.swap(), 'Switch'), list()));
 }
 
@@ -431,7 +431,7 @@ function prewarmTabs() {
     try {
       let view = await buildPage(path);
       if (!(view instanceof Node) || (view.matches && view.matches('.notice')) || pages.has(who + path)) return;
-      if (!S.isAdmin && path === '/profile') view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut, switchTo: switchable().map(o => ({ name: o.name, onclick: () => chooseOrg(o.id) })) }));
+      if (!S.isAdmin && path === '/profile') view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut, switchTo: switchable().map(o => ({ org: o, onclick: () => chooseOrg(o.id) })) }));
       pages.set(who + path, { view, at: Date.now(), ver: S.store.dataVersion });
     } catch (e) { console.warn('could not get', path, 'ready', e); }
   };
@@ -571,7 +571,7 @@ async function renderPage(quiet) {
   const fresh = main.dataset.path !== path && !sibling;            // a new page fades in; redrawing the same page swaps in place
   main.classList.remove('busy');
   // Umpires in the installed app: Sign out at the foot of the Profile tab (the top bar has no account button for them).
-  if (isAppMode() && S.user && !S.isAdmin && path === '/profile' && view instanceof Node) view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut, switchTo: switchable().map(o => ({ name: o.name, onclick: () => chooseOrg(o.id) })) }));
+  if (isAppMode() && S.user && !S.isAdmin && path === '/profile' && view instanceof Node) view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut, switchTo: switchable().map(o => ({ org: o, onclick: () => chooseOrg(o.id) })) }));
   if (keepKey && view instanceof Node && !(view.matches && view.matches('.notice'))) {
     pages.set(keepKey, { view, at: Date.now(), ver: S.store.dataVersion });      // as of now: saves made while the page loaded (a fixtures sync) do not count against it
     if (pages.size > 20) pages.delete(pages.keys().next().value);

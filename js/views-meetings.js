@@ -9,6 +9,7 @@ import { fmtDay } from './logic.js';
 import { nowIn, orgZone } from './reports.js';
 import { can } from './perms.js';
 import { logo } from './brand.js';
+import { orgTile, orgLabel } from './org-logo.js';
 import { MODES, STATUS, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl, attendanceCsv,
   record, invitedMembers, fmtTime, fmtSpan, meetingProblems, nameOf, statusOf } from './meetings.js';
 
@@ -185,6 +186,7 @@ export async function viewMeetingSheet(ctx, mid) {
       h('a', { class: 'btn', href: `/meeting/${encodeURIComponent(mid)}` }, 'Back to the meeting')),
     h('article', { class: 'mt-sheet' },
       logo('horizontal', { width: 200 }),
+      S.org.logo ? orgTile(S.org, 84) : null,
       h('p', { class: 'mt-sheet-org' }, S.org.name),
       h('h1', {}, m.title),
       h('p', { class: 'mt-sheet-when' }, `${fmtDay(m.date)} · ${fmtTime(m.start)} · ${m.venue}`),
@@ -265,7 +267,7 @@ function meetingCard(ctx, { x, m, ph, row }, email) {
     if (ph === 'open' && !attended && hasOnline(m) && reply !== 'apology') actions.push(h('button', { type: 'button', class: 'btn primary block', onclick: e => join(e.currentTarget) }, 'Join online meeting'));
     if (ph === 'open' && !attended && hasVenue(m) && reply !== 'apology') actions.push(h('p', { class: 'muted small' }, 'At the venue? Scan the check-in sheet at the desk.'));
     setChildren(card,
-      h('div', { class: 'mt-org' }, x.org.name || ''),                  // whose meeting it is, as a game's card says
+      h('div', { class: 'mt-org' }, orgLabel(x.org, 28)),                  // whose meeting it is, as a game's card says
       ph === 'open' ? h('div', {}, chip('● On now', 'ok')) : null,
       h('h3', {}, m.title),
       h('p', { class: 'mt-card-when' }, h('strong', {}, fmtDay(m.date)), ' ', h('span', { class: 'muted' }, fmtSpan(m))),

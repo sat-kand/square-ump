@@ -6,6 +6,7 @@
 // can instead say membership is not needed to umpire: then they can give availability as soon as they ask.
 
 import { agreeLine } from './legal.js';
+import { orgLabel } from './org-logo.js';
 import { h, NAME_RULE, providerInput, toast, busy, routePath, ask , titleBar, sectionHead } from './ui.js';
 import { membershipOf, standingOf, joinSettings, joinFieldsFor, missingJoinDetails, nameParts, fullName, JOIN_STATUS_LABEL, JOIN_STATUS_CHIP } from './logic.js';
 
@@ -52,7 +53,7 @@ export async function myAssociationsList(ctx) {
   const mineRow = ({ st, org }) => {
     const s = statusOf(st);
     return h('li', { class: 'org-row', 'data-org': org.id },
-      h('div', { class: 'org-main' }, h('strong', { class: 'assoc-name' }, org.name), standingChip(st, org)),
+      h('div', { class: 'org-main' }, h('strong', { class: 'assoc-name' }, orgLabel(org, 40)), standingChip(st, org)),
       s === 'applied' && joinSettings(org).membershipRequired && h('div', { class: 'org-actions' }, cancelButton(ctx, org)));
   };
   return h('ul', { class: 'plain org-list' }, mine.map(mineRow));
@@ -64,7 +65,7 @@ export async function viewAssociations(ctx) {
   const { store, S } = ctx;
   const [orgs, standings] = await Promise.all([store.listJoinableOrgs(), store.listStandings(S.user.email)]);
   const toJoin = orgs.filter(o => !standings.some(x => x.orgId === o.id) && joinSettings(o).open).sort(byName);
-  const joinRow = o => h('li', { class: 'org-row' }, h('strong', { class: 'assoc-name' }, o.name), joinBtn(o));
+  const joinRow = o => h('li', { class: 'org-row' }, h('strong', { class: 'assoc-name' }, orgLabel(o, 40)), joinBtn(o));
   return h('div', { class: 'narrow-page join-page su-redesign' },
     ...titleBar({ title: 'Join an Association', center: true }),
     h('section', { class: 'card' },
@@ -114,6 +115,7 @@ export async function viewJoin(ctx, orgId) {
     await ctx.chooseOrg(orgId);                      // their first association
     ctx.go('/my');                                   // where they see it: waiting for approval, or availability to give straight away
   }) },
+  h('h2', {}, orgLabel(org, 48)),
   h('p', { class: 'muted' }, set.membershipRequired
     ? 'Send your details to the association. The association will approve your request.'
     : 'Send your details to the association. You can give your availability straight away.'),
@@ -134,7 +136,7 @@ export async function otherAssociationsCard(ctx, skipId) {
   if (!toJoin.length) return null;
   return h('section', { class: 'card other-associations' }, h('h2', {}, 'Other Associations'),
     h('ul', { class: 'plain org-list' },
-      toJoin.map(o => h('li', { class: 'org-row', 'data-org': o.id }, h('strong', { class: 'assoc-name' }, o.name), joinBtn(o)))));
+      toJoin.map(o => h('li', { class: 'org-row', 'data-org': o.id }, h('strong', { class: 'assoc-name' }, orgLabel(o, 40)), joinBtn(o)))));
 }
 
 // The wait itself, shown in place of the availability form on a pending request.
@@ -142,7 +144,7 @@ export function pendingCard(ctx, u) {
   const { store } = ctx;
   const org = store.org;
   return h('section', { class: 'card pending-card' },
-    h('div', { class: 'avail-head' }, h('h2', {}, org.name)),
+    h('div', { class: 'avail-head' }, h('h2', {}, orgLabel(org, 40))),
     h('p', {}, ctx.S.isAdmin && h('span', { class: 'chip ' + JOIN_STATUS_CHIP.officer }, JOIN_STATUS_LABEL.officer), ' ', h('span', { class: 'chip warn' }, 'Waiting for Approval')),
     h('p', {}, 'Your request to join was sent', u && u.createdAt ? ` on ${fmtWhen(u.createdAt)}` : '', '. The association has to approve it before you can give your availability. We will show your availability here as soon as they do.'),
     ctx.S.isAdmin && h('p', { class: 'muted small' }, 'You are an admin here, so you can approve yourself on the Members page.'),

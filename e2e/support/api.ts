@@ -19,3 +19,17 @@ export async function api<T = any>(page: Page, method: string, path: string, bod
     return { status: r.status, body: text ? JSON.parse(text) : null };
   }, [method, path, body] as const) as Promise<ApiResult<T>>;
 }
+
+/** Ask file storage directly, with the signed-in user's own session (association logos). Gives the answer's status. */
+export async function storage(page: Page, method: 'POST' | 'DELETE', path: string, picture = false): Promise<number> {
+  if (page.url() === 'about:blank') await page.goto('/');
+  return page.evaluate(async ([method, path, picture]) => {
+    const { CONFIG } = await import('/js/config.js' as string);
+    const token = JSON.parse(localStorage[Object.keys(localStorage).find(k => /auth-token/.test(k))!]).access_token;
+    const r = await fetch(`${CONFIG.supabase.url}/storage/v1/object/association-logos/${path}`, {
+      method, headers: { apikey: CONFIG.supabase.anonKey, Authorization: `Bearer ${token}`, ...(picture ? { 'Content-Type': 'image/png' } : {}) },
+      body: picture ? new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], { type: 'image/png' }) : undefined,
+    });
+    return r.status;
+  }, [method, path, picture] as const);
+}

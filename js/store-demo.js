@@ -6,6 +6,7 @@
 //   db.orgs[orgId] = { org, admins, umpires, rounds, games, availability, settings, season }
 //   db.users[email] = [orgId, ...]      which associations a person has opened
 
+import { blobToDataUrl } from './org-logo.js';
 import { DEMO_ORG } from './config.js';
 import { newPid } from './logic.js';
 import { phase } from './meetings.js';
@@ -126,6 +127,8 @@ export function createDemoStore() {
       return clone(db.orgs[org.id].org);
     },
     async saveOrg(patch) { Object.assign(o().org, clone(patch)); save(); },
+    async uploadLogo(blob) { return blobToDataUrl(blob); },         // no file storage in the demo: the picture itself is kept
+    async removeLogo() {},
     async listAdmins() { return [...o().admins]; },
     async listOfficers() { return o().admins.map(email => ({ email, perms: (o().perms || {})[email] || null })); },
     async getMyPerms(email) { return (o().perms || {})[email] || null; },
