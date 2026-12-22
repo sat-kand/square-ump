@@ -231,3 +231,13 @@ test('membership years: a year\'s list and one person\'s years come back as memb
   await s.membershipYearCounts();
   assert.deepEqual(c.calls.find(x => x.rpc === 'membership_year_counts').args, { aid: 'pdca' });
 });
+
+test('joining again after dropping off the list asks on the same record, and it is not listed until then', async () => {
+  const row = { association_id: 'pdca', email: 'a@x.test', pid: 'p1', active: false, approved: false, non_member: true, renewed_year: 2020 };
+  const { c, s } = await mk({ associations: [{ id: 'pdca', name: 'P', plan: 'trial', config: {} }], memberships: [row] });
+  assert.deepEqual(await s.listStandings('a@x.test'), []);
+  assert.equal(await s.joinOrg('pdca', { email: 'a@x.test', firstName: 'Ann' }), 'p1');
+  const up = c.calls.find(x => x.table === 'memberships' && x.op === 'update');
+  assert.equal(up.payload.non_member, false);
+  assert.ok(!c.calls.some(x => x.table === 'memberships' && x.op === 'insert'));
+});

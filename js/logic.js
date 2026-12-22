@@ -285,6 +285,9 @@ export function standingOf(org, u) {
 const notRenewed = (org, u) => !!u.renewedYear && u.renewedYear < membershipYear(org);
 export const renewalPending = (org, u) => standingOf(org, u).key === 'pending';
 export const suspendedBefore = (org, u) => membershipOf(u) === 'suspended' && notRenewed(org, u);
+// Did not renew for a whole year: the database takes them off the list (drop_lapsed_members, migration 0028). Their games and
+// past years are kept, and they can ask to join again.
+export const hasLapsed = u => !!u && membershipOf(u) === 'nonmember' && !!u.renewedYear;
 // Joined for the first time in the year in progress (joinedYear is set when they are approved or added by hand, not by a bulk upload).
 export const isNewMember = (org, u) => membershipOf(u) === 'member' && !!u.joinedYear && u.joinedYear === membershipYear(org);
 // Every standing there is, in order: the types, then the rest.

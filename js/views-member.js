@@ -164,7 +164,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       return y.membership ? h('span', { class: 'chip type' }, t ? t.name : y.typeName) : h('span', { class: 'chip ok' }, set.default); };
     const row = (year, what) => h('div', { class: 'kv' }, h('strong', {}, yearName(year, store.org)), h('span', {}, what));
     setChildren(historyBox, h('h2', {}, 'Membership History'),
-      !suspendedBefore(store.org, u) && row(now, chip()), years.filter(y => y.year < now).map(y => row(y.year, typeOf(y))));
+      ['member', 'suspended'].includes(membershipOf(u)) && !suspendedBefore(store.org, u) && row(now, chip()), years.filter(y => y.year < now).map(y => row(y.year, typeOf(y))));
   }
   // A member's type: picked from the association's list (Settings › Membership Form), or just shown when there is nothing to pick.
   const typePicker = () => {
@@ -224,7 +224,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
         : [statusBox,
            h('p', { class: 'muted small' }, manage ? 'Members keep their own details up to date. You set their membership type.' : 'Members keep their own details up to date.')]),
 
-    ['member', 'suspended'].includes(membershipOf(u)) && historyBox,
+    (['member', 'suspended'].includes(membershipOf(u)) || years.length > 0) && historyBox,
 
     h('section', { class: 'card' }, h('h2', {}, 'Availability'),
       !season ? h('p', { class: 'muted' }, 'No season set up yet.')

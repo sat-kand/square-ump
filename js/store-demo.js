@@ -8,7 +8,7 @@
 
 import { blobToDataUrl } from './org-logo.js';
 import { DEMO_ORG } from './config.js';
-import { newPid } from './logic.js';
+import { newPid, hasLapsed } from './logic.js';
 import { phase } from './meetings.js';
 import { nowIn, orgZone } from './reports.js';
 
@@ -81,7 +81,8 @@ export function createDemoStore() {
       const out = [];
       for (const [id, x] of Object.entries(db.orgs)) {
         const u = x.umpires[email], officer = x.admins.includes(email);
-        if (u || officer) out.push({ orgId: id, u: u ? clone(u) : null, officer });
+        const here = u && !hasLapsed(u);
+        if (here || officer) out.push({ orgId: id, u: here ? clone(u) : null, officer });
       }
       return out;
     },
@@ -105,7 +106,7 @@ export function createDemoStore() {
       // The person's own details go on every association's copy that already has them; the new membership waits for approval.
       const person = Object.fromEntries(['firstName', 'lastName', 'name', 'dob', 'address', 'phone', 'accreditation', 'accreditationProvider'].filter(k => k in details).map(k => [k, details[k]]));
       const answers = details.answers && Object.keys(details.answers).length ? { answers: clone(details.answers) } : {};
-      x.umpires[email] = had ? { ...had, ...clone(person), ...answers } : { ...clone(person), ...answers, email, pid: newPid(), active: false, createdAt: new Date().toISOString() };
+      x.umpires[email] = had ? { ...had, ...clone(person), ...answers, ...(hasLapsed(had) ? { nonMember: false, createdAt: new Date().toISOString() } : {}) } : { ...clone(person), ...answers, email, pid: newPid(), active: false, createdAt: new Date().toISOString() };
       for (const y of Object.values(db.orgs)) if (y.umpires[email]) y.umpires[email] = { ...y.umpires[email], ...clone(person) };
       index(email, orgId); save();
       return x.umpires[email].pid;
@@ -115,6 +116,7 @@ export function createDemoStore() {
       const x = db.orgs[orgId];
       const u = x && x.umpires[email];
       if (!u || u.active || u.approved || u.rejected) return;            // only a request still waiting can be taken back
+      if (u.renewedYear) { u.nonMember = true; save(); return; }         // a member before: back to how they were
       delete x.umpires[email];
       if (!x.admins.includes(email)) db.users[email] = (db.users[email] || []).filter(id => id !== orgId);
       save();

@@ -12,7 +12,7 @@ import {
   orgToRow, rowToOrg, personRow, membershipRow, rowToUmpire, roundToRow, rowToRound,
   gameToItem, itemToGame, withdrawalToRow, rowToWithdrawal, rowToMembershipLine, rowToStanding, rowToYear,
 } from './supabase-map.js';
-import { newPid } from './logic.js';
+import { newPid, hasLapsed } from './logic.js';
 
 const PAGE = 1000;
 // A match report row (migration 0011) as the app reads it.
@@ -308,7 +308,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     // A person's own details (name, mobile, date of birth, address, accreditation), kept whether or not they are in an association.
     async saveProfile(details) { await ok(sb.from('people').upsert(personRow({ ...details, email: (details.email || me).toLowerCase() }))); },
-    // Where this person stands in every association they have asked to join or officiate for.
+    // Where this person stands in every association they have asked to join or officiate for (not one whose list they have
+    // dropped off: they can join it again).
     async listStandings(email) {
       const d = live(email);
       const [m, o] = d ? [d.memberships, d.officers] : await Promise.all([
@@ -316,7 +317,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
         ok(sb.from('officers').select('association_id').eq('email', email)),
       ]);
       const officer = new Set(o.map(r => r.association_id));
-      const out = m.map(r => ({ ...rowToStanding(r), officer: officer.has(r.association_id) }));
+      const out = m.map(r => ({ ...rowToStanding(r), officer: officer.has(r.association_id) })).filter(x => !hasLapsed(x.u));
       for (const id of officer) if (!out.some(x => x.orgId === id)) out.push({ orgId: id, u: null, officer: true });
       return out;
     },
@@ -324,12 +325,14 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     // Not tied to the association in use: a person can join one they have not opened. Safe to repeat.
     async joinOrg(orgId, details) {
       const email = (details.email || me).toLowerCase();
-      const had = await one(sb.from('memberships').select('pid').eq('association_id', orgId).eq('email', email));
+      const had = await one(sb.from('memberships').select('*').eq('association_id', orgId).eq('email', email));
       await ok(sb.from('people').upsert(personRow({ ...details, email })));
       // The association's own questions are answered on the membership (needs the answers column, migration 0008).
       const answers = details.answers && Object.keys(details.answers).length ? { answers: details.answers } : {};
       if (had) {
-        if (answers.answers) await ok(sb.from('memberships').update(answers).eq('association_id', orgId).eq('email', email));
+        // Back after dropping off the list: a new request on the same record, so their games stay theirs.
+        const again = hasLapsed(rowToUmpire(had)) ? { non_member: false, created_at: new Date().toISOString() } : {};
+        if (answers.answers || again.created_at) await ok(sb.from('memberships').update({ ...answers, ...again }).eq('association_id', orgId).eq('email', email));
         return had.pid;
       }
       const pid = newPid();
@@ -338,7 +341,12 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       return pid;
     },
     // Take back a request that is still waiting (the database refuses once an officer has decided).
-    async cancelJoin(orgId, email) { await ok(sb.from('memberships').delete().eq('association_id', orgId).eq('email', email)); },
+    // Someone who was a member before goes back to how they were instead.
+    async cancelJoin(orgId, email) {
+      const back = await ok(sb.from('memberships').update({ non_member: true }).eq('association_id', orgId).eq('email', email).not('renewed_year', 'is', null).select('pid'));
+      if (back && back.length) return;
+      await ok(sb.from('memberships').delete().eq('association_id', orgId).eq('email', email));
+    },
     // The people in this association who might be waiting for approval (not active); the app picks out who is.
     async listJoinRequests() { return (await all(() => sb.from('memberships').select('*, people(*)').eq('association_id', A()).eq('active', false).order('created_at'))).map(rowToUmpire); },
     async rememberOrg() {},                                    // membership and officer rows are the list; nothing to remember

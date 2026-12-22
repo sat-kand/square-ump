@@ -83,17 +83,20 @@ end $$;
 drop trigger if exists trg_keep_membership_year on memberships;
 create trigger trg_keep_membership_year after insert or update or delete on memberships for each row execute function keep_membership_year();
 
--- Members cannot renew themselves by changing their own row: only an admin (and, later, a payment) does.
+-- Members cannot renew themselves by changing their own row: only an admin (and, later, a payment) does. Someone who dropped
+-- off the list may ask to join again, and take that back. The nightly job (nobody signed in) may do what an admin may.
 create or replace function guard_membership() returns trigger language plpgsql as $$
 begin
   new.updated_at := now();
+  if current_user not in ('authenticated', 'anon') and coalesce(jwt_email(), '') = '' then return new; end if;
   if is_officer(old.association_id) then
     if new.pid <> old.pid or new.email <> old.email then raise exception 'pid and email are fixed'; end if;
     return new;
   end if;
   if new.active <> old.active or new.pid <> old.pid or new.email <> old.email
      or new.approved is distinct from old.approved or new.deactivated is distinct from old.deactivated
-     or new.non_member is distinct from old.non_member or new.rejected is distinct from old.rejected
+     or (new.non_member is distinct from old.non_member and (coalesce(old.approved, false) or old.renewed_year is null))
+     or new.rejected is distinct from old.rejected
      or new.suspended is distinct from old.suspended or new.membership is distinct from old.membership
      or ((new.renewed_year is distinct from old.renewed_year or new.joined_year is distinct from old.joined_year) and current_user in ('authenticated', 'anon')) then
     raise exception 'Members may change only their own member-since date and umpiring wish';
@@ -122,9 +125,16 @@ create or replace function renew_automatic_members() returns void language sql s
   where a.id = m.association_id and on_members_list(m) and not coalesce(m.suspended, false) and m.renewed_year < membership_year_of(a.config)
     and a.config #> '{membership,types}' @> jsonb_build_array(jsonb_build_object('key', m.membership, 'auto', true));
 $$;
-revoke all on function renew_automatic_members() from public, anon, authenticated;
+-- A whole year without renewing (renewed for 2026/27, pending all of 2027/28): off the list when 2028/29 starts. Their row stays,
+-- so their games and past years are kept, and asking to join again brings them back. Someone suspended is already off it, and stays suspended.
+create or replace function drop_lapsed_members() returns void language sql security definer set search_path = public as $$
+  update memberships m set approved = false, active = false, deactivated = false, non_member = true
+  from associations a
+  where a.id = m.association_id and on_members_list(m) and not coalesce(m.suspended, false) and m.renewed_year < membership_year_of(a.config) - 1;
+$$;
+revoke all on function renew_automatic_members(), drop_lapsed_members() from public, anon, authenticated;
 create extension if not exists pg_cron;
-select cron.schedule('renew-automatic-members', '7 14 * * *', $$select public.renew_automatic_members()$$);
+select cron.schedule('renew-automatic-members', '7 14 * * *', $$select public.renew_automatic_members(); select public.drop_lapsed_members()$$);
 
 -- How many members each year has, for the year button (one small read, only when it is opened).
 create or replace function membership_year_counts(aid text) returns table (year integer, members bigint) language sql stable set search_path = public as $$

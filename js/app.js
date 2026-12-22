@@ -17,7 +17,7 @@ import { viewStats, warmStats } from './views-stats.js';
 import { viewFeedback, openFeedback } from './views-feedback.js';
 import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
-import { membershipOf } from './logic.js';
+import { membershipOf, hasLapsed } from './logic.js';
 import { newDatesAcross, totalOf, unviewed, markViewed } from './notify.js';
 import { viewReports, viewReportPreview, viewUmpireReport, warmReports } from './views-reports.js';
 import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview, viewSeasonAvailability, viewReport, viewUmpires } from './views-admin.js';
@@ -51,10 +51,11 @@ async function loadUser(user) {
     // Someone is only ever "in" an association they have asked to join (or are an officer of): a link or a
     // remembered choice for any other one means nothing until they have joined it.
     // The two reads that need only the email go out together, not one after the other.
-    const standingsP = (S.store.listStandings ? S.store.listStandings(user.email) : Promise.resolve([])).catch(() => []);
+    const standingsP = (S.store.listStandings ? S.store.listStandings(user.email) : Promise.resolve(null)).catch(() => null);
     S.myOrgs = await S.store.listMyOrgs(user.email);             // every association they are an officer or member of (or waiting to join): the switcher
+    const found = await standingsP, standings = found || [];
+    if (found) S.myOrgs = S.myOrgs.filter(o => found.some(st => st.orgId === o.id));       // not one whose list they have dropped off
     const mine = S.myOrgs.map(o => o.id);
-    const standings = await standingsP;
     S.officerIn = standings.filter(st => st.officer).map(st => st.orgId);
     let id = pickedOrg();
     // Nobody has to pick one: My page shows them all. Open one they officiate first (by name), else the first by name, until they choose another.
@@ -76,7 +77,7 @@ async function loadUser(user) {
     S.store.isAdmin(user.email).catch(e => { console.warn('admin check failed', e); return false; }),
     S.store.getUmpire(user.email).catch(e => { console.warn('umpire load failed', e); return null; }),
     S.store.getMyPerms ? S.store.getMyPerms(user.email).catch(e => { console.warn('permissions', e); return null; }) : null]);
-  S.isAdmin = !!isAdmin; S.umpire = umpire;
+  S.isAdmin = !!isAdmin; S.umpire = hasLapsed(umpire) ? null : umpire;
   S.perms = S.isAdmin ? perms || null : null;           // what this admin may do: null is a Full Admin
   if (S.isAdmin) await refreshPending(true);
 }
