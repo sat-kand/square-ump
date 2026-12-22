@@ -5,7 +5,7 @@ import { Given, When, Then, And } from '../../support/bdd';
 import { TEST_ORG, UMP3, EXTRA_UMPIRES } from '../../support/test-data';
 
 // As an admin I see who still has to renew this year, and mark someone as renewed who paid outside Square Ump.
-test('Scenario: a member who has not renewed shows as Renewal Pending until the officer marks them as renewed', async ({ testOfficerPage: page }) => {
+test('Scenario: a member who has not renewed shows as Renewal pending until the officer marks them as renewed', async ({ testOfficerPage: page }) => {
   test.setTimeout(120_000);
   const members = new MembersPage(page);
   const mine = `memberships?association_id=eq.${TEST_ORG.id}&email=eq.${EXTRA_UMPIRES[1].email}`;
@@ -21,11 +21,11 @@ test('Scenario: a member who has not renewed shows as Renewal Pending until the 
   try {
     await Then('the Members list says so, and the filter lists only the people waiting', async () => {
       await members.open();
-      await expect(members.row(UMP3.name).locator('.chip')).toHaveText('Renewal Pending');
+      await expect(members.row(UMP3.name).locator('.chip')).toHaveText('Renewal pending');
       await page.getByRole('button', { name: /^Filter/ }).click();
-      await page.locator('.rep-pill', { hasText: 'Renewal Pending' }).click();
+      await page.locator('.rep-pill', { hasText: 'Renewal pending' }).click();
       await page.getByRole('button', { name: 'Done' }).click();
-      await expect(members.memberRows.filter({ hasNotText: 'Renewal Pending' })).toHaveCount(0);
+      await expect(members.memberRows.filter({ hasNotText: 'Renewal pending' })).toHaveCount(0);
       await expect(members.row(UMP3.name)).toBeVisible();
       await page.getByRole('button', { name: /^Filter/ }).click();
       await page.getByRole('button', { name: 'Clear all' }).click();

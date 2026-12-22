@@ -23,8 +23,8 @@ export class AvailabilitiesPage extends AppShell {
     const titles = await this.page.locator('table.board tbody tr button.avbtn').evaluateAll(els => els.map(e => (e as HTMLElement).title));
     const out: Record<string, Answer | 'none'> = {};
     for (const t of titles) {
-      const d = dateIn(t), m = /: (Available|Not Available|No Answer)\b/.exec(t);
-      if (d && m) out[d] = m[1] === 'Available' ? 'yes' : m[1] === 'Not Available' ? 'no' : 'none';
+      const d = dateIn(t), m = /: (Available|Not available|No answer)\b/.exec(t);
+      if (d && m) out[d] = m[1] === 'Available' ? 'yes' : m[1] === 'Not available' ? 'no' : 'none';
     }
     return out;
   }

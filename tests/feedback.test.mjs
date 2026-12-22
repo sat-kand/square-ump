@@ -14,5 +14,5 @@ test('feedback: the page is named, and a check-in link never gives away its code
   assert.equal(pageDetail('/round/senior-2027-01-09/availability'), 'Round availability (/round/senior-2027-01-09/availability)');
   assert.equal(pageDetail('/checkin/riverside/m1/secret-code'), 'Meeting check-in');
   assert.equal(pageName('/report/riverside/r1/g1'), 'Match report');
-  assert.equal(pageName('/reports'), 'Match Reports');
+  assert.equal(pageName('/reports'), 'Match reports');
 });

@@ -26,7 +26,7 @@ export function memberTypesCard(ctx) {
     const sel = h('select', { 'aria-label': 'Membership year starts in' }, MONTHS.map((m, i) => h('option', { value: i + 1, selected: i + 1 === set.yearStart }, m)));
     sel.onchange = () => save({ ...set, yearStart: Number(sel.value) }, 'Saved');
     setChildren(yearRoot,
-      h('h2', {}, 'Membership Year'),
+      h('h2', {}, 'Membership year'),
       h('div', { class: 'year-start' }, h('span', {}, 'Starts on 1'), sel, h('span', { class: 'muted small' }, `${yearName(now, org)} runs from ${yearRange(now, org)}`)));
   }
   function draw() {
@@ -37,7 +37,7 @@ export function memberTypesCard(ctx) {
       return b;
     };
     setChildren(root,
-      h('h2', {}, 'Membership Types'),
+      h('h2', {}, 'Membership types'),
       h('p', { class: 'muted small' }, `For your records only, not asked on the form. New members start as ${set.default}; change it on their profile.`),
       h('div', { class: 'type-tags' }, tag({ key: '', name: set.default }, true), set.types.map(t => tag(t, false)),
         h('button', { type: 'button', class: 'type-tag add', onclick: () => edit(null) }, '+ Add type')));

@@ -1,7 +1,7 @@
 import { type Locator } from '@playwright/test';
 import { AppShell } from './AppShell';
 
-/** The match report form an umpire fills in (opened from a card on My Appointments or from Statistics). */
+/** The match report form an umpire fills in (opened from a card on My appointments or from Statistics). */
 export class ReportFormPage extends AppShell {
   readonly boxes = this.page.locator('.rep-qbox');
   readonly send = this.page.locator('.rep-send button').first();
@@ -19,7 +19,7 @@ export class ReportFormPage extends AppShell {
 
   /** Fill every time field: a start and an end for each day. */
   async fillTimes(): Promise<void> {
-    const times = this.box('Start and End Time').locator('input[type=time]');
+    const times = this.box('Start and end time').locator('input[type=time]');
     for (let i = 0; i < await times.count(); i++) await times.nth(i).fill(i % 2 === 0 ? '13:00' : '18:30');
   }
 

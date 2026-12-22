@@ -8,7 +8,7 @@ setup('demo with sample data', async ({ browser, baseURL }) => {
   const page = await context.newPage();
   await page.clock.setFixedTime(TODAY);
   await page.goto('/signin');
-  await page.getByLabel('Email Address').fill('admin@demo.test');
+  await page.getByLabel('Email address').fill('admin@demo.test');
   await page.getByRole('button', { name: /^Sign in/ }).click();
   await page.waitForURL(url => !url.pathname.startsWith('/signin'));
   await page.getByRole('button', { name: 'Load sample data' }).click();

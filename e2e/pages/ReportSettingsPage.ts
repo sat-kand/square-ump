@@ -1,7 +1,7 @@
 import { type Locator } from '@playwright/test';
 import { AppShell } from './AppShell';
 
-/** Settings > Match Reports: the switch, the questions (and the bank of more), the due date, and the previews of the form. */
+/** Settings > Match reports: the switch, the questions (and the bank of more), the due date, and the previews of the form. */
 export class ReportSettingsPage extends AppShell {
   readonly switch = this.page.locator('.rep-switch input');
   readonly questions = this.page.locator('.rep-qs:not(.bank) .rep-q');

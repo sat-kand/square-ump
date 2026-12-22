@@ -27,7 +27,7 @@ const venue = g => g.ground || 'Ground TBC';
 const roundOf = (g, r) => (g && g.roundName) || (r && r.title) || '';
 const statusOf = (rep, g, form, today, reopen = '') => !rep ? (isClosed(g, form, today, reopen) ? 'overdue' : 'due') : needsAttention(rep) ? 'attention' : 'sent';
 const STATUS = {
-  sent: ['ok', '✓ Submitted'], attention: ['warn', '⚑ Needs Attention'], due: ['muted-chip', 'Not Submitted'], overdue: ['no', 'Overdue'],
+  sent: ['ok', '✓ Submitted'], attention: ['warn', '⚑ Needs attention'], due: ['muted-chip', 'Not submitted'], overdue: ['no', 'Overdue'],
 };
 const chip = s => h('span', { class: `chip rep-st ${STATUS[s][0]}` }, STATUS[s][1]);
 
@@ -59,7 +59,7 @@ export async function viewReports(ctx) {
   const off = !form.enabled;                              // off: no new reports are asked for, but the ones sent stay here
   // The photo banner is the page's header. Report Settings opens the questions in Settings (Full Admins, and admins who may handle reports); when reports are off the note below has its own button.
   const mayEdit = !off && can(S, 'reports');
-  const offNote = off && h('section', { class: 'card rep-off-note' }, h('div', {}, h('strong', {}, 'Match Reports Are Off'),
+  const offNote = off && h('section', { class: 'card rep-off-note' }, h('div', {}, h('strong', {}, 'Match reports are off'),
     h('p', { class: 'muted small' }, 'Umpires are not being asked for new reports. The reports already sent are below.')),
     h('a', { class: 'btn su-btn su-btn-outline', href: '/settings/match-reports' }, 'Open settings'));
 
@@ -73,7 +73,7 @@ export async function viewReports(ctx) {
     weeks = weeks.filter(w => has.has(w));
   }
   if (!weeks.length) {
-    return h('div', { class: 'reports-page su-redesign' }, pageBanner({ title: 'Match Reports', photo: 'match-reports', focus: REP_FOCUS }), offNote, emptyState(off ? 'No Reports Yet' : 'No Finished Games Yet',
+    return h('div', { class: 'reports-page su-redesign' }, pageBanner({ title: 'Match reports', photo: 'match-reports', focus: REP_FOCUS }), offNote, emptyState(off ? 'No reports yet' : 'No finished games yet',
       off ? 'Reports that umpires sent will show here, a week at a time.' : 'Reports show here, a week at a time, once a published round has been played.'));
   }
   if (!weeks.includes(ui.week)) ui.week = weeks[0];
@@ -82,7 +82,7 @@ export async function viewReports(ctx) {
   // The page's controls sit along the banner's foot (as Allocate's tabs do). The week picker joins them on wide screens
   // and sits under the banner on narrower ones: there is one picker, moved as the window changes size.
   const tools = h('div', { class: 'rep-bar' });
-  const banner = pageBanner({ title: 'Match Reports', photo: 'match-reports', focus: REP_FOCUS, tabs: tools });
+  const banner = pageBanner({ title: 'Match reports', photo: 'match-reports', focus: REP_FOCUS, tabs: tools });
   const weekSlot = h('div', { class: 'rep-week-slot' }), weekRow = h('div', { class: 'rep-week-row' });
   let weekNav = null;
   const placeWeek = () => { if (!weekNav) return; const [to, from] = WEEK_IN_BANNER.matches ? [weekSlot, weekRow] : [weekRow, weekSlot]; setChildren(from); setChildren(to, weekNav); };
@@ -113,7 +113,7 @@ export async function viewReports(ctx) {
       || gameTitle(a.g).localeCompare(gameTitle(b.g)) || compareMembers(a.u || { name: a.name }, b.u || { name: b.name }));
     const comps = [...new Set(week.map(x => x.comp))].sort((a, b) => COMPS.findIndex(c => c.key === a) - COMPS.findIndex(c => c.key === b));
     // Statuses do not overlap (a report needing attention is not also "Submitted"), so ticking several simply adds them together.
-    const statusList = [['sent', 'Submitted'], ['attention', 'Needs Attention'], ['due', 'Not Submitted'], ['overdue', 'Overdue']].filter(([k]) => !(off && (k === 'due' || k === 'overdue')));
+    const statusList = [['sent', 'Submitted'], ['attention', 'Needs attention'], ['due', 'Not submitted'], ['overdue', 'Overdue']].filter(([k]) => !(off && (k === 'due' || k === 'overdue')));
     ui.comps = ui.comps.filter(c => comps.includes(c));
     ui.statuses = ui.statuses.filter(k => statusList.some(([s]) => s === k));
     const rnds = [...new Set(week.map(x => x.rnd).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -126,7 +126,7 @@ export async function viewReports(ctx) {
     const redraw = () => { keepUi(); root.classList.add('busy'); return draw().catch(e => toast(e.message || String(e), 'err')).finally(() => root.classList.remove('busy')); };
 
     const i = weeks.indexOf(ui.week);
-    const hint = h('span', { class: 'muted small rep-week-hint' }, i === 0 ? 'Latest Week' : 'Week');
+    const hint = h('span', { class: 'muted small rep-week-hint' }, i === 0 ? 'Latest week' : 'Week');
     const arrow = (label, glyph, to, none) => {
       const b = h('button', { type: 'button', class: 'btn su-btn su-btn-outline rep-arrow' + (to == null ? ' is-off' : ''), 'aria-label': label, 'aria-disabled': to == null ? 'true' : null, title: to == null ? null : label,
         onclick: () => {
@@ -142,7 +142,7 @@ export async function viewReports(ctx) {
     const detailed = ui.mode === 'detail';
     const toggle = h('label', { class: 'rep-dv' },
       h('input', { type: 'checkbox', role: 'switch', checked: detailed, onchange: e => { ui.mode = e.target.checked ? 'detail' : 'summary'; redraw(); } }),
-      h('span', { class: 'rep-dv-track', 'aria-hidden': 'true' }), 'Detailed View');
+      h('span', { class: 'rep-dv-track', 'aria-hidden': 'true' }), 'Detailed view');
     const nActive = ui.comps.length + ui.rounds.length + ui.statuses.length;
     const toggleIn = (list, k) => { const at = list.indexOf(k); if (at >= 0) list.splice(at, 1); else list.push(k); };
     const openFilter = () => filterPopup({
@@ -157,12 +157,12 @@ export async function viewReports(ctx) {
     const mailHref = `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Square Ump (My Appointments).\n\nThanks')}`;
     const mayMail = isFullAdmin(ctx.S) && missingEmails.length > 0, mailLabel = `Email ${missingEmails.length} not submitted`;
     const mailBtn = mayMail && h('a', { class: 'btn su-btn su-btn-outline rep-wide-only', href: mailHref }, mailLabel);
-    const settingsBtn = mayEdit && h('a', { class: 'btn su-btn su-btn-outline rep-wide-only', href: '/settings/match-reports' }, 'Report Settings');
+    const settingsBtn = mayEdit && h('a', { class: 'btn su-btn su-btn-outline rep-wide-only', href: '/settings/match-reports' }, 'Report settings');
     // Phones: Email and Report Settings fold into one More button.
     const moreBtn = (mayMail || mayEdit) && h('button', { type: 'button', class: 'btn su-btn su-btn-outline tools-more rep-narrow-only', 'aria-label': 'More actions', onclick: () => {
       const p = popup('tools-menu', 'More', h('div', { class: 'menu-list' },
         mayMail && h('a', { class: 'menu-item', href: mailHref, onclick: () => p.close() }, mailLabel),
-        mayEdit && h('a', { class: 'menu-item', href: '/settings/match-reports', onclick: () => p.close() }, 'Report Settings')));
+        mayEdit && h('a', { class: 'menu-item', href: '/settings/match-reports', onclick: () => p.close() }, 'Report settings')));
     } }, '\u22ef');
     const cols = detailColumns(form, reports);
 
@@ -245,7 +245,7 @@ function showReport(ctx, x, form, today) {
   fill();
 }
 
-const APPT_COLS = ['Umpire', 'Report', 'Competition', 'Round', 'Grade', 'Game', 'Date', 'Venue', 'Player Umpire', 'Partner'];
+const APPT_COLS = ['Umpire', 'Report', 'Competition', 'Round', 'Grade', 'Game', 'Date', 'Venue', 'Player umpire', 'Partner'];
 function detailTable(rows, cols, open) {
   return h('div', { class: 'rep-scroll' }, h('table', { class: 'rep-table' },
     h('thead', {}, h('tr', {}, APPT_COLS.map((c, i) => h('th', { class: i === 0 ? 'stick' : '' }, c)), cols.map(q => h('th', { class: 'ans' }, q.label)))),
@@ -264,11 +264,11 @@ function detailTable(rows, cols, open) {
       }))))));
 }
 // ======================= the questions (admin) =======================
-const qSub = q => [typeLabel(q.type) === q.label ? '' : typeLabel(q.type), q.perDay && 'Each Day', q.perTeam && 'Each Team', q.required && 'Required', q.type === 'choice' && `${(q.options || []).length} choices`, q.type === 'choice' && Object.keys(q.optionFormats || {}).length > 0 && 'Some Depend on the Game', q.type === 'yesno' && q.detail && 'Asks for Details on Yes', conditionOf(q) && 'Depends on an Answer', q.noPlay && !['attended', 'playStatus'].includes(q.bank) && 'Asked When Abandoned']
+const qSub = q => [typeLabel(q.type) === q.label ? '' : typeLabel(q.type), q.perDay && 'Each Day', q.perTeam && 'Each team', q.required && 'Required', q.type === 'choice' && `${(q.options || []).length} choices`, q.type === 'choice' && Object.keys(q.optionFormats || {}).length > 0 && 'Some depend on the game', q.type === 'yesno' && q.detail && 'Asks for details on yes', conditionOf(q) && 'Depends on an answer', q.noPlay && !['attended', 'playStatus'].includes(q.bank) && 'Asked when abandoned']
   .filter(Boolean).join(' · ');
 // The questions on a form, numbered, each with up, down, Edit and Remove. Shared with the membership form (views-join-form.js).
 // sub: the line under a question; own: whether the association wrote it.
-const questionText = (q, { sub, own }) => h('div', { class: 'rep-q-text' }, h('strong', {}, q.label), h('span', { class: 'muted small' }, sub(q)), own && own(q) ? h('span', { class: 'chip new' }, 'Your Own') : null);
+const questionText = (q, { sub, own }) => h('div', { class: 'rep-q-text' }, h('strong', {}, q.label), h('span', { class: 'muted small' }, sub(q)), own && own(q) ? h('span', { class: 'chip new' }, 'Your own') : null);
 export const formQuestions = (qs, o) => h('ol', { class: 'plain rep-qs' }, qs.map((q, i) => h('li', { class: 'rep-q' },
   h('span', { class: 'rep-q-n' }, String(i + 1)),
   questionText(q, o),
@@ -306,9 +306,9 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
     const due = h('select', { 'aria-label': 'Reports due', onchange: e => save({ ...form, dueDays: e.target.value === 'none' ? null : Number(e.target.value) }) },
       [0, 1, 2, 3, 5, 7, null].map(n => h('option', { value: n == null ? 'none' : String(n), selected: n === form.dueDays }, dueText({ dueDays: n }))));
     setChildren(root,
-      !embedded && pageHead({ back: { href: '/reports', label: 'Match Reports' }, title: 'Report Questions' }),
+      !embedded && pageHead({ back: { href: '/reports', label: 'Match reports' }, title: 'Report questions' }),
       h('section', { class: 'card rep-settings' },
-        h('label', { class: 'rep-switch' }, enabled, h('span', {}, h('strong', {}, 'Ask Umpires for Match Reports'), h('span', { class: 'muted small' }, 'Every umpire on a published game, once it is over'))),
+        h('label', { class: 'rep-switch' }, enabled, h('span', {}, h('strong', {}, 'Ask umpires for match reports'), h('span', { class: 'muted small' }, 'Every umpire on a published game, once it is over'))),
         h('label', { class: 'rep-due-set' }, h('span', {}, 'Due'), due),
         h('p', { class: 'muted small rep-due-help' }, 'Umpires can send or change a report until the due date, then it locks. From the Reports page you can open one report again for 24 hours.'),
         h('div', { class: 'rep-preview-btns' }, h('span', { class: 'small muted' }, 'Preview as an umpire'),
@@ -321,7 +321,7 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
           setQs(qs.filter(x => x.id !== q.id), 'Question removed');
         } }) : h('p', { class: 'muted' }, 'No questions yet. Add some from the question bank below, or write your own.')),
       h('section', { class: 'card' },
-        h('h2', {}, 'Question Bank'),
+        h('h2', {}, 'Question bank'),
         h('p', { class: 'muted small' }, 'Ready-made questions. Add one and it goes to the end of the form; you can edit it there.'),
         unused.length ? bankQuestions(unused, { sub: qSub, add: b => setQs([...qs, bankQuestion(b.id)], `Added "${b.label}"`) }) :
           h('p', { class: 'muted' }, 'Every question in the bank is on the form.'),
@@ -353,7 +353,7 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
     const perTeam = h('input', { type: 'checkbox', checked: !!q.perTeam });
     const choiceBox = h('div', { class: 'rep-choice-box' }, h('span', { class: 'rep-lab' }, 'Choices'), h('span', { class: 'muted small' }, 'Pick which games each choice is offered for: all games, two-day games only, or one-day games only.'), choiceRows, h('div', {}, addChoice));
     const detailBox = h('label', {}, 'When the answer is Yes, also ask', detail);
-    const teamBox = h('label', { class: 'rep-check' }, perTeam, h('span', {}, 'Ask for Each Team'));
+    const teamBox = h('label', { class: 'rep-check' }, perTeam, h('span', {}, 'Ask for each team'));
     // When it is asked: always, or only when an earlier question has (or has not) a given answer.
     const builtIn = ['attended', 'playStatus'].includes(q.bank);
     const at = orig ? form.questions.findIndex(x => x.id === q.id) : form.questions.length;
@@ -373,10 +373,10 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
     drawVals(condSrc ? cond.values || [] : []);
     const noPlay = h('input', { type: 'checkbox', checked: !!q.noPlay });
     const whenBox = builtIn ? h('p', { class: 'muted small rep-when' }, 'Attended and Play Status decide which other questions are asked: an umpire who was not there, or a day with no play, skips that day\'s questions. A Play Status choice such as No Play, Washed out or Abandoned, no play counts as no play.')
-      : h('div', { class: 'rep-when' }, h('span', { class: 'rep-lab' }, 'When It Is Asked'),
+      : h('div', { class: 'rep-when' }, h('span', { class: 'rep-lab' }, 'When it is asked'),
         h('span', { class: 'muted small' }, 'Not asked for a day the umpire wasn\'t there. Not asked for a day with no play unless ticked below.'),
         sources.length ? whenQ : null, whenNot, whenVals,
-        h('label', { class: 'rep-check' }, noPlay, h('span', {}, 'Still Ask When Play Was Abandoned')));
+        h('label', { class: 'rep-check' }, noPlay, h('span', {}, 'Still ask when play was abandoned')));
     const err = h('p', { class: 'form-err', role: 'alert', hidden: true });
     const sync = () => {
       choiceBox.hidden = type.value !== 'choice'; [...choiceRows.querySelectorAll('.c-text')].slice(0, 2).forEach(i => { i.required = !choiceBox.hidden; });       // two are needed, marked together with an empty question detailBox.hidden = type.value !== 'yesno'; teamBox.hidden = type.value === 'team';
@@ -407,11 +407,11 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
       } },
         h('label', {}, 'Question', label),
         h('label', {}, 'Help Text (optional)', help),
-        h('label', {}, 'Answer Type', type, fromBank && h('span', { class: 'muted small' }, 'Fixed for a question from the bank.')),
+        h('label', {}, 'Answer type', type, fromBank && h('span', { class: 'muted small' }, 'Fixed for a question from the bank.')),
         choiceBox, detailBox,
         h('div', { class: 'rep-checks' },
           h('label', { class: 'rep-check' }, req, h('span', {}, 'Required')),
-          h('label', { class: 'rep-check' }, perDay, h('span', {}, 'Ask for Each Day', h('span', { class: 'muted small' }, ' (two-day games)'))),
+          h('label', { class: 'rep-check' }, perDay, h('span', {}, 'Ask for each day', h('span', { class: 'muted small' }, ' (two-day games)'))),
           teamBox),
         whenBox,
         err,
@@ -473,7 +473,7 @@ export async function reportsDueSection(ctx, started) {
         if (!ru && closed) continue;
         cards.push(h('li', { class: 'rep-due' + (rep ? ' sent' : ''), 'data-sort': lastDayOf(l.g) },
           h('div', { class: 'row-between' }, h('span', { class: 'muted small' }, `${dates(l.g)} · ${gradeShort(l.g.grade)}${roundOf(l.g, l.r) ? ' · ' + roundOf(l.g, l.r) : ''}${x.id !== (ctx.store.org && ctx.store.org.id) ? ' · ' + x.org.name : ''}`),
-            ru ? h('span', { class: 'chip warn' }, `Open until ${fmtWhen(ru)}`) : rep ? h('span', { class: 'chip ok' }, '✓ Submitted') : h('span', { class: 'chip warn' }, dueDate(l.g, form) ? `Due ${fmtDay(dueDate(l.g, form))}` : 'Report Due')),
+            ru ? h('span', { class: 'chip warn' }, `Open until ${fmtWhen(ru)}`) : rep ? h('span', { class: 'chip ok' }, '✓ Submitted') : h('span', { class: 'chip warn' }, dueDate(l.g, form) ? `Due ${fmtDay(dueDate(l.g, form))}` : 'Report due')),
           h('strong', { class: 'rep-due-title' }, gameTitle(l.g)),
           h('span', { class: 'muted small' }, venue(l.g), l.partners.length ? ` · With ${l.partners.join(', ')}` : ''),
           h('a', { class: 'btn ' + (rep ? '' : 'primary') + ' rep-due-go', href: `/report/${encodeURIComponent(x.id)}/${encodeURIComponent(l.r.id)}/${encodeURIComponent(l.g.id)}` },
@@ -483,7 +483,7 @@ export async function reportsDueSection(ctx, started) {
   }));
   if (!cards.length) return null;
   cards.sort((a, b) => (a.classList.contains('sent') - b.classList.contains('sent')) || b.dataset.sort.localeCompare(a.dataset.sort));
-  return h('section', { class: 'rep-due-sec' }, sectionHead('Match Reports'), h('ul', { class: 'plain rep-due-list' }, cards));
+  return h('section', { class: 'rep-due-sec' }, sectionHead('Match reports'), h('ul', { class: 'plain rep-due-list' }, cards));
 }
 
 // The Matches tab of Statistics: where the match report for each game stands, with a way to fill it in, change it or read it.
@@ -500,9 +500,9 @@ export function reportBadge(states, roundId, g) {
   const { date: today, time: now } = nowIn(states.zone);
   if (!reportOpen(g, today, now)) return null;
   const rep = states.sent.get(g.id), ru = reopenUntil(states.reopens, g.id, states.pid), closed = isClosed(g, states.form, today, ru);
-  const [cls, text, act] = ru ? (rep ? ['ok', '✓ Submitted', 'Edit report'] : ['warn', 'Open for Edit', 'Submit match report'])
+  const [cls, text, act] = ru ? (rep ? ['ok', '✓ Submitted', 'Edit report'] : ['warn', 'Open for edit', 'Submit match report'])
     : rep ? ['ok', '✓ Submitted', closed ? 'View report' : 'Edit report']
-    : closed ? ['no', 'Report Closed', null] : ['warn', 'Report Due', 'Submit match report'];
+    : closed ? ['no', 'Report closed', null] : ['warn', 'Report due', 'Submit match report'];
   const href = `/report/${encodeURIComponent(states.orgId)}/${encodeURIComponent(roundId)}/${encodeURIComponent(g.id)}`;
   return h('span', { class: 'rep-badge' }, h('span', { class: `chip ${cls}` }, text), ru && !closed ? h('span', { class: 'muted small' }, ` until ${fmtWhen(ru)}`) : null,
     act && h('a', { class: 'btn small', href }, act));
@@ -512,7 +512,7 @@ export function reportBadge(states, roundId, g) {
 export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
   const { store, S } = ctx;
   const x = (await readers(ctx)).find(r => r.id === orgId);
-  const nope = msg => h('div', { class: 'narrow-page rep-fill su-redesign' }, ...titleBar({ title: 'Match Report', center: true }), h('section', { class: 'card' }, h('p', { class: 'muted' }, msg)));
+  const nope = msg => h('div', { class: 'narrow-page rep-fill su-redesign' }, ...titleBar({ title: 'Match report', center: true }), h('section', { class: 'card' }, h('p', { class: 'muted' }, msg)));
   if (!x) return nope('You are not a member of that association.');
   const form = reportForm(x.org);
   if (!form.enabled) return nope('This association is not asking for match reports.');
@@ -562,8 +562,8 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
   // After the due date the report is closed: what they sent (if they did) can be read, not changed, unless an admin opens it again.
   if (closed && !preview) {
     const aq = had && had.questions && had.questions.length ? had.questions : qs;
-    return h('div', { class: 'narrow-page rep-fill su-redesign' }, ...titleBar({ title: 'Match Report', center: true }), head, h('section', { class: 'card' },
-      h('h2', {}, had ? 'Your Report' : 'Report Closed'),
+    return h('div', { class: 'narrow-page rep-fill su-redesign' }, ...titleBar({ title: 'Match report', center: true }), head, h('section', { class: 'card' },
+      h('h2', {}, had ? 'Your report' : 'Report closed'),
       had && h('dl', { class: 'rep-answers' }, aq.filter(q => !isHidden(q, had.answers, aq, g)).map(q => {
         const ls = answerLines(q, had.answers, g);
         return [h('dt', {}, q.label), h('dd', {}, ls.length ? ls.map(t => h('div', {}, t)) : h('span', { class: 'muted' }, '—'))];
@@ -594,7 +594,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
       case 'time': {
         const t = { ...(v || {}) };
         const inp = k => h('input', { type: 'time', value: t[k] || '', 'aria-label': `${name}: ${k === 'start' ? 'start' : 'end'} time`, oninput: e => { t[k] = e.target.value; set(q, part, { ...t }); } });
-        return h('div', { class: 'rep-two' }, h('label', {}, h('span', { class: 'small muted' }, 'Start Time'), inp('start')), h('label', {}, h('span', { class: 'small muted' }, 'End Time'), inp('end')));
+        return h('div', { class: 'rep-two' }, h('label', {}, h('span', { class: 'small muted' }, 'Start time'), inp('start')), h('label', {}, h('span', { class: 'small muted' }, 'End time'), inp('end')));
       }
       case 'score': {
         const s = { ...(v || {}) };
@@ -609,7 +609,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
             h('div', { class: 'rep-three' }, inp('runs', 'Runs'), inp('wickets', 'Wickets'), inp('overs', 'Overs')),
             h('label', { class: 'rep-check small' }, dec, h('span', {}, 'Declared')));
         };
-        return two ? h('div', {}, innings(null, '1st Innings'), innings('second', '2nd Innings (if batted)')) : innings(null, '');
+        return two ? h('div', {}, innings(null, '1st innings'), innings('second', '2nd Innings (if batted)')) : innings(null, '');
       }
       case 'number': return h('input', { type: 'number', inputmode: 'numeric', min: 0, value: v ?? '', class: 'rep-num', 'aria-label': name, oninput: e => set(q, part, e.target.value) });
       case 'longtext': return h('textarea', { rows: 3, 'aria-label': name, oninput: e => set(q, part, e.target.value) }, v || '');
@@ -671,7 +671,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
     // Appointments, it steps back to it; opened from anywhere else (Statistics, a link), it is replaced by Appointments.
     if (history.state && history.state.from === '/appointments') history.back(); else ctx.go('/appointments', { replace: true });
   });
-  return h('div', { class: 'narrow-page rep-fill su-redesign' }, ...titleBar({ title: 'Match Report', center: true }), head, list, err,
+  return h('div', { class: 'narrow-page rep-fill su-redesign' }, ...titleBar({ title: 'Match report', center: true }), head, list, err,
     h('div', { class: 'savebar rep-send' }, send, clear, preview ? h('p', { class: 'muted small' }, 'Preview: nothing is saved or sent.') : null));
 }
 

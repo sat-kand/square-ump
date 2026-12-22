@@ -8,10 +8,10 @@ import { snap } from '../../support/snap';
 // Background: the test association setup has seeded three published, played rounds with games in each format, some with
 // two umpires, and four match reports from the test umpire.
 test.describe('Feature: played rounds in the test association', () => {
-  test('Scenario: Past Allocations lists the three played rounds, published and filled', async ({ testOfficerPage: page }) => {
+  test('Scenario: Past allocations lists the three played rounds, published and filled', async ({ testOfficerPage: page }) => {
     const past = new PastAllocationsPage(page);
     await Given('the officer is signed in', () => past.start());
-    await When('they open Past Allocations', () => past.open());
+    await When('they open Past allocations', () => past.open());
     const rows = await Then('it lists three rounds, each published with 5/5 slots filled', async () => {
       const rows = await past.rowTexts();
       expect(rows).toHaveLength(3);
@@ -22,13 +22,13 @@ test.describe('Feature: played rounds in the test association', () => {
       expect(rows.every(r => /Round \d+/.test(r)), 'each row names its round').toBe(true));
   });
 
-  test('Scenario: Match Reports shows the sent reports', async ({ testOfficerPage: page }) => {
+  test('Scenario: Match reports shows the sent reports', async ({ testOfficerPage: page }) => {
     const reports = new MatchReportsPage(page);
     await Given('the officer is signed in and match reports are on', () => reports.start());
-    await When('they open Match Reports', () => reports.open());
+    await When('they open Match reports', () => reports.open());
     await Then('reports are not off, and the sent ones show as Submitted', async () => {
       const text = await reports.mainText();
-      expect(text).not.toContain('Match Reports Are Off');
+      expect(text).not.toContain('Match reports are off');
       expect(text).toContain('Submitted');
     });
   });
@@ -36,12 +36,12 @@ test.describe('Feature: played rounds in the test association', () => {
   test('Scenario: the umpire\'s Statistics count their played games by grade and their match reports', async ({ testUmpirePage: page }) => {
     const stats = new StatisticsPage(page);
     await Given('the umpire is signed in', () => stats.start());
-    await When('they open My Statistics', () => stats.open());
+    await When('they open My statistics', () => stats.open());
     await Then('their games are counted by grade, and four match reports are sent', async () => {
       const text = await stats.mainText();
       expect(text, '4 games in Grade A').toMatch(/Test Grade A\s+4\b/);
       expect(text, '2 games in Grade B').toMatch(/Test Grade B\s+2\b/);
-      expect(text, '4 match reports sent').toMatch(/Match Reports Sent\s+4 of/);
+      expect(text, '4 match reports sent').toMatch(/Match reports sent\s+4 of/);
     });
     await And('the Matches and Career tabs show', async () => {
       for (const tab of ['Matches', 'Career']) {

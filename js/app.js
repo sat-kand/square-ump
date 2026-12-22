@@ -175,7 +175,7 @@ const switchable = () => (S.myOrgs || []).filter(o => (!S.org || o.id !== S.org.
 function switchItems() {
   const others = switchable();
   if (!others.length) return [];
-  return [h('hr'), h('div', { class: 'menu-head muted small' }, 'Switch Association'),
+  return [h('hr'), h('div', { class: 'menu-head muted small' }, 'Switch association'),
     ...others.map(o => h('button', { class: 'nav-link menu-switch', type: 'button', onclick: () => chooseOrg(o.id) }, orgLabel(o, 32)))];
 }
 if (CONFIG.supabase && CONFIG.supabase.url) { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = new URL(CONFIG.supabase.url).origin; l.crossOrigin = ''; document.head.append(l); }   // start the connection to the database early
@@ -326,10 +326,10 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') for (const m
 function drawerGroups() {
   const others = switchable();
   const switchGroup = others.length && (S.isAdmin || (S.officerIn || []).length)
-    ? { head: 'Switch Association', items: others.map(o => ({ label: o.name, icon: () => orgTile(o, 26), onclick: () => chooseOrg(o.id) })) } : null;
-  if (!S.isAdmin) return [{ head: S.org && S.org.name, org: S.org, top: true, items: [{ href: '/appointments', label: 'My Appointments', icon: ICONS.allocate }, { href: '/my', label: 'My Availability', icon: ICONS.availability, badge: S.newDates }, { href: '/stats', label: 'My Statistics', icon: ICONS.stats }] }, switchGroup];
+    ? { head: 'Switch association', items: others.map(o => ({ label: o.name, icon: () => orgTile(o, 26), onclick: () => chooseOrg(o.id) })) } : null;
+  if (!S.isAdmin) return [{ head: S.org && S.org.name, org: S.org, top: true, items: [{ href: '/appointments', label: 'My appointments', icon: ICONS.allocate }, { href: '/my', label: 'My availability', icon: ICONS.availability, badge: S.newDates }, { href: '/stats', label: 'My statistics', icon: ICONS.stats }] }, switchGroup];
   return [
-    { head: S.org ? S.org.name : 'My Organisation', org: S.org, top: true, items: [{ href: '/allocate', label: 'Allocate', icon: ICONS.allocate }, { href: '/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/reports', label: 'Reports', icon: ICONS.sheet }, { href: '/meetings', label: 'Meetings', icon: ICONS.meetings },
+    { head: S.org ? S.org.name : 'My organisation', org: S.org, top: true, items: [{ href: '/allocate', label: 'Allocate', icon: ICONS.allocate }, { href: '/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/reports', label: 'Reports', icon: ICONS.sheet }, { href: '/meetings', label: 'Meetings', icon: ICONS.meetings },
       { href: '/members', label: 'Members', icon: ICONS.members, badge: S.pending },
       { href: '/settings', label: 'Settings', icon: ICONS.settings }] },
     switchGroup].map(g => g && g.items ? { ...g, items: g.items.filter(it => !it.href || canOpen(S, it.href)) } : g);
@@ -423,10 +423,10 @@ function drawHeader() {
             h('summary', { class: 'who-name' }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials), h('span', { class: 'who-label' }, name), h('span', { class: 'sr-only' }, ', account menu')),     // read out as "<name>, account menu", the same words that show
             h('div', { class: 'menu-items' },
               h('div', { class: 'menu-head' }, h('strong', {}, name), name !== S.user.email && h('span', { class: 'muted small' }, S.user.email)),
-              link('/profile', 'My Profile'), S.isAdmin && link('/appointments', 'My Appointments'), S.isAdmin && link('/my', 'My Availability'), S.isAdmin && link('/stats', 'My Statistics'), // what they are in is on their profile; what they can join is on My availability
+              link('/profile', 'My profile'), S.isAdmin && link('/appointments', 'My appointments'), S.isAdmin && link('/my', 'My availability'), S.isAdmin && link('/stats', 'My statistics'), // what they are in is on their profile; what they can join is on My availability
               ...(isInstalled() && !S.isAdmin && (S.officerIn || []).length ? switchItems() : []),   // in a browser switching is in the menu drawer
               h('hr'),
-              h('button', { class: 'nav-link menu-plain', type: 'button', onclick: () => openFeedback(ctx) }, 'Report a Bug or Suggestion'),
+              h('button', { class: 'nav-link menu-plain', type: 'button', onclick: () => openFeedback(ctx) }, 'Report a bug or suggestion'),
               S.owner && h('a', { href: '/feedback', class: 'nav-link menu-n' }, 'Feedback', S.owner.waiting > 0 && h('span', { class: 'fb-n', 'aria-label': `${S.owner.waiting} new` }, String(S.owner.waiting))),
               h('hr'),
               h('button', { class: 'nav-link menu-signout', type: 'button', onclick: async () => { clearOfflineData(); await S.store.signOut(); freshStart('/'); } }, 'Sign out'))));
@@ -549,7 +549,7 @@ async function renderPage(quiet) {
   // The public landing page (static, in index.html) is only for / when signed out in a browser; everyone else sees the app.
   const lp = !SITE && path === '/' && !S.user && !isInstalled();
   document.documentElement.classList.toggle('lp-off', !lp);
-  document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + (lp ? 'Square Ump: Umpire Allocation for Cricket Associations' : 'Square Ump');
+  document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + (lp ? 'Square Ump: Umpire allocation for cricket associations' : 'Square Ump');
   const canon = !siteHome && document.querySelector('link[rel=canonical]'), pub = ['/', '/terms', '/privacy'].includes(path) && (lp || path !== '/');
   if (canon && !pub) canon.remove(); else if (canon) canon.href = 'https://www.squareump.com.au' + path;       // (an association's public page has its own: js/pre.js)
   if (S.user && path === '/signin') { go('/', { replace: true }); return; }

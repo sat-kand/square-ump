@@ -22,12 +22,12 @@ test('Scenario: the officer adds a membership type, gives it to a member, rename
     });
     await And('they pick it on Sam Rivers\'s profile', async () => {
       await page.goto(`/member/${UMP2.pid}`);
-      await page.getByLabel('Membership Type').selectOption({ label: 'E2E Life Member' });
+      await page.getByLabel('Membership type').selectOption({ label: 'E2E Life Member' });
       await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible();
     });
-    await Then('the Members list shows it under Membership Type', async () => {
+    await Then('the Members list shows it under Membership type', async () => {
       await members.open();
-      await expect(members.table.locator('thead')).toContainText('Membership Type');
+      await expect(members.table.locator('thead')).toContainText('Membership type');
       await expect(members.row(UMP2.name)).toContainText('E2E Life Member');
     });
     await When('they rename the type', async () => {

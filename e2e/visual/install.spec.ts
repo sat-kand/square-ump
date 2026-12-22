@@ -18,10 +18,10 @@ test.describe('Feature: installing the app on Android', () => {
   test.use({ ...android, storageState: UMPIRE });
   test.beforeEach(async ({ context }) => { await steady(context); });
 
-  test('Scenario: one tap on My Appointments opens the phone\'s own prompt', async ({ page }) => {
+  test('Scenario: one tap on My appointments opens the phone\'s own prompt', async ({ page }) => {
     await Given('a phone without the app, which says so before the app has loaded', async () => { await phone(page, 'early'); await page.goto('/appointments'); });
     await Then('the card is there', () => expect(page.locator('.install-card.shown')).toBeVisible({ timeout: 10_000 }));
-    await When('they tap Install App', () => page.locator('.install-go').click());
+    await When('they tap Install app', () => page.locator('.install-go').click());
     await Then('the phone\'s prompt opens', () => expect.poll(() => page.evaluate(() => (window as any).prompted)).toBe(true));
   });
 
@@ -48,12 +48,12 @@ test.describe('Feature: installing the app on Android', () => {
       await page.reload(); await page.waitForTimeout(2500); await expect(page.locator('.install-card.shown')).toHaveCount(0);
       await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
     });
-    await When('it is uninstalled and My Appointments is opened', () => page.reload());
+    await When('it is uninstalled and My appointments is opened', () => page.reload());
     await Then('the card is back', () => expect(page.locator('.install-card.shown')).toBeVisible({ timeout: 10_000 }));
   });
 
-  test('Scenario: it is offered on My Appointments, not on My Availability', async ({ page }) => {
-    await When('My Availability is open', async () => { await phone(page, 'early'); await page.goto('/my'); await page.waitForTimeout(2500); });
+  test('Scenario: it is offered on My appointments, not on My availability', async ({ page }) => {
+    await When('My availability is open', async () => { await phone(page, 'early'); await page.goto('/my'); await page.waitForTimeout(2500); });
     await Then('there is no card, and the menu offers it', async () => { await expect(page.locator('.install-card')).toHaveCount(0); await expect(await drawerInstall(page)).toBeVisible(); });
     await And('the account menu does not', async () => { await page.keyboard.press('Escape'); await page.locator('.who-menu summary').click(); await expect(page.locator('.who-menu')).not.toContainText(/install/i); });
   });

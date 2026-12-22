@@ -34,7 +34,7 @@ test.describe('Feature: match reports', () => {
       await Then('it has two innings for each team and times for both days', async () => {
         await expect(officer.locator('.rep-game')).toContainText('Preview');
         await expect(settings.box('Scores').locator('.rep-innings')).toHaveCount(4);
-        await expect(settings.box('Start and End Time').locator('input[type=time]')).toHaveCount(4);
+        await expect(settings.box('Start and end time').locator('input[type=time]')).toHaveCount(4);
       });
       await And('sending the preview shows what is missing without sending', async () => {
         await settings.send.click();
@@ -47,20 +47,20 @@ test.describe('Feature: match reports', () => {
       });
       await Then('it has one innings for each team and times for one day', async () => {
         await expect(settings.box('Scores').locator('.rep-innings')).toHaveCount(2);
-        await expect(settings.box('Start and End Time').locator('input[type=time]')).toHaveCount(2);
+        await expect(settings.box('Start and end time').locator('input[type=time]')).toHaveCount(2);
       });
 
-      await When('they answer that they were not at the game', () => settings.box('Attended the Game').locator('button', { hasText: 'No' }).click());
+      await When('they answer that they were not at the game', () => settings.box('Attended the game').locator('button', { hasText: 'No' }).click());
       await Then('no other question is asked', () => expect(officer.locator('.rep-qbox')).toHaveCount(1));
 
       await When('they were there, but play was abandoned with no play', async () => {
-        await settings.box('Attended the Game').locator('button', { hasText: 'Yes' }).click();
-        await settings.box('Play Status').locator('button', { hasText: 'Abandoned, no play' }).click();
+        await settings.box('Attended the game').locator('button', { hasText: 'Yes' }).click();
+        await settings.box('Play status').locator('button', { hasText: 'Abandoned, no play' }).click();
       });
-      await Then('only Match Result, Incidents and Comments follow', async () => {
+      await Then('only Match result, Incidents and Comments follow', async () => {
         const shown = await officer.locator('.rep-qbox legend').allInnerTexts();
-        expect(shown.some(t => /Scores|Start and End|Who Won/.test(t)), `questions shown: ${shown}`).toBe(false);
-        expect(shown.some(t => t.includes('Match Result')) && shown.some(t => t.includes('Incidents'))).toBe(true);
+        expect(shown.some(t => /Scores|Start and End|Who won/.test(t)), `questions shown: ${shown}`).toBe(false);
+        expect(shown.some(t => t.includes('Match result')) && shown.some(t => t.includes('Incidents'))).toBe(true);
         await settings.send.click();
         await expect(settings.missing).not.toContainText('Scores');
         await snap(officer, 'the form for a game abandoned with no play');
@@ -73,7 +73,7 @@ test.describe('Feature: match reports', () => {
       });
 
       await When('the officer adds a question from the bank', async () => {
-        await settings.bankQuestion('Pitch Condition').getByRole('button', { name: 'Add' }).click();
+        await settings.bankQuestion('Pitch condition').getByRole('button', { name: 'Add' }).click();
       });
       await Then('it joins the form', () => expect(settings.questions).toHaveCount(9));
 
@@ -86,28 +86,28 @@ test.describe('Feature: match reports', () => {
       });
       await Then('it is on the form', () => expect(settings.question('Ground Ready on Time')).toHaveCount(1));
 
-      await When('the officer removes the bank question again', () => settings.question('Pitch Condition').getByRole('button', { name: 'Remove' }).click());
+      await When('the officer removes the bank question again', () => settings.question('Pitch condition').getByRole('button', { name: 'Remove' }).click());
       await Then('it goes back to the bank', async () => {
-        await expect(settings.question('Pitch Condition')).toHaveCount(0);
-        await expect(settings.bankQuestion('Pitch Condition')).toHaveCount(1);
+        await expect(settings.question('Pitch condition')).toHaveCount(0);
+        await expect(settings.bankQuestion('Pitch condition')).toHaveCount(1);
       });
 
-      await When('the officer edits General Comments', () => settings.question('General Comments').getByRole('button', { name: 'Edit' }).click());
+      await When('the officer edits General comments', () => settings.question('General comments').getByRole('button', { name: 'Edit' }).click());
       await Then('it is still asked when play was abandoned', () => expect(settings.editForm.locator('.rep-when input[type=checkbox]').last()).toBeChecked());
       await And('its wording can be changed', async () => {
-        await settings.editForm.locator('.rep-when select').first().selectOption({ label: 'Depending on: Any Incidents to Report?' });
+        await settings.editForm.locator('.rep-when select').first().selectOption({ label: 'Depending on: Any incidents to report?' });
         await settings.editForm.locator('.rep-when-vals input').first().check();
         await settings.editForm.locator('.rep-when select').first().selectOption({ label: 'Always' });
-        await settings.editForm.locator("input[aria-label='Question']").fill('Any General Comments');
+        await settings.editForm.locator("input[aria-label='Question']").fill('Any General comments');
         await settings.editForm.getByRole('button', { name: 'Save question' }).click();
-        await expect(settings.question('Any General Comments')).toHaveCount(1);
+        await expect(settings.question('Any General comments')).toHaveCount(1);
       });
 
-      await When('the officer edits Match Result', () => settings.question('Match Result').getByRole('button', { name: 'Edit' }).click());
+      await When('the officer edits Match result', () => settings.question('Match result').getByRole('button', { name: 'Edit' }).click());
       await Then('each choice says which games it is for', async () => {
         const fmts = await officer.locator('.rep-choice').evaluateAll(rs => rs.map(r => [(r.querySelector('.c-text') as HTMLInputElement).value, (r.querySelector('.c-fmt') as HTMLSelectElement).value]));
         expect(fmts, `choices ${JSON.stringify(fmts.slice(0, 3))}`).toEqual(expect.arrayContaining([['Outright win', 'twoDay'], ['Win', 'oneDay'], ['Draw', '']]));
-        await snap(officer, 'the choices of Match Result');
+        await snap(officer, 'the choices of Match result');
         await settings.editForm.getByRole('button', { name: 'Cancel' }).click();
       });
 
@@ -133,13 +133,13 @@ test.describe('Feature: match reports', () => {
         await closeAllReopens(officer);
       });
 
-      await When('Test Umpire opens My Appointments and Statistics', async () => {
+      await When('Test Umpire opens My appointments and Statistics', async () => {
         await appointments.reload();
         await stats.open();
         await stats.openTab('Matches');
       });
       await Then('no card asks for a report, and the Matches tab shows the report as Closed', async () => {
-        await expect(umpire.locator('.stats-matches .chip', { hasText: 'Report Closed' }).first()).toBeVisible();
+        await expect(umpire.locator('.stats-matches .chip', { hasText: 'Report closed' }).first()).toBeVisible();
         await appointments.reload();
         await expect(ofTestAssociation(umpire)).toHaveCount(0);
         await snap(umpire, 'no report card past the due date');
@@ -160,7 +160,7 @@ test.describe('Feature: match reports', () => {
       });
       await And('the list behind it has refreshed', async () => {
         await reports.closePop();
-        await expect(reports.rows.filter({ hasText: UMP1.name }).filter({ hasText: 'Not Submitted' })).toHaveCount(1);
+        await expect(reports.rows.filter({ hasText: UMP1.name }).filter({ hasText: 'Not submitted' })).toHaveCount(1);
       });
 
       await Then('Test Umpire\'s card says it is open for edit, and the form says until when', async () => {
@@ -174,7 +174,7 @@ test.describe('Feature: match reports', () => {
 
       await When('the officer closes editing early', async () => {
         await reports.open();
-        await reports.openReport(reports.row(UMP1.name, 'Not Submitted').first());
+        await reports.openReport(reports.row(UMP1.name, 'Not submitted').first());
         await officer.getByRole('button', { name: 'Close editing now' }).click();
       });
       await Then('the pop-up stays open with a confirmation', async () => {
@@ -206,7 +206,7 @@ test.describe('Feature: match reports', () => {
         await reopenReport(officer, GAME, UMP1.pid);
       });
 
-      await When('Test Umpire opens My Appointments', () => appointments.reload());
+      await When('Test Umpire opens My appointments', () => appointments.reload());
       await Then('it asks for a report, on a card with padding inside it', async () => {
         const due = ofTestAssociation(umpire);
         await expect(due.first()).toBeVisible();
@@ -221,36 +221,36 @@ test.describe('Feature: match reports', () => {
       });
       await Then('it lists what is missing', async () => {
         await expect(form.missing).toBeVisible();
-        await expect(form.missing).toContainText('Attended the Game');
+        await expect(form.missing).toContainText('Attended the game');
       });
       await And('a one-day game has one innings for each team in the scores', () => expect(form.box('Scores').locator('.rep-innings')).toHaveCount(2));
 
       await When('they answer a question and press Clear all', async () => {
-        await form.option('Attended the Game', 'Yes').click();
+        await form.option('Attended the game', 'Yes').click();
         await form.clearAll.click();
       });
       await Then('every answer is empty again', () => expect(form.answered).toHaveCount(0));
 
       await When('they fill the form in', async () => {
-        await form.option('Attended the Game', 'Yes').click();
+        await form.option('Attended the game', 'Yes').click();
         await form.fillTimes();
-        await form.option('Play Status', 'Played').click();
+        await form.option('Play status', 'Played').click();
         expect(await form.fillRuns(), 'one innings for each team').toBe(2);
-        await expect(form.box('Match Result').locator('.rep-opt', { hasText: /^Win$/ }), 'a one-day game offers a plain Win').toHaveCount(1);
-        await expect(form.box('Match Result').locator('.rep-opt', { hasText: /^Outright win$/ })).toHaveCount(0);
-        await form.option('Match Result', 'Draw').click();
-        await expect(umpire.locator('.rep-qbox', { hasText: 'Who Won' }), 'a draw hides Who Won').toHaveCount(0);
-        await form.box('Match Result').locator('.rep-opt', { hasText: /^Win$/ }).click();
-        await form.box('Who Won').locator('.rep-opt').first().click();
-        await form.option('Any Incidents to Report?', 'Yes').click();
-        await form.box('Any Incidents to Report?').locator('textarea').fill('Dissent after an lbw decision; spoke to the captain.');
+        await expect(form.box('Match result').locator('.rep-opt', { hasText: /^Win$/ }), 'a one-day game offers a plain Win').toHaveCount(1);
+        await expect(form.box('Match result').locator('.rep-opt', { hasText: /^Outright win$/ })).toHaveCount(0);
+        await form.option('Match result', 'Draw').click();
+        await expect(umpire.locator('.rep-qbox', { hasText: 'Who won' }), 'a draw hides Who won').toHaveCount(0);
+        await form.box('Match result').locator('.rep-opt', { hasText: /^Win$/ }).click();
+        await form.box('Who won').locator('.rep-opt').first().click();
+        await form.option('Any incidents to report?', 'Yes').click();
+        await form.box('Any incidents to report?').locator('textarea').fill('Dissent after an lbw decision; spoke to the captain.');
         await snap(umpire, 'the form filled in');
       });
       await And('they send it', async () => {
         await form.send.click();
         await umpire.locator('.appts-page').waitFor({ timeout: 30_000 });
       });
-      await Then('the card leaves My Appointments', () => expect(ofTestAssociation(umpire)).toHaveCount(0));
+      await Then('the card leaves My appointments', () => expect(ofTestAssociation(umpire)).toHaveCount(0));
       await And('the Matches tab on Statistics shows it as Submitted', async () => {
         await stats.open();
         await stats.openTab('Matches');
@@ -260,8 +260,8 @@ test.describe('Feature: match reports', () => {
       await When('they edit the report while it is open', async () => {
         await umpire.locator('.stats-matches a', { hasText: 'Edit report' }).first().click();
         await form.waitForForm();
-        await expect(form.box('Any Incidents').locator('textarea'), 'editing opens the report with its answers').toHaveValue(/^Dissent/);
-        await form.box('Any Incidents').locator('textarea').fill('Dissent after an lbw decision. Edited later.');
+        await expect(form.box('Any incidents').locator('textarea'), 'editing opens the report with its answers').toHaveValue(/^Dissent/);
+        await form.box('Any incidents').locator('textarea').fill('Dissent after an lbw decision. Edited later.');
         await form.send.filter({ hasText: 'Save changes' }).click();
         await umpire.locator('.appts-page').waitFor();
       });
@@ -271,7 +271,7 @@ test.describe('Feature: match reports', () => {
         await expect(umpire.locator('.rep-fill')).toHaveCount(0);
       });
 
-      await Then('the officer sees no progress bar and no CSV button on Match Reports', async () => {
+      await Then('the officer sees no progress bar and no CSV button on Match reports', async () => {
         await reports.open();
         await expect(reports.card).toBeVisible();
         await expect(officer.locator('.rep-progress, .pbar')).toHaveCount(0);
@@ -279,13 +279,13 @@ test.describe('Feature: match reports', () => {
       });
       await And('the Filter pop-up counts each choice, with one needing attention, and has no All', async () => {
         await reports.openFilter();
-        await expect(reports.pill('Needs Attention').locator('.rep-pill-n')).toHaveText('1');
+        await expect(reports.pill('Needs attention').locator('.rep-pill-n')).toHaveText('1');
         await expect(reports.filter.locator('.rep-pill').filter({ hasText: /^All/ })).toHaveCount(0);
         await snap(officer, 'the Filter pop-up');
         await officer.keyboard.press('Escape');
       });
-      await And('the incident marks the report Needs Attention, with no timestamp in the list', async () => {
-        const row = reports.rows.filter({ hasText: 'Needs Attention' });
+      await And('the incident marks the report Needs attention, with no timestamp in the list', async () => {
+        const row = reports.rows.filter({ hasText: 'Needs attention' });
         await expect(row).toHaveCount(1);
         expect(await row.innerText()).not.toMatch(/\d{1,2}:\d\d\s?(am|pm)/i);
       });
@@ -305,7 +305,7 @@ test.describe('Feature: match reports', () => {
         await expect(officer.locator('.nudge')).toHaveCount(0);
       });
 
-      await When('the officer taps the report that needs attention', () => reports.openReport(reports.rows.filter({ hasText: 'Needs Attention' })));
+      await When('the officer taps the report that needs attention', () => reports.openReport(reports.rows.filter({ hasText: 'Needs attention' })));
       await Then('they see the answers as Test Umpire last edited them', async () => {
         await expect(reports.pop).toContainText('Edited later');
         await snap(officer, 'the report');
@@ -313,18 +313,18 @@ test.describe('Feature: match reports', () => {
       });
       await And('there are no Summary and Detail tabs', () => expect(officer.locator('.rep-toggle')).toHaveCount(0));
 
-      await When('the officer turns on the Detailed View', async () => {
+      await When('the officer turns on the Detailed view', async () => {
         await reports.detailSwitch.click();
         await reports.table.waitFor();
       });
       await Then('the table has a Round column, the appointment columns and a column for each question', async () => {
         await expect(reports.table.locator('thead')).toContainText('Round');
         const heads = await officer.locator('.rep-table th').allInnerTexts();
-        for (const h of ['Umpire', 'Grade', 'Game', 'Venue', 'Player Umpire', 'Partner', 'Attended the Game', 'Scores']) expect(heads, `columns ${heads}`).toContain(h);
+        for (const h of ['Umpire', 'Grade', 'Game', 'Venue', 'Player umpire', 'Partner', 'Attended the game', 'Scores']) expect(heads, `columns ${heads}`).toContain(h);
         expect(await reports.tableRows.count(), 'one row for each umpire').toBeGreaterThan(1);
         await expect(reports.table).toContainText('Dissent');
         await expect(officer.locator('.rep-card .rep-dv, .rep-card .btn'), 'the switch sits above the table, not inside its card').toHaveCount(0);
-        await snap(officer, 'the Detailed View');
+        await snap(officer, 'the Detailed view');
       });
       await And('tapping a row opens that report', async () => {
         await reports.tableRows.first().click();
@@ -335,9 +335,9 @@ test.describe('Feature: match reports', () => {
 
       const overdue = await reports.tableRows.filter({ hasText: 'Overdue' }).count();
       expect(overdue, 'the games with no report are overdue').toBeGreaterThan(0);
-      await When('the officer filters to Needs Attention', async () => {
+      await When('the officer filters to Needs attention', async () => {
         await reports.openFilter();
-        await reports.pill('Needs Attention').click();
+        await reports.pill('Needs attention').click();
       });
       await Then('one row is left, and the Filter button shows 1', async () => {
         await expect(reports.tableRows).toHaveCount(1);
@@ -374,15 +374,15 @@ test.describe('Feature: match reports', () => {
         await settings.switch.uncheck();
         await officer.waitForTimeout(800);
       });
-      await Then('Match Reports says they are off, and lists only the reports already sent', async () => {
+      await Then('Match reports says they are off, and lists only the reports already sent', async () => {
         await reports.open();
         await expect(reports.offNote).toHaveCount(1);
         await expect(reports.rows.or(reports.tableRows)).toHaveCount(1);
         await snap(officer, 'match reports off');
       });
-      await And('there is no Not Submitted choice in the Filter', async () => {
+      await And('there is no Not submitted choice in the Filter', async () => {
         await reports.openFilter();
-        await expect(officer.locator('dialog.rep-filter .rep-pill', { hasText: 'Not Submitted' })).toHaveCount(0);
+        await expect(officer.locator('dialog.rep-filter .rep-pill', { hasText: 'Not submitted' })).toHaveCount(0);
         await officer.keyboard.press('Escape');
       });
       await And('Test Umpire is not asked for reports', async () => {

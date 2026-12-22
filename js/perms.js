@@ -7,7 +7,7 @@ export const PERMS = [
   { key: 'publish', label: 'Publish', hint: 'Send rounds and changes to umpires' },
   { key: 'availability', label: 'Availabilities', hint: 'See answers, add dates and groups' },
   { key: 'members', label: 'Members', hint: 'Add, approve, edit, remove' },
-  { key: 'reports', label: 'Match Reports', hint: 'Read reports, set questions' },
+  { key: 'reports', label: 'Match reports', hint: 'Read reports, set questions' },
   { key: 'meetings', label: 'Meetings', hint: 'Call meetings, see attendance' },
 ];
 export const PERM_KEYS = PERMS.map(p => p.key);
@@ -47,6 +47,6 @@ export function adminHome(S) {
 
 // What an admin can do, in a few words: tags on the Admins list.
 export function permLabels(perms) {
-  if (perms === null || perms === undefined) return ['Full Admin'];
+  if (perms === null || perms === undefined) return ['Full admin'];
   return PERMS.filter(p => perms.includes(p.key) && (p.key !== 'publish' || perms.includes('allocate'))).map(p => p.label);
 }

@@ -1,7 +1,7 @@
 import { type Locator } from '@playwright/test';
 import { AppShell } from './AppShell';
 
-/** The officer's Match Reports: a week at a time, a row per umpire per game, a pop-up per report, and a Detailed View table. */
+/** The officer's Match reports: a week at a time, a row per umpire per game, a pop-up per report, and a Detailed view table. */
 export class MatchReportsPage extends AppShell {
   readonly card = this.page.locator('.rep-card');
   readonly rows = this.page.locator('.rep-row');
@@ -21,7 +21,7 @@ export class MatchReportsPage extends AppShell {
     await this.page.waitForTimeout(2500);
   }
 
-  /** The row of an umpire's game, by their name and the status chip it shows (such as Overdue, Not Submitted, Needs Attention). */
+  /** The row of an umpire's game, by their name and the status chip it shows (such as Overdue, Not submitted, Needs attention). */
   row(name: string, status: string): Locator {
     return this.rows.filter({ hasText: name }).filter({ hasText: status });
   }
@@ -42,7 +42,7 @@ export class MatchReportsPage extends AppShell {
     await this.filter.waitFor();
   }
 
-  /** A choice in the Filter pop-up, such as Needs Attention. */
+  /** A choice in the Filter pop-up, such as Needs attention. */
   pill(name: string): Locator {
     return this.page.locator('dialog.rep-filter .rep-pill', { hasText: name });
   }

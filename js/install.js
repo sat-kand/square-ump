@@ -102,7 +102,7 @@ function steps(list, note) {
   const onKey = e => { if (e.key === 'Escape') close(); };
   const back = h('div', { class: 'install-sheet-back', onclick: e => { if (e.target === back) close(); } },
     h('div', { class: 'install-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'install-title' },
-      h('h2', { id: 'install-title' }, 'Add Square Ump App'),
+      h('h2', { id: 'install-title' }, 'Add Square Ump app'),
       h('ol', {}, ...list),
       h('p', { class: 'muted small' }, note),
       h('button', { type: 'button', class: 'btn primary', onclick: close }, 'Got it')));
@@ -132,7 +132,7 @@ const cross = () => { const t = document.createElement('template'); t.innerHTML 
 export function installBanner() {
   const hidden = () => { try { return Number(localStorage.getItem(HIDE_KEY) || 0) > Date.now(); } catch { return false; } };
   const dismiss = () => { try { localStorage.setItem(HIDE_KEY, String(Date.now() + 30 * 864e5)); } catch { /* private mode */ } card.classList.remove('shown'); card.hidden = true; card.classList.remove('card'); };
-  const label = () => 'Install App';
+  const label = () => 'Install app';
   const card = h('section', { class: 'install-card', 'aria-label': 'Install the app' },
     h('div', { class: 'install-head' },
       h('img', { class: 'install-icon', src: ICON, alt: '', width: 56, height: 56 }),

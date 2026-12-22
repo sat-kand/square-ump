@@ -93,13 +93,13 @@ export async function fixturesSection(ctx, { redraw }) {
       toast(res.name ? `Connected to PlayHQ: ${res.name}` : 'Connected to PlayHQ', 'ok');
       draw();
     }) },
-    h('h3', {}, replacing ? 'Replace Your PlayHQ Key' : 'Connect PlayHQ'),
+    h('h3', {}, replacing ? 'Replace your PlayHQ key' : 'Connect PlayHQ'),
     h('p', { class: 'muted small' }, 'Ask PlayHQ for your association’s API key. It’s issued to your association, not to Square Ump.'),
     h('div', { class: 'fx-fields' },
       h('label', {}, 'Organisation ID', orgIn),
-      h('label', {}, 'API Key', h('span', { class: 'fx-key' }, keyIn, show))),
+      h('label', {}, 'API key', h('span', { class: 'fx-key' }, keyIn, show))),
     h('div', { class: 'fx-safe' },
-      h('strong', {}, 'How Your Key Is Kept Safe'),
+      h('strong', {}, 'How your key is kept safe'),
       h('ul', { class: 'plain' },
         ['Sent over an encrypted connection, then encrypted again before it’s stored.',
           'Never shown again, to you or anyone. Only the last 4 characters appear here.',
@@ -126,7 +126,7 @@ export async function fixturesSection(ctx, { redraw }) {
       h('p', { class: 'fx-badge' }, FX_ICONS.check(), fixtureSource(store.org) === 'playhq' ? 'Syncing from PlayHQ' : 'Connected to PlayHQ'),
       h('dl', { class: 'fx-kv' },
         h('dt', {}, 'Organisation ID'), h('dd', { class: 'fx-mono' }, '•••• •••• ' + (status.orgEnd || '')),
-        h('dt', {}, 'API Key'), h('dd', { class: 'fx-mono' }, '•••• •••• ' + (status.keyEnd || '')),
+        h('dt', {}, 'API key'), h('dd', { class: 'fx-mono' }, '•••• •••• ' + (status.keyEnd || '')),
         h('dt', {}, 'Added'), h('dd', {}, [when, status.addedBy && `by ${status.addedBy}`].filter(Boolean).join(' '))),
       h('div', { class: 'fx-actions fx-left' },
         h('button', { type: 'button', class: 'btn', onclick: () => { ui.editing = true; draw(); } }, 'Replace key'),
@@ -225,21 +225,21 @@ export function openUploadFixtures({ store, onSaved, by = '' }) {
   function errorBox(err) {
     const mark = ok => h('span', { class: 'fx-err-mark ' + (ok ? 'ok' : 'no'), 'aria-hidden': 'true' }, ok ? '✓' : '✕');
     const parts = {
-      columns: () => [`${err.file} Isn’t the Advanced Fixture Report`,
+      columns: () => [`${err.file} isn’t the advanced fixture report`,
         h('p', {}, `Square Ump needs these ${err.found.length + err.missing.length} columns. ${err.missing.length} ${err.missing.length === 1 ? 'is' : 'are'} missing:`),
         h('ul', { class: 'fx-err-cols' },
           ...err.found.map(n => h('li', { class: 'ok' }, mark(true), n)),
           ...err.missing.map(m => h('li', { class: 'no' }, mark(false), h('span', {}, h('b', {}, m.name), ' is missing',
             m.near && h('small', {}, 'Your file has ', h('b', {}, m.near), ' instead, so it comes from a different PlayHQ report.'))))),
         h('p', {}, 'Download the Advanced fixture report with the steps above, then choose it here.')],
-      nogames: () => [`${err.file} Has No Games`,
+      nogames: () => [`${err.file} has no games`,
         h('p', {}, 'It has the right columns, but every row is a bye or has no teams.'),
-        h('p', {}, 'Check you chose ', h('b', {}, 'All Competitions'), ' and ', h('b', {}, 'All Grades'), ' before generating the report.')],
-      notcsv: () => [`${err.file} Isn’t a CSV File`,
-        h('p', {}, 'Under ', h('b', {}, 'Generated Reports'), ' in PlayHQ, download the report as ', h('b', {}, 'CSV'), ', then choose it here.')],
-      big: () => [`${err.file} Is Too Big for a Fixture Report`,
+        h('p', {}, 'Check you chose ', h('b', {}, 'All competitions'), ' and ', h('b', {}, 'All grades'), ' before generating the report.')],
+      notcsv: () => [`${err.file} isn’t a CSV file`,
+        h('p', {}, 'Under ', h('b', {}, 'Generated reports'), ' in PlayHQ, download the report as ', h('b', {}, 'CSV'), ', then choose it here.')],
+      big: () => [`${err.file} is too big for a fixture report`,
         h('p', {}, 'Check it’s the Advanced fixture report, downloaded as CSV, then choose it here.')],
-      other: () => [`Couldn’t Use ${err.file}`, h('p', {}, err.text)],
+      other: () => [`Couldn’t use ${err.file}`, h('p', {}, err.text)],
     };
     const [title, ...rest] = (parts[err.kind] || parts.other)();
     return h('div', { class: 'fx-err', role: 'alert' }, h('h3', {}, h('span', { class: 'fx-err-icon', 'aria-hidden': 'true' }, '!'), title), ...rest);
@@ -267,9 +267,9 @@ export function openUploadFixtures({ store, onSaved, by = '' }) {
       h('p', {}, 'Bring in your games from PlayHQ.'),
       h('div', { class: 'fx-steps' }, h('strong', {}, 'Get the File From your competition’s PlayHQ admin'),
         h('ol', {},
-          h('li', {}, 'Open ', h('b', {}, 'Reports'), ' › ', h('b', {}, 'Legacy Reports'), ' › ', h('b', {}, 'Competitions'), ' › ', h('b', {}, 'Advanced fixture report'), '.'),
-          h('li', {}, 'Choose the season, ', h('b', {}, 'All Competitions'), ' and ', h('b', {}, 'All Grades'), ', then generate it.'),
-          h('li', {}, 'Under ', h('b', {}, 'Generated Reports'), ', download the CSV.'))),
+          h('li', {}, 'Open ', h('b', {}, 'Reports'), ' › ', h('b', {}, 'Legacy reports'), ' › ', h('b', {}, 'Competitions'), ' › ', h('b', {}, 'Advanced fixture report'), '.'),
+          h('li', {}, 'Choose the season, ', h('b', {}, 'All competitions'), ' and ', h('b', {}, 'All grades'), ', then generate it.'),
+          h('li', {}, 'Under ', h('b', {}, 'Generated reports'), ', download the CSV.'))),
       err && errorBox(err),
       drop,
       h('p', { class: 'muted small' }, 'Upload again whenever PlayHQ changes the fixtures. Games added manually are kept.'),
@@ -356,10 +356,10 @@ export function openUploadFixtures({ store, onSaved, by = '' }) {
         h('button', { type: 'button', class: 'link', onclick: () => { state.report = null; drawPick(); } }, 'Choose another file')),
       !state.season.same && state.existing.length === 0 && h('p', { class: 'notice' }, `This starts a new season, ${state.season.name}.`),
       h('div', { class: 'fx-tiles' },
-        tile(fresh, 'New Upcoming Games', 'new'),
-        pl.changed.length > 0 && tile(pl.changed.length, 'Changed', 'chg'), pl.missing.length > 0 && tile(pl.missing.length, 'Upcoming Games Not in This File', 'miss')),
+        tile(fresh, 'New upcoming games', 'new'),
+        pl.changed.length > 0 && tile(pl.changed.length, 'Changed', 'chg'), pl.missing.length > 0 && tile(pl.missing.length, 'Upcoming games not in this file', 'miss')),
       pl.nameMatches.length > 0 && h('section', { class: 'fx-sec' },
-        h('h3', {}, 'Match Names'),
+        h('h3', {}, 'Match names'),
         h('p', { class: 'muted small' }, 'Games added manually use grade names this file doesn’t. Match them so they join the file’s games instead of sitting beside them.'),
         h('div', { class: 'fx-names' }, pl.nameMatches.map(m => {
           const key = nameKey('g', m.from);
@@ -370,12 +370,12 @@ export function openUploadFixtures({ store, onSaved, by = '' }) {
           return h('div', { class: 'fx-name' }, h('span', {}, 'Grade ', h('b', {}, m.from)), FX_ICONS.arrow(), pick);
         }))),
       comps.length > 0 && h('section', { class: 'fx-sec' },
-        h('h3', {}, 'Competitions and Groups'),
+        h('h3', {}, 'Competitions and groups'),
         groups.length
           ? h('div', { class: 'fx-comps' }, comps.map(c => compRow(c, groups)))
           : h('p', { class: 'muted small' }, 'Your groups are set up from these competitions: ', comps.map(c => c.name).join(', '), '. You can rename or regroup them in Settings.')),
       h('section', { class: 'fx-sec' },
-        h('h3', {}, 'What Changes'),
+        h('h3', {}, 'What changes'),
         nothing && !rows.length && !missing && h('p', { class: 'muted' }, 'Everything in this file is already here.'),
         h('ul', { class: 'plain fx-rows' }, shown, missing),
         rows.length > 6 && h('button', { type: 'button', class: 'link', onclick: () => { state.all = !state.all; drawCheck(); } }, state.all ? 'Show fewer' : `Show all ${rows.length} changes`)),
@@ -509,7 +509,7 @@ export async function openAddGames({ store, onSaved, group = null }) {
       [[false, 'One day'], [true, 'Two day']].map(([v, t]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(s.twoDay === v), class: s.twoDay === v ? 'on' : null,
         onclick: () => { s.twoDay = v; draw(); } }, t)));
     const gamesBox = h('div', { class: 'fx-games' },
-      h('div', { class: 'fx-game-head', 'aria-hidden': 'true' }, h('span'), h('span', {}, 'Home Team'), h('span', {}, 'Away Team'), h('span', {}, 'Ground'), h('span')),
+      h('div', { class: 'fx-game-head', 'aria-hidden': 'true' }, h('span'), h('span', {}, 'Home team'), h('span', {}, 'Away team'), h('span', {}, 'Ground'), h('span')),
       s.games.map((x, j) => {
         const cell = (k, ph) => {
           const el = h('input', { value: x[k], 'aria-label': `Game ${j + 1} ${ph.toLowerCase()}` });
@@ -523,7 +523,7 @@ export async function openAddGames({ store, onSaved, group = null }) {
           return h('label', { class: 'fx-cell' }, h('span', { class: 'fx-cell-label' }, ph), el);
         };
         return h('div', { class: 'fx-game' }, h('span', { class: 'fx-n' }, narrow() ? `Game ${j + 1}` : String(j + 1)),
-          cell('home', 'Home Team'), cell('away', 'Away Team'), cell('ground', 'Ground'),
+          cell('home', 'Home team'), cell('away', 'Away team'), cell('ground', 'Ground'),
           s.games.length > 1 ? h('button', { type: 'button', class: 'fx-icon-btn', 'aria-label': `Remove game ${j + 1}`, onclick: () => { s.games.splice(j, 1); state.miss = new Set(); draw(); } }, FX_ICONS.x()) : h('span'));
       }),
       h('button', { type: 'button', class: 'link fx-add-row', onclick: () => { s.games.push(blankGame()); draw(); } }, FX_ICONS.plus(), ` Add ${s.grade.trim() ? `a ${s.grade.trim()}` : 'a'} game`));
@@ -538,7 +538,7 @@ export async function openAddGames({ store, onSaved, group = null }) {
           h('div', { class: 'fx-field' }, h('span', {}, 'Format'), seg),
           h('label', {}, s.twoDay ? 'Day 1' : 'Date', input('day1', { type: 'date' })),
           s.twoDay && h('label', {}, 'Day 2', input('day2', { type: 'date', min: s.day1 || null })),
-          h('label', {}, 'Start Time', input('time', { type: 'time', required: true }))),
+          h('label', {}, 'Start time', input('time', { type: 'time', required: true }))),
         s.from && h('p', { class: 'muted small fx-copied' }, `Copied from ${state.sections[i - 1].grade.trim() || 'the grade above'}. Fields in blue were changed for this grade.`),
         gamesBox));
   }

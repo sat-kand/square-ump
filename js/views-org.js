@@ -63,7 +63,7 @@ export async function viewOrgSettings(ctx, section) {
     const text = h('textarea', { rows: 2 }, now.description || '');
     const chosen = Array.isArray(now.groups) ? now.groups : [];             // none until the officer ticks some
     const groupBoxes = COMPS.map(c => [c.key, h('input', { type: 'checkbox', checked: chosen.includes(c.key) })]);
-    const title = h('input', { value: now.title || '', 'aria-label': 'Name for Player Umpiring' });
+    const title = h('input', { value: now.title || '', 'aria-label': 'Name for player umpiring' });
     const groupErr = h('p', { class: 'notice warn', hidden: true, role: 'alert' }, 'Choose at least one group, or switch player umpires off.');
     groupBoxes.forEach(([, bx]) => bx.addEventListener('change', () => { if (groupBoxes.some(([, x]) => x.checked)) groupErr.hidden = true; }));
     // Off clears and locks the groups; on lets them be ticked (at least one is needed to save).
@@ -89,7 +89,7 @@ export async function viewOrgSettings(ctx, section) {
       toast('Saved', 'ok');
       card.replaceWith(playerUmpireCard());
     }) },
-    h('h2', {}, 'Player Umpires'),
+    h('h2', {}, 'Player umpires'),
     h('label', { class: 'inline' }, on, ' Let members choose their own games to umpire'),
     h('p', { class: 'muted small' }, 'In these groups:'),
     h('div', { class: 'row-gap' }, groupBoxes.map(([k, b]) => h('label', { class: 'inline' }, b, ' ', COMPS.find(c => c.key === k).label))),
@@ -224,7 +224,7 @@ export async function viewOrgSettings(ctx, section) {
       if (!ui.groups.length) {
         // No season (or it is over): the season comes first, through the Add dates steps.
         const over = seasonIsOver(season, today);
-        return setChildren(box, emptyState('No Groups Yet', over
+        return setChildren(box, emptyState('No groups yet', over
           ? 'Add a group to get availability from umpires. You choose the season and its dates as you go.'
           : `${(season && season.name) || 'This season'} is on, but umpires have nothing to fill in. Add a group to put its dates on an availability sheet.`,
         h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: over
@@ -306,7 +306,7 @@ export async function viewOrgSettings(ctx, section) {
       }
       await draw();
     }) },
-    h('h2', {}, 'Availability Sheet'),
+    h('h2', {}, 'Availability sheet'),
     h('p', { class: 'muted' }, 'Group the grades. Umpires fill a separate availability sheet per group.'),
     liveLine,
     box,
@@ -357,9 +357,9 @@ export async function viewOrgSettings(ctx, section) {
   const SECTIONS = [
     { key: 'association', title: 'Association', icon: '🏏', app: 'association', tint: 'green' },
     { key: 'fixtures', title: 'Fixtures', icon: '📅', app: 'allocate', tint: 'blue' },
-    { key: 'groups', title: 'Availability Sheet', icon: '🗂', app: 'sheet', tint: 'blue' },
-    { key: 'membership-form', title: 'Membership Form', icon: '✉️', app: 'mail', tint: 'amber' },
-    { key: 'match-reports', title: 'Match Reports', icon: '📝', app: 'sheet', tint: 'green' },
+    { key: 'groups', title: 'Availability sheet', icon: '🗂', app: 'sheet', tint: 'blue' },
+    { key: 'membership-form', title: 'Membership form', icon: '✉️', app: 'mail', tint: 'amber' },
+    { key: 'match-reports', title: 'Match reports', icon: '📝', app: 'sheet', tint: 'green' },
   ];
 
   let officers = [];                                            // the admins, as last read (build)
@@ -382,10 +382,10 @@ export async function viewOrgSettings(ctx, section) {
     const tick = (box, label, hint, cls = '') => h('label', { class: 'perm-tick ' + cls }, box, h('span', {}, h('strong', {}, label), hint ? h('small', { class: 'muted' }, hint) : null));
     const save = h('button', { class: 'btn primary', type: 'button' }, isNew ? 'Add admin' : 'Save');
     const remove = !isNew && h('button', { class: 'btn danger', type: 'button' }, 'Remove admin');
-    const permList = h('div', { onchange: () => permList.classList.remove('missing') }, tick(fullBox, 'Full Admin', 'Everything, including settings and admins', 'perm-full'),
+    const permList = h('div', { onchange: () => permList.classList.remove('missing') }, tick(fullBox, 'Full admin', 'Everything, including settings and admins', 'perm-full'),
       PERMS.map(x => tick(boxes[x.key], x.label, x.hint)));
     const p = popup('admin-pop', isNew ? 'Add admin' : 'Change admin',
-      isNew ? h('label', {}, 'Email Address', email) : h('p', { class: 'muted' }, o.email),
+      isNew ? h('label', {}, 'Email address', email) : h('p', { class: 'muted' }, o.email),
       permList,
       h('p', { class: 'admin-pop-btns' }, save, remove));
     save.onclick = busy(save, async () => {
@@ -473,7 +473,7 @@ export async function viewOrgSettings(ctx, section) {
         }) },
         h('h2', {}, 'Association'),
         h('label', {}, 'Name', name),
-        h('label', {}, 'Time Zone', tz),
+        h('label', {}, 'Time zone', tz),
         logoRow,
         save), save, 'assoc');
       },
@@ -484,7 +484,7 @@ export async function viewOrgSettings(ctx, section) {
         const row = (label, url) => h('div', { class: 'link-row' }, h('span', { class: 'link-label' }, label), h('strong', {}, url.replace(/^https?:\/\//, '')),
           h('button', { class: 'btn small', type: 'button', 'data-copy': '', 'aria-label': `Copy ${label.toLowerCase()}`, onclick: async () => { const ok = await copyText(url); toast(ok ? 'Link copied' : 'Could not copy', ok ? 'ok' : 'err'); } }, 'Copy'));
         const invite = row('Invitation link', joinLink(org));
-        if (!home) return h('section', { class: 'card' }, h('h2', {}, 'Invitation Link'), invite);
+        if (!home) return h('section', { class: 'card' }, h('h2', {}, 'Invitation link'), invite);
         const who = h('input', { value: contact.name || '', maxlength: 80, autocomplete: 'off' });
         const mail = h('input', { type: 'email', value: contact.email || '', maxlength: 120, autocomplete: 'off' });
         // Office bearers: a role and a name for each. A row with one filled in needs the other; an empty row is left out.
@@ -507,9 +507,9 @@ export async function viewOrgSettings(ctx, section) {
           toast('Saved', 'ok');
           await draw();
         }) },
-        h('h2', {}, 'Public Page'), row('Your page', home), invite,
-        h('div', { class: 'two-up' }, h('label', {}, 'Contact Name', who), h('label', {}, 'Contact Email', mail)),
-        h('h3', {}, 'Office Bearers'), list, h('p', {}, addPerson),
+        h('h2', {}, 'Public page'), row('Your page', home), invite,
+        h('div', { class: 'two-up' }, h('label', {}, 'Contact name', who), h('label', {}, 'Contact email', mail)),
+        h('h3', {}, 'Office bearers'), list, h('p', {}, addPerson),
         save), save, 'public');
       },
       _admins: () => {

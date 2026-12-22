@@ -16,7 +16,7 @@ const APP_POINTS = ['Mark the days you are available', 'See your appointments, g
 const card = (ic, title, ...body) => h('section', { class: 'card site-card' }, h('span', { class: 'site-ic' }, icon(ICON[ic])), h('div', {}, h('h2', {}, title), ...body));
 
 export function viewSite(org, { signedIn = false } = {}) {
-  if (!org) return h('div', { class: 'card narrow' }, h('h2', {}, 'Association Not Found'), h('p', { class: 'muted' }, 'No association uses this address.'), h('p', {}, h('a', { class: 'btn primary', href: mainOrigin() + '/' }, 'Go to Square Ump')));
+  if (!org) return h('div', { class: 'card narrow' }, h('h2', {}, 'Association not found'), h('p', { class: 'muted' }, 'No association uses this address.'), h('p', {}, h('a', { class: 'btn primary', href: mainOrigin() + '/' }, 'Go to Square Ump')));
   const { name, contact } = org, open = joinSettings(org).open, place = placeOf(name);
   const who = contact.name || contact.email;
   const bearers = (org.bearers || []).filter(b => b.role && b.name);
@@ -25,13 +25,13 @@ export function viewSite(org, { signedIn = false } = {}) {
       h('div', { class: 'site-words' }, h('h1', {}, name), h('p', {}, 'Appointments, availability and match reports for our umpires.'),
         h('div', { class: 'site-btns' }, signedIn ? h('a', { class: 'btn primary', href: mainOrigin() + '/' }, 'Open Square Ump') : h('a', { class: 'btn primary', href: '/signin' }, 'Sign in'))))),
     h('div', { class: 'site-in site-cards' },
-      open && card('person', place ? `Want to Umpire in ${place} and Nearby?` : 'Want to Umpire With Us?', h('a', { class: 'btn', href: '/join' }, 'Become a member')),
-      card('badge', 'Become an Accredited Umpire', h('p', {}, 'Enrol in one of the upcoming courses to become an umpire.'),
+      open && card('person', place ? `Want to umpire in ${place} and nearby?` : 'Want to umpire with us?', h('a', { class: 'btn', href: '/join' }, 'Become a member')),
+      card('badge', 'Become an accredited umpire', h('p', {}, 'Enrol in one of the upcoming courses to become an umpire.'),
         h('a', { class: 'btn', href: COURSES, target: '_blank', rel: 'noopener' }, 'Upcoming courses')),
-      bearers.length > 0 && card('people', 'Office Bearers', h('dl', { class: 'site-bearers' }, bearers.flatMap(b => [h('dt', {}, `${b.role}:`), h('dd', {}, b.name)]))),
-      who && card('mail', 'Contact the Association', h('p', {}, contact.name, contact.name && contact.email && h('br'), contact.email && h('a', { href: `mailto:${contact.email}` }, contact.email)))),
+      bearers.length > 0 && card('people', 'Office bearers', h('dl', { class: 'site-bearers' }, bearers.flatMap(b => [h('dt', {}, `${b.role}:`), h('dd', {}, b.name)]))),
+      who && card('mail', 'Contact the association', h('p', {}, contact.name, contact.name && contact.email && h('br'), contact.email && h('a', { href: `mailto:${contact.email}` }, contact.email)))),
     h('section', { class: 'site-app' }, h('div', { class: 'site-in' },
-      h('div', {}, h('h2', {}, 'Made for Umpires on the Go'), h('p', { class: 'site-sub' }, 'Provide availability and get appointed'),
+      h('div', {}, h('h2', {}, 'Made for umpires on the go'), h('p', { class: 'site-sub' }, 'Provide availability and get appointed'),
         h('ul', { class: 'site-ticks' }, APP_POINTS.map(t => h('li', {}, t)))),
       h('img', { class: 'site-phone', src: '/img/association-phone-v1.webp', width: 390, height: 844, loading: 'lazy', alt: 'My Appointments in Square Ump on a phone: two upcoming games with the ground and start time, and a meeting' }))),
     h('footer', { class: 'site-end' }, h('div', { class: 'site-in' }, h('span', { class: 'site-by' }, 'Powered by ',

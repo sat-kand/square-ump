@@ -217,10 +217,10 @@ export function viewMore({ S, org, report, others, switchTo, signOut, install, a
     h('div', { class: 'more-who' }, orgTile(org, 48),
       h('div', {}, h('strong', {}, (org && org.name) || ''), h('span', { class: 'list-sub' }, `${name} · Officer`))),
     group('Association', [allowed('/meetings') && row(ICONS.meetings, 'Meetings', { href: '/meetings' }), allowed('/settings') && row(ICONS.settings, 'Settings', { href: '/settings', tint: 'grey' })]),
-    group('You', [row(ICONS.allocate, 'My Appointments', { href: '/appointments', tint: 'blue' }), row(ICONS.availability, 'My Availability', { href: '/my', tint: 'blue' }), row(ICONS.stats, 'My Statistics', { href: '/stats', tint: 'blue' }), row(ICONS.profile, 'My Profile', { href: '/profile', tint: 'blue', sub: S.user.email })]),
-    others.length > 0 && group('Switch Association', others.map(o => row(null, o.name, { org: o, onclick: () => switchTo(o.id) }))),
-    group('Help', [row(ICONS.feedback, 'Report a Bug or Suggestion', { onclick: report }), S.owner && row(ICONS.sheet, 'Feedback', { href: '/feedback', tint: 'blue', badge: S.owner.waiting })]),
-    group('', [install && row(ICONS.allocate, 'Install App', { onclick: install }), row(ICONS.signout, 'Sign Out', { tint: 'red', danger: true, onclick: signOut })]),
+    group('You', [row(ICONS.allocate, 'My appointments', { href: '/appointments', tint: 'blue' }), row(ICONS.availability, 'My availability', { href: '/my', tint: 'blue' }), row(ICONS.stats, 'My statistics', { href: '/stats', tint: 'blue' }), row(ICONS.profile, 'My profile', { href: '/profile', tint: 'blue', sub: S.user.email })]),
+    others.length > 0 && group('Switch association', others.map(o => row(null, o.name, { org: o, onclick: () => switchTo(o.id) }))),
+    group('Help', [row(ICONS.feedback, 'Report a bug or suggestion', { onclick: report }), S.owner && row(ICONS.sheet, 'Feedback', { href: '/feedback', tint: 'blue', badge: S.owner.waiting })]),
+    group('', [install && row(ICONS.allocate, 'Install App', { onclick: install }), row(ICONS.signout, 'Sign out', { tint: 'red', danger: true, onclick: signOut })]),
     group('About', [row(ICONS.history, 'Terms of Use', { href: '/terms', tint: 'grey' }), row(ICONS.profile, 'Privacy Policy', { href: '/privacy', tint: 'grey' })]));
 }
 
@@ -231,9 +231,9 @@ export function accountList({ email, report, owner, signOut, switchTo = [] }) {
     h('ul', { class: 'list' },
       h('li', {}, h('div', { class: 'list-row static' }, h('span', { class: 'list-icon blue' }, ICONS.profile()), h('span', { class: 'list-label' }, 'Signed in as', h('span', { class: 'list-sub' }, email)))),
       ...switchTo.map(o => h('li', {}, h('button', { type: 'button', class: 'list-row', onclick: o.onclick }, orgTile(o.org, 32), h('span', { class: 'list-label' }, 'Switch to ' + o.org.name)))),
-      h('li', {}, h('button', { type: 'button', class: 'list-row', onclick: report }, h('span', { class: 'list-icon green' }, ICONS.feedback()), h('span', { class: 'list-label' }, 'Report a Bug or Suggestion'))),
+      h('li', {}, h('button', { type: 'button', class: 'list-row', onclick: report }, h('span', { class: 'list-icon green' }, ICONS.feedback()), h('span', { class: 'list-label' }, 'Report a bug or suggestion'))),
       owner && h('li', {}, h('a', { class: 'list-row', href: '/feedback' }, h('span', { class: 'list-icon blue' }, ICONS.sheet()), h('span', { class: 'list-label' }, 'Feedback'), owner.waiting > 0 && h('span', { class: 'list-badge' }, String(owner.waiting)))),
-      h('li', {}, h('button', { type: 'button', class: 'list-row danger', onclick: signOut }, h('span', { class: 'list-icon red' }, ICONS.signout()), h('span', { class: 'list-label' }, 'Sign Out')))),
+      h('li', {}, h('button', { type: 'button', class: 'list-row danger', onclick: signOut }, h('span', { class: 'list-icon red' }, ICONS.signout()), h('span', { class: 'list-label' }, 'Sign out')))),
     h('p', { class: 'app-legal' }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy')));
 }
 

@@ -6,8 +6,8 @@ import { fmtWhen } from './logic.js';
 import { isAppMode } from './app-shell.js';
 
 const PAGES = [[/^\/allocate|^\/past/, 'Allocate'], [/^\/round\/[^/]+\/availability/, 'Round availability'], [/^\/round\/[^/]+\/report/, 'Round report'], [/^\/round\//, 'Assign board'],
-  [/^\/availability/, 'Availabilities'], [/^\/reports/, 'Match Reports'], [/^\/report\//, 'Match report'], [/^\/members/, 'Members'], [/^\/member\//, 'Member profile'], [/^\/meetings?/, 'Meetings'],
-  [/^\/checkin/, 'Meeting check-in'], [/^\/settings/, 'Settings'], [/^\/appointments/, 'My Appointments'], [/^\/my/, 'My Availability'], [/^\/stats/, 'My Statistics'], [/^\/profile/, 'My Profile'],
+  [/^\/availability/, 'Availabilities'], [/^\/reports/, 'Match reports'], [/^\/report\//, 'Match report'], [/^\/members/, 'Members'], [/^\/member\//, 'Member profile'], [/^\/meetings?/, 'Meetings'],
+  [/^\/checkin/, 'Meeting check-in'], [/^\/settings/, 'Settings'], [/^\/appointments/, 'My appointments'], [/^\/my/, 'My availability'], [/^\/stats/, 'My statistics'], [/^\/profile/, 'My profile'],
   [/^\/associations|^\/join/, 'Join an association'], [/^\/more/, 'More'], [/^\/feedback/, 'Feedback']];
 export const pageName = path => (PAGES.find(([re]) => re.test(path)) || [0, 'Home'])[1];
 // The address helps to find the same round or setting; not for a check-in link, which carries that meeting's code.
@@ -73,7 +73,7 @@ export async function viewFeedback(ctx) {
       label, h('span', { class: 'fb-n' }, String(list.filter(f => f.status === k).length)))));
     const here = list.filter(f => f.status === tab);
     setChildren(body, here.length ? h('section', { class: 'card fb-card' }, h('ul', { class: 'plain rep-list' }, here.map(row)))
-      : emptyState(tab === 'new' ? 'Nothing New' : 'Nothing Here', tab === 'new' ? 'Bug reports and suggestions people send will show here.' : 'Reports you give this status will show here.'));
+      : emptyState(tab === 'new' ? 'Nothing new' : 'Nothing here', tab === 'new' ? 'Bug reports and suggestions people send will show here.' : 'Reports you give this status will show here.'));
   };
   const row = f => h('li', {}, h('button', { type: 'button', class: 'rep-row', onclick: () => openReport(f) },
     h('span', { class: 'rep-who' }, h('strong', { class: 'fb-line' }, f.message), h('span', { class: 'muted small' }, [f.name || f.email, f.orgName, fmtWhen(f.at)].filter(Boolean).join(' · '))),

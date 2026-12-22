@@ -49,9 +49,9 @@ export async function viewMeetings(ctx) {
   return h('div', { class: 'meetings-page su-redesign' },
     pageBanner({ title: 'Meetings', photo: 'meetings', focus: MEETINGS_FOCUS,
       tabs: h('div', { class: 'mem-bar' }, h('button', { type: 'button', class: 'btn su-btn su-btn-primary', onclick: () => meetingForm(ctx, null) }, 'New meeting')) }),
-    ahead.length ? [sectionHead('Coming Up'), h('ul', { class: 'plain mt-list card' }, ahead.map(row))] : null,
+    ahead.length ? [sectionHead('Coming up'), h('ul', { class: 'plain mt-list card' }, ahead.map(row))] : null,
     held.length ? [sectionHead('Held'), h('ul', { class: 'plain mt-list card' }, held.map(row))] : null,
-    !meetings.length ? emptyState('No Meetings Yet', 'Call a meeting and your members see it on My Appointments. They check in by scanning the printed sheet at the venue, or by joining online through Square Ump.',
+    !meetings.length ? emptyState('No meetings yet', 'Call a meeting and your members see it on My Appointments. They check in by scanning the printed sheet at the venue, or by joining online through Square Ump.',
       h('button', { type: 'button', class: 'btn su-btn su-btn-primary', onclick: () => meetingForm(ctx, null) }, 'New meeting')) : null);
 }
 
@@ -110,7 +110,7 @@ export async function viewMeeting(ctx, mid) {
     setChildren(tiles,
       tile('Attended', t.attended, [hasVenue(m) && `${t.in_person} in person`, hasOnline(m) && `${t.online} online`].filter(Boolean).join(' · '), 'royal'),
       tile('Apologies', t.apology, '', 'amber'),
-      ph === 'over' ? tile('Absent', t.absent, '', 'red') : tile('Not Checked In', t.pending, ph === 'open' ? 'Meeting is on now' : 'Before the meeting', ''),
+      ph === 'over' ? tile('Absent', t.absent, '', 'red') : tile('Not checked in', t.pending, ph === 'open' ? 'Meeting is on now' : 'Before the meeting', ''),
       m.askReply ? tile('Replied', t.replyInPerson + t.replyOnline, [hasVenue(m) && `${t.replyInPerson} in person`, hasOnline(m) && `${t.replyOnline} online`].filter(Boolean).join(' · '), 'ok') : null);
     const q = query.trim().toLowerCase();
     const shown = q ? lines.filter(l => nameOf(l.member).toLowerCase().includes(q) || String(l.member.email).toLowerCase().includes(q)) : lines;
@@ -140,7 +140,7 @@ export async function viewMeeting(ctx, mid) {
 
   const token = hasVenue(m) ? await store.getMeetingKey(mid) : '';
   const side = h('div', { class: 'mt-side' },
-    hasVenue(m) && h('section', { class: 'card' }, h('h2', {}, 'In Person'),
+    hasVenue(m) && h('section', { class: 'card' }, h('h2', {}, 'In person'),
       h('p', { class: 'muted small' }, `Print the check-in sheet and leave it at the entry desk. Members scan it with their phone camera between ${fmtTime(windowOf(m).opens.slice(11))} and ${fmtTime(windowOf(m).closes.slice(11))}.`),
       token ? h('a', { class: 'btn primary block', href: `/meeting/${encodeURIComponent(mid)}/sheet`, target: '_blank', rel: 'noopener' }, 'Print check-in sheet') : h('p', { class: 'muted small' }, 'The check-in sheet is not ready. Reload the page.')),
     hasOnline(m) && h('section', { class: 'card' }, h('h2', {}, 'Online'),
@@ -313,18 +313,18 @@ export async function viewCheckIn(ctx, aid, mid, token) {
   const [org, m] = sv ? await Promise.all([sv === store ? store.org : sv.getOrg().catch(() => null), sv.getMeeting ? sv.getMeeting(mid).catch(() => null) : null]) : [];
   const page = (...kids) => h('div', { class: 'narrow-page mt-checkin su-redesign' }, h('section', { class: 'card mt-checkin-card' }, ...kids));
   if (!org || !m) return page(h('div', { class: 'mt-big bad', 'aria-hidden': 'true' }, '!'), h('h1', {}, 'This meeting is not on your list'),
-    h('p', { class: 'muted' }, 'Check you are signed in with the email your association knows. If you should be on the list, ask an admin.'), h('a', { class: 'btn primary block', href: '/appointments' }, 'My Appointments'));
+    h('p', { class: 'muted' }, 'Check you are signed in with the email your association knows. If you should be on the list, ask an admin.'), h('a', { class: 'btn primary block', href: '/appointments' }, 'My appointments'));
   try { await sv.checkInMeeting(mid, token); }
   catch (e) {
     console.warn('check in', e);
     return page(h('div', { class: 'mt-big bad', 'aria-hidden': 'true' }, '!'), h('h1', {}, 'You are not checked in'), h('p', { class: 'muted' }, errText(e, m)),
-      h('button', { type: 'button', class: 'btn primary block', onclick: () => location.reload() }, 'Try again'), h('a', { class: 'btn block', href: '/appointments' }, 'My Appointments'));
+      h('button', { type: 'button', class: 'btn primary block', onclick: () => location.reload() }, 'Try again'), h('a', { class: 'btn block', href: '/appointments' }, 'My appointments'));
   }
   let rec = null;
   try { const { meetings, rows } = await sv.listMyMeetings(String(S.user.email).toLowerCase()); rec = record(meetings, rows, nowOf(org)); } catch { /* the count is extra */ }
   return page(h('div', { class: 'mt-big', 'aria-hidden': 'true' }, '✓'), h('h1', {}, 'You are checked in'),
     h('p', { class: 'muted' }, m.title, h('br'), `${fmtDay(m.date)} · ${org.name}`),
-    rec && rec.of ? h('section', { class: 'card mt-rec' }, h('span', { class: 'mt-tile-label' }, 'Last 12 Months'),
+    rec && rec.of ? h('section', { class: 'card mt-rec' }, h('span', { class: 'mt-tile-label' }, 'Last 12 months'),
       h('div', { class: 'row-between' }, h('span', {}, 'Meetings attended before this one'), h('strong', {}, `${rec.attended} of ${rec.of}`))) : null,
     h('a', { class: 'btn primary block', href: '/appointments' }, 'Done'));
 }

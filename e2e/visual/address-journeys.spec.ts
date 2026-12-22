@@ -70,7 +70,7 @@ test.describe('Feature: an association has its own address', () => {
       await expect(page.locator('.site-page h1')).toHaveText('Parramatta Test Umpires');
       await expect(page.locator('body')).not.toContainText('Hills');
       await expect(page).toHaveTitle(/Parramatta Test Umpires/);
-      await expect(page.locator('.site-card h2')).toHaveText(['Want to Umpire in Parramatta Test and Nearby?', 'Become an Accredited Umpire', 'Office Bearers', 'Contact the Association']);
+      await expect(page.locator('.site-card h2')).toHaveText(['Want to umpire in Parramatta Test and nearby?', 'Become an accredited umpire', 'Office bearers', 'Contact the association']);
       await expect(page.getByRole('link', { name: 'Upcoming courses' })).toHaveAttribute('href', 'https://www.nswcusa.com.au/upcoming-courses');
       await expect(page.locator('.site-bearers')).toHaveText(/President:\s*Monty Carlo\s*Secretary:\s*Ben Mitchell/);
     });
@@ -89,16 +89,16 @@ test.describe('Feature: an association has its own address', () => {
     await When('they sign in and send the form', async () => {
       await signIn(page, 'nobody');
       await expect(page).toHaveURL(OWN + '/join');
-      await page.getByLabel('First Name').fill('Sam'); await page.getByLabel('Last Name').fill('Rivers'); await page.getByLabel('Mobile').fill('0400 000 012');
+      await page.getByLabel('First name').fill('Sam'); await page.getByLabel('Last name').fill('Rivers'); await page.getByLabel('Mobile').fill('0400 000 012');
       await page.getByRole('button', { name: 'Request to join' }).click();
     });
-    await Then('they are on the main address, waiting for approval', async () => { await expect(page).toHaveURL(MAIN + '/my'); await expect(page.locator('.pending-card')).toContainText('Waiting for Approval'); });
+    await Then('they are on the main address, waiting for approval', async () => { await expect(page).toHaveURL(MAIN + '/my'); await expect(page.locator('.pending-card')).toContainText('Waiting for approval'); });
   });
 
   test('Scenario: a member of another association finds the form filled in', async ({ page }) => {
     await Given('an umpire of another association, signed in on the main address', async () => { await page.goto(MAIN + '/signin'); await signIn(page, 'elsewhere'); await expect(page).toHaveURL(MAIN + '/my'); });
     await When('they ask to join on this one\'s public page', async () => { await page.goto(OWN + '/'); await page.getByRole('link', { name: 'Become a member' }).click(); });
-    await Then('they are already signed in, with their name filled in', () => expect(page.getByLabel('First Name')).toHaveValue('Sam'));
+    await Then('they are already signed in, with their name filled in', () => expect(page.getByLabel('First name')).toHaveValue('Sam'));
   });
 
   test('Scenario: an admin stays on the association\'s address', async ({ page }) => {
@@ -129,7 +129,7 @@ test.describe('Feature: the public page\'s office bearers', () => {
   test.use({ storageState: join(__dirname, '..', '.auth', 'visual-admin.json') });
   test('Scenario: an admin adds them in Settings, and a half-filled one is marked', async ({ page, context }) => {
     await context.route(u => !/^https?:\/\/localhost[:/]/.test(u.href), r => r.abort());
-    await Given('Settings, Public Page', async () => { await page.goto('http://localhost:4173/settings'); await expect(page.locator('.public-card')).toBeVisible(); });
+    await Given('Settings, Public page', async () => { await page.goto('http://localhost:4173/settings'); await expect(page.locator('.public-card')).toBeVisible(); });
     await When('they add a role without a name and save', async () => {
       await page.getByRole('button', { name: 'Add office bearer' }).click();
       await page.getByLabel('Office bearer 1 role').fill('President');

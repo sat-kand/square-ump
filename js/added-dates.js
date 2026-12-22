@@ -70,7 +70,7 @@ export function openAddDates({ store, season, comp = null, onSaved }) {
   const before = JSON.stringify(Object.fromEntries(groups.map(g => [g.key, [...work[g.key]].sort()])));
   const ui = { comp: groups.some(g => g.key === comp) ? comp : (groups[0] ? groups[0].key : null), naming: !groups.length };
   // Where the fixed dates came from: PlayHQ only when the association really syncs from it, otherwise its uploaded fixtures.
-  ui.from = syncsFromPlayhq(store) ? 'From PlayHQ' : 'From Uploaded Fixtures';
+  ui.from = syncsFromPlayhq(store) ? 'From PlayHQ' : 'From uploaded fixtures';
   // Open on the month of the first upcoming date that matters, else this month.
   const first = (ui.comp ? [...work[ui.comp], ...phq(ui.comp)] : []).filter(d => d >= today).sort()[0] || today;
   ui.y = Number(first.slice(0, 4)); ui.m = Number(first.slice(5, 7)) - 1;
@@ -111,7 +111,7 @@ export function openAddDates({ store, season, comp = null, onSaved }) {
         onclick: () => { ui.comp = g.key; ui.naming = false; draw(); } }, g.label, work[g.key].size ? h('span', { class: 'rep-pill-n' }, String(work[g.key].size)) : null)),
         h('button', { type: 'button', class: 'rep-pill add-group' + (ui.naming ? ' on' : ''), 'aria-pressed': String(ui.naming), onclick: () => { ui.naming = true; draw(); setTimeout(() => groupIn.focus(), 0); } }, '+ New group')),
       ui.naming && h('div', { class: 'new-group' },
-        h('label', { class: 'field add-season' }, h('span', {}, 'New Group Name'), groupIn),
+        h('label', { class: 'field add-season' }, h('span', {}, 'New group name'), groupIn),
         h('button', { type: 'button', class: 'btn', onclick: makeGroup }, 'Add group')),
       !ui.naming && h('div', { class: 'cal-tools' },
         ui.comp && phq(ui.comp).size > 0 && h('span', { class: 'cal-key muted small' }, h('span', { class: 'cal-swatch phq', 'aria-hidden': 'true' }), ui.from, h('span', { class: 'cal-swatch on', 'aria-hidden': 'true' }), 'Added')),
@@ -215,7 +215,7 @@ export function openNewSeason({ store, season, onSaved }) {
     const picks = oldGroups.filter(g => !taken.has(tidy(g.name || '').toLowerCase()));
     const pick = name => { const empty = st.rows.find(r => !r.name.trim()); if (empty) empty.name = name; else st.rows.push(row(name)); draw(); };
     return [
-      h('div', {}, h('p', { class: 'ns-label-big' }, 'Availability Groups'), h('p', { class: 'muted small ns-sub' }, 'Umpires fill one availability sheet for each group.')),
+      h('div', {}, h('p', { class: 'ns-label-big' }, 'Availability groups'), h('p', { class: 'muted small ns-sub' }, 'Umpires fill one availability sheet for each group.')),
       h('div', { class: 'ns-rows' }, st.rows.map((r, i) => h('div', { class: 'ns-row' },
         h('input', { type: 'text', value: r.name, maxlength: '40', autocomplete: 'off', 'aria-label': `Group ${i + 1} name`, placeholder: i === 0 ? 'e.g. Saturday Seniors' : 'e.g. Friday Night T20',
           oninput: e => { r.name = e.target.value; paint(); } }),
@@ -223,7 +223,7 @@ export function openNewSeason({ store, season, onSaved }) {
       h('button', { type: 'button', class: 'link ns-link', onclick: () => { st.rows.push(row('')); draw(); setTimeout(() => { const ins = body.querySelectorAll('.ns-row input'); ins[ins.length - 1].focus(); }, 0); } }, '+ Add another group'),
       picks.length > 0 && h('div', { class: 'ns-picks' }, h('span', { class: 'muted small' }, 'Last season’s groups:'),
         picks.map(g => h('button', { type: 'button', class: 'rep-pill add-group', onclick: () => pick(g.name) }, '+ ' + g.name))),
-      h('div', { class: 'ns-tip' }, h('p', { class: 'ns-tip-title' }, 'How to Group Your Availability Sheets'),
+      h('div', { class: 'ns-tip' }, h('p', { class: 'ns-tip-title' }, 'How to group your availability sheets'),
         h('ul', {},
           h('li', {}, 'Put competition that play on the same day or time together.'),
           h('li', {}, 'For example: Saturday morning junior in one group, Saturday afternoon senior in another, Sunday competition in another, and a weeknight competition in its own.')))];
@@ -242,7 +242,7 @@ export function openNewSeason({ store, season, onSaved }) {
     const range = r => { const ds = [...r.dates].sort(); const f = d => fmtDay(d).replace(/^\w+,? /, ''); return ds.length > 1 ? `${f(ds[0])} to ${f(ds[ds.length - 1])}` : f(ds[0]); };
     return [
       h('p', { class: 'ns-sum' }, h('span', { class: 'muted' }, 'Season'), h('strong', {}, seasonName())),
-      h('div', {}, h('p', { class: 'ns-label-big' }, 'Open for Availability'),
+      h('div', {}, h('p', { class: 'ns-label-big' }, 'Open for availability'),
         h('p', { class: 'muted small ns-sub' }, 'Open groups show on My availability straight away, and members are notified. Untick a group to set it up now and open it later.')),
       h('div', { class: 'ns-rows' }, rows.map(r => h('div', { class: 'ns-open-row' },
         h('div', {}, h('strong', {}, tidy(r.name)), h('p', { class: 'muted small' }, `${r.dates.size} date${r.dates.size === 1 ? '' : 's'} · ${range(r)}`)),

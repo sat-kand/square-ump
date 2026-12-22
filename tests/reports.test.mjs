@@ -36,10 +36,10 @@ const full = {
 };
 test('missing answers: required ones, by day and team, and the description after a Yes', () => {
   assert.deepEqual(missingAnswers(form, two, full), []);
-  assert.deepEqual(missingAnswers(form, two, { ...full, times: { 1: { start: '13:00', end: '18:30' } } }), ['Start and End Time (Day 2)']);
+  assert.deepEqual(missingAnswers(form, two, { ...full, times: { 1: { start: '13:00', end: '18:30' } } }), ['Start and end time (Day 2)']);
   assert.deepEqual(missingAnswers(form, two, { ...full, incidents: 'yes' }), ['Describe what happened']);
   assert.deepEqual(missingAnswers(form, two, { ...full, incidents: 'yes', incidents__detail: 'Dissent' }), []);
-  assert.ok(missingAnswers(form, one, {}).includes('Attended the Game'));
+  assert.ok(missingAnswers(form, one, {}).includes('Attended the game'));
 });
 
 test('a day with no play does not ask its times; a draw does not ask who won', () => {
@@ -97,8 +97,8 @@ test('weeks run Monday to Sunday, and a two-day game belongs to the week it fini
 });
 
 test('the detail table keeps columns for questions only older reports have, and CSV quotes what it must', () => {
-  const old = { questions: [{ id: 'pitch', label: 'Pitch Condition', type: 'rating' }] };
-  assert.equal(detailColumns(form, [old]).at(-1).label, 'Pitch Condition');
+  const old = { questions: [{ id: 'pitch', label: 'Pitch condition', type: 'rating' }] };
+  assert.equal(detailColumns(form, [old]).at(-1).label, 'Pitch condition');
   assert.equal(csvOf([['a', 'b,c'], ['say "hi"', 'two\nlines']]), 'a,"b,c"\r\n"say ""hi""","two\nlines"');
 });
 
@@ -130,7 +130,7 @@ test('questions follow the answers: not there, no play, and the admin\'s own con
   // One-day game, not there: nothing else is asked.
   assert.deepEqual(asked(one, { attended: 'no' }), ['attended']);
   assert.deepEqual(missingAnswers(form, one, { attended: 'no' }), [], 'and nothing else is needed');
-  // There, but abandoned with no play: only Match Result, Incidents and Comments (and the play status itself).
+  // There, but abandoned with no play: only Match result, Incidents and Comments (and the play status itself).
   assert.deepEqual(asked(one, { attended: 'yes', playStatus: 'Abandoned, no play' }), ['attended', 'playStatus', 'result', 'incidents', 'comments']);
   // Two-day game, not there on day 2: day 2's times and play status are not asked; the rest is.
   const a2 = { attended: { 1: 'yes', 2: 'no' } };
@@ -160,8 +160,8 @@ test('questions follow the answers: not there, no play, and the admin\'s own con
 
 test('a form saved before conditions keeps working: Who Won\'s old rule and the bank\'s abandoned questions', () => {
   const old = reportForm({ reportForm: { questions: [
-    { id: 'result', bank: 'result', label: 'Match Result', type: 'choice', options: ['Win', 'Draw'] },
-    { id: 'winner', bank: 'winner', label: 'Who Won', type: 'team', hideWhen: { q: 'result', values: ['Draw'] } }] } });
+    { id: 'result', bank: 'result', label: 'Match result', type: 'choice', options: ['Win', 'Draw'] },
+    { id: 'winner', bank: 'winner', label: 'Who won', type: 'team', hideWhen: { q: 'result', values: ['Draw'] } }] } });
   assert.equal(old.questions[0].noPlay, true);
   assert.deepEqual(old.questions[1].when, { q: 'result', values: ['Draw'], not: true });
   assert.equal(cleanQuestion({ ...old.questions[0], noPlay: false }).noPlay, false, 'an admin can untick it on a bank question');
@@ -192,4 +192,10 @@ test('a day starts in the association\'s own time zone', () => {
   assert.notEqual(a.date, b.date);
   assert.deepEqual(nowIn('Not/AZone').date.length, 10, 'an unknown zone falls back to the device');
   assert.equal(orgZone({ timezone: 'Australia/Perth' }), 'Australia/Perth');
+});
+
+test('a form saved with the old Title Case wording shows the new wording, unless the admin reworded it', async () => {
+  const { reportForm } = await import('../js/reports.js');
+  const f = reportForm({ reportForm: { questions: [{ id: 'a', bank: 'attended', label: 'Attended the Game', type: 'yesno' }, { id: 'b', bank: 'result', label: 'Final Result', type: 'choice', options: ['Win'] }] } });
+  assert.deepEqual(f.questions.map(q => q.label), ['Attended the game', 'Final Result']);
 });

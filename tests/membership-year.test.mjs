@@ -22,10 +22,10 @@ test('a year is named and described by its dates', () => {
   assert.equal(yearRange(2026, jan), '1 January 2026 to 31 December 2026');
 });
 
-test('a member who has not renewed is Renewal Pending, whatever their type, and can still umpire', () => {
+test('a member who has not renewed is Renewal pending, whatever their type, and can still umpire', () => {
   for (const membership of ['', 'pm']) {
     const u = { ...member, membership, renewedYear: now - 1 };
-    assert.equal(standingOf(org, u).label, 'Renewal Pending');
+    assert.equal(standingOf(org, u).label, 'Renewal pending');
     assert.equal(membershipOf(u), 'member');
     assert.ok(canUmpire(u));
   }

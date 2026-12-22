@@ -159,7 +159,7 @@ test('saving availability: the same day changed by both asks first; Reload saves
   let lines = null; s.onConflict = async x => { lines = x.lines; return false; };
   await assert.rejects(s.saveAvailability({ ...shown, days: { ...shown.days, 'senior:2026-12-06': 'yes', 'senior:2026-12-13': 'no' } }), e => e.quiet && e.reload);
   assert.equal(writes.length, 0);
-  assert.match(lines[0], /they now say Not Available; you chose Available/);
+  assert.match(lines[0], /they now say Not available; you chose Available/);
 });
 
 test('saving availability: Save Anyway keeps mine on the clash, and theirs elsewhere', async () => {

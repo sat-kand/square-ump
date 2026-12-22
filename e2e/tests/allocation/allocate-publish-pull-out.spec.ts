@@ -67,7 +67,7 @@ test.describe('Feature: an umpire pulls out of a published appointment', () => {
 
         await Then('Test Umpire sees the appointment card for the game', async () => {
           await appointments.reload();
-          await expect(appointments.day(game, slot.date), `${game} on ${slot.date} is on My Appointments`).toBeVisible();
+          await expect(appointments.day(game, slot.date), `${game} on ${slot.date} is on My appointments`).toBeVisible();
           await snap(umpire, 'the appointment card');
         });
 
@@ -89,7 +89,7 @@ test.describe('Feature: an umpire pulls out of a published appointment', () => {
           await snap(officer, 'the pull-out notice');
         });
 
-        await And('Test Umpire is marked Not Available for that day', async () => {
+        await And('Test Umpire is marked Not available for that day', async () => {
           const list = new AvailabilitiesPage(officer);
           await list.open(picked);
           await list.search(UMP1.name);
@@ -117,7 +117,7 @@ test.describe('Feature: an umpire pulls out of a published appointment', () => {
 
         await Then('the other umpire sees the appointment card for the game', async () => {
           await secondAppointments.reload();
-          await expect(secondAppointments.day(game, slot.date), `${game} on ${slot.date} is on their My Appointments`).toBeVisible();
+          await expect(secondAppointments.day(game, slot.date), `${game} on ${slot.date} is on their My appointments`).toBeVisible();
           await snap(second, 'the other umpire\'s appointment card');
         });
 

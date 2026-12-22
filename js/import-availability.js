@@ -97,9 +97,9 @@ export function parseTable(text) {
 // is turned into Available, Not Available, Day 1 only, Day 2 only or left blank.
 
 // What a column can hold, besides a round's answers.
-export const AVAIL_FIELDS = [['name', 'Full Name'], ['firstName', 'First Name'], ['lastName', 'Last Name'], ['email', 'Email']];
+export const AVAIL_FIELDS = [['name', 'Full name'], ['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Email']];
 // What an answer in the sheet can mean.
-export const ANSWER_CHOICES = [['yes', 'Available'], ['no', 'Not Available'], ['day1', 'Day 1 Only'], ['day2', 'Day 2 Only'], ['', 'Leave Blank']];
+export const ANSWER_CHOICES = [['yes', 'Available'], ['no', 'Not available'], ['day1', 'Day 1 only'], ['day2', 'Day 2 only'], ['', 'Leave blank']];
 export const answerKey = v => norm(v);
 
 // A round of the calendar, as kept between seasons: its label when it has one ('round 3'), else its dates.

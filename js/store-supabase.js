@@ -822,7 +822,7 @@ export function makeTimedFetch(base = (...a) => fetch(...a), { firstMs = 10000, 
 
 // One line for each thing both changed, in words.
 function describe(kind, c, nameOfPid, ctx = {}) {
-  const v = x => x === 'yes' ? 'Available' : x === 'no' ? 'Not Available' : x == null || x === '' ? 'blank' : String(x);
+  const v = x => x === 'yes' ? 'Available' : x === 'no' ? 'Not available' : x == null || x === '' ? 'blank' : String(x);
   const day = d => { try { return new Date(d + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }); } catch { return d; } };
   const parts = c.path.split('/').slice(1);
   if (kind === 'availability' && parts[0] === 'days') {

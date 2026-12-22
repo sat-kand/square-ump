@@ -15,7 +15,7 @@ const shot = (page: import('@playwright/test').Page, name: string) => (process.e
 test('anyone can send a suggestion, and an empty one is not sent', async ({ browser, baseURL }) => {
   const page = await person(browser, baseURL, UMPIRE, PHONE, true);
   await open(page, '/profile');
-  await page.getByRole('button', { name: 'Report a Bug or Suggestion' }).click();
+  await page.getByRole('button', { name: 'Report a bug or suggestion' }).click();
   const text = page.locator('.fb-pop textarea'), send = page.getByRole('button', { name: 'Send' });
   await send.click();
   await expect(text).toBeVisible();                                 // still open: nothing was typed
@@ -23,7 +23,7 @@ test('anyone can send a suggestion, and an empty one is not sent', async ({ brow
   await page.getByRole('button', { name: 'I have a suggestion' }).click();
   await text.fill('Could I copy last month’s availability to this month?');
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('button', { name: 'Report a Bug or Suggestion' }).click();
+  await page.getByRole('button', { name: 'Report a bug or suggestion' }).click();
   await expect(text).toHaveValue(/copy last month/);                // kept
   await shot(page, '2-form');
   await send.click();
@@ -68,7 +68,7 @@ test('the owner reads them and sets a status; an admin who is not the owner has 
 test('admins in the installed app find it under More', async ({ browser, baseURL }) => {
   const page = await person(browser, baseURL, ADMIN, PHONE, true);
   await open(page, '/more');
-  const link = page.getByRole('button', { name: 'Report a Bug or Suggestion' });
+  const link = page.getByRole('button', { name: 'Report a bug or suggestion' });
   await link.scrollIntoViewIfNeeded();
   await shot(page, '8-more');
   await link.click();

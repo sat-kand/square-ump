@@ -13,7 +13,7 @@ import { Given, When, Then, And } from '../../support/bdd';
 import { snap } from '../../support/snap';
 import { TEST_ORG } from '../../support/test-data';
 
-// An umpire answers a group (a mix of Available and Not Available) and saves it. The officer sees the same answers on
+// An umpire answers a group (a mix of Available and Not available) and saves it. The officer sees the same answers on
 // Availabilities, and on the Assign board the umpire is under Available on the dates answered Available and under Unavailable on
 // the others. The umpire's saved answers are then put back as they were, so the test can run again with the same umpire and dates.
 test.describe('Feature: an umpire\'s availability', () => {
@@ -57,7 +57,7 @@ test('Scenario: an umpire\'s answers show on Availabilities and put them under t
       return { group, label, key, dates, want };
     });
     const yes = dates.filter(d => want[d] === 'yes'), no = dates.filter(d => want[d] === 'no');
-    await When(`the umpire answers ${label}: Available ${yes.join(', ')}; Not Available ${no.join(', ')}`, async () => {
+    await When(`the umpire answers ${label}: Available ${yes.join(', ')}; Not available ${no.join(', ')}`, async () => {
       expect(yes.length && no.length, 'the answers are a mix').toBeTruthy();
       expect(await group.canSave(), 'the mix is a change, so it can be saved').toBe(true);
       const msg = await group.save();
