@@ -81,7 +81,7 @@ test.describe('Feature: a signed-out visitor gets nothing from the database', ()
     await Then('the one that does not exist gives nothing', () => expect(none.json).toBeNull());
     if (IS_PRODUCTION && !found.json) return;                                    // no association has an address there yet
     await And('the other gives only what the page shows', () => {
-      expect(Object.keys(found.json).sort()).toEqual(['contact', 'id', 'joining', 'logo', 'name']);
+      expect(Object.keys(found.json).sort()).toEqual(['bearers', 'contact', 'id', 'joining', 'logo', 'name']);
       expect(Object.keys(found.json.contact).sort()).toEqual(['email', 'name']);
     });
   });

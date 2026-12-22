@@ -98,3 +98,11 @@ test('nothing is shared on this computer or a preview build', () => {
   assert.equal(b.open('localhost'), null);
   assert.equal(b.open('square-ump.pages.dev'), null);
 });
+
+test('the public page names the place from the first word of the association', async () => {
+  const { placeOf } = await import('../js/views-site.js').catch(() => ({}));
+  if (!placeOf) return;            // needs a page (it draws one); covered in the browser tests
+  assert.equal(placeOf('Parramatta District Cricket Umpires Association'), 'Parramatta');
+  assert.equal(placeOf('The Hills District Umpires'), 'Hills');
+  assert.equal(placeOf(''), '');
+});

@@ -23,11 +23,13 @@ export const canInstall = () => !SITE && !isInstalled() && isMobileDevice() && (
 // Android says it can be installed only while it is not. Some browsers never say, and Chrome can be late after an uninstall: after a
 // few quiet seconds it is offered anyway, unless this phone is known to have the app.
 const ON_PHONE_KEY = 'su-app-on-phone';
+// Chrome on Android can also say whether this app is on the phone (manifest.webmanifest, related_applications).
 const onPhone = yes => { try { if (yes === undefined) return !!localStorage.getItem(ON_PHONE_KEY); if (yes) localStorage.setItem(ON_PHONE_KEY, '1'); else localStorage.removeItem(ON_PHONE_KEY); } catch { /* private mode */ } return false; };
 let quiet = false;
 setTimeout(() => { quiet = true; if (!deferred) changed(); }, 4000);
 if (deferred) onPhone(false);
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; onPhone(false); changed(); });   // our own button instead of the browser's bar
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; onPhone(false); changed(); });
+if (!deferred && navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then(a => { if (a.length && !deferred) { onPhone(true); changed(); } }, () => {});   // our own button instead of the browser's bar
 window.addEventListener('appinstalled', () => { deferred = null; onPhone(true); showAgain(); changed(); });
 // "Not now" is forgotten once the app has been installed, so the card comes back if it is uninstalled; and when they ask for it (?install=1).
 function showAgain() { try { localStorage.removeItem(HIDE_KEY); } catch { /* private mode */ } }
@@ -109,13 +111,17 @@ function steps(list, note) {
   back.querySelector('button').focus();
 }
 
-// The account-menu item: on every phone browser. (Android is not always ready to be asked, just after uninstalling for one.)
-export function installMenuItem() {
-  const btn = h('button', { type: 'button', class: 'nav-link menu-install', onclick: () => { btn.closest('details') && btn.closest('details').removeAttribute('open'); install(); } }, 'Install App');
+// In the menu drawer, at the foot, while the app can be installed on this phone.
+export function installDrawerItem(closeDrawer) {
+  const dl = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg>';
+  const box = h('div', { class: 'drawer-install' },
+    h('img', { src: ICON, alt: '', width: 40, height: 40 }),
+    h('div', {}, h('strong', {}, NAME), h('span', {}, 'Free · no app store needed')),
+    h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: () => { closeDrawer(); install(); } }, svg(dl), 'Install app'));
   let seen = false;
-  const sync = () => { if (btn.isConnected) seen = true; else if (seen) { listeners.delete(sync); return; } btn.hidden = isInstalled() || !(isIOS() || isAndroid()); btn.classList.toggle('nav-link', !btn.hidden); };
+  const sync = () => { if (box.isConnected) seen = true; else if (seen) { listeners.delete(sync); return; } box.hidden = !canInstall(); };
   listeners.add(sync); sync();
-  return btn;
+  return box;
 }
 
 const cross = () => { const t = document.createElement('template'); t.innerHTML = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'; return t.content.firstChild; };

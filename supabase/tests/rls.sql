@@ -264,7 +264,7 @@ insert into seen select coalesce(association_site('nobody')::text, 'none');
 do $$ begin perform 1 from associations; insert into seen values ('READ'); exception when insufficient_privilege then insert into seen values ('refused'); end $$;
 reset role;
 select as_user('owner@x.test');
-select expect('a signed-out visitor reads the public page', (select what::jsonb = (select jsonb_build_object('id', id, 'name', name, 'logo', coalesce(config ->> 'logo', ''), 'contact', '{"name":"Jo","email":"jo@x.test"}'::jsonb, 'joining', '{"open":true}'::jsonb) from associations where id = 'pdca') from seen limit 1));
+select expect('a signed-out visitor reads the public page', (select what::jsonb = (select jsonb_build_object('id', id, 'name', name, 'logo', coalesce(config ->> 'logo', ''), 'contact', '{"name":"Jo","email":"jo@x.test"}'::jsonb, 'bearers', '[]'::jsonb, 'joining', '{"open":true}'::jsonb) from associations where id = 'pdca') from seen limit 1));
 select expect('an unknown address gives nothing', (select what = 'none' from seen offset 1 limit 1));
 select expect('the associations table stays closed to them', (select what = 'refused' from seen offset 2 limit 1));
 set role authenticated;

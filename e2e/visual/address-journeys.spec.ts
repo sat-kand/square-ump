@@ -10,7 +10,7 @@ const REPO = join(__dirname, '..', '..');
 const OWN = 'https://pdcua-staging.squareump.com.au', MAIN = 'https://staging.squareump.com.au';
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
 const ORGS = [
-  { id: 'pdca', site: 'pdcua', name: 'Parramatta Test Umpires', plan: 'active', week_start: 1, config: { contact: { name: 'Jordan Mills', email: 'secretary@example.test' } } },
+  { id: 'pdca', site: 'pdcua', name: 'Parramatta Test Umpires', plan: 'active', week_start: 1, config: { contact: { name: 'Jordan Mills', email: 'secretary@example.test' }, bearers: [{ role: 'President', name: 'Monty Carlo' }, { role: 'Secretary', name: 'Ben Mitchell' }] } },
   { id: 'hills', site: null, name: 'Hills Test Umpires', plan: 'active', week_start: 1, config: {} }];
 type Person = 'umpire' | 'elsewhere' | 'nobody' | 'admin';
 const MEMBER: Record<Person, string[]> = { umpire: ['hills', 'pdca'], elsewhere: ['hills'], nobody: [], admin: [] };
@@ -39,7 +39,7 @@ async function standIn(context: BrowserContext) {
     if (end === 'logout') return route.fulfill({ status: 204, headers });
     if (end === 'association_site') {
       const o = ORGS.find(x => x.site === req.postDataJSON().p_site);
-      return answer(o ? { id: o.id, name: o.name, logo: '', contact: o.config.contact, joining: { open: true } } : null);
+      return answer(o ? { id: o.id, name: o.name, logo: '', contact: o.config.contact, bearers: (o.config as any).bearers || [], joining: { open: true } } : null);
     }
     let who = '' as Person;
     try { who = JSON.parse(Buffer.from((req.headers().authorization || '').split('.')[1], 'base64url').toString()).email.split('@')[0]; } catch { /* signed out */ }
@@ -70,6 +70,9 @@ test.describe('Feature: an association has its own address', () => {
       await expect(page.locator('.site-page h1')).toHaveText('Parramatta Test Umpires');
       await expect(page.locator('body')).not.toContainText('Hills');
       await expect(page).toHaveTitle(/Parramatta Test Umpires/);
+      await expect(page.locator('.site-card h2')).toHaveText(['Want to Umpire in Parramatta and Nearby?', 'Want to Become an Accredited Umpire?', 'Office Bearers', 'Contact the Association']);
+      await expect(page.getByRole('link', { name: 'Upcoming courses' })).toHaveAttribute('href', 'https://www.nswcusa.com.au/upcoming-courses');
+      await expect(page.locator('.site-bearers')).toHaveText(/President:\s*Monty Carlo\s*Secretary:\s*Ben Mitchell/);
     });
     await When('they sign in', async () => { await page.locator('.site-btns').getByText('Sign in').click(); await signIn(page, 'umpire'); });
     await Then('they are on the main address, with this association first', async () => {
@@ -119,5 +122,28 @@ test.describe('Feature: an association has its own address', () => {
   test('Scenario: an address no association uses', async ({ page }) => {
     await When('it is opened', () => page.goto('https://nobody-staging.squareump.com.au/'));
     await Then('it says so', () => expect(page.locator('#app')).toContainText('No association uses this address'));
+  });
+});
+
+test.describe('Feature: the public page\'s office bearers', () => {
+  test.use({ storageState: join(__dirname, '..', '.auth', 'visual-admin.json') });
+  test('Scenario: an admin adds them in Settings, and a half-filled one is marked', async ({ page, context }) => {
+    await context.route(u => !/^https?:\/\/localhost[:/]/.test(u.href), r => r.abort());
+    await Given('Settings, Public Page', async () => { await page.goto('http://localhost:4173/settings'); await expect(page.locator('.public-card')).toBeVisible(); });
+    await When('they add a role without a name and save', async () => {
+      await page.getByRole('button', { name: 'Add office bearer' }).click();
+      await page.getByLabel('Office bearer 1 role').fill('President');
+      await page.locator('.public-card').getByRole('button', { name: 'Save' }).click();
+    });
+    await Then('the name is marked in red', () => expect(page.getByLabel('Office bearer 1 name')).toHaveAttribute('aria-invalid', 'true'));
+    await When('they fill it in, add an empty row and save', async () => {
+      await page.getByLabel('Office bearer 1 name').fill('Monty Carlo');
+      await page.getByRole('button', { name: 'Add office bearer' }).click();
+      await page.locator('.public-card').getByRole('button', { name: 'Save' }).click();
+      await expect(page.locator('.public-card').getByRole('button', { name: 'Saved' })).toBeVisible();
+    });
+    await Then('the public page gets it, and nothing for the empty row', async () => {
+      expect(await page.evaluate(async () => (await (window as any).__pdca.S.store.getSite('pdca')).bearers)).toEqual([{ role: 'President', name: 'Monty Carlo' }]);
+    });
   });
 });

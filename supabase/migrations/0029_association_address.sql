@@ -11,12 +11,14 @@ alter table associations add constraint associations_site_ok check (
   and site not in ('www', 'staging', 'dev', 'app', 'api', 'admin', 'mail', 'send', 'support', 'help', 'status', 'login'));
 
 -- What the public page of that address shows, and nothing else: the only thing in the database a signed-out visitor can
--- read. The contact is what the association typed in Settings for that page.
+-- read. The contact and office bearers are what the association typed in Settings for that page.
 create or replace function association_site(p_site text) returns jsonb
 language sql stable security definer set search_path = public
 as $$
   select jsonb_build_object('id', a.id, 'name', a.name, 'logo', coalesce(a.config ->> 'logo', ''),
     'contact', jsonb_build_object('name', coalesce(a.config #>> '{contact,name}', ''), 'email', coalesce(a.config #>> '{contact,email}', '')),
+    'bearers', (select coalesce(jsonb_agg(jsonb_build_object('role', b ->> 'role', 'name', b ->> 'name')), '[]')
+                from jsonb_array_elements(case when jsonb_typeof(a.config -> 'bearers') = 'array' then a.config -> 'bearers' else '[]' end) b),
     'joining', jsonb_build_object('open', coalesce(a.config #>> '{joining,open}', 'true') <> 'false'))
   from associations a where a.site = lower(p_site) and a.plan in ('trial', 'active');
 $$;
@@ -36,7 +38,7 @@ begin
   return new;
 end $$;
 
--- The contact on the public page is a Full Admin setting. (The same rules as 0024, with 'contact' added.)
+-- What the public page shows is a Full Admin setting. (The same rules as 0024, with 'contact' and 'bearers' added.)
 create or replace function guard_assoc_perms() returns trigger language plpgsql set search_path = public as $$
 declare k text; need text;
 begin
@@ -49,7 +51,7 @@ begin
   for k in select jsonb_object_keys(coalesce(old.config, '{}') || coalesce(new.config, '{}')) loop
     continue when (new.config -> k) is not distinct from (old.config -> k);
     need := case
-      when k in ('timezone', 'playerUmpire', 'termsAccepted', 'fixtureSource', 'logo', 'contact') then 'full'
+      when k in ('timezone', 'playerUmpire', 'termsAccepted', 'fixtureSource', 'logo', 'contact', 'bearers') then 'full'
       when k in ('joining', 'membership', 'memberImport') then 'members'
       when k = 'reportForm' then 'reports'
       else null end;

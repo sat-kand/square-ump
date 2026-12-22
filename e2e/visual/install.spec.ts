@@ -12,7 +12,7 @@ async function phone(page: Page, says: Says) {
     addEventListener('DOMContentLoaded', () => { const e: any = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = async () => { (window as any).prompted = true; }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); dispatchEvent(e); });
   }, says);
 }
-const menuItem = (page: Page) => page.locator('.who-menu .menu-install');
+const drawerInstall = async (page: Page) => { await page.locator('.hamburger').click(); return page.locator('dialog.nav-drawer .drawer-install'); };
 
 test.describe('Feature: installing the app on Android', () => {
   test.use({ ...android, storageState: UMPIRE });
@@ -28,8 +28,17 @@ test.describe('Feature: installing the app on Android', () => {
   test('Scenario: the card and the menu item are there even when the browser says nothing', async ({ page }) => {
     await Given('a browser that never says the app can be installed', async () => { await phone(page, 'never'); await page.goto('/appointments'); });
     await Then('the card still comes', () => expect(page.locator('.install-card.shown')).toBeVisible({ timeout: 10_000 }));
-    await When('they use the account menu instead', async () => { await page.locator('.install-close').click(); await page.locator('.who-menu summary').click(); await menuItem(page).click(); });
+    await When('they use the menu instead', async () => { await page.locator('.install-close').click(); await (await drawerInstall(page)).getByRole('button', { name: 'Install' }).click(); });
     await Then('it shows the taps it takes', () => expect(page.locator('.install-sheet')).toContainText('Open your browser’s menu', { timeout: 10_000 }));
+  });
+
+  test('Scenario: once the app is on the phone, the menu no longer offers it', async ({ page: first }) => {
+    let page = first;
+    await Given('a phone that has just installed it', async () => { await phone(page, 'early'); await page.goto('/appointments'); await page.waitForTimeout(500); await page.evaluate(() => dispatchEvent(new Event('appinstalled'))); });
+    await When('the website is opened in the browser again, which no longer says it can be installed', async () => {
+      const again = await page.context().newPage(); await again.goto('/appointments'); await again.waitForTimeout(5000); await page.close(); page = again;
+    });
+    await Then('neither the menu nor the card offers it', async () => { await expect(await drawerInstall(page)).toBeHidden(); await expect(page.locator('.install-card.shown')).toHaveCount(0); });
   });
 
   test('Scenario: uninstalled after "Not now", it is offered again', async ({ page }) => {
@@ -45,7 +54,8 @@ test.describe('Feature: installing the app on Android', () => {
 
   test('Scenario: it is offered on My Appointments, not on My Availability', async ({ page }) => {
     await When('My Availability is open', async () => { await phone(page, 'early'); await page.goto('/my'); await page.waitForTimeout(2500); });
-    await Then('there is no card, and the account menu has Install App', async () => { await expect(page.locator('.install-card')).toHaveCount(0); await page.locator('.who-menu summary').click(); await expect(menuItem(page)).toBeVisible(); });
+    await Then('there is no card, and the menu offers it', async () => { await expect(page.locator('.install-card')).toHaveCount(0); await expect(await drawerInstall(page)).toBeVisible(); });
+    await And('the account menu does not', async () => { await page.keyboard.press('Escape'); await page.locator('.who-menu summary').click(); await expect(page.locator('.who-menu')).not.toContainText(/install/i); });
   });
 });
 
@@ -61,7 +71,7 @@ test('An association\'s public page has no install button', async ({ browser }) 
 test('A computer is never offered it', async ({ browser }) => {
   const context = await browser.newContext({ storageState: ADMIN }); await steady(context);
   const page = await context.newPage();
-  await page.goto('/allocate'); await page.locator('.who-menu summary').click();
-  await expect(menuItem(page)).toBeHidden();
+  await page.goto('/allocate');
+  await expect(page.locator('body')).not.toContainText(/install/i);
   await context.close();
 });

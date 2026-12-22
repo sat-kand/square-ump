@@ -239,7 +239,7 @@ export function accountList({ email, report, owner, signOut, switchTo = [] }) {
 
 // In a browser (not the installed app), the page links live in a drawer that slides in from the left, opened by the
 // hamburger at the top left. groups: [{ head?, org?, items: [{ href?, label, icon, badge?, onclick? }] }]. The current page is tinted.
-export function navDrawer({ path, groups, go }) {
+export function navDrawer({ path, groups, go, foot }) {
   const isOn = href => href && (href === '/allocate' ? /^\/allocate$|^\/round\//.test(path) : path === href || path.startsWith(href + '/'));
   const waiting = groups.filter(Boolean).flatMap(g => g.items).reduce((n, it) => n + (it.badge || 0), 0);   // e.g. join requests, shown on the button too
   const close = () => { dlg.classList.remove('shown'); setTimeout(() => { if (dlg.open) dlg.close(); dlg.remove(); }, 180); };
@@ -256,6 +256,7 @@ export function navDrawer({ path, groups, go }) {
     h('div', { class: 'drawer-top' }, h('button', { type: 'button', class: 'drawer-close', 'aria-label': 'Close menu', onclick: close }, ICONS.close())),
     h('nav', { class: 'drawer-body', 'aria-label': 'Main' }, groups.filter(g => g && g.items.length).map((g, i) => h('div', { class: 'drawer-group' },
       i > 0 && h('hr', { class: 'drawer-rule' }), g.head && h('div', { class: 'drawer-head' + (g.top ? ' drawer-org' : '') }, g.org ? orgLabel(g.org, 36) : g.head), g.items.map(row)))),
+    foot && foot(close),
     h('p', { class: 'drawer-legal', onclick: e => { if (e.target.closest('a')) close(); } }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy')));
   dlg.addEventListener('click', e => { if (e.target === dlg) close(); });            // a tap on the dimmed page closes it
   dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });              // Escape

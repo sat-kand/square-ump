@@ -480,22 +480,36 @@ export async function viewOrgSettings(ctx, section) {
       // The association's own address: its public page and who to contact there. Without an address, only the link to join with.
       _public: () => {
         const home = siteOrigin(org.site), contact = org.contact || {};
+        const people = (org.bearers || []).map(b => ({ ...b }));
         const row = (label, url) => h('div', { class: 'link-row' }, h('span', { class: 'link-label' }, label), h('strong', {}, url.replace(/^https?:\/\//, '')),
           h('button', { class: 'btn small', type: 'button', 'data-copy': '', 'aria-label': `Copy ${label.toLowerCase()}`, onclick: async () => { const ok = await copyText(url); toast(ok ? 'Link copied' : 'Could not copy', ok ? 'ok' : 'err'); } }, 'Copy'));
         const invite = row('Invitation link', joinLink(org));
         if (!home) return h('section', { class: 'card' }, h('h2', {}, 'Invitation Link'), invite);
         const who = h('input', { value: contact.name || '', maxlength: 80, autocomplete: 'off' });
         const mail = h('input', { type: 'email', value: contact.email || '', maxlength: 120, autocomplete: 'off' });
+        // Office bearers: a role and a name for each. A row with one filled in needs the other; an empty row is left out.
+        const list = h('ul', { class: 'plain bearer-list' });
+        const drawPeople = () => setChildren(list, people.map((b, i) => {
+          const both = () => { const need = !!(b.role.trim() || b.name.trim()); role.required = need; who2.required = need; };
+          const role = h('input', { value: b.role, maxlength: 40, placeholder: 'President', 'aria-label': `Office bearer ${i + 1} role`, autocomplete: 'off', oninput: e => { b.role = e.target.value; both(); } });
+          const who2 = h('input', { value: b.name, maxlength: 80, placeholder: 'Name', 'aria-label': `Office bearer ${i + 1} name`, autocomplete: 'off', oninput: e => { b.name = e.target.value; both(); } });
+          both();
+          return h('li', { class: 'bearer-row' }, role, who2, h('button', { class: 'link', type: 'button', onclick: () => { people.splice(i, 1); drawPeople(); } }, 'Remove'));
+        }));
+        drawPeople();
+        const addPerson = h('button', { class: 'btn small', type: 'button', onclick: () => { people.push({ role: '', name: '' }); drawPeople(); list.lastChild.querySelector('input').focus(); } }, 'Add office bearer');
         const save = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
         return saveButton(h('form', { class: 'card public-card', onsubmit: busy(save, async e => {
           e.preventDefault();
-          await store.saveOrg({ contact: { name: who.value.trim(), email: mail.value.trim().toLowerCase() }, updatedAt: new Date().toISOString() });
+          await store.saveOrg({ contact: { name: who.value.trim(), email: mail.value.trim().toLowerCase() },
+            bearers: people.map(b => ({ role: b.role.trim(), name: b.name.trim() })).filter(b => b.role && b.name), updatedAt: new Date().toISOString() });
           saved.add('public');
           toast('Saved', 'ok');
           await draw();
         }) },
         h('h2', {}, 'Public Page'), row('Your page', home), invite,
         h('div', { class: 'two-up' }, h('label', {}, 'Contact Name', who), h('label', {}, 'Contact Email', mail)),
+        h('h3', {}, 'Office Bearers'), list, h('p', {}, addPerson),
         save), save, 'public');
       },
       _admins: () => {
