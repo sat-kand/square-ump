@@ -14,7 +14,7 @@ safe_errors() { { grep -E '(ERROR|FATAL|error|fatal):' "$1" || true; } | sed -E 
 # A blank Supabase-style database in Docker, removed with drop_db.
 start_db() { # name [port]
   docker rm -f "$1" >/dev/null 2>&1 || true
-  docker run -d --name "$1" --network "${DB_NETWORK:-bridge}" ${2:+-p "127.0.0.1:$2:5432"} -e POSTGRES_PASSWORD=postgres "$DB_IMAGE" >/dev/null
+  docker run -d --quiet --name "$1" --network "${DB_NETWORK:-bridge}" ${2:+-p "127.0.0.1:$2:5432"} -e POSTGRES_PASSWORD=postgres "$DB_IMAGE" >/dev/null
   local i ok=0
   for i in $(seq 1 90); do      # it restarts once while it sets itself up: wait until it answers three times running
     if docker exec -e PGPASSWORD=postgres "$1" psql -h 127.0.0.1 -U supabase_admin -d postgres -qAtc 'select 1' >/dev/null 2>&1; then ok=$((ok + 1)); else ok=0; fi

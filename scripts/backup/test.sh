@@ -26,7 +26,7 @@ create extension if not exists pg_cron; grant usage on schema cron to postgres; 
 create extension if not exists pg_net; create schema if not exists vault; create extension if not exists supabase_vault with schema vault;
 S
 for f in "$here"/../../supabase/migrations/*.sql; do live postgres < "$f" >/dev/null 2>"$t/err" || { cat "$t/err" >&2; stop "$(basename "$f") failed"; }; done
-live postgres < "$here/test-data.sql" >/dev/null
+{ echo "set session_replication_role = replica;"; cat "$here/test-data.sql"; } | live supabase_admin >/dev/null      # without the app's own guards
 live supabase_admin -c "alter role backup_reader password 'made-up'" -c "insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000001', 'sam@example.com')" -c "insert into auth.identities (user_id, provider) values ('00000000-0000-0000-0000-000000000001', 'email')" >/dev/null
 [ "$(live postgres -c 'select count(*) from appointments')" -gt 0 ] || stop "no made-up appointments"
 
