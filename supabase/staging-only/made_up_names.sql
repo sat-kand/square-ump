@@ -1,13 +1,16 @@
 -- STAGING ONLY. Never run on production: it replaces real people for good (undo: open the staging backup made before it).
--- Gives every member of one association (pdca) a made-up name, email, mobile, birth date, address and accreditation number,
+-- Gives every member of one association (pdca), and people left over in no association, a made-up name, email, mobile, birth date, address and accreditation number,
 -- everywhere they are stored. Emails people sign in to staging with are kept, so nobody is locked out; the automated test
--- accounts (@thirdumpire.test) are left alone. Run it again after real members have been brought into staging.
+-- accounts (@thirdumpire.test) are left alone. Run it again after real members have been brought into staging:
+-- those already made up are skipped.
 -- The activity log is not touched: staging deletes it after 7 days (trim_audit_log.sql).
 set local session_replication_role = replica;              -- no activity log entries and no guards while this runs
 
 create temp table mp on commit drop as
-with p as (select p.*, row_number() over (order by md5(p.email)) - 1 as i from people p
-           where p.email !~ '@thirdumpire\.test$' and exists (select 1 from memberships m where m.email = p.email and m.association_id = 'pdca')),
+with p as (select p.*, row_number() over (order by md5(p.email)) - 1 + (select count(*) from people where email like '%@members.example.com')
+             + (select case when exists (select 1 from people where email like '%@members.example.com') then count(*) else 0 end from auth.users) as i from people p
+           where p.email !~ '@thirdumpire\.test$' and p.email not like '%@members.example.com'
+             and (exists (select 1 from memberships m where m.email = p.email and m.association_id = 'pdca') or not exists (select 1 from memberships m where m.email = p.email))),
 q as (select p.*, (array['Aaron','Bella','Callum','Daisy','Ethan','Freya','George','Holly','Isaac','Jade','Kieran','Lucy','Mason','Nina','Oscar','Poppy','Quinn','Ruby','Samuel','Tessa','Umar','Violet','William','Zara'])[1 + i % 24] as nf,
                   (array['Ashford','Barlow','Carter','Dawson','Ellison','Fletcher','Grantham','Hartley','Ingram','Jennings','Kendall','Lawson'])[1 + (i / 24 + i) % 12] as nl from p)
 select i, email as old_email, name as old_name, nf, nl, nf || ' ' || nl as new_name,
