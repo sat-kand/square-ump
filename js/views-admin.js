@@ -1,6 +1,7 @@
 // Screens for the appointments officer.
 
 import { downloadCsv, markFields, h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, sectionHead, emptyState } from './ui.js';
+import { mainOrigin } from './sites.js';
 import { ICONS, isAppMode } from './app-shell.js';
 import {
   fmtDay, fmtRange, newSinceSaved, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
@@ -1415,7 +1416,7 @@ export async function viewReport(ctx, rid) {
   const pids = new Set(st.byUmpire ? Object.keys(st.byUmpire) : []);
   const emails = umpires.filter(u => pids.has(u.pid)).map(u => u.email);
   const subject = `Umpire allocations: ${round.title}`;
-  const link = location.origin + '/';
+  const link = mainOrigin() + '/';
   const body = `Hi all,\n\nUmpire allocations for ${round.title} are attached/below.\n\nYou can also see your own appointments at ${link}\n\nThanks`;
 
   const heading = roundHeading(round);

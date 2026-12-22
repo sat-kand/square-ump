@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { ADMIN, DESKTOP, PHONE, UMPIRE, open, steady } from './demo';
+import { ADMIN, DESKTOP, OWN, PHONE, UMPIRE, open, steady } from './demo';
 
 // Pictures of the key screens, on a computer, on a phone and in the installed app. A failure shows the old picture, the
 // new one and the difference in the report: if the change was meant, make new saved pictures (see README.md).
@@ -76,7 +76,7 @@ for (const way of WAYS.slice(0, 2)) {
   test.describe(`signed out · ${way.name}`, () => {
     test.use({ viewport: way.viewport });
     test.beforeEach(async ({ context }) => { await steady(context); });
-    for (const [name, path] of [['home', '/'], ['sign-in', '/signin']] as const) {
+    for (const [name, path] of [['home', '/'], ['sign-in', '/signin'], ['association-page', OWN + '/'], ['association-join', OWN + '/join']] as const) {
       test(name, async ({ page }) => {
         await open(page, path);
         await expect(page).toHaveScreenshot(`public-${way.name}-${name}.png`, { fullPage: true });

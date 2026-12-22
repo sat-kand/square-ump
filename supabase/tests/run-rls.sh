@@ -8,6 +8,6 @@ psql -v ON_ERROR_STOP=1 -qc "create database $DB" postgres
 trap 'psql -qc "drop database $DB" postgres' EXIT
 export PGDATABASE=$DB
 psql -v ON_ERROR_STOP=1 -q -f tests/stub.sql
-for f in migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+for f in migrations/*.sql; do sed -E "s/^create extension.*(pg_cron|pg_net|supabase_vault).*//" "$f" | psql -v ON_ERROR_STOP=1 -q -f - || { echo "stopped in $f"; exit 1; }; done
 psql -v ON_ERROR_STOP=1 -q -c "grant select,insert,update,delete on all tables in schema public to authenticated; grant usage on all sequences in schema public to authenticated"
 psql -v ON_ERROR_STOP=1 -f tests/rls.sql

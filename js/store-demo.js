@@ -8,7 +8,7 @@
 
 import { blobToDataUrl } from './org-logo.js';
 import { DEMO_ORG } from './config.js';
-import { newPid, hasLapsed } from './logic.js';
+import { newPid, hasLapsed, joinSettings } from './logic.js';
 import { phase } from './meetings.js';
 import { nowIn, orgZone } from './reports.js';
 
@@ -57,6 +57,11 @@ export function createDemoStore() {
     // ----- associations -----
     get org() { return cur && db.orgs[cur] ? clone(db.orgs[cur].org) : null; },
     useOrg(id) { cur = id && db.orgs[id] ? id : null; return this.org; },
+    async getSite(site) {
+      fresh();
+      const x = Object.values(db.orgs).map(y => y.org).find(y => y.site === site && y.plan !== 'suspended');
+      return x ? clone({ id: x.id, name: x.name, logo: x.logo || '', contact: { name: '', email: '', ...x.contact }, joining: { open: joinSettings(x).open } }) : null;
+    },
     async getOrg(id) { return db.orgs[id] ? clone(db.orgs[id].org) : null; },
     // Like the live back-end: the associations they are an officer of or have a membership in (waiting or not).
     async listMyOrgs(email) { fresh(); return Object.values(db.orgs).filter(x => x.admins.includes(email) || x.umpires[email]).map(x => clone(x.org)); },

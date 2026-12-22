@@ -5,6 +5,7 @@
 // The rules are in meetings.js; the database checks the same (supabase/migrations/0018_meetings.sql).
 
 import { downloadCsv, h, setChildren, toast, busy, popup, ask, markFields, pageBanner, titleBar, sectionHead, isNetworkError, emptyState } from './ui.js';
+import { mainOrigin } from './sites.js';
 import { fmtDay } from './logic.js';
 import { nowIn, orgZone } from './reports.js';
 import { can } from './perms.js';
@@ -175,7 +176,7 @@ export async function viewMeetingSheet(ctx, mid) {
   const m = meetings.find(x => x.id === mid);
   if (!m || !token) return h('div', { class: 'narrow-page' }, h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
   const { qrSvg } = await import('./vendor-qr.js');
-  const t = h('template'); t.innerHTML = qrSvg(checkinUrl(location.origin, S.org.id, mid, token), { size: 300 });
+  const t = h('template'); t.innerHTML = qrSvg(checkinUrl(mainOrigin(), S.org.id, mid, token), { size: 300 });
   const w = windowOf(m);
   return h('div', { class: 'mt-sheet-wrap' },
     h('div', { class: 'mt-sheet-tools no-print' }, h('button', { type: 'button', class: 'btn primary', onclick: () => print() }, 'Print check-in sheet'),

@@ -6,6 +6,7 @@
 import { mergeFlags } from './flags.js';
 import { merge3 } from './merge.js';
 import { SUPABASE_SDK } from './config.js';
+import { sharedLogin } from './shared-login.js';
 import { fixtureList } from './rounds.js';
 import { LOGO_BUCKET } from './org-logo.js';
 import {
@@ -42,7 +43,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
   let chain = Promise.resolve();
   const tabLock = (_name, _timeout, fn) => { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; };
   const disk = makeDiskFetch({ net: makeSharedFetch(makeTimedFetch()) });
-  const sb = createClient(cfg.url, cfg.anonKey, { auth: { flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock },
+  const login = typeof location === 'undefined' ? null : sharedLogin();          // one sign-in for the main address and the associations' own
+  const sb = createClient(cfg.url, cfg.anonKey, { auth: { ...(login ? { storage: login } : {}), flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock },
     global: { fetch: disk.fetch } });
   let org = null;                                               // the association in use
   let me = '';
@@ -250,6 +252,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r({ error: new Error('timed out') }), ms))]);
       let r; try { r = await within(sb.auth.signOut(), 5000); } catch (e) { r = { error: e }; }
       if (r && r.error) { try { await within(sb.auth.signOut({ scope: 'local' }), 1500); } catch { /* removed below */ } }
+      if (login) login.removeItem(`sb-${new URL(cfg.url).hostname.split('.')[0]}-auth-token`);
       try { Object.keys(localStorage).filter(k => /^sb-.+-auth-token(-code-verifier)?$/.test(k)).forEach(k => localStorage.removeItem(k)); } catch { /* no storage */ }
       me = '';
     },
@@ -284,6 +287,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       if (org) org.flags = flags || await flagsOf(id);
       return org;
     },
+    // The association whose own address this is, as its public page shows it (null when there is none). Anyone may ask.
+    async getSite(site) { return ok(sb.rpc('association_site', { p_site: site })); },
     async getOrg(id) { return rowToOrg(await one(sb.from('associations').select('*').eq('id', id))); },
     async listMyOrgs(email) {
       const d = live(email);
@@ -359,7 +364,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     async saveOrg(patch) {
       const next = { ...org, ...patch };
-      const { id, createdBy, plan, flags, playhqOrgId, playhqLinked, ...rest } = next;   // the plan, flags and PlayHQ link are not the admins' to write here
+      const { id, site, createdBy, plan, flags, playhqOrgId, playhqLinked, ...rest } = next;   // the address, plan, flags and PlayHQ link are not the admins' to write here
       const row = orgToRow(rest); delete row.created_by;
       await ok(sb.from('associations').update(row).eq('id', org.id));
       org = next;

@@ -6,6 +6,7 @@ import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
 import { logo } from './brand.js';
 import { orgLabel } from './org-logo.js';
+import { siteTile } from './views-site.js';
 import { agreeLine } from './legal.js';
 import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead, emptyState, popup } from './ui.js';
 import { recordWithdrawal } from './withdrawals.js';
@@ -15,7 +16,8 @@ import { newDatesFor, newDatesBanner } from './notify.js';
 import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, publishedAllocFor, gamesOfMember, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings } from './logic.js';
 import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn } from './views-join.js';
 
-export function viewLogin(ctx) {
+// at: on an association's own address, { org, joining }: whose it is shows above the form.
+export function viewLogin(ctx, at) {
   const { store, S } = ctx;
   const live = store.mode !== 'demo' || store.demoCodes;            // demo mode signs straight in, unless testing the code screen
   let pending = null;                                                 // { email, at }: a code was sent; kept over a reload
@@ -117,7 +119,7 @@ export function viewLogin(ctx) {
         h('div', { class: 'tl-brand' }, logo('horizontal-dark', { width: 220, eager: true })),
         h('h1', {}, 'Your umpiring, in one place'),
         h('p', {}, 'Availability, appointments and match reports for your association.')),
-      h('div', { class: 'tl-bottom' }, problem, panel,
+      h('div', { class: 'tl-bottom' }, at && siteTile(at.org, at.joining), problem, panel,
         h('p', { class: 'tl-trust' }, 'No password stored · Never sold · ', h('a', { href: '/privacy' }, 'How we keep it safe')),
         agreeLine()));
     show(pending && live ? emailStep : start);
@@ -130,6 +132,7 @@ export function viewLogin(ctx) {
         h('div', { class: 'si-words' }, h('h2', {}, 'Your umpiring, in one place'), h('p', {}, 'Availability, appointments and match reports for your association.')),
         h('p', { class: 'si-trust' }, 'No password stored · Never sold · ', h('a', { href: '/privacy' }, 'How we keep it safe'))),
       h('div', { class: 'si-panel' }, h('div', { class: 'si-form' },
+        at && siteTile(at.org, at.joining),
         h('h1', {}, 'Sign in'),
         problem,
         !live && h('p', { class: 'muted' }, 'Demo mode: no email is sent. Type any address to continue. Use admin@demo.test for the appointments officer view, or umpire1@demo.test … umpire10@demo.test for sample umpires.'),

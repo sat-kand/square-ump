@@ -4,12 +4,14 @@ import type { BrowserContext, Page } from '@playwright/test';
 export const TODAY = new Date('2026-12-16T10:00:00+11:00');
 export const ADMIN = '.auth/visual-admin.json';
 export const UMPIRE = '.auth/visual-umpire.json';
+/** The demo association's own address (js/sites.js). */
+export const OWN = 'http://pdca.localhost:4173';
 export const PHONE = { width: 390, height: 844 };
 export const DESKTOP = { width: 1280, height: 900 };
 
 /** The same "random" numbers every time, so the sample data comes out the same, and nothing loaded from other sites. */
 export async function steady(context: BrowserContext) {
-  await context.route(url => !/^https?:\/\/localhost[:/]/.test(url.href), route => route.abort());      // nothing from outside (Google sign-in button and the like)
+  await context.route(url => !/^https?:\/\/([a-z-]+\.)?localhost[:/]/.test(url.href), route => route.abort());      // nothing from outside (Google sign-in button and the like)
   await context.addInitScript(() => {
     let s = 20261216;
     Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32; };

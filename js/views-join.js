@@ -7,6 +7,7 @@
 
 import { agreeLine } from './legal.js';
 import { orgLabel } from './org-logo.js';
+import { SITE, mainOrigin } from './sites.js';
 import { h, NAME_RULE, providerInput, toast, busy, routePath, ask , titleBar, sectionHead } from './ui.js';
 import { membershipOf, standingOf, joinSettings, joinFieldsFor, missingJoinDetails, nameParts, fullName, JOIN_STATUS_LABEL, JOIN_STATUS_CHIP } from './logic.js';
 
@@ -77,7 +78,7 @@ export async function viewAssociations(ctx) {
 // ---------- the join form ----------
 export async function viewJoin(ctx, orgId) {
   const { store, S } = ctx;
-  const back = h('a', { href: '/associations' }, 'See all associations');
+  const back = SITE ? h('a', { href: '/' }, 'Go back') : h('a', { href: '/associations' }, 'See all associations');
   const org = await store.getOrg(orgId);
   if (!org || org.plan === 'suspended') return h('p', { class: 'notice warn' }, 'We could not find that association. ', back);
   const set = joinSettings(org);
@@ -110,6 +111,8 @@ export async function viewJoin(ctx, orgId) {
     if (missing.length) { toast(`Please fill in: ${missing.join(', ')}`, 'err'); return; }
     await store.joinOrg(orgId, details);
     toast(set.membershipRequired ? `Request sent to ${org.name}` : `You have joined ${org.name}`, 'ok');
+    // On the association's own address: their pages are on the main one, where it now shows as waiting (or open to answer).
+    if (SITE) { location.assign(`${mainOrigin()}/my?org=${encodeURIComponent(orgId)}`); return; }
     // Already in an association: stay put. My Availability shows every association they are in, the new one included.
     if (S.org) { await ctx.refreshUser(); ctx.go('/my'); return; }
     await ctx.chooseOrg(orgId);                      // their first association
@@ -121,7 +124,7 @@ export async function viewJoin(ctx, orgId) {
     : 'Send your details to the association. You can give your availability straight away.'),
   h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
   inputs.map(({ f, el }) => h('label', {}, f.label + (f.level === 'optional' ? ' (optional)' : ''), el)),
-  h('p', {}, btn, ' ', h('a', { class: 'btn', href: '/associations' }, 'Back')),
+  h('p', {}, btn, ' ', h('a', { class: 'btn', href: SITE ? '/' : '/associations' }, 'Back')),
   agreeLine('By joining you agree to the'));
   return h('div', { class: 'narrow-page join-page su-redesign' }, ...titleBar({ title: `Join ${org.name}`, center: true }), form);
 }

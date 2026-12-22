@@ -1,7 +1,8 @@
 // "Install app": Chrome, Edge and Samsung Internet on Android (and Chrome or Edge on a computer) can add the app in one tap.
 // Safari on iPhone and iPad cannot be asked from a web page, so there the button shows the two taps it takes instead.
 // Nothing shows once the app is installed and opened from the home screen.
-import { h } from './ui.js';
+import { h, popup, setChildren } from './ui.js';
+import { SITE } from './sites.js';
 
 const ICON = '/img/brand/app-icon-192.png';
 const NAME = 'Square Ump';
@@ -15,7 +16,7 @@ export const isInstalled = () => matchMedia('(display-mode: standalone)').matche
 export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 // Phones and tablets only: on a computer the website is the way to use it.
 export const isMobileDevice = () => isIOS() || /android|mobile/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && matchMedia('(max-width: 1100px)').matches);
-export const canInstall = () => !isInstalled() && isMobileDevice() && (!!deferred || isIOS());
+export const canInstall = () => !SITE && !isInstalled() && isMobileDevice() && (!!deferred || isIOS());
 
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; changed(); });   // our own button instead of the browser's bar
 window.addEventListener('appinstalled', () => { deferred = null; changed(); });
@@ -60,6 +61,21 @@ export async function install() {
     return;
   }
   if (isIOS()) iosSheet();
+}
+
+// Opened from Install on an association's own address (?install=1): the app is installed from here.
+export function offerInstall() {
+  if (new URLSearchParams(location.search).get('install') !== '1') return;
+  history.replaceState(history.state, '', location.pathname);
+  if (isInstalled()) return;
+  if (isIOS()) { iosSheet(); return; }
+  const body = h('div', {}), { dlg, close } = popup('install-pop', 'Install Square Ump', body);
+  const draw = () => {
+    if (!dlg.isConnected) { listeners.delete(draw); return; }
+    setChildren(body, deferred ? [h('p', {}, 'It opens like an app. No app store needed.'), h('button', { type: 'button', class: 'btn primary', onclick: () => { close(); install(); } }, 'Install app')]
+      : h('p', {}, 'Open your browser’s menu, then choose ', h('strong', {}, 'Install app'), ' or ', h('strong', {}, 'Add to Home screen'), '.'));
+  };
+  listeners.add(draw); draw();
 }
 
 function iosSheet() {

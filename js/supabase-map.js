@@ -9,7 +9,7 @@ const blank = v => (v === '' ? null : v);
 const defined = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
 // ----- association -----
-const ORG_COLS = ['id', 'name', 'playhqOrgId', 'notifyEmail', 'plan', 'weekStart', 'createdBy'];
+const ORG_COLS = ['id', 'site', 'name', 'playhqOrgId', 'notifyEmail', 'plan', 'weekStart', 'createdBy'];
 export function orgToRow(o) {
   const row = { config: {} };
   for (const [k, v] of Object.entries(o)) {
@@ -22,7 +22,7 @@ export function orgToRow(o) {
 export function rowToOrg(r) {
   if (!r) return null;
   return defined({
-    ...(r.config || {}), id: r.id, name: r.name, playhqOrgId: r.playhq_org_id || '', playhqLinked: !!r.playhq_linked, notifyEmail: r.notify_email || '',
+    ...(r.config || {}), id: r.id, site: r.site || undefined, name: r.name, playhqOrgId: r.playhq_org_id || '', playhqLinked: !!r.playhq_linked, notifyEmail: r.notify_email || '',
     plan: r.plan, weekStart: r.week_start, createdBy: r.created_by || undefined,
   });
 }

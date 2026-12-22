@@ -11,7 +11,8 @@ end $$;
 create function rows_visible(sql text) returns int language plpgsql as $$
 declare n int; begin execute 'select count(*) from (' || sql || ') q' into n; return n; end $$;
 
--- seed as the owner (bypasses RLS)
+-- seed as the platform owner (bypasses RLS; the triggers that check permissions let them through)
+select as_user('owner@x.test');
 insert into associations (id, name) values ('pdca','PDCA'), ('other','Other');
 insert into platform_admins values ('owner@x.test');
 insert into people (email, name) values ('off@x.test','Officer'),('u1@x.test','U One'),('u2@x.test','U Two'),('o2@x.test','Other officer');
@@ -22,6 +23,7 @@ insert into games (association_id,id,round_id) values ('pdca','g-pub','r-pub'),(
 insert into game_days values ('pdca','g-pub',1,'2026-11-28','13:30','Park',null,null,null),('pdca','g-pub',2,'2026-11-29','13:30','Park',null,null,null);
 insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-pub','2026-11-28',0,'p1'),('pdca','g-draft','2026-11-28',0,'p2');
 reset role;
+select as_user('owner@x.test');
 
 set role authenticated;
 
@@ -75,6 +77,8 @@ delete from officers where email='off@x.test';   -- matches no row
 select expect('officer still present', rows_visible($$select 1 from officers where association_id='pdca'$$) = 1);
 insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-pub','2026-11-29',0,'p1');
 update appointments set pid='p2' where game_id='g-pub' and date='2026-11-29';
+select expect('an admin cannot read the audit log', rows_visible($$select 1 from audit_log$$) = 0);
+reset role;
 select expect('audit log records changes', rows_visible($$select 1 from audit_log where table_name='appointments' and actor='off@x.test'$$) >= 2);
 
 -- suspended association is read-only
@@ -115,12 +119,14 @@ select denied('umpire cannot save games', $j$select save_games('pdca','r-draft',
 
 -- ===== joining (0007) =====
 reset role;
+select as_user('owner@x.test');
 insert into people (email, name) values ('j1@x.test','J One'),('j2@x.test','J Two');
 set role authenticated;
 select as_user('j1@x.test');
 insert into memberships (association_id,email,pid,active) values ('pdca','j1@x.test','pj1',false);
 select denied('a request waiting for approval cannot give availability', $$insert into availability (association_id,season_id,email) values ('pdca','s','j1@x.test')$$);
 reset role;
+select as_user('owner@x.test');
 update associations set config = '{"joining":{"membershipRequired":false}}' where id = 'pdca';
 set role authenticated;
 select as_user('j1@x.test');
@@ -155,6 +161,7 @@ select denied('a member who is not an admin cannot add people', $$select officer
 select as_user('off@x.test');
 select officer_add_person('pdca', '{"email":"u2@x.test","name":"Changed","phone":"0411"}');
 reset role;
+select as_user('owner@x.test');
 select expect('blank mobile filled in, name kept', (select phone = '0411' and name = 'U Two' from people where email='u2@x.test'));
 set role authenticated;
 select as_user('o2@x.test');
@@ -171,6 +178,7 @@ reset role; select expect('an admin of another association cannot delete', exist
 
 -- Match reports (0011): an umpire writes only their own, only for a published game they were on; admins read them all.
 reset role;
+select as_user('owner@x.test');
 insert into games (association_id,id,round_id) values ('pdca','g-rep','r-pub');
 insert into rounds (association_id,id,published) values ('pdca','r-rdraft',false);
 insert into games (association_id,id,round_id) values ('pdca','g-rdraft','r-rdraft');
@@ -198,6 +206,7 @@ select expect('an admin of another association reads none', rows_visible($$selec
 
 -- Reports lock after the due date (0012): 2 days after the game's last day unless the form says otherwise; an admin can reopen one for 24 hours.
 reset role;
+select as_user('owner@x.test');
 insert into games (association_id,id,round_id) values ('pdca','g-old','r-pub');
 insert into game_days (association_id,game_id,day_no,date) values ('pdca','g-old',1,(now() at time zone 'Australia/Sydney')::date - 30);
 insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-old','2026-11-01',0,'p1');
@@ -221,6 +230,7 @@ do $$ declare n int; begin
   update match_reports set data = '{"answers":{"attended":"yes"}}' where game_id = 'g-old'; get diagnostics n = row_count;
   perform expect('once the 24 hours are up it is locked again', n = 0); end $$;
 reset role;
+select as_user('owner@x.test');
 update associations set config = jsonb_set(config, '{reportForm}', '{"dueDays":null}') where id = 'pdca';
 set role authenticated;
 select as_user('u1@x.test');
@@ -228,5 +238,33 @@ do $$ declare n int; begin
   update match_reports set data = '{"answers":{"attended":"yes"}}' where game_id = 'g-old'; get diagnostics n = row_count;
   perform expect('with no due date a report is never locked', n = 1); end $$;
 reset role;
+select as_user('owner@x.test');
 update associations set config = config - 'reportForm' where id = 'pdca';
+set role authenticated;
+
+-- An association's own address (0029): only the platform owner sets it, and a signed-out visitor reads its public page and nothing else.
+reset role;
+select as_user('owner@x.test');
+update associations set site = 'pdcua', config = config || '{"contact":{"name":"Jordan Mills","email":"sec@x.test"}}' where id = 'pdca';
+do $$ begin
+  begin update associations set site = 'www' where id = 'pdca'; perform expect('a reserved name is refused as an address', false); exception when check_violation then perform expect('a reserved name is refused as an address', true); end;
+  begin update associations set site = 'pdcua-staging' where id = 'pdca'; perform expect('a staging name is refused as an address', false); exception when check_violation then perform expect('a staging name is refused as an address', true); end;
+end $$;
+set role authenticated;
+select as_user('off@x.test');
+select denied('an admin cannot change their association''s address', $$update associations set site = 'other' where id = 'pdca'$$);
+update associations set config = config || '{"contact":{"name":"Jo","email":"jo@x.test"}}' where id = 'pdca';
+select expect('a Full Admin can change the contact', (select config #>> '{contact,name}' from associations where id = 'pdca') = 'Jo');
+reset role;
+select as_user('owner@x.test');
+create temp table seen (what text); grant insert, select on seen to anon;
+set role anon;
+insert into seen select association_site('PDCUA')::text;
+insert into seen select coalesce(association_site('nobody')::text, 'none');
+do $$ begin perform 1 from associations; insert into seen values ('READ'); exception when insufficient_privilege then insert into seen values ('refused'); end $$;
+reset role;
+select as_user('owner@x.test');
+select expect('a signed-out visitor reads the public page', (select what::jsonb = (select jsonb_build_object('id', id, 'name', name, 'logo', coalesce(config ->> 'logo', ''), 'contact', '{"name":"Jo","email":"jo@x.test"}'::jsonb, 'joining', '{"open":true}'::jsonb) from associations where id = 'pdca') from seen limit 1));
+select expect('an unknown address gives nothing', (select what = 'none' from seen offset 1 limit 1));
+select expect('the associations table stays closed to them', (select what = 'refused' from seen offset 2 limit 1));
 set role authenticated;

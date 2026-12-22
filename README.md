@@ -122,6 +122,24 @@ Each association's members list runs for a year, from 1 July unless **Settings �
 - **Past years** are kept in `membership_years` (migration `0028_membership_years.sql`): one row per member per year with the type they had, written only by the database and only for the year in progress, so a past list never changes. The year button on Members shows them, read only when picked; **Download** saves the list shown. Someone who has left stays on the lists of the years they were a member.
 - Staging has made-up past years for PDCA: `supabase/staging-only/membership_years.sql`.
 
+## Association addresses
+
+An association can have an address of its own, such as `pdcua.squareump.com.au`. It is this same app and the same deployment, opened on that association (`js/sites.js`).
+
+- **The public page** (`js/views-site.js`) shows its name, logo and contact, with Sign in, Request to join and Install the app. It names no other association and shows no rounds. Its four details come from `association_site()` (migration `0029_association_address.sql`), the only thing in the database a signed-out visitor can read.
+- **`/join`** there is the short invitation link. The older `www.squareump.com.au/join/<id>` keeps working.
+- **Umpires** are sent on to the main address after signing in, where every association they are in shows together, this one first. **Admins** stay, on `/allocate`; their own appointments and availability open on the main address.
+- **One login for every address** (`js/shared-login.js`): the sign-in is also kept in a cookie for `.squareump.com.au`, separate for production, staging and dev. So nothing but Square Ump may ever run on an address under squareump.com.au.
+- **The app** is always installed from the main address.
+
+**Giving an association an address** (platform owner):
+
+1. Cloudflare → Workers & Pages → the production project → **Custom domains** → add `<name>.squareump.com.au`. (The free plan allows 100 for each project.) On staging: the staging project, `<name>-staging.squareump.com.au`. Dev has none.
+2. SQL Editor: `update associations set site = '<name>' where id = '<association id>';`
+3. Once for each Supabase project, not for each association: Authentication → URL Configuration → Redirect URLs → add `https://*.squareump.com.au/**` (staging: `https://*-staging.squareump.com.au/**`), which Google sign-in needs.
+
+The admin then adds the contact under **Settings → Association → Public Page**.
+
 ## Association logos
 
 A Full Admin adds one in **Settings → Association**. The app trims the blank edges and makes it at most 192 px on the admin's own device (about 5 to 20 KB), and saves it in the `association-logos` file storage bucket (migration `0024_association_logos.sql`) under a new name each time, kept on the association as `config.logo`. The name comes with the association at start-up, so showing logos asks the database nothing extra, and each phone downloads a picture once. Without one, the association's initials show (`js/org-logo.js`).

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ADMIN, DESKTOP, PHONE, UMPIRE, open, steady } from './demo';
+import { ADMIN, DESKTOP, OWN, PHONE, UMPIRE, open, steady } from './demo';
 
 // Accessibility (WCAG 2.2 AA, as far as a scan can tell): every key screen is checked with axe, on a computer and a phone.
 // Keyboard use and what a screen reader says still need a person to try them.
@@ -10,6 +10,7 @@ const SCREENS: [string, string, string][] = [
   ['officer', 'match-report-settings', '/settings/match-reports'],
   ['umpire', 'appointments', '/appointments'], ['umpire', 'my-availability', '/my'], ['umpire', 'statistics', '/stats'], ['umpire', 'profile', '/profile'],
   ['public', 'home', '/'], ['public', 'sign-in', '/signin'],
+  ['public', 'association-page', OWN + '/'], ['public', 'association-join', OWN + '/join'],
 ];
 
 for (const [name, viewport] of [['desktop', DESKTOP], ['phone', PHONE]] as const) {
