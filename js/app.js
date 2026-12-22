@@ -1,7 +1,7 @@
 import { viewLegal } from './legal.js';
 import { canOpen, adminHome } from './perms.js';
 const LEGAL_PATH = /^\/(terms|privacy)$/;
-import { registerServiceWorker, newVersionComing, installMenuItem, clearOfflineData, canInstall, install as installApp, offerInstall } from './install.js';
+import { registerServiceWorker, newVersionComing, installMenuItem, clearOfflineData, canInstall, install as installApp } from './install.js';
 import { applyOrg } from './org-setup.js';
 import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled, BANNER_PATH } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
@@ -811,7 +811,6 @@ async function boot() {
     started = true; clearTimeout(slow);
     if (S.user && !opened) { opened = true; if (S.store.track) S.store.track('app_open', S.org ? S.org.id : null); }      // one count per start
     await render();                                   // always draw a page, even if part of the account failed to load
-    offerInstall();
     if (launching) {
       // Installed app: the logo goes once the first page is drawn; the other tabs are made ready behind it, and
       // a tab tapped before then simply loads. A short grace (never longer) lets the quick ones be ready.

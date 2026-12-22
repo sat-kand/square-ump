@@ -1171,8 +1171,6 @@ main#app:has(> .site-page) { max-width: none; min-height: 0; padding: 0; }
 .site-words p { margin: var(--su-space-3) 0 var(--su-space-4); color: #DDE4F6; font-size: 1.06rem; }
 .site-btns { display: flex; gap: var(--su-space-3); }
 .site-btns .btn { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; }
-.site-ghost, .site-ghost:hover { background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .7); }
-.site-ghost:hover { background: rgba(255, 255, 255, .12); }
 .site-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--su-space-6); padding-top: var(--su-space-8); padding-bottom: var(--su-space-8); }
 .site-card { display: flex; gap: var(--su-space-4); margin: 0; }
 .site-card > div { min-width: 0; }
@@ -1187,7 +1185,6 @@ main#app:has(> .site-page) { max-width: none; min-height: 0; padding: 0; }
 html:not(.installed) #top .bar:has(> .site-signin) { grid-template-columns: auto 1fr; }
 html:not(.installed) #top .bar:has(> .site-signin) > .brand { grid-column: 1; justify-self: start; }
 .site-signin { justify-self: end; white-space: nowrap; }
-.site-qr .rep-pop-body { text-align: center; } .site-qr svg { max-width: 100%; height: auto; }
 .site-tile { display: flex; align-items: center; gap: var(--su-space-3); margin-bottom: var(--su-space-4); padding: 12px 14px; border-radius: var(--su-radius-lg); background: var(--su-blue-50); text-align: left; }
 .site-tile strong { display: block; color: var(--su-blue-deep); line-height: 1.3; } .site-tile div > span { color: #475569; font-size: var(--su-text-sm); }
 .link-row { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .7rem; padding: .55rem 0; border-bottom: var(--su-border); }
@@ -1200,6 +1197,5 @@ html:not(.installed) #top .bar:has(> .site-signin) > .brand { grid-column: 1; ju
   .site-words h1 { font-size: 1.56rem; } .site-words p { font-size: .95rem; margin: .6rem 0 .8rem; }
   .site-words, .site-btns { width: 100%; } .site-btns .btn { flex: 1; }
   .site-cards { gap: .65rem; padding-top: 1rem; padding-bottom: 1rem; } .site-card { padding: 1rem; }
-  .site-app { display: none; }                                     /* the button for it is just above */
   .link-row .link-label { width: 100%; }
 }

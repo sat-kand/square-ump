@@ -1,13 +1,14 @@
 // "Install app": Chrome, Edge and Samsung Internet on Android (and Chrome or Edge on a computer) can add the app in one tap.
 // Safari on iPhone and iPad cannot be asked from a web page, so there the button shows the two taps it takes instead.
+// The app is only ever installed from the main address (sites.js), so on an association's own address the menu item leads there.
 // Nothing shows once the app is installed and opened from the home screen.
-import { h, popup, setChildren } from './ui.js';
-import { SITE } from './sites.js';
+import { h } from './ui.js';
+import { SITE, mainOrigin } from './sites.js';
 
 const ICON = '/img/brand/app-icon-192.png';
 const NAME = 'Square Ump';
 
-let deferred = null;
+let deferred = window.__installPrompt || null;                  // it may have come before this file did (js/pre.js)
 const listeners = new Set();
 const changed = () => listeners.forEach(fn => { try { fn(); } catch { /* a removed banner */ } });
 const HIDE_KEY = 'tu-install-hidden-until';
@@ -16,10 +17,24 @@ export const isInstalled = () => matchMedia('(display-mode: standalone)').matche
 export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 // Phones and tablets only: on a computer the website is the way to use it.
 export const isMobileDevice = () => isIOS() || /android|mobile/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && matchMedia('(max-width: 1100px)').matches);
-export const canInstall = () => !SITE && !isInstalled() && isMobileDevice() && (!!deferred || isIOS());
+const isAndroid = () => /android/i.test(navigator.userAgent);
+export const canInstall = () => !SITE && !isInstalled() && isMobileDevice() && (!!deferred || isIOS() || (quiet && isAndroid() && !onPhone()));
 
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; changed(); });   // our own button instead of the browser's bar
-window.addEventListener('appinstalled', () => { deferred = null; changed(); });
+// Android says it can be installed only while it is not. Some browsers never say, and Chrome can be late after an uninstall: after a
+// few quiet seconds it is offered anyway, unless this phone is known to have the app.
+const ON_PHONE_KEY = 'su-app-on-phone';
+const onPhone = yes => { try { if (yes === undefined) return !!localStorage.getItem(ON_PHONE_KEY); if (yes) localStorage.setItem(ON_PHONE_KEY, '1'); else localStorage.removeItem(ON_PHONE_KEY); } catch { /* private mode */ } return false; };
+let quiet = false;
+setTimeout(() => { quiet = true; if (!deferred) changed(); }, 4000);
+if (deferred) onPhone(false);
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; onPhone(false); changed(); });   // our own button instead of the browser's bar
+window.addEventListener('appinstalled', () => { deferred = null; onPhone(true); showAgain(); changed(); });
+// "Not now" is forgotten once the app has been installed, so the card comes back if it is uninstalled; and when they ask for it (?install=1).
+function showAgain() { try { localStorage.removeItem(HIDE_KEY); } catch { /* private mode */ } }
+const asked = new URLSearchParams(location.search).get('install') === '1';
+if (asked) history.replaceState(history.state, '', location.pathname);
+if (isInstalled()) onPhone(true);
+if (asked || isInstalled()) showAgain();
 
 // True once the check below has found a newer version being saved (the app then reloads itself onto it).
 let checked = Promise.resolve(false);
@@ -54,53 +69,51 @@ export function clearOfflineData() {
 }
 
 export async function install() {
+  if (SITE) { location.assign(`${mainOrigin()}/appointments?install=1`); return; }
+  // Not ready yet: give the browser a moment. (It only allows its prompt within a few seconds of the tap.)
+  if (!deferred && isAndroid()) await new Promise(done => { const t = setTimeout(end, 2500); function end() { clearTimeout(t); listeners.delete(end); done(); } listeners.add(end); });
   if (deferred) {
     const ev = deferred; deferred = null;
     try { await ev.prompt(); await ev.userChoice; } catch { /* the browser said no */ }
     changed();
     return;
   }
-  if (isIOS()) iosSheet();
+  steps(...(isIOS() ? IOS_STEPS() : ANDROID_STEPS()));
 }
 
-// Opened from Install on an association's own address (?install=1): the app is installed from here.
-export function offerInstall() {
-  if (new URLSearchParams(location.search).get('install') !== '1') return;
-  history.replaceState(history.state, '', location.pathname);
-  if (isInstalled()) return;
-  if (isIOS()) { iosSheet(); return; }
-  const body = h('div', {}), { dlg, close } = popup('install-pop', 'Install Square Ump', body);
-  const draw = () => {
-    if (!dlg.isConnected) { listeners.delete(draw); return; }
-    setChildren(body, deferred ? [h('p', {}, 'It opens like an app. No app store needed.'), h('button', { type: 'button', class: 'btn primary', onclick: () => { close(); install(); } }, 'Install app')]
-      : h('p', {}, 'Open your browser’s menu, then choose ', h('strong', {}, 'Install app'), ' or ', h('strong', {}, 'Add to Home screen'), '.'));
-  };
-  listeners.add(draw); draw();
-}
-
-function iosSheet() {
+// Where the browser cannot be asked: the taps it takes.
+const svg = s => { const t = document.createElement('template'); t.innerHTML = s; return t.content.firstChild; };
+const IOS_STEPS = () => {
   const share = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  const icon = s => { const t = document.createElement('template'); t.innerHTML = s; return t.content.firstChild; };
+  return [[
+    h('li', {}, 'Tap ', h('span', { class: 'ios-share' }, svg(share)), ' ', h('strong', {}, 'Share'), ' in Safari’s toolbar.'),
+    h('li', {}, 'Scroll down and tap ', h('strong', {}, 'Add to Home Screen'), ', then ', h('strong', {}, 'Add'), '.')],
+  'It then opens like an app, without the browser around it. Using Chrome on iPhone? The Share button is at the top right.'];
+};
+const ANDROID_STEPS = () => [[
+  h('li', {}, 'Open your browser’s menu.'),
+  h('li', {}, 'Tap ', h('strong', {}, 'Install app'), ' or ', h('strong', {}, 'Add to Home screen'), '.')],
+'Menu says Open Square Ump? Then it is already on this phone.'];
+
+function steps(list, note) {
   const close = () => { back.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = e => { if (e.key === 'Escape') close(); };
   const back = h('div', { class: 'install-sheet-back', onclick: e => { if (e.target === back) close(); } },
     h('div', { class: 'install-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'install-title' },
       h('h2', { id: 'install-title' }, 'Add Square Ump App'),
-      h('ol', {},
-        h('li', {}, 'Tap ', h('span', { class: 'ios-share' }, icon(share)), ' ', h('strong', {}, 'Share'), ' in Safari’s toolbar.'),
-        h('li', {}, 'Scroll down and tap ', h('strong', {}, 'Add to Home Screen'), ', then ', h('strong', {}, 'Add'), '.')),
-      h('p', { class: 'muted small' }, 'It then opens like an app, without the browser around it. Using Chrome on iPhone? The Share button is at the top right.'),
+      h('ol', {}, ...list),
+      h('p', { class: 'muted small' }, note),
       h('button', { type: 'button', class: 'btn primary', onclick: close }, 'Got it')));
   document.body.append(back);
   document.addEventListener('keydown', onKey);
   back.querySelector('button').focus();
 }
 
-// The account-menu item: there for everyone while the app can be installed.
+// The account-menu item: on every phone browser. (Android is not always ready to be asked, just after uninstalling for one.)
 export function installMenuItem() {
   const btn = h('button', { type: 'button', class: 'nav-link menu-install', onclick: () => { btn.closest('details') && btn.closest('details').removeAttribute('open'); install(); } }, 'Install App');
   let seen = false;
-  const sync = () => { if (btn.isConnected) seen = true; else if (seen) { listeners.delete(sync); return; } btn.hidden = !canInstall(); btn.classList.toggle('nav-link', !btn.hidden); };
+  const sync = () => { if (btn.isConnected) seen = true; else if (seen) { listeners.delete(sync); return; } btn.hidden = isInstalled() || !(isIOS() || isAndroid()); btn.classList.toggle('nav-link', !btn.hidden); };
   listeners.add(sync); sync();
   return btn;
 }

@@ -240,7 +240,7 @@ export async function viewMy(ctx, mode = 'availability') {
     return page;
   }
   const [season, rounds] = await Promise.all([store.getSeason(), store.listRounds()]);
-  const root = h('div', { class: 'narrow-page avail-page' }, installBanner());
+  const root = h('div', { class: 'narrow-page avail-page' });
   // Everyone who is (or is asking to be) a member gives availability; that is what makes them an
   // Active umpire. Suspended and rejected people are not asked.
   const status = membershipOf(u);

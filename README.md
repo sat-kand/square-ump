@@ -130,11 +130,11 @@ Each association's members list runs for a year, from 1 July unless **Settings â
 
 An association can have an address of its own, such as `pdcua.squareump.com.au`. It is this same app and the same deployment, opened on that association (`js/sites.js`).
 
-- **The public page** (`js/views-site.js`) shows its name, logo and contact, with Sign in, Request to join and Install the app. It names no other association and shows no rounds. Its four details come from `association_site()` (migration `0029_association_address.sql`), the only thing in the database a signed-out visitor can read.
+- **The public page** (`js/views-site.js`) shows its name, logo and contact, with Sign in and Request to join. It names no other association and shows no rounds. Its four details come from `association_site()` (migration `0029_association_address.sql`), the only thing in the database a signed-out visitor can read.
 - **`/join`** there is the short invitation link. The older `www.squareump.com.au/join/<id>` keeps working.
 - **Umpires** are sent on to the main address after signing in, where every association they are in shows together, this one first. **Admins** stay, on `/allocate`; their own appointments and availability open on the main address.
 - **One login for every address** (`js/shared-login.js`): the sign-in is also kept in a cookie for `.squareump.com.au`, separate for production, staging and dev. So nothing but Square Ump may ever run on an address under squareump.com.au.
-- **The app** is always installed from the main address.
+- **The app** is always installed from the main address: the card on My Appointments, or Install App in the account menu. On an association's address that menu item leads to My Appointments on the main one.
 
 **Giving an association an address** (platform owner):
 

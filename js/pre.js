@@ -3,6 +3,8 @@
 // the landing page only at / for someone signed out in a browser. Signed in, coming back from a sign-in link, in the installed
 // app, or on any other address, the app shows instead (html.lp-off), so nobody sees the landing page flash first.
 (function () {
+  // Android says once, early in each page load, that the app can be installed: kept here for js/install.js, which loads later.
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__installPrompt = e; });
   // An association's own address (js/sites.js): never the landing page; the app draws the association's public page.
   var site = /^(?!www\.|staging\.|dev\.)[a-z0-9-]+\.(squareump\.com\.au|localhost)$/.test(location.hostname);
   var off = site || location.pathname !== '/';
