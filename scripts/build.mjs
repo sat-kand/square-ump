@@ -1,5 +1,6 @@
 // Cloudflare Pages build: point config.js at this environment's Supabase project, then copy the site into dist/.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cpSync, rmSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 
 execFileSync('node', ['scripts/write-config.mjs'], { stdio: 'inherit' });
@@ -14,7 +15,9 @@ writeFileSync('dist/version.json', JSON.stringify({ sha: process.env.CF_PAGES_CO
 const build = (process.env.CF_PAGES_COMMIT_SHA || String(Date.now())).slice(0, 12);
 // Every code file is saved with the build (a mix of old and new files would break the app), so the list comes from what was copied.
 const files = readdirSync('dist/js').filter(f => f.endsWith('.js')).map(f => `/js/${f}`);
-writeFileSync('dist/sw.js', readFileSync('sw.js', 'utf8').replace('__BUILD__', build).replace('...__FILES__', files.map(f => JSON.stringify(f)).join(', ')));
+// With each file's fingerprint, so a phone never saves an old file with the new ones (just after a deploy both can be handed out).
+const sums = Object.fromEntries([...files, '/css/style.css', '/css/ds.css'].map(f => [f, createHash('sha256').update(readFileSync('dist' + f)).digest('hex')]));
+writeFileSync('dist/sw.js', readFileSync('sw.js', 'utf8').replace('__BUILD__', build).replace('__SUMS__', JSON.stringify(sums)));
 // Search engines: only the production site (built from main) may be listed. Staging, previews and local builds stay hidden.
 const SITE = 'https://www.squareump.com.au';
 if (process.env.CF_PAGES_BRANCH === 'main') {

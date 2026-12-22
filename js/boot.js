@@ -52,5 +52,17 @@
       })));
     }
   } catch { /* start as it is */ }
-  await import('/js/app.js');
+  try { await import('/js/app.js'); try { sessionStorage.removeItem('su-start-again'); } catch { /* no storage */ } } catch (e) {
+    // The app's files do not fit together (opened in the moment a new version was going out): start again with none of them saved.
+    console.error(e);
+    let n = 0; try { n = Number(sessionStorage.getItem('su-start-again') || 0); sessionStorage.setItem('su-start-again', n + 1); } catch { n = 9; }
+    if (n < 4 && navigator.onLine) {
+      try { for (const k of await caches.keys()) if (k.startsWith('tu-app-')) await caches.delete(k); const reg = sw && await sw.getRegistration(); if (reg) await reg.unregister(); } catch { /* nothing saved */ }
+      setTimeout(() => location.reload(), 1500 * (n + 1));
+      return;
+    }
+    document.getElementById('launch')?.remove();
+    document.getElementById('app').innerHTML = '<div class="card narrow"><h2>Could Not Start</h2><p class="muted">Check your connection, then try again.</p><p><button class="btn primary" type="button">Try again</button></p></div>';
+    document.querySelector('#app button').onclick = () => { try { sessionStorage.removeItem('su-start-again'); } catch { /* fine */ } location.reload(); };
+  }
 })();
