@@ -7,3 +7,6 @@ supabase/.branches/
 .env
 .env.*
 dist/
+opened-backup/
+*.tar.age
+age-key*

@@ -120,6 +120,27 @@ Anyone signed in can use **Report a Bug or Suggestion** (account menu; Profile o
 
 **The daily email** (migration `0026_feedback_email.sql`) is sent by the database itself at 7 am Sydney time, only when there is something new, through Resend. It needs three Vault secrets: `resend_api_key`, `feedback_from` and `feedback_site`. To try it: `select send_feedback_email(true);`, then a minute later `select check_feedback_email();`. Reports Resend did not take go into the next day's email.
 
+## Backups
+
+Every night at about 2 am Sydney time `.github/workflows/backup.yml` copies the production database (`scripts/backup/backup.sh`): every table, rule and function, the sign-in accounts and the association logos. It restores the copy into a temporary database there and compares every row, rule and permission with the live one, locks it with [age](https://age-encryption.org), stores it in a private Cloudflare R2 bucket (`production/2026-12-22-0223.tar.age`), checks what was stored, and only then removes copies older than 30 days (the Privacy Policy promises 35). If it fails, GitHub emails the owner. The runs are public, so the scripts never print anything from inside the database.
+
+GitHub holds only the key that locks. The key that opens is the owner's alone: **without it no backup can be opened.** The database is read as `backup_reader` (migration `0027_backup_reader.sql`), which can change nothing and cannot read the Vault. Not in a backup: the Vault's secrets (Resend, associations' PlayHQ keys), and anything saved since that night.
+
+`.github/workflows/backup-test.yml` tries all of it on made-up data whenever the backup or a migration changes, including the two recoveries below.
+
+**Getting something back** (needs `age` 1.3 or newer and Docker Desktop; the live database is not touched):
+1. Cloudflare, R2, the bucket: download the night you want.
+2. `scripts/backup/open.sh <the file> <your key file>` opens it as a temporary database on your computer.
+3. Copy the missing rows across. As in `scripts/backup/test.sh`, the table's own guards must be off while rows go back (`alter table appointments disable trigger user`, then `enable`).
+4. `scripts/backup/open.sh --close` removes the database and the unlocked files.
+
+**Everything is lost:**
+1. Make a new Supabase project, and open the backup as above.
+2. `TARGET_URL="postgresql://postgres.<ref>:<password>@<session pooler host>:5432/postgres" scripts/backup/restore.sh opened-backup` (refused unless the project is empty).
+3. Run migrations 0020, 0024, 0026 and 0027 again in the SQL editor (nightly jobs, logo storage, backup account).
+4. Upload the folders in `opened-backup/logos` to the `association-logos` bucket.
+5. Set again: the Vault secrets, sign-in settings (Google, email through Resend, addresses), the `playhq` function, `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Cloudflare Pages, and the new project's reference in `backup.yml`. Everyone signs in again.
+
 ## Notes
 
 - **Fixtures** come from the PlayHQ API, through the `playhq` Edge Function: it checks the caller is an officer of the association, reads the association's PlayHQ organisation ID from the database, and answers in the shape the app reads. The browser never sees the key. The app asks for all of an association's grades in one request, and the PlayHQ seasons and grades are cached for five minutes.
