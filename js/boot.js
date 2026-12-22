@@ -53,11 +53,15 @@
     }
   } catch { /* start as it is */ }
   try { await import('/js/app.js'); try { sessionStorage.removeItem('su-start-again'); } catch { /* no storage */ } } catch (e) {
-    // The app's files do not fit together (opened in the moment a new version was going out): start again with none of them saved.
+    // The app's files do not fit together (opened in the moment a new version was going out): start again with fresh ones.
     console.error(e);
     let n = 0; try { n = Number(sessionStorage.getItem('su-start-again') || 0); sessionStorage.setItem('su-start-again', n + 1); } catch { n = 9; }
     if (n < 4 && navigator.onLine) {
-      try { for (const k of await caches.keys()) if (k.startsWith('tu-app-')) await caches.delete(k); const reg = sw && await sw.getRegistration(); if (reg) await reg.unregister(); } catch { /* nothing saved */ }
+      try { for (const k of await caches.keys()) if (k.startsWith('tu-app-')) await caches.delete(k); const reg = sw && await sw.getRegistration(); if (reg) await reg.unregister();
+        // The browser's own copies too: every code file is asked for again (sw.js lists them).
+        const list = [...new Set((await (await fetch('/sw.js', { cache: 'no-store' })).text()).match(/\/js\/[\w-]+\.js/g) || [])];
+        await Promise.all(list.map(u => fetch(u, { cache: 'reload' })));
+      } catch { /* started again with what there is */ }
       setTimeout(() => location.reload(), 1500 * (n + 1));
       return;
     }
