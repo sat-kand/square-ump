@@ -203,7 +203,7 @@ export async function applyMembers(store, plan, { newPid, onProgress } = {}) {
   let added = 0, updated = 0, unchanged = 0, done = 0;
   const now = new Date().toISOString();
   for (const p of plan.people) {
-    const assoc = { approved: true, nonMember: false, ...(p.membership !== undefined ? { membership: p.membership } : {}) };
+    const assoc = { approved: true, nonMember: false, ...(p.membership !== undefined ? { membership: p.membership } : {}), ...(p.joinedYear ? { joinedYear: p.joinedYear } : {}) };
     if (p.existing && p.status === 'existing') unchanged++;            // nothing to change: no write
     else if (p.existing) {
       const was = p.existing;

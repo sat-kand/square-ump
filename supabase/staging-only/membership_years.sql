@@ -24,5 +24,10 @@ with w as (select email from memberships where association_id = 'pdca' and email
 update memberships m set renewed_year = 2025 from w where m.association_id = 'pdca' and m.email = w.email;
 delete from membership_years y using memberships m where y.association_id = 'pdca' and y.year = 2026 and m.association_id = 'pdca' and m.email = y.email and m.renewed_year = 2025;
 
+-- Whoever is on neither past list joined this year.
+update memberships m set joined_year = 2026 where m.association_id = 'pdca' and m.email like '%@members.example.com' and m.renewed_year = 2026
+  and not exists (select 1 from membership_years y where y.association_id = 'pdca' and y.year < 2026 and y.email = m.email);
+
 select year, count(*) as members from membership_years where association_id = 'pdca' group by year
-union all select 0, count(*) from memberships where association_id = 'pdca' and renewed_year = 2025 order by 1;   -- 0: Renewal Pending
+union all select 0, count(*) from memberships where association_id = 'pdca' and renewed_year = 2025                 -- 0: Renewal Pending
+union all select 1, count(*) from memberships where association_id = 'pdca' and joined_year = 2026 order by 1;       -- 1: New

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { yearOn, yearName, yearRange, membershipYear, membersCsv } from '../js/membership-year.js';
-import { standingOf, canUmpire, membershipOf, MEMBER_CHANGE } from '../js/logic.js';
+import { standingOf, canUmpire, membershipOf, renewalPending, suspendedBefore, isNewMember, slotOptions, availKey, compKeyOf, MEMBER_CHANGE } from '../js/logic.js';
 
 const org = { timezone: 'Australia/Sydney', membership: { default: 'Member', types: [{ key: 'life', name: 'Life Member', auto: true }, { key: 'pm', name: 'Principal Member' }] } };
 const jan = { ...org, membership: { ...org.membership, yearStart: 1 } };
@@ -39,9 +39,33 @@ test('a type that renews by itself is never pending; someone suspended still sho
 });
 
 test('someone who comes back and is approved is renewed for this year', () => {
-  assert.equal(standingOf(org, { rejected: true, renewedYear: now - 3, ...MEMBER_CHANGE.approve(org) }).label, 'Member');
+  assert.equal(standingOf(org, { rejected: true, renewedYear: now - 3, ...MEMBER_CHANGE.approve(org, { renewedYear: now - 3 }) }).label, 'Member');
 });
 
 test('the download: a name that looks like a formula stays text', () => {
   assert.equal(membersCsv([{ firstName: '=1+1', lastName: 'Lee, Jr', email: 'a@example.com', type: 'Member' }]).split('\r\n')[1], '\'=1+1,"Lee, Jr",a@example.com,Member');
+});
+
+test('someone suspended does not carry over to the next year; lifting it leaves them to renew', () => {
+  const life = { ...member, membership: 'life', suspended: true };
+  assert.equal(suspendedBefore(org, { ...life, renewedYear: now }), false);
+  assert.equal(suspendedBefore(org, { ...life, renewedYear: now - 1 }), true, 'even a type that renews by itself');
+  assert.equal(suspendedBefore(org, { ...member, renewedYear: now - 1 }), false);
+  assert.ok(renewalPending(org, { ...member, suspended: true, renewedYear: now - 1, ...MEMBER_CHANGE.unsuspend(org) }));
+});
+
+test('new: joined for the first time this year', () => {
+  assert.ok(isNewMember(org, { ...MEMBER_CHANGE.approve(org, {}) }));
+  assert.equal(isNewMember(org, { ...MEMBER_CHANGE.approve(org, { renewedYear: now - 2 }) }), false, 'was a member before');
+  assert.equal(isNewMember(org, { ...member, renewedYear: now, joinedYear: now - 1 }), false, 'joined last year');
+  assert.equal(isNewMember(org, { ...member, renewedYear: now }), false, 'here before years were kept');
+});
+
+test('allocating: a member still to renew is offered with the non-members when available', () => {
+  const game = { id: 'g', grade: 'A', comp: 'Senior', days: [{ day: 1, date: '2026-11-21' }], slots: 1, alloc: {} };
+  const u = (pid, renewedYear) => ({ ...member, pid, email: pid, name: pid, renewedYear });
+  const umpires = [u('paid', now), u('due', now - 1), u('quiet', now - 1)];
+  const rows = slotOptions({ game, date: '2026-11-21', slotIndex: 0, umpires, busy: {}, pending: x => renewalPending(org, x),
+    availByEmail: Object.fromEntries(['paid', 'due'].map(p => [p, { email: p, days: { [availKey(compKeyOf(game), '2026-11-21')]: 'yes' } }])) });
+  assert.deepEqual(Object.fromEntries(rows.map(r => [r.umpire.pid, r.group])), { paid: 'ok', due: 'nonmember', quiet: 'none' });
 });

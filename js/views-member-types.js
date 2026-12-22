@@ -27,7 +27,6 @@ export function memberTypesCard(ctx) {
     sel.onchange = () => save({ ...set, yearStart: Number(sel.value) }, 'Saved');
     setChildren(yearRoot,
       h('h2', {}, 'Membership Year'),
-      h('p', { class: 'muted small' }, 'A new members list starts on this date each year, with everyone as Renewal Pending until they renew. Past years are kept.'),
       h('div', { class: 'year-start' }, h('span', {}, 'Starts on 1'), sel, h('span', { class: 'muted small' }, `${yearName(now, org)} runs from ${yearRange(now, org)}`)));
   }
   function draw() {
@@ -64,7 +63,7 @@ export function memberTypesCard(ctx) {
         else if (text !== t.name || (auto && auto.checked !== !!t.auto)) save(isDefault ? { ...set, default: text } : { ...set, types: set.types.map(x => (x.key === t.key ? type : x)) }, 'Saved');
       } },
         h('label', {}, 'Name', name),
-        auto && h('label', { class: 'type-auto' }, auto, h('span', {}, h('strong', {}, 'Renews by itself'), h('span', { class: 'muted small' }, 'Members with this type go onto each new year\u2019s list already renewed.'))),
+        auto && h('label', { class: 'type-auto' }, auto, h('strong', {}, 'Renews by itself')),
         isDefault && h('p', { class: 'muted small' }, 'New members start with this type, so it can be renamed but not removed.'),
         removable && h('p', { class: 'muted small' }, n ? `${n} member${n === 1 ? ' has' : 's have'} this type. If you remove it, they go back to ${set.default}.` : 'No members have this type.'),
         err,

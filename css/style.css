@@ -1332,7 +1332,6 @@ dialog.rep-pop[open] { display: flex; }
 .rep-tools { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; margin: 0 0 .7rem; }
 .rep-tools .btn { background: #fff; }
 .rep-pill-tick { margin-right: .35rem; font-weight: 700; }
-.rep-filter-hint { margin: .9rem 0 0; }
 .rep-filter-foot { display: flex; justify-content: space-between; gap: .6rem; margin-top: 1rem; }
 /* Lists with their tools on a row above the card (Availabilities, Members): search, Filter, then actions on the right */
 .page-title h1 { margin: 2px 0 .4rem; }
@@ -1803,12 +1802,11 @@ html.app #top.titled .env-tag-bar { display: inline-flex; order: 1; margin-left:
 .year-row { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.9rem; padding: 0 .8rem; border: 0; border-radius: 10px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .year-row:hover { background: #F2F5FD; } .year-row.on { background: #E8EEFF; } .year-row.on strong { color: #1638A8; }
 .year-n { margin-left: auto; font-size: .9rem; }
-.year-pop .rep-pop-body > p { margin: .7rem 0 0; padding: .7rem .8rem 0; border-top: 1px solid var(--line); }
-.members-page.su-redesign .year-note { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin: var(--su-space-3) 0 0; color: #5a3d00; }
-.year-note .btn { flex: none; background: #fff; }
+.members-page.su-redesign .year-note { margin: var(--su-space-3) 0 0; color: #5a3d00; }
+.chip.new-tag { margin-left: .4rem; background: #1638A8; color: #fff; font-weight: 600; }
 .year-start { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-top: .8rem; } .year-start select { width: auto; margin: 0; }
-.rep-edit-form .type-auto { flex-direction: row; align-items: flex-start; gap: .6rem; font-weight: 400; cursor: pointer; }
-.type-auto input { width: 1.15rem; height: 1.15rem; margin: .15rem 0 0; flex: none; accent-color: #1638A8; } .type-auto span { display: block; }
+.rep-edit-form .type-auto { flex-direction: row; align-items: center; gap: .6rem; font-weight: 400; cursor: pointer; }
+.type-auto input { width: 1.15rem; height: 1.15rem; margin: 0; flex: none; accent-color: #1638A8; }
 .list-acts .rep-pop-body { display: flex; flex-direction: column; gap: .6rem; } .list-acts .btn { min-height: 46px; }
 @media (min-width: 641px) {        /* the year list opens under its button */
   dialog.year-pop { position: fixed; margin: 0; left: var(--x); top: var(--y); width: 20rem; }

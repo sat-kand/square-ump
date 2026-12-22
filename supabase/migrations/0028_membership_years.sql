@@ -4,6 +4,7 @@
 -- had. Safe to run more than once.
 
 alter table memberships add column if not exists renewed_year integer;      -- 2026 is the year that starts in 2026
+alter table memberships add column if not exists joined_year integer;       -- the year they first joined (New in the list); empty for whoever was here before this
 
 create table if not exists membership_years (
   association_id text not null references associations(id) on delete cascade,
@@ -44,7 +45,7 @@ create or replace function stamp_membership_year() returns trigger language plpg
 declare cur integer := (select membership_year_of(config) from associations where id = new.association_id);
 begin
   if not on_members_list(new) then
-    if tg_op = 'INSERT' then new.renewed_year := null; end if;
+    if tg_op = 'INSERT' then new.renewed_year := null; new.joined_year := null; end if;
   elsif new.renewed_year is null or new.renewed_year > cur then new.renewed_year := cur;
   elsif tg_op = 'UPDATE' and not on_members_list(old) then new.renewed_year := cur;
   end if;
@@ -94,7 +95,7 @@ begin
      or new.approved is distinct from old.approved or new.deactivated is distinct from old.deactivated
      or new.non_member is distinct from old.non_member or new.rejected is distinct from old.rejected
      or new.suspended is distinct from old.suspended or new.membership is distinct from old.membership
-     or (new.renewed_year is distinct from old.renewed_year and current_user in ('authenticated', 'anon')) then
+     or ((new.renewed_year is distinct from old.renewed_year or new.joined_year is distinct from old.joined_year) and current_user in ('authenticated', 'anon')) then
     raise exception 'Members may change only their own member-since date and umpiring wish';
   end if;
   return new;
@@ -105,7 +106,7 @@ create or replace function move_membership_year() returns trigger language plpgs
 declare was integer := membership_year_of(old.config); cur integer := membership_year_of(new.config);
 begin
   if was = cur then return null; end if;
-  update memberships set renewed_year = renewed_year + cur - was where association_id = new.id and renewed_year is not null;
+  update memberships set renewed_year = renewed_year + cur - was, joined_year = joined_year + cur - was where association_id = new.id and renewed_year is not null;
   delete from membership_years where association_id = new.id and year = was;
   return null;
 end $$;
@@ -114,10 +115,11 @@ create trigger trg_move_membership_year after update on associations for each ro
   when (old.config #> '{membership,yearStart}' is distinct from new.config #> '{membership,yearStart}') execute function move_membership_year();
 
 -- Types that renew by themselves (Life Member): the app shows them as renewed at once; this puts them on the new year's list.
+-- Not someone suspended: they do not carry over.
 create or replace function renew_automatic_members() returns void language sql security definer set search_path = public as $$
   update memberships m set renewed_year = membership_year_of(a.config)
   from associations a
-  where a.id = m.association_id and on_members_list(m) and m.renewed_year < membership_year_of(a.config)
+  where a.id = m.association_id and on_members_list(m) and not coalesce(m.suspended, false) and m.renewed_year < membership_year_of(a.config)
     and a.config #> '{membership,types}' @> jsonb_build_array(jsonb_build_object('key', m.membership, 'auto', true));
 $$;
 revoke all on function renew_automatic_members() from public, anon, authenticated;

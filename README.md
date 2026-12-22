@@ -114,8 +114,9 @@ After each game, every umpire on a published round fills in a short **match repo
 
 Each association's members list runs for a year, from 1 July unless **Settings → Membership Form → Membership Year** says another month (`config.membership.yearStart`).
 
-- **A new year starts by itself.** Nothing is moved: a member whose `memberships.renewed_year` is an earlier year shows as **Renewal Pending**, and can still give availability and be appointed. Joining or being approved counts as renewed for the year in progress.
+- **A new year starts by itself.** Nothing is moved: a member whose `memberships.renewed_year` is an earlier year shows as **Renewal Pending**, and can still give availability and be appointed (the Assign board offers them under Available Non-Member). Someone **suspended does not carry over**: they stay on the list of the last year they were a member, and are opened from there to lift the suspension. Joining or being approved counts as renewed for the year in progress.
 - **Renewing:** an admin presses **Mark as renewed** on the member's profile, and can change their type there. Members cannot renew themselves yet (it comes with payments); the database refuses it.
+- **New** beside a member (and the New Umpire filter) means they joined for the first time this year: approved after asking to join, or added by hand (`memberships.joined_year`). A bulk upload does not count, as it usually brings in members an association already has.
 - **A type can renew by itself** (Life Member): tick it on the type. The app shows them as renewed at once, and a small nightly job puts them on the new year's list.
 - **Past years** are kept in `membership_years` (migration `0028_membership_years.sql`): one row per member per year with the type they had, written only by the database and only for the year in progress, so a past list never changes. The year button on Members shows them, read only when picked; **Download** saves the list shown. Someone who has left stays on the lists of the years they were a member.
 - Staging has made-up past years for PDCA: `supabase/staging-only/membership_years.sql`.

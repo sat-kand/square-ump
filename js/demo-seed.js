@@ -81,7 +81,7 @@ export async function seedDemo(store) {
   for (const [i, [firstName, lastName]] of NAMES.entries()) {
     const email = `umpire${i + 1}@demo.test`;
     const had = await store.getUmpire(email);
-    await store.saveUmpire({ pid: had ? had.pid : newPid(), email, name: `${firstName} ${lastName}`, firstName, lastName, phone: '', dob: '', address: '', accreditation: `L${(i % 3) + 1}-${2200 + i}`, active: true, renewedYear: year - (i < 8 ? 0 : 1) });       // the last two have not renewed yet
+    await store.saveUmpire({ pid: had ? had.pid : newPid(), email, name: `${firstName} ${lastName}`, firstName, lastName, phone: '', dob: '', address: '', accreditation: `L${(i % 3) + 1}-${2200 + i}`, active: true, renewedYear: year - (i < 8 ? 0 : 1), ...(i === 2 ? { joinedYear: year } : {}) });       // the last two have not renewed yet, the third is new this year
   }
   // Three people who applied through the join link and are waiting to be approved; the first has
   // already given availability, so they show as Available Non-Member on the board.
@@ -93,7 +93,7 @@ export async function seedDemo(store) {
   if (store.seedYears) {
     const all = [...(await store.listUmpires()).filter(u => u.active), { pid: 'left1', email: 'left1@demo.test', firstName: 'Oliver', lastName: 'Tran' }, { pid: 'left2', email: 'left2@demo.test', firstName: 'Rosa', lastName: 'Keane' }];
     const list = (y, people) => Object.fromEntries(people.map(u => [u.email, { year: y, email: u.email, pid: u.pid, firstName: u.firstName, lastName: u.lastName, membership: '', typeName: 'Member' }]));
-    await store.seedYears({ [year - 1]: list(year - 1, all.filter(u => u.pid !== 'left2')), [year - 2]: list(year - 2, all.filter((u, i) => i > 2)) });
+    await store.seedYears({ [year - 1]: list(year - 1, all.filter(u => u.pid !== 'left2' && u.email !== 'umpire3@demo.test')), [year - 2]: list(year - 2, all.filter((u, i) => i > 2 && u.email !== 'umpire3@demo.test')) });
   }
   // A few of them are (or were) members of other associations too, so the profile page has something to show.
   if (store.seedOtherMemberships) await store.seedOtherMemberships({

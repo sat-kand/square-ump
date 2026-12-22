@@ -5,7 +5,7 @@
 // (association, active or not), never another association's availability or games.
 
 import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask, popup, titleBar, sectionHead } from './ui.js';
-import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
+import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, renewalPending, suspendedBefore, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
 import { membershipYear, yearName, yearRange } from './membership-year.js';
 import { myAssociationsList } from './views-join.js';
 import { phoneFrom } from './import-members.js';
@@ -139,7 +139,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
     toast(msg, 'ok');
   };
   const chip = () => { const s = standingOf(store.org, u); return h('span', { class: 'chip ' + s.chip }, s.label); };
-  const pending = () => standingOf(store.org, u).key === 'pending';
+  const pending = () => renewalPending(store.org, u);
   // They have renewed outside Square Ump: this year's renewal, on the type they had or another.
   function markRenewed() {
     const set = memberTypes(store.org), year = membershipYear(store.org);
@@ -164,7 +164,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       return y.membership ? h('span', { class: 'chip type' }, t ? t.name : y.typeName) : h('span', { class: 'chip ok' }, set.default); };
     const row = (year, what) => h('div', { class: 'kv' }, h('strong', {}, yearName(year, store.org)), h('span', {}, what));
     setChildren(historyBox, h('h2', {}, 'Membership History'),
-      row(now, chip()), years.filter(y => y.year < now).map(y => row(y.year, typeOf(y))));
+      !suspendedBefore(store.org, u) && row(now, chip()), years.filter(y => y.year < now).map(y => row(y.year, typeOf(y))));
   }
   // A member's type: picked from the association's list (Settings › Membership Form), or just shown when there is nothing to pick.
   const typePicker = () => {
@@ -179,7 +179,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   function drawStatus() {
     const btn = (label, cls, fn) => { if (!manage) return null; const b = h('button', { type: 'button', class: `btn small ${cls}` }, label); b.onclick = busy(b, fn); return b; };
     const m = membershipOf(u);
-    const set = (kind, msg) => saveStatus(MEMBER_CHANGE[kind](store.org), msg);
+    const set = (kind, msg) => saveStatus(MEMBER_CHANGE[kind](store.org, u), msg);
     setChildren(statusBox,
       h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership Type'), h('div', { class: 'status-line' },
         m === 'member' ? typePicker() : chip(),

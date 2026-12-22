@@ -219,7 +219,7 @@ export function filterButton(nOn, onclick, label = 'Filter') {
 // One Filter pop-up for a list: groups of pills, each with its count; tick as many as you like (nothing ticked = everyone).
 // groups() is asked again after every tick, so the counts follow the other choices. A group with single: true is a
 // pick-one (e.g. a sort order). onChange redraws the list behind the pop-up as the person ticks.
-export function filterPopup({ title = 'Filter', groups, onChange, onClear, hint = 'Pick one or more. Nothing picked shows everyone.' }) {
+export function filterPopup({ title = 'Filter', groups, onChange, onClear }) {
   const box = h('div', {});
   const fill = () => {
     const gs = groups().filter(g => g && g.items && g.items.length);
@@ -229,7 +229,6 @@ export function filterPopup({ title = 'Filter', groups, onChange, onClear, hint 
         h('div', { class: 'rep-pills' + (g.cls ? ' ' + g.cls : '') }, g.items.map(i => h('button', { type: 'button', class: 'rep-pill' + (i.on ? ' on' : ''), 'aria-pressed': String(!!i.on),
           onclick: () => { i.toggle(); onChange(); fill(); } },
           i.on && h('span', { class: 'rep-pill-tick', 'aria-hidden': 'true' }, '✓'), i.label, i.n != null && h('span', { class: 'rep-pill-n' }, String(i.n)))))]),
-      hint && h('p', { class: 'muted small rep-filter-hint' }, hint),
       h('div', { class: 'rep-filter-foot' },
         h('button', { type: 'button', class: 'btn small', disabled: !anyOn, onclick: () => { onClear(); onChange(); fill(); } }, 'Clear all'),
         h('button', { type: 'button', class: 'btn small primary', onclick: () => pop.close() }, 'Done')));

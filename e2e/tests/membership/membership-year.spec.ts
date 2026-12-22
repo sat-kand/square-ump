@@ -19,12 +19,17 @@ test('Scenario: a member who has not renewed shows as Renewal Pending until the 
     await renewed(year - 1);
   });
   try {
-    await Then('the Members list says so, and Show them lists only the people waiting', async () => {
+    await Then('the Members list says so, and the filter lists only the people waiting', async () => {
       await members.open();
       await expect(members.row(UMP3.name).locator('.chip')).toHaveText('Renewal Pending');
-      await page.getByRole('button', { name: 'Show them' }).click();
-      await expect(members.memberRows.locator('.chip').filter({ hasNotText: 'Renewal Pending' })).toHaveCount(0);
-      await page.getByRole('button', { name: 'Show everyone' }).click();
+      await page.getByRole('button', { name: /^Filter/ }).click();
+      await page.locator('.rep-pill', { hasText: 'Renewal Pending' }).click();
+      await page.getByRole('button', { name: 'Done' }).click();
+      await expect(members.memberRows.filter({ hasNotText: 'Renewal Pending' })).toHaveCount(0);
+      await expect(members.row(UMP3.name)).toBeVisible();
+      await page.getByRole('button', { name: /^Filter/ }).click();
+      await page.getByRole('button', { name: 'Clear all' }).click();
+      await page.getByRole('button', { name: 'Done' }).click();
     });
     await When('the officer marks them as renewed on their profile', async () => {
       await members.row(UMP3.name).getByRole('link').click();

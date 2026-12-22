@@ -19,7 +19,7 @@ test('a member shows their type, or the default when they have none or it is gon
 });
 
 test('approving someone puts them on the default type; lifting a suspension keeps the one they had', () => {
-  assert.equal(standingOf(org, { membership: 't1', ...MEMBER_CHANGE.approve() }).label, 'Ordinary Member');
+  assert.equal(standingOf(org, { membership: 't1', ...MEMBER_CHANGE.approve({}, {}) }).label, 'Ordinary Member');
   assert.equal(standingOf(org, { ...ok, suspended: true, membership: 't1', ...MEMBER_CHANGE.unsuspend() }).label, 'Life Member');
 });
 

@@ -6,9 +6,9 @@ import {
   fmtDay, fmtRange, newSinceSaved, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
   joinFieldsFor, joinSettings,
-  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, firstGroup, membershipOf, standingOf, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, 
+  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, firstGroup, membershipOf, standingOf, renewalPending, suspendedBefore, isNewMember, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, 
 } from './logic.js';
-import { membershipYear, yearName, yearRange, nextYearStart, membersCsv } from './membership-year.js';
+import { membershipYear, yearName, yearRange, membersCsv } from './membership-year.js';
 import { saveReportPdf } from './report-pdf.js';
 import { can, isFullAdmin } from './perms.js';
 import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
@@ -334,7 +334,7 @@ export async function viewPastAllocations(ctx) {
       groups: () => [
         { title: 'Group', items: comps.map(c => ({ label: c ? compLabel(c) : 'Other', n: cnt('comp', r => (r.comp || '') === c), on: pastUi.comp.includes(c), toggle: () => toggleIn(pastUi.comp, c) })) },
         { title: 'Round', items: roundsIn.map(x => ({ label: x || 'No round', n: cnt('round', r => roundNames(r).includes(x)), on: pastUi.round.includes(x), toggle: () => toggleIn(pastUi.round, x) })) }],
-      hint: '', onChange: draw, onClear: () => { pastUi.comp = []; pastUi.round = []; } });
+      onChange: draw, onClear: () => { pastUi.comp = []; pastUi.round = []; } });
     const pick = h('select', { class: 'su-select past-season', 'aria-label': 'Season', onchange: e => { pastUi.season = e.target.value; draw(); } },
       seasons.map(x => h('option', { value: x.key, selected: x.key === pastUi.season }, x.name)));
     const shown = inSeason.filter(r => passes(r));
@@ -656,7 +656,7 @@ export async function viewBoard(ctx, rid) {
 
   function slotSelect(g, date, i, busyMap, loads) {
     const cur = allocFor(g, date)[i];
-    const opts = slotOptions({ game: g, date, slotIndex: i, umpires: B.umpires, availByEmail: B.availByEmail, busy: busyMap, loads, claimOf });
+    const opts = slotOptions({ game: g, date, slotIndex: i, umpires: B.umpires, availByEmail: B.availByEmail, busy: busyMap, loads, claimOf, pending: u => renewalPending(store.org, u) });
     const multi = g.days.length > 1;
     // Two-day games: umpires free on every day come first, so one pick can cover both days.
     const GROUPS = multi
@@ -1882,12 +1882,13 @@ export async function viewUmpires(ctx) {
       e.preventDefault();
       const key = emailKey(email.value);
       const had = members.find(u => u.email === key) || null;
+      if (had && suspendedBefore(store.org, had)) { toast(`${had.name || key} was suspended in ${yearName(had.renewedYear, store.org)}. Open them from that year\u2019s list to lift it.`, 'warn'); return; }
       if (had && ['member', 'suspended'].includes(membershipOf(had))) { toast(`${had.name || key} is already a member.`, 'warn'); return; }
       const given = { firstName: first.value.trim(), lastName: last.value.trim() };
       const answers = {};
       for (const { f, el } of extra) { const v = el.value.trim(); if (!v) continue; if (f.custom) answers[f.key] = v; else given[f.key] = v; }
       const p = { email: key, ...given, name: had ? had.name : fullName(given.firstName, given.lastName), existing: had,
-        ...(Object.keys(answers).length ? { answers } : {}) };
+        ...(Object.keys(answers).length ? { answers } : {}), ...(had && had.renewedYear ? {} : { joinedYear: thisYear }) };
       if (had) {
         p.status = 'updated';
         p.fills = Object.fromEntries(FILLABLE.filter(([k]) => given[k] && !String(had[k] || '').trim()).map(([k]) => [k, given[k]]));
@@ -1921,13 +1922,17 @@ export async function viewUmpires(ctx) {
     const t = types.types.find(x => x.key === u.membership);
     return u.membership ? { key: u.membership, label: t ? t.name : u.typeName, chip: 'type' } : { key: 'member', label: types.default, chip: 'ok' };
   };
+  // New: joined this year. It is a tag beside their type, so it has a filter choice of its own.
+  const NEW = 'new-member', isNew = u => !past && isNewMember(store.org, u);
+  const hasKey = (u, k) => (k === NEW ? isNew(u) : standing(u).key === k);
   const inFilter = u => {
     const k = standing(u).key, ship = past ? ui.yearShip : ui.mship;
-    return ship.length ? ship.includes(k) : past || !['rejected', 'nonmember'].includes(k);
+    return ship.length ? ship.some(x => hasKey(u, x)) : past || !['rejected', 'nonmember'].includes(k);
   };
   const nameOf = u => u.name || fullName(u.firstName, u.lastName);
   // The year button: the year in progress and every past year there is a list for, with how many members each had.
-  const onList = () => members.filter(u => ['member', 'suspended'].includes(membershipOf(u)));
+  const current = () => members.filter(u => !suspendedBefore(store.org, u));       // someone suspended does not carry over to a new year
+  const onList = () => current().filter(u => ['member', 'suspended'].includes(membershipOf(u)));
   const people = n => `${n} member${n === 1 ? '' : 's'}`;
   const yearButton = () => {
     const b = h('button', { type: 'button', class: 'btn year-btn', 'aria-haspopup': 'dialog', onpointerenter: () => store.membershipYearCounts().catch(() => {}) },
@@ -1937,8 +1942,7 @@ export async function viewUmpires(ctx) {
       const row = (year, n) => { const on = year === (ui.year || thisYear);
         return h('button', { type: 'button', class: 'year-row' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { pop.close(); pick(year); } },
           h('strong', {}, yearName(year, store.org)), year === thisYear && h('span', { class: 'chip ok' }, 'Current'), h('span', { class: 'muted year-n' }, people(n))); };
-      const pop = popup('year-pop', 'Membership year', row(thisYear, onList().length), counts.map(c => row(c.year, c.members)),
-        h('p', { class: 'muted small' }, `${yearName(thisYear + 1, store.org)} starts by itself on ${nextYearStart(store.org)}. Everyone on this year\u2019s list moves to it as Renewal Pending.`));
+      const pop = popup('year-pop', 'Membership year', row(thisYear, onList().length), counts.map(c => row(c.year, c.members)));
       const at = b.getBoundingClientRect();                          // under the button on a computer (see style.css)
       pop.dlg.style.setProperty('--x', `${at.left}px`); pop.dlg.style.setProperty('--y', `${at.bottom + 6}px`);
     }));
@@ -1953,7 +1957,7 @@ export async function viewUmpires(ctx) {
   });
   const change = (list, kind) => guard(async () => {
     for (const u of list) {
-      Object.assign(u, MEMBER_CHANGE[kind](store.org));
+      Object.assign(u, MEMBER_CHANGE[kind](store.org, u));
       await store.saveUmpire({ ...u, updatedAt: new Date().toISOString() });
     }
     draw();
@@ -1961,11 +1965,11 @@ export async function viewUmpires(ctx) {
   })();
   const draw = () => {
     keepFilters();
-    const list = past || members;
+    const list = past || current();
     const n = fn => list.filter(fn).length;
     // Choices without counts; a membership nobody has is left out (unless it is ticked).
     const mshipOpts = past ? [...new Map(list.map(u => { const s = standing(u); return [s.key, s.label]; }))].sort((a, b) => a[1].localeCompare(b[1]))
-      : standings(store.org).filter(([k]) => ui.mship.includes(k) || n(u => standing(u).key === k) > 0);
+      : [...standings(store.org), [NEW, 'New Umpire']].filter(([k]) => ui.mship.includes(k) || n(u => hasKey(u, k)) > 0);
     const ship = past ? ui.yearShip : (ui.mship = ui.mship.filter(v => mshipOpts.some(o => o[0] === v)));
     const q = ui.q.trim().toLowerCase();
     // Default order: people waiting for approval first, then by first name. Clicking a column heading sorts by it
@@ -1999,14 +2003,14 @@ export async function viewUmpires(ctx) {
     const openFilter = () => filterPopup({
       title: window.matchMedia('(max-width: 640px)').matches ? 'Sort & filter' : 'Filter',   // only a phone's pop-up has the sort choices
       groups: () => [
-        { title: 'Membership Type', items: mshipOpts.map(([v, l]) => ({ label: l, n: n(u => matchQ(u) && standing(u).key === v), on: ship.includes(v), toggle: () => toggleIn(ship, v) })) },
+        { title: 'Membership Type', items: mshipOpts.map(([v, l]) => ({ label: l, n: n(u => matchQ(u) && hasKey(u, v)), on: ship.includes(v), toggle: () => toggleIn(ship, v) })) },
         { title: 'Sort By', single: true, cls: 'only-phone', items: Object.entries(SORTS).map(([k, st]) => { const on = ui.sort && ui.sort.key === k ? ui.sort.dir : '';
           return { label: st.label + (on === 'asc' ? ' A\u2192Z' : on === 'desc' ? ' Z\u2192A' : ''), on: !!on, toggle: () => { ui.sort = { key: k, dir: on === 'asc' ? 'desc' : 'asc' }; } }; }) }],
       onChange: draw, onClear: () => { ship.length = 0; } });
 
     const membershipCell = u => {
       const s = standing(u);
-      return h('span', { class: 'chip ' + s.chip }, s.label);
+      return [h('span', { class: 'chip ' + s.chip }, s.label), isNew(u) && h('span', { class: 'chip new-tag' }, 'New')];
     };
     const search = h('input', { type: 'search', class: 'member-search', placeholder: 'Search name or email', value: ui.q, 'aria-label': 'Search members' });
     search.classList.add('su-search');
@@ -2062,12 +2066,6 @@ export async function viewUmpires(ctx) {
       !past && emailBtn('Email these', shown)].filter(Boolean));
     const wide = listActions();
     wide.forEach(b => b.classList.add('tools-wide'));
-    // Who has still to renew this year, with a way to see only them.
-    const waiting = past ? 0 : n(u => standing(u).key === 'pending');
-    const onlyWaiting = !past && ship.length === 1 && ship[0] === 'pending';
-    const renewNote = () => h('div', { class: 'notice warn year-note' },
-      h('span', {}, h('strong', {}, `${waiting} of ${people(onList().length)} still ${waiting === 1 ? 'has' : 'have'} to renew for ${yearName(thisYear, store.org)}.`), ' They can still give availability and be appointed.'),
-      h('button', { type: 'button', class: 'btn small', onclick: () => { ui.mship = onlyWaiting ? [] : ['pending']; draw(); } }, onlyWaiting ? 'Show everyone' : 'Show them'));
     setChildren(wrap,
       pageBanner({ title: 'Members', photo: 'members-hats', focus: MEMBERS_FOCUS,
         tabs: h('div', { class: 'mem-bar', style: past ? 'visibility:hidden' : null }, h('button', { class: 'btn su-btn su-btn-primary add-member-btn', type: 'button', onclick: addMemberModal }, '+ Add a member')) }),
@@ -2079,7 +2077,6 @@ export async function viewUmpires(ctx) {
           acts.forEach(b => b.addEventListener('click', () => pop.close()));
         } }, '\u22ef')),
       past && h('p', { class: 'notice warn year-note' }, `Members from ${yearRange(ui.year, store.org)}, with the type each one had that year. Changes you make now don\u2019t alter it.`),
-      waiting > 0 && renewNote(),
       h('section', { class: 'card member-card' },
         shown.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'board members' },        // stacks into cards on a phone
           h('thead', {}, h('tr', {}, COLS.map(sortHead), h('th', { class: 'm-go', 'aria-hidden': 'true' }))),

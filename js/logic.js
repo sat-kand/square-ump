@@ -278,9 +278,15 @@ export function standingOf(org, u) {
   const m = membershipOf(u);
   if (m !== 'member') return { key: m, label: MEMBERSHIP_LABEL[m], chip: MEMBERSHIP_CHIP[m] };
   const set = memberTypes(org), t = set.types.find(x => x.key === u.membership);
-  if (u.renewedYear && !(t && t.auto) && u.renewedYear < membershipYear(org)) return { key: 'pending', label: MEMBERSHIP_LABEL.pending, chip: MEMBERSHIP_CHIP.pending };
+  if (!(t && t.auto) && notRenewed(org, u)) return { key: 'pending', label: MEMBERSHIP_LABEL.pending, chip: MEMBERSHIP_CHIP.pending };
   return t ? { key: t.key, label: t.name, chip: 'type' } : { key: 'member', label: set.default, chip: 'ok' };
 }
+// Has not renewed for the year in progress; someone suspended is then off the list for good, and is found on last year's.
+const notRenewed = (org, u) => !!u.renewedYear && u.renewedYear < membershipYear(org);
+export const renewalPending = (org, u) => standingOf(org, u).key === 'pending';
+export const suspendedBefore = (org, u) => membershipOf(u) === 'suspended' && notRenewed(org, u);
+// Joined for the first time in the year in progress (joinedYear is set when they are approved or added by hand, not by a bulk upload).
+export const isNewMember = (org, u) => membershipOf(u) === 'member' && !!u.joinedYear && u.joinedYear === membershipYear(org);
 // Every standing there is, in order: the types, then the rest.
 export const standings = org => { const set = memberTypes(org); return [['member', set.default], ...set.types.map(t => [t.key, t.name]), ...['pending', 'applied', 'suspended', 'rejected', 'nonmember'].map(k => [k, MEMBERSHIP_LABEL[k]])]; };
 // Why someone cannot be appointed, in words the officer can act on.
@@ -357,7 +363,8 @@ export const JOIN_STATUS_CHIP = { officer: 'ok', member: 'ok', applied: 'warn', 
 // What each membership change sets. `active` is kept as "a member in good standing" for older data;
 // suspending or rejecting clears it.
 export const MEMBER_CHANGE = {
-  approve: org => ({ approved: true, rejected: false, suspended: false, nonMember: false, active: true, deactivated: false, membership: '', renewedYear: membershipYear(org) }),     // on the default type, for this year
+  approve: (org, u) => ({ approved: true, rejected: false, suspended: false, nonMember: false, active: true, deactivated: false, membership: '', renewedYear: membershipYear(org),     // on the default type, for this year
+    ...(u.renewedYear ? {} : { joinedYear: membershipYear(org) }) }),
   reject: () => ({ rejected: true, approved: false, active: false, deactivated: false }),
   suspend: () => ({ suspended: true, active: false }),
   unsuspend: () => ({ suspended: false, approved: true, active: true, deactivated: false }),
@@ -502,7 +509,7 @@ export function assignmentWarnings({ game, date, slotIndex, umpire, availByEmail
 }
 
 // Options for a slot dropdown, grouped and sorted.
-export function slotOptions({ game, date, slotIndex, umpires, availByEmail, busy, loads, claimOf }) {
+export function slotOptions({ game, date, slotIndex, umpires, availByEmail, busy, loads, claimOf, pending = () => false }) {
   const rows = [];
   const claimed = (pid, dt) => (claimOf ? claimOf(pid, dt, compKeyOf(game)) : null);
   for (const u of umpires) {
@@ -522,12 +529,14 @@ export function slotOptions({ game, date, slotIndex, umpires, availByEmail, busy
     const okDays = days.filter(freeOn);
     const bothDays = days.length > 1 && okDays.length === days.length;
     // Someone who is not a member (yet) can still be allocated if they are available, but they are kept
-    // in a group of their own ("Available Non-Member") so the officer chooses them on purpose.
+    // in a group of their own ("Available Non-Member") so the officer chooses them on purpose. A member who has not
+    // renewed yet is in that group too.
     const member = canUmpire(u);
     const group = allocated ? 'allocated'
       : unavailable ? 'unavailable'
       : chosen ? 'chosen'
       : !member ? (st === 'yes' ? 'nonmember' : 'unavailable')
+      : st === 'yes' && pending(u) ? 'nonmember'
       : st === 'yes' ? (days.length > 1 ? (bothDays ? 'both' : 'ok') : 'ok') : 'none';
     rows.push({ umpire: u, status: st, busy: others.length > 0, dup, chosen, elsewhere, group, bothDays, okDays, member, load: (loads && loads[u.pid]) || 0 });
   }

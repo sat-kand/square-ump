@@ -1,6 +1,7 @@
 // Membership years. An association's members list runs for a year, from 1 July unless it says otherwise (config
 // membership.yearStart, a month 1 to 12). Nothing is changed when a new year starts: a member whose renewedYear is an
-// earlier one is Renewal Pending until they renew, and can still umpire. A year is named by the one it starts in.
+// earlier one is Renewal Pending until they renew, and can still umpire (someone suspended does not carry over). A year is
+// named by the one it starts in.
 // The lists of past years are kept by the database (migration 0028).
 
 import { nowIn, orgZone, csvOf } from './reports.js';
@@ -26,7 +27,6 @@ export function yearRange(year, org) {
   const s = yearStartOf(org), end = new Date(Date.UTC(year + 1, s - 1, 0));
   return `1 ${MONTHS[s - 1]} ${year} to ${end.getUTCDate()} ${MONTHS[end.getUTCMonth()]} ${end.getUTCFullYear()}`;
 }
-export const nextYearStart = org => `1 ${MONTHS[yearStartOf(org) - 1]} ${membershipYear(org) + 1}`;
 
 // The members list as a spreadsheet: [{ firstName, lastName, email, type }]. Members type their own names, so one that
 // starts like a formula is marked as text.
