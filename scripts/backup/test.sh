@@ -47,7 +47,7 @@ mkdir -p "$t/logos/tst"; printf 'made-up picture' > "$t/logos/tst/a1.webp"
 ( cd "$t/logos" && exec python3 -m http.server 5598 >/dev/null 2>&1 ) &
 ( exec moto_server -H 127.0.0.1 -p $port >/dev/null 2>&1 ) &
 for i in $(seq 1 30); do curl -s "http://127.0.0.1:$port" >/dev/null && break; sleep 1; done
-age-keygen -o "$t/key" 2>/dev/null
+age-keygen -pq -o "$t/key" 2>/dev/null
 export SOURCE_DB="host=backup-live user=backup_reader dbname=postgres" SOURCE_PASSWORD=made-up PUBLIC_KEY=$(age-keygen -y "$t/key") PLACE=test BUCKET=backups \
   R2_ENDPOINT="http://127.0.0.1:$port" AWS_ACCESS_KEY_ID=x AWS_SECRET_ACCESS_KEY=x LOGO_SITE=http://127.0.0.1:5598
 s3() { AWS_DEFAULT_REGION=us-east-1 aws --endpoint-url "$R2_ENDPOINT" s3 "$@"; }
@@ -66,7 +66,7 @@ say "Someone deletes appointments by mistake; the backup is opened and they are 
 live postgres -c "select * from appointments order by association_id, game_id, date, slot_index" > "$t/before"
 live postgres -c "delete from appointments" -c "insert into people (email, first_name, last_name) values ('new@example.com', 'New', 'Person')" >/dev/null
 [ "$(live postgres -c 'select count(*) from appointments')" = 0 ] || stop "they were not deleted"
-age-keygen -o "$t/wrong" 2>/dev/null
+age-keygen -pq -o "$t/wrong" 2>/dev/null
 if OPENED="$t/open" bash "$here/open.sh" "$t/$file" "$t/wrong" >/dev/null 2>&1; then stop "another key opened it"; else pass "another key cannot open it"; fi
 OPENED="$t/open" bash "$here/open.sh" "$t/$file" "$t/key"
 if cmp "$t/open/logos/tst/a1.webp" "$t/logos/tst/a1.webp"; then pass "the logo is there"; else or_stop "the logo is there"; fi

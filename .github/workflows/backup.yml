@@ -57,7 +57,7 @@ jobs:
 
       - name: Install the lock
         if: steps.ready.outputs.yes
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq age >/dev/null
+        run: bash scripts/backup/install-age.sh
 
       - name: Back up, check and store
         if: steps.ready.outputs.yes
