@@ -70,7 +70,7 @@ test.describe('Feature: an association has its own address', () => {
       await expect(page.locator('.site-page h1')).toHaveText('Parramatta Test Umpires');
       await expect(page.locator('body')).not.toContainText('Hills');
       await expect(page).toHaveTitle(/Parramatta Test Umpires/);
-      await expect(page.locator('.site-card h2')).toHaveText(['Want to Umpire in Parramatta and Nearby?', 'Want to Become an Accredited Umpire?', 'Office Bearers', 'Contact the Association']);
+      await expect(page.locator('.site-card h2')).toHaveText(['Want to Umpire in Parramatta and Nearby?', 'Become an Accredited Umpire', 'Office Bearers', 'Contact the Association']);
       await expect(page.getByRole('link', { name: 'Upcoming courses' })).toHaveAttribute('href', 'https://www.nswcusa.com.au/upcoming-courses');
       await expect(page.locator('.site-bearers')).toHaveText(/President:\s*Monty Carlo\s*Secretary:\s*Ben Mitchell/);
     });

@@ -674,7 +674,6 @@ table.members tr.m-row:hover .m-go { color: var(--green); }
 .install-card .install-icon { width: 56px; height: 56px; border-radius: 14px; flex: none; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
 .install-card .install-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .install-card .install-title strong { font-size: 1.05rem; }
-.install-card .install-sub { font-size: .8rem; color: var(--muted, #5b6b63); }
 .install-card .install-close { flex: none; width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: none; color: var(--muted, #5b6b63); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; margin: -.4rem -.4rem 0 0; align-self: flex-start; }
 .install-card .install-close:hover { background: rgba(0,0,0,.06); }
 .install-card .install-points { list-style: none; padding: 0; margin: .9rem 0; display: grid; gap: .45rem; font-size: .9rem; }

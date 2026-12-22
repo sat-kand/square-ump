@@ -24,7 +24,7 @@ export function viewSite(org, { signedIn = false } = {}) {
         h('div', { class: 'site-btns' }, signedIn ? h('a', { class: 'btn primary', href: mainOrigin() + '/' }, 'Open Square Ump') : h('a', { class: 'btn primary', href: '/signin' }, 'Sign in'))))),
     h('div', { class: 'site-in site-cards' },
       open && card('person', place ? `Want to Umpire in ${place} and Nearby?` : 'Want to Umpire With Us?', h('a', { class: 'btn', href: '/join' }, 'Request to join')),
-      card('badge', 'Want to Become an Accredited Umpire?', h('p', {}, 'Enrol in one of the upcoming courses to become an umpire.'),
+      card('badge', 'Become an Accredited Umpire', h('p', {}, 'Enrol in one of the upcoming courses to become an umpire.'),
         h('a', { class: 'btn', href: COURSES, target: '_blank', rel: 'noopener' }, 'Upcoming courses')),
       bearers.length > 0 && card('people', 'Office Bearers', h('dl', { class: 'site-bearers' }, bearers.flatMap(b => [h('dt', {}, `${b.role}:`), h('dd', {}, b.name)]))),
       who && card('mail', 'Contact the Association', h('p', {}, contact.name, contact.name && contact.email && h('br'), contact.email && h('a', { href: `mailto:${contact.email}` }, contact.email)))),

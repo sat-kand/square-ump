@@ -1204,8 +1204,6 @@ html:not(.installed) #top .bar:has(> .site-signin) > .brand { grid-column: 1; ju
 .drawer-install { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .7rem; margin: .5rem 1rem 0; padding: .75rem; border-radius: var(--su-radius-lg); background: rgba(255, 255, 255, .1); color: #fff; }
 .drawer-install[hidden] { display: none; }
 .drawer-install img { flex: none; width: 40px; height: 40px; border-radius: 10px; }
-.drawer-install > div { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
-.drawer-install > div span { font-size: var(--su-text-sm); color: #C9D5F7; }
 .drawer-install .su-btn { grid-column: 1 / -1; width: 100%; }
 .site-bearers { display: grid; grid-template-columns: auto 1fr; gap: .25rem .5rem; margin: 0; color: #475569; }
 .site-bearers dt { font-weight: var(--su-weight-semibold); color: var(--su-blue-deep); } .site-bearers dd { margin: 0; overflow-wrap: anywhere; }

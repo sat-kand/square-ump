@@ -116,7 +116,7 @@ export function installDrawerItem(closeDrawer) {
   const dl = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg>';
   const box = h('div', { class: 'drawer-install' },
     h('img', { src: ICON, alt: '', width: 40, height: 40 }),
-    h('div', {}, h('strong', {}, NAME), h('span', {}, 'Free · no app store needed')),
+    h('strong', {}, NAME),
     h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: () => { closeDrawer(); install(); } }, svg(dl), 'Install app'));
   let seen = false;
   const sync = () => { if (box.isConnected) seen = true; else if (seen) { listeners.delete(sync); return; } box.hidden = !canInstall(); };
@@ -136,8 +136,7 @@ export function installBanner() {
   const card = h('section', { class: 'install-card', 'aria-label': 'Install the app' },
     h('div', { class: 'install-head' },
       h('img', { class: 'install-icon', src: ICON, alt: '', width: 56, height: 56 }),
-      h('div', { class: 'install-title' }, h('strong', {}, NAME),
-        h('span', { class: 'install-sub' }, 'Free · no app store needed')),
+      h('div', { class: 'install-title' }, h('strong', {}, NAME)),
       h('button', { type: 'button', class: 'install-close', 'aria-label': 'Not now', title: 'Not now', onclick: dismiss }, cross())),
     h('button', { type: 'button', class: 'btn primary install-go', onclick: () => install() }, label()));
   let seen = false, ready = false, timer = 0;
