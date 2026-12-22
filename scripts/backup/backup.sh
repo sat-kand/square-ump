@@ -34,6 +34,7 @@ dump -t auth.users -t auth.identities > "$work/b/auth.dump"
 ask < "$here/fingerprint.sql" > "$work/b/fingerprint.txt" || stop "could not list what the database holds"
 [ "$(grep -c '^table public\.' "$work/b/fingerprint.txt")" -ge 10 ] || stop "far fewer tables than expected"
 echo "select name from storage.objects where bucket_id = 'association-logos' order by name;" | ask > "$work/logos.txt" || stop "could not list the logos"
+size=$(echo "select pg_size_pretty(sum(pg_table_size(oid))) from pg_class where relkind = 'r' and relnamespace in ('public'::regnamespace, 'auth'::regnamespace);" | ask | tail -1)      # what a night downloads, at most
 echo "\\q" >&"$live_in"; exec {live_in}>&- {live_out}<&-; wait "$live_pid" || true
 
 while IFS= read -r name; do
@@ -42,7 +43,7 @@ while IFS= read -r name; do
   mkdir -p "$work/b/logos/$(dirname "$name")"
   curl -fsS --retry 3 -o "$work/b/logos/$name" "$LOGO_SITE/$name" || stop "a logo could not be copied"
 done < "$work/logos.txt"
-say "Copied $(grep -c '^table ' "$work/b/fingerprint.txt") tables and $(grep -c . "$work/logos.txt" || true) logos"
+say "Copied $(grep -c '^table ' "$work/b/fingerprint.txt") tables and $(grep -c . "$work/logos.txt" || true) logos (tables: $size)"
 
 say "Restoring the copy to prove it works"
 CHECK_DB=$CHECK_DB bash "$here/restore.sh" "$work/b"

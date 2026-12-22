@@ -93,4 +93,7 @@ unset TARGET_URL
 say "A damaged copy is caught"
 in_db backup-check postgres -c "update people set last_name = last_name || 'x' where email = 'sam@example.com'" >/dev/null
 if in_db backup-check supabase_admin < "$here/fingerprint.sql" | cmp -s - "$t/open/fingerprint.txt"; then stop "one changed name went unnoticed"; else pass "one changed name is noticed"; fi
+say "Supabase's private column marks are left out, and rows are not touched"
+printf '%s\n' 'ALTER TABLE ONLY public.people ALTER COLUMN email SET (pg_attver=744);' 'ALTER TABLE ONLY public.people ALTER COLUMN email SET NOT NULL;' 'COPY public.feedback (message) FROM stdin;' 'ALTER TABLE ONLY public.people ALTER COLUMN email SET (pg_attver=744);' '\.' 'ALTER TABLE ONLY public.people ALTER COLUMN name SET (pg_attver=745);' > "$t/in"
+if [ "$(sed -E -f "$here/clean.sed" "$t/in")" = "$(sed -n 2,5p "$t/in")" ]; then pass "only the marks are gone"; else or_stop "only the marks are gone"; fi
 say "All good"
