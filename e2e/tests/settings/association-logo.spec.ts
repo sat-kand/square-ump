@@ -26,7 +26,7 @@ test('Scenario: the officer uploads a logo, an umpire sees it, and it is removed
     await Then('the sidebar shows it, small and trimmed', async () => {
       expect(await drawn(inSidebar.locator('img'))).toBe(192);
     });
-    await And('an umpire sees it on My Availability', async () => {
+    await And('an umpire sees it on My availability', async () => {
       await ump.goto('/my');
       const tile = ump.locator('.avail-card', { hasText: TEST_ORG.name }).first().locator('.org-tile img').first();
       await expect(tile).toBeVisible();
@@ -34,7 +34,9 @@ test('Scenario: the officer uploads a logo, an umpire sees it, and it is removed
     });
     await When('the officer removes it', async () => {
       await card.getByRole('button', { name: 'Remove' }).click();
+      const saving = page.waitForResponse(r => r.url().includes('/rest/v1/associations') && r.request().method() === 'PATCH');
       await save.click();
+      expect((await saving).ok(), 'saved before the page is left').toBe(true);
       await expect(card.getByText('Upload logo')).toBeVisible();
     });
     await Then('the initials are back', async () => {

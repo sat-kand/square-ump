@@ -7,6 +7,10 @@ import { FUNCTIONS, TABLES } from '../../support/schema';
 // site's address of its Supabase project and its public key), exactly as an attacker would. Read-only: nothing is
 // changed, so this also runs against production (production-checks.yml).
 
+/** The one function every visitor may call: what an association's public page shows (migration 0029). */
+const PUBLIC = ['association_site'];
+const CLOSED = Object.entries(FUNCTIONS).filter(([f]) => !PUBLIC.includes(f));
+
 type Answer = { status: number; code: string; rows: number };
 
 /** Ask the site's own Supabase project, with the public key only (no sign-in). */
@@ -55,15 +59,30 @@ test.describe('Feature: a signed-out visitor gets nothing from the database', ()
     });
   });
 
-  test(`Scenario: every database function (${Object.keys(FUNCTIONS).length}) refuses to run`, async ({ page }) => {
+  test(`Scenario: every database function (${CLOSED.length}) refuses to run, except the public page's`, async ({ page }) => {
     await Given('a visitor who is not signed in', () => {});
     const answers: Record<string, Answer> = {};
     await When('they call every database function, with arguments of the right kind', async () => {
-      for (const [f, args] of Object.entries(FUNCTIONS)) answers[f] = await ask(page, `rest/v1/rpc/${f}`, args);
+      for (const [f, args] of CLOSED) answers[f] = await ask(page, `rest/v1/rpc/${f}`, args);
     });
     await Then('every function refuses', () => {
       const open = Object.entries(answers).filter(([, a]) => !refused(a)).map(([f, a]) => `${f} (${a.status} ${a.code})`);
       expect(open, 'functions a signed-out visitor could run').toEqual([]);
+    });
+  });
+
+  test('Scenario: an association\'s public page gives its name, logo and contact, and nothing else', async ({ page }) => {
+    let found: any, none: any;
+    await When('the public page of an association, and one that does not exist, are asked for', async () => {
+      found = await ask(page, 'rest/v1/rpc/association_site', { p_site: 'pdcua' });
+      none = await ask(page, 'rest/v1/rpc/association_site', { p_site: 'no-such-association' });
+    });
+    if (IS_PRODUCTION && NOT_THERE.includes(none.code)) return;                  // not run there yet
+    await Then('the one that does not exist gives nothing', () => expect(none.json).toBeNull());
+    if (IS_PRODUCTION && !found.json) return;                                    // no association has an address there yet
+    await And('the other gives only what the page shows', () => {
+      expect(Object.keys(found.json).sort()).toEqual(['bearers', 'contact', 'id', 'joining', 'logo', 'name']);
+      expect(Object.keys(found.json.contact).sort()).toEqual(['email', 'name']);
     });
   });
 

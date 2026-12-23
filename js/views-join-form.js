@@ -7,7 +7,7 @@ import { joinSettings, joinFieldsFor, joinBank, JOIN_FIELDS, DEFAULT_JOIN_FIELDS
 import { applyOrg } from './org-setup.js';
 import { formQuestions, bankQuestions } from './views-reports.js';
 
-const typeOf = f => !f.custom ? (f.type === 'date' ? 'Date' : f.key === 'accreditationProvider' ? 'Choose from a List' : 'Short Answer') : QUESTION_TYPES.find(([k]) => k === f.type)[1];
+const typeOf = f => !f.custom ? (f.type === 'date' ? 'Date' : f.key === 'accreditationProvider' ? 'Choose from a list' : 'Short answer') : QUESTION_TYPES.find(([k]) => k === f.type)[1];
 const subOf = f => [typeOf(f), f.type === 'choice' && `${f.options.length} choice${f.options.length === 1 ? '' : 's'}`, f.level === 'required' ? 'Required' : 'Optional'].filter(Boolean).join(' · ');
 
 export function viewJoinForm(ctx) {
@@ -52,18 +52,18 @@ export function viewJoinForm(ctx) {
       h('span', {}, h('strong', {}, title), hint && h('span', { class: 'muted small' }, hint)));
     setChildren(root,
       h('section', { class: 'card join-switches' },
-        h('h2', {}, 'Membership Form'),
-        sw(set.open, 'Open for New Members', null, e => save({ ...set, open: e.target.checked }, e.target.checked ? 'Open for new members' : 'Closed to new members')),
-        sw(!set.membershipRequired, 'Membership Is Not Required to Umpire', 'When ticked, umpires give their availability as soon as they join, and you can allocate them before you approve them. When not ticked, they wait for your approval first.',
+        h('h2', {}, 'Membership form'),
+        sw(set.open, 'Open for new members', null, e => save({ ...set, open: e.target.checked }, e.target.checked ? 'Open for new members' : 'Closed to new members')),
+        sw(!set.membershipRequired, 'Membership is not required to umpire', 'When ticked, umpires give their availability as soon as they join, and you can allocate them before you approve them. When not ticked, they wait for your approval first.',
           e => save({ ...set, membershipRequired: !e.target.checked }, 'Saved'))),
       h('section', { class: 'card' },
-        h('div', { class: 'row-between' }, h('h2', {}, `Questions on the Form · ${qs.length}`),
+        h('div', { class: 'row-between' }, h('h2', {}, `Questions on the form · ${qs.length}`),
           h('button', { class: 'btn primary', type: 'button', onclick: () => edit(null) }, 'Add your own question')),
         h('p', { class: 'muted small' }, 'First name, last name and email are always asked for.'),
         qs.length ? formQuestions(qs, { sub: subOf, own: f => f.custom, move, edit, remove })
           : h('p', { class: 'muted' }, 'No other questions. Add some from the question bank below, or write your own.')),
       h('section', { class: 'card' },
-        h('h2', {}, 'Question Bank'),
+        h('h2', {}, 'Question bank'),
         h('p', { class: 'muted small' }, 'Questions you are not asking. Add one and it goes to the end of the form; you can edit it there.'),
         bank.length ? bankQuestions(bank, { sub: subOf, own: f => f.custom, add, drop })
           : h('p', { class: 'muted' }, 'Every question in the bank is on the form.')));
@@ -106,7 +106,7 @@ export function viewJoinForm(ctx) {
         save({ ...set, custom: f ? set.custom.map(x => (x.key === q.key ? q : x)) : [...set.custom, q] }, f ? 'Question saved' : 'Question added');
       } },
         h('label', {}, 'Question', label),
-        own && h('label', {}, 'Answer Type', type),
+        own && h('label', {}, 'Answer type', type),
         own && choices,
         h('label', { class: 'rep-check' }, req, h('span', {}, 'Required')),
         err,

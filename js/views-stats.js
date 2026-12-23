@@ -118,7 +118,7 @@ export async function viewStats(ctx) {
     const list = pick(games, season);
     const myPulls = pick(pulls, season);
     const tab = (key, label) => h('button', { type: 'button', role: 'tab', class: 'stats-tab' + (st.tab === key ? ' on' : ''), 'aria-selected': String(st.tab === key), onclick: () => { st.tab = key; draw(); } }, label);
-    const orgName = st.org ? (orgs.find(o => o[0] === st.org) || [])[1] : (orgs.length > 1 ? 'All Associations' : '');
+    const orgName = st.org ? (orgs.find(o => o[0] === st.org) || [])[1] : (orgs.length > 1 ? 'All associations' : '');
     const nSeasons = new Set(list.map(g => g.season)).size;
     const sub = [career && !season ? `${nSeasons} Season${nSeasons === 1 ? '' : 's'}` : null, orgName].filter(Boolean).join(' \u00b7 ');
     const n = filterCount();
@@ -140,18 +140,18 @@ export async function viewStats(ctx) {
       })) : empty('No games match this filter.');
     } else if (!career) {
       body = [h('ul', { class: 'card plain stat-list' },
-        row('Games Umpired', list.length), row('Grades Umpired', new Set(list.map(g => g.grade)).size),
-        row('Fulfilment Rate', fulfilment(list.length, gameCount(myPulls))),
-        row('Match Reports Sent', reportsLine(list)), row('Pull-Outs', gameCount(myPulls))),
-        bars('Games by Grade', count(list, g => g.grade))];
+        row('Games umpired', list.length), row('Grades umpired', new Set(list.map(g => g.grade)).size),
+        row('Fulfilment rate', fulfilment(list.length, gameCount(myPulls))),
+        row('Match reports sent', reportsLine(list)), row('Pull-outs', gameCount(myPulls))),
+        bars('Games by grade', count(list, g => g.grade))];
     } else {
       const first = list.length ? list[list.length - 1].dates[0] : null;
       body = [h('ul', { class: 'card plain stat-list' },
-        row('Games Umpired', list.length),
+        row('Games umpired', list.length),
         orgs.length > 1 && !st.org && row('Associations', new Set(list.map(g => g.orgId)).size),
-        row('First Game', first ? new Date(first + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '\u2014')),
-        bars('Games by Grade', count(list, g => g.grade)),
-        !season && bars('Games by Season', count(list, g => g.season).sort((a, b) => b[0].localeCompare(a[0]))),
+        row('First game', first ? new Date(first + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '\u2014')),
+        bars('Games by grade', count(list, g => g.grade)),
+        !season && bars('Games by season', count(list, g => g.season).sort((a, b) => b[0].localeCompare(a[0]))),
         h('p', { class: 'muted small' }, 'Counts games from when your association started using Square Ump.')];
     }
     setChildren(root, ...titleBar({ title: 'Statistics', center: true }),

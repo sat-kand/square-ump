@@ -62,7 +62,7 @@ export class AvailabilityGroup {
     return out;
   }
 
-  /** Tap Available or Not Available on each date (left alone where it is already chosen). */
+  /** Tap Available or Not available on each date (left alone where it is already chosen). */
   async answer(answers: Record<string, Answer>, dates: string[]): Promise<void> {
     for (const [i, d] of dates.entries()) {
       const btn = this.rows.nth(i).locator(`button.opt.${answers[d]}`);

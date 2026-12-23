@@ -1,7 +1,7 @@
 import { viewLegal } from './legal.js';
 import { canOpen, adminHome } from './perms.js';
 const LEGAL_PATH = /^\/(terms|privacy)$/;
-import { registerServiceWorker, newVersionComing, installMenuItem, clearOfflineData, canInstall, install as installApp } from './install.js';
+import { registerServiceWorker, newVersionComing, installDrawerItem, clearOfflineData, canInstall, install as installApp } from './install.js';
 import { applyOrg } from './org-setup.js';
 import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled, BANNER_PATH } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
@@ -17,7 +17,9 @@ import { viewStats, warmStats } from './views-stats.js';
 import { viewFeedback, openFeedback } from './views-feedback.js';
 import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
-import { membershipOf } from './logic.js';
+import { SITE, mainOrigin, siteOrigin } from './sites.js';
+import { viewSite } from './views-site.js';
+import { membershipOf, hasLapsed } from './logic.js';
 import { newDatesAcross, totalOf, unviewed, markViewed } from './notify.js';
 import { viewReports, viewReportPreview, viewUmpireReport, warmReports } from './views-reports.js';
 import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview, viewSeasonAvailability, viewReport, viewUmpires } from './views-admin.js';
@@ -31,6 +33,15 @@ if (/^#\/./.test(location.hash)) history.replaceState(null, '', location.hash.sl
 const CHECKIN_KEY = 'su-checkin-next';  // a meeting check-in opened before signing in
 const NEXT_KEY = 'pdca-join-next';      // an association's join link opened before signing in: where to go once they have
 const main = document.getElementById('app');
+// An association's own address (sites.js). The app is only ever installed from the main one.
+const AFTER_KEY = 'su-site-after';      // where they were going on it when they signed in: Google brings them back to /
+if (SITE) document.querySelectorAll('link[rel=manifest], meta[name$=mobile-web-app-capable]').forEach(e => e.remove());
+let siteAsked = null;
+const siteOrg = () => (siteAsked ||= S.store.getSite(SITE).catch(e => { siteAsked = null; throw e; }));
+const leaveTo = path => { restarting = true; location.replace(mainOrigin() + path + (S.siteId ? `?org=${encodeURIComponent(S.siteId)}` : '')); };
+// Sent on from an association's address: that association comes first here.
+{ const q = new URLSearchParams(location.search), id = !SITE && q.get('org');
+  if (id) { try { localStorage.setItem(ORG_KEY, id); localStorage.setItem(PICK_KEY, id); } catch { /* private mode */ } history.replaceState(history.state, '', location.pathname); } }
 if (BANNER_PATH.test(location.pathname)) document.documentElement.classList.add('has-banner');
 const header = document.getElementById('top');
 // Dev and staging builds carry data-env (scripts/build.mjs): a DEV or STAGING label in the top bar, so a developer always
@@ -42,7 +53,7 @@ let renderId = 0;
 const go = (path, opts) => navigate(path, opts);
 
 async function loadUser(user) {
-  S.user = user; S.landing = undefined; S.isAdmin = false; S.umpire = null; S.org = null; S.myOrgs = []; S.officerIn = []; S.pending = 0; S.owner = null;
+  S.user = user; S.landing = undefined; S.isAdmin = false; S.umpire = null; S.org = null; S.myOrgs = []; S.officerIn = []; S.pending = 0; S.owner = null; S.siteId = ''; S.siteStanding = null;
   await S.store.useOrg(null);
   if (!user) return;
   if (S.store.startContext) await S.store.startContext(user.email);          // everything about who they are, in one request (the store drops it again afterwards)
@@ -51,14 +62,23 @@ async function loadUser(user) {
     // Someone is only ever "in" an association they have asked to join (or are an officer of): a link or a
     // remembered choice for any other one means nothing until they have joined it.
     // The two reads that need only the email go out together, not one after the other.
-    const standingsP = (S.store.listStandings ? S.store.listStandings(user.email) : Promise.resolve([])).catch(() => []);
+    const standingsP = (S.store.listStandings ? S.store.listStandings(user.email) : Promise.resolve(null)).catch(() => null);
     S.myOrgs = await S.store.listMyOrgs(user.email);             // every association they are an officer or member of (or waiting to join): the switcher
+    const found = await standingsP, standings = found || [];
+    if (found) S.myOrgs = S.myOrgs.filter(o => found.some(st => st.orgId === o.id));       // not one whose list they have dropped off
     const mine = S.myOrgs.map(o => o.id);
-    const standings = await standingsP;
     S.officerIn = standings.filter(st => st.officer).map(st => st.orgId);
-    let id = pickedOrg();
+    if (SITE) {
+      // An association's own address: its admins work here on that association. Anyone else only joins here (see siteStep).
+      const own = S.myOrgs.find(o => o.site === SITE) || await siteOrg();
+      S.siteId = own ? own.id : '';
+      S.siteStanding = standings.find(st => st.orgId === S.siteId) || null;
+      if (!S.siteStanding || !S.siteStanding.officer) return;
+    }
+    let id = SITE ? S.siteId : pickedOrg();
     // Nobody has to pick one: My page shows them all. Open one they officiate first (by name), else the first by name, until they choose another.
     S.myOrgs.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    if (!S.officerIn.length) S.myOrgs.sort((a, b) => (b.id === id) - (a.id === id));       // an umpire sent on from an association's address: that one first
     if (!mine.includes(id)) { const o = S.myOrgs.find(x => S.officerIn.includes(x.id)) || S.myOrgs[0]; id = o ? o.id : null; }
     // An umpire's page is built around an association they are a member of, never one they are still waiting to
     // join (the others, waiting ones included, show on the same page below it).
@@ -76,7 +96,7 @@ async function loadUser(user) {
     S.store.isAdmin(user.email).catch(e => { console.warn('admin check failed', e); return false; }),
     S.store.getUmpire(user.email).catch(e => { console.warn('umpire load failed', e); return null; }),
     S.store.getMyPerms ? S.store.getMyPerms(user.email).catch(e => { console.warn('permissions', e); return null; }) : null]);
-  S.isAdmin = !!isAdmin; S.umpire = umpire;
+  S.isAdmin = !!isAdmin; S.umpire = hasLapsed(umpire) ? null : umpire;
   S.perms = S.isAdmin ? perms || null : null;           // what this admin may do: null is a Full Admin
   if (S.isAdmin) await refreshPending(true);
 }
@@ -130,7 +150,14 @@ async function checkNewDates() {    // the count on the tab and the notice on th
   } catch (e) { console.warn('new dates', e); }
 }
 // Switching association keeps the page they are on, showing that association's content instead.
-function chooseOrg(id, opts = {}) { document.documentElement.classList.add('working'); return busyWhile(() => switchOrg(id, opts)); }
+function chooseOrg(id, opts = {}) {
+  if (SITE && id !== S.siteId) {                       // on an association's address, another association is at its own (or the main one)
+    const o = (S.myOrgs || []).find(x => x.id === id), own = o && siteOrigin(o.site);
+    location.assign(own ? own + '/' : `${mainOrigin()}/?org=${encodeURIComponent(id)}`);
+    return Promise.resolve();
+  }
+  document.documentElement.classList.add('working'); return busyWhile(() => switchOrg(id, opts));
+}
 async function switchOrg(id, opts = {}) {
   localStorage.setItem(ORG_KEY, id); localStorage.setItem(PICK_KEY, id);
   S.openGroup = opts.open || '';                        // a group to open on My availability
@@ -148,7 +175,7 @@ const switchable = () => (S.myOrgs || []).filter(o => (!S.org || o.id !== S.org.
 function switchItems() {
   const others = switchable();
   if (!others.length) return [];
-  return [h('hr'), h('div', { class: 'menu-head muted small' }, 'Switch Association'),
+  return [h('hr'), h('div', { class: 'menu-head muted small' }, 'Switch association'),
     ...others.map(o => h('button', { class: 'nav-link menu-switch', type: 'button', onclick: () => chooseOrg(o.id) }, orgLabel(o, 32)))];
 }
 if (CONFIG.supabase && CONFIG.supabase.url) { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = new URL(CONFIG.supabase.url).origin; l.crossOrigin = ''; document.head.append(l); }   // start the connection to the database early
@@ -222,6 +249,27 @@ async function landsOnAppointments() {
   if (yes) S.landing = true;
   return yes;
 }
+// On an association's own address: where this page really is. Umpires' own pages are on the main address, where every
+// association they are in shows together. Returns true when it has sent them there.
+const OWN_PAGES = /^\/(my|appointments|stats|report|checkin)(\/|$)/;
+function siteStep(path) {
+  const after = (() => { try { return sessionStorage.getItem(AFTER_KEY); } catch { return null; } })();
+  const setAfter = v => { try { v ? sessionStorage.setItem(AFTER_KEY, v) : sessionStorage.removeItem(AFTER_KEY); } catch { /* they land on the public page */ } };
+  if (LEGAL_PATH.test(path)) return false;
+  if (path === '/associations' || path.startsWith('/join/')) { go('/join', { replace: true }); return true; }
+  if (!S.user) { setAfter(path === '/' ? '' : path === '/join' ? '/join' : '/signin'); return false; }
+  setAfter('');
+  if (path === '/' && after && !S.isAdmin) { go(after, { replace: true }); return true; }
+  const mine = S.siteStanding && S.siteStanding.u;
+  if (path === '/join') { if (mine) leaveTo('/my'); return !!mine; }          // already in it, waiting, or not approved: their page says so
+  if (OWN_PAGES.test(path)) { leaveTo(path); return true; }
+  if (S.isAdmin) return false;
+  if (mine) { leaveTo(/^\/profile/.test(path) ? path : '/'); return true; }
+  if (path === '/') return false;                                              // the public page
+  if (path === '/signin' && !(S.myOrgs || []).length) { go('/join', { replace: true }); return true; }      // signed in, and in no association yet
+  leaveTo(/^\/profile|^\/feedback$/.test(path) ? path : '/');
+  return true;
+}
 // Signing in or out starts the app afresh, as if it had been closed and opened again: nothing from the
 // previous person (pages, data in memory) carries over, and the launch screen loads everything for the new one.
 let restarting = false;
@@ -278,10 +326,10 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') for (const m
 function drawerGroups() {
   const others = switchable();
   const switchGroup = others.length && (S.isAdmin || (S.officerIn || []).length)
-    ? { head: 'Switch Association', items: others.map(o => ({ label: o.name, icon: () => orgTile(o, 26), onclick: () => chooseOrg(o.id) })) } : null;
-  if (!S.isAdmin) return [{ head: S.org && S.org.name, org: S.org, top: true, items: [{ href: '/appointments', label: 'My Appointments', icon: ICONS.allocate }, { href: '/my', label: 'My Availability', icon: ICONS.availability, badge: S.newDates }, { href: '/stats', label: 'My Statistics', icon: ICONS.stats }] }, switchGroup];
+    ? { head: 'Switch association', items: others.map(o => ({ label: o.name, icon: () => orgTile(o, 26), onclick: () => chooseOrg(o.id) })) } : null;
+  if (!S.isAdmin) return [{ head: S.org && S.org.name, org: S.org, top: true, items: [{ href: '/appointments', label: 'My appointments', icon: ICONS.allocate }, { href: '/my', label: 'My availability', icon: ICONS.availability, badge: S.newDates }, { href: '/stats', label: 'My statistics', icon: ICONS.stats }] }, switchGroup];
   return [
-    { head: S.org ? S.org.name : 'My Organisation', org: S.org, top: true, items: [{ href: '/allocate', label: 'Allocate', icon: ICONS.allocate }, { href: '/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/reports', label: 'Reports', icon: ICONS.sheet }, { href: '/meetings', label: 'Meetings', icon: ICONS.meetings },
+    { head: S.org ? S.org.name : 'My organisation', org: S.org, top: true, items: [{ href: '/allocate', label: 'Allocate', icon: ICONS.allocate }, { href: '/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/reports', label: 'Reports', icon: ICONS.sheet }, { href: '/meetings', label: 'Meetings', icon: ICONS.meetings },
       { href: '/members', label: 'Members', icon: ICONS.members, badge: S.pending },
       { href: '/settings', label: 'Settings', icon: ICONS.settings }] },
     switchGroup].map(g => g && g.items ? { ...g, items: g.items.filter(it => !it.href || canOpen(S, it.href)) } : g);
@@ -359,7 +407,7 @@ function drawHeader() {
       // Installed app on a phone: a back arrow on inner pages, and the page title once it scrolls away (see app-shell.js).
       isAppMode() && S.user && !isTopPage(routePath(), S.isAdmin) && backButton(routePath(), go, S.isAdmin),
       // Phone and tablet in a browser: a hamburger at the top left opens the menu drawer (the installed phone app has its bottom tabs instead).
-      !isAppMode() && S.user && (S.isAdmin || S.org) && navDrawer({ path: routePath(), go, groups: drawerGroups() }),
+      !isAppMode() && S.user && (S.isAdmin || S.org) && navDrawer({ path: routePath(), go, groups: drawerGroups(), foot: close => installDrawerItem(close) }),
       h('span', { class: 'app-title', 'aria-hidden': 'true' }),
       h(isAppMode() ? 'span' : 'a', isAppMode() ? { class: 'brand' } : { class: 'brand', href: '/' }, logo('horizontal-dark', { height: 48, eager: true }), envTag()),
       // Installed app, inner pages: the logo gives way to the page title, so the label sits beside the title instead.
@@ -375,11 +423,10 @@ function drawHeader() {
             h('summary', { class: 'who-name' }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials), h('span', { class: 'who-label' }, name), h('span', { class: 'sr-only' }, ', account menu')),     // read out as "<name>, account menu", the same words that show
             h('div', { class: 'menu-items' },
               h('div', { class: 'menu-head' }, h('strong', {}, name), name !== S.user.email && h('span', { class: 'muted small' }, S.user.email)),
-              link('/profile', 'My Profile'), S.isAdmin && link('/appointments', 'My Appointments'), S.isAdmin && link('/my', 'My Availability'), S.isAdmin && link('/stats', 'My Statistics'), // what they are in is on their profile; what they can join is on My availability
+              link('/profile', 'My profile'), S.isAdmin && link('/appointments', 'My appointments'), S.isAdmin && link('/my', 'My availability'), S.isAdmin && link('/stats', 'My statistics'), // what they are in is on their profile; what they can join is on My availability
               ...(isInstalled() && !S.isAdmin && (S.officerIn || []).length ? switchItems() : []),   // in a browser switching is in the menu drawer
-              installMenuItem(),
               h('hr'),
-              h('button', { class: 'nav-link menu-plain', type: 'button', onclick: () => openFeedback(ctx) }, 'Report a Bug or Suggestion'),
+              h('button', { class: 'nav-link menu-plain', type: 'button', onclick: () => openFeedback(ctx) }, 'Report a bug or suggestion'),
               S.owner && h('a', { href: '/feedback', class: 'nav-link menu-n' }, 'Feedback', S.owner.waiting > 0 && h('span', { class: 'fb-n', 'aria-label': `${S.owner.waiting} new` }, String(S.owner.waiting))),
               h('hr'),
               h('button', { class: 'nav-link menu-signout', type: 'button', onclick: async () => { clearOfflineData(); await S.store.signOut(); freshStart('/'); } }, 'Sign out'))));
@@ -484,12 +531,14 @@ function render(quiet) { return (quiet === 'bg' || quiet === 'launch' || quiet =
 async function renderPage(quiet) {
   if (routePath() !== '/my') S.openNew = null;       // 'Answer now' opens the groups only on My availability
   if (!S.store || restarting) return;                  // the app is starting afresh: nothing more to draw here
+  if (SITE && siteStep(routePath())) return;
   const bg = quiet === 'bg' || quiet === 'launch' || quiet === 'auto';   // built behind the scenes: nothing on screen is touched until it is ready
   if (!bg) typed = false;
   const id = bg ? renderId : ++renderId;
   if (!bg) removeRefreshBar();
   if (!bg && (!isAppMode() || !header.firstChild)) drawHeader();       // the installed app's bar changes together with the page (paintBar), not before it
   const path = routePath();
+  const siteHome = SITE && path === '/' && !S.isAdmin;
   const join = /^\/join\/([^/]+)$/.exec(path);          // the link an association sends its umpires
   const joinId = join && decodeURIComponent(join[1]);
   if (joinId && !S.user) { localStorage.setItem(NEXT_KEY, joinId); go('/signin'); return; }          // sign in first, then come back to it
@@ -498,11 +547,11 @@ async function renderPage(quiet) {
   const back = S.user && (() => { try { return localStorage.getItem(CHECKIN_KEY); } catch { return null; } })();
   if (back) { try { localStorage.removeItem(CHECKIN_KEY); } catch { /* fine */ } if (back !== path) { go(back, { replace: true }); return; } }
   // The public landing page (static, in index.html) is only for / when signed out in a browser; everyone else sees the app.
-  const lp = path === '/' && !S.user && !isInstalled();
+  const lp = !SITE && path === '/' && !S.user && !isInstalled();
   document.documentElement.classList.toggle('lp-off', !lp);
-  document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + (lp ? 'Square Ump: Umpire Allocation for Cricket Associations' : 'Square Ump');
-  const canon = document.querySelector('link[rel=canonical]'), pub = ['/', '/terms', '/privacy'].includes(path) && (lp || path !== '/');
-  if (canon && !pub) canon.remove(); else if (canon) canon.href = 'https://www.squareump.com.au' + path;
+  document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + (lp ? 'Square Ump: Umpire allocation for cricket associations' : 'Square Ump');
+  const canon = !siteHome && document.querySelector('link[rel=canonical]'), pub = ['/', '/terms', '/privacy'].includes(path) && (lp || path !== '/');
+  if (canon && !pub) canon.remove(); else if (canon) canon.href = 'https://www.squareump.com.au' + path;       // (an association's public page has its own: js/pre.js)
   if (S.user && path === '/signin') { go('/', { replace: true }); return; }
   const next = S.user && localStorage.getItem(NEXT_KEY);
   if (next && !join && !LEGAL_PATH.test(path)) { localStorage.removeItem(NEXT_KEY); go('/join/' + encodeURIComponent(next)); return; }
@@ -545,7 +594,9 @@ async function renderPage(quiet) {
   const viaNet = (bg || quiet === true) && S.store.fromNetwork ? S.store.fromNetwork : f => f();
   try { await viaNet(async () => {
     if (LEGAL_PATH.test(path)) view = viewLegal(path);                    // Terms of Use and Privacy Policy: open to everyone
-    else if (!S.user) view = viewLogin(ctx);
+    else if (siteHome) { const o = await siteOrg(); if (o) document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + o.name; view = viewSite(o, { signedIn: !!S.user }); }
+    else if (!S.user) view = viewLogin(ctx, SITE ? { org: await siteOrg(), joining: path === '/join' } : null);
+    else if (SITE && path === '/join') view = await viewJoin(ctx, S.siteId);
     else if (joinId) view = await viewJoin(ctx, joinId);                 // the details that association asks for
     else if (!S.umpire && /^\/profile(\/edit)?$/.test(path)) view = await viewPersonProfile(ctx);     // not in an association yet: still their own details
     else if (path === '/associations' && S.org) { go('/'); return; }                  // no page of its own once they are in one: profile has theirs, My availability what they can join

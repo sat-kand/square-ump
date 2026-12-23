@@ -53,7 +53,7 @@ jobs:
           for i in $(seq 1 60); do
             got=$(curl -fsS "$STAGING_URL/version.json?t=$RANDOM" 2>/dev/null | jq -r '.sha // empty' 2>/dev/null || true)
             echo "attempt $i: staging is on '${got:-?}', want '$want'"
-            if [ "$got" = "$want" ]; then exit 0; fi
+            if [ "$got" = "$want" ]; then sleep 20; exit 0; fi       # the last old files can be handed out for a few seconds more
             sleep 15
           done
           echo "Staging did not show this commit within 15 minutes (is the Cloudflare Pages build failing?)"
@@ -66,12 +66,13 @@ jobs:
           TEST_APPLICANT_PASSWORD: ${{ secrets.TEST_APPLICANT_PASSWORD }}
         run: npx playwright test
 
+      # The pictures show staging's real members, and anyone can download a public repo's reports: kept only while the repo is private.
       - name: Build the one-file report
-        if: ${{ always() && hashFiles('e2e/playwright-report/index.html') != '' }}
+        if: ${{ always() && github.event.repository.private && hashFiles('e2e/playwright-report/index.html') != '' }}
         run: npm run report
 
       - name: Keep the report (click playwright-report.html under the run's Artifacts to open it in the browser, any time in the next 30 days)
-        if: ${{ always() && hashFiles('e2e/playwright-report.html') != '' }}
+        if: ${{ always() && github.event.repository.private && hashFiles('e2e/playwright-report.html') != '' }}
         uses: actions/upload-artifact@v7
         with:
           path: e2e/playwright-report.html
@@ -79,7 +80,7 @@ jobs:
           retention-days: 30
 
       - name: Keep the full report, with traces and videos of failures (zip)
-        if: ${{ always() && hashFiles('e2e/playwright-report/index.html') != '' }}
+        if: ${{ always() && github.event.repository.private && hashFiles('e2e/playwright-report/index.html') != '' }}
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report-full

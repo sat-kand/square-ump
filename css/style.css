@@ -198,7 +198,6 @@ button.chip { border: 0; cursor: pointer; font: inherit; font-size: .8rem; }
 .org-name { color: #fff; opacity: .9; font-size: .85rem; text-decoration: none; border: 1px solid rgba(255,255,255,.4); border-radius: 999px; padding: .15rem .6rem; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .org-name:hover { opacity: 1; background: rgba(255,255,255,.12); }
 .org-tile { text-align: left; cursor: pointer; font: inherit; } .org-tile h2 { margin: 0 0 .3rem; }
-.join-link { word-break: break-all; background: #f1f3f1; padding: .3rem .5rem; border-radius: 6px; display: inline-block; }
 .inline-form { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .75rem; } .inline-form input { margin: 0; max-width: 20rem; }
 .card.narrow.left { margin-left: 0; }
 .members .in-sm { min-width: 7rem; } .members .in-dob { min-width: 8.5rem; } .members .in-addr { min-width: 18rem; }
@@ -675,7 +674,6 @@ table.members tr.m-row:hover .m-go { color: var(--green); }
 .install-card .install-icon { width: 56px; height: 56px; border-radius: 14px; flex: none; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
 .install-card .install-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .install-card .install-title strong { font-size: 1.05rem; }
-.install-card .install-sub { font-size: .8rem; color: var(--muted, #5b6b63); }
 .install-card .install-close { flex: none; width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: none; color: var(--muted, #5b6b63); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; margin: -.4rem -.4rem 0 0; align-self: flex-start; }
 .install-card .install-close:hover { background: rgba(0,0,0,.06); }
 .install-card .install-points { list-style: none; padding: 0; margin: .9rem 0; display: grid; gap: .45rem; font-size: .9rem; }
@@ -698,7 +696,6 @@ table.members tr.m-row:hover .m-go { color: var(--green); }
   @media (prefers-reduced-motion: reduce) { .install-card.card { transition: none; } }
 }
 .link-btn { background: none; border: 0; color: var(--muted); text-decoration: underline; }
-.menu-install[hidden] { display: none; }
 .install-sheet-back { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.35); display: flex; align-items: flex-end; justify-content: center; }
 .install-sheet { background: #fff; width: 100%; max-width: 30rem; border-radius: 16px 16px 0 0; padding: 1.2rem 1.2rem calc(1.2rem + env(safe-area-inset-bottom)); box-shadow: 0 -4px 20px rgba(0,0,0,.2); }
 .install-sheet h2 { margin: 0 0 .6rem; font-size: 1.15rem; }
@@ -1332,7 +1329,6 @@ dialog.rep-pop[open] { display: flex; }
 .rep-tools { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; margin: 0 0 .7rem; }
 .rep-tools .btn { background: #fff; }
 .rep-pill-tick { margin-right: .35rem; font-weight: 700; }
-.rep-filter-hint { margin: .9rem 0 0; }
 .rep-filter-foot { display: flex; justify-content: space-between; gap: .6rem; margin-top: 1rem; }
 /* Lists with their tools on a row above the card (Availabilities, Members): search, Filter, then actions on the right */
 .page-title h1 { margin: 2px 0 .4rem; }
@@ -1796,3 +1792,25 @@ html.lp-off #landing { display: none; }
 .env-staging { background: #B9A4FF; color: #1B1040; }
 .env-tag-bar { display: none; }
 html.app #top.titled .env-tag-bar { display: inline-flex; order: 1; margin-left: 10px; }
+
+/* ---------- Membership years (Members, a profile, Settings) ---------- */
+.year-btn { display: inline-flex; align-items: center; gap: .5rem; flex: none; white-space: nowrap; }
+.year-btn strong { color: #1638A8; } .year-btn .muted { font-weight: 500; font-size: .88rem; } .year-caret { color: #1638A8; }
+.year-row { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.9rem; padding: 0 .8rem; border: 0; border-radius: 10px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.year-row:hover { background: #F2F5FD; } .year-row.on { background: #E8EEFF; } .year-row.on strong { color: #1638A8; }
+.year-n { margin-left: auto; font-size: .9rem; }
+.members-page.su-redesign .year-note { margin: var(--su-space-3) 0 0; color: #5a3d00; }
+.chip.new-tag { margin-left: .4rem; background: #1638A8; color: #fff; font-weight: 600; }
+.year-start { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-top: .8rem; } .year-start select { width: auto; margin: 0; }
+.rep-edit-form .type-auto { flex-direction: row; align-items: center; gap: .6rem; font-weight: 400; cursor: pointer; }
+.type-auto input { width: 1.15rem; height: 1.15rem; margin: 0; flex: none; accent-color: #1638A8; }
+.list-acts .rep-pop-body { display: flex; flex-direction: column; gap: .6rem; } .list-acts .btn { min-height: 46px; }
+@media (min-width: 641px) {        /* the year list opens under its button */
+  dialog.year-pop { position: fixed; margin: 0; left: var(--x); top: var(--y); width: 20rem; }
+  dialog.modal.year-pop::backdrop { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .year-pop .rep-pop-head { display: none; } .year-pop .rep-pop-body { padding: .5rem; }
+}
+@media (max-width: 640px) {
+  .members-page.su-redesign .page-tools { flex-wrap: wrap; } .members-page .year-btn { flex: 1 0 100%; min-height: 44px; } .year-btn .year-caret { margin-left: auto; }
+}
+@media (max-width: 560px) { .member-profile .year-history .kv { grid-template-columns: 6rem 1fr; } }

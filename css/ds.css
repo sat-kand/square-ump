@@ -689,7 +689,7 @@ dialog.pick-sheet { box-shadow: 0 -12px 40px rgba(11, 31, 92, .22); }
 .past-page .past-empty { grid-column: 1 / -1; padding: var(--su-space-4); display: flex; flex-direction: column; gap: var(--su-space-2); align-items: flex-start; margin: 0; }
 .past-page .past-empty p { margin: 0; }
 .past-page .past-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; column-gap: var(--su-space-3);
-  padding: var(--su-space-3) var(--su-space-4); color: var(--su-ink); text-decoration: none; font-size: var(--su-text-base); transition: background var(--su-fast); }
+  padding: var(--su-space-2) var(--su-space-4); color: var(--su-ink); text-decoration: none; font-size: var(--su-text-base); transition: background var(--su-fast); }
 .past-page .past-row:hover { background: var(--su-blue-50); }
 .past-page .past-row:focus-visible { outline: none; box-shadow: inset var(--su-focus); }
 .past-page .past-date { color: var(--su-blue-deep); font-weight: var(--su-weight-bold); white-space: nowrap; }
@@ -697,13 +697,17 @@ dialog.pick-sheet { box-shadow: 0 -12px 40px rgba(11, 31, 92, .22); }
 .past-page .past-what { display: flex; gap: var(--su-space-2); align-items: baseline; min-width: 0; }
 .past-page .past-group { font-weight: var(--su-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
 .past-page .past-note { color: var(--su-muted); font-size: var(--su-text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 0; }
+.past-page .past-lock { flex: none; padding: 1px 7px; border-radius: 6px; background: #fff7e0; color: #8a5a00; font-size: var(--su-text-xs); font-weight: var(--su-weight-semibold); white-space: nowrap; }
+.round-lock { margin: 0 0 var(--su-space-3); }
+/* A locked round reads as a record: no carets or add buttons, so nothing looks changeable. */
+.board-sec[inert] .slot-add, .board-sec[inert] .slot-remove, .board-sec[inert] .caret { display: none; }
 .past-page .past-n { color: var(--su-ink); font-weight: var(--su-weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .past-page .past-slots { color: var(--su-muted); font-weight: var(--su-weight-medium); }
 .past-page .past-go { display: grid; place-items: center; color: var(--su-muted); }
 .past-page .past-go svg { width: 16px; height: 16px; }
 @media (max-width: 639px) {
   .alloc-home.su-redesign .past-rounds { grid-template-columns: max-content max-content minmax(0, 1fr) max-content max-content; }
-  .past-page .past-row { column-gap: var(--su-space-2); padding: 9px var(--su-space-3); font-size: var(--su-text-md); }
+  .past-page .past-row { column-gap: var(--su-space-2); padding: 6px var(--su-space-3); font-size: var(--su-text-md); }
   .past-page .past-month { padding: var(--su-space-3) var(--su-space-3) var(--su-space-1); }
   .past-page .past-go svg { width: 14px; height: 14px; }
   .past-page .past-slots { display: none; }
@@ -1157,3 +1161,72 @@ dialog.rep-pop { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem)
 .fb-kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px var(--su-space-4); margin: 0 0 var(--su-space-4); font-size: var(--su-text-md); }
 .fb-kv dt { color: var(--su-muted); } .fb-kv dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 639px) { .fb-card .rep-row { padding: 14px 16px; } }
+
+/* ---------- An association's own address: its public page (views-site.js) ---------- */
+html:has(.site-page) .site-foot, html:has(.site-page) #top, html:has(.site-page) #side { display: none; }
+main#app:has(> .site-page) { max-width: none; min-height: 0; padding: 0; }
+.site-page { display: flex; flex-direction: column; min-height: 100dvh; }
+.site-in { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 1rem; box-sizing: border-box; }
+.site-hero { color: #fff; background: linear-gradient(90deg, rgba(11, 42, 110, .93), rgba(11, 42, 110, .5)), var(--su-blue-deep) url('/img/banners/cricket-club-1400.webp') center 40% / cover; }
+.site-hero .site-in { min-height: 390px; display: flex; align-items: center; gap: var(--su-space-8); padding-top: var(--su-space-6); padding-bottom: var(--su-space-6); }
+.site-hero .org-tile { background: #fff; color: var(--su-blue); border: 3px solid var(--su-mint); border-radius: 24px; }
+.site-words { min-width: 0; max-width: 760px; }
+.site-words h1 { margin: 0; color: #fff; font-size: 2.5rem; line-height: 1.17; font-weight: var(--su-weight-heavy); overflow-wrap: anywhere; }
+.site-words p { margin: var(--su-space-3) 0 var(--su-space-4); color: #DDE4F6; font-size: 1.06rem; }
+.site-btns { display: flex; gap: var(--su-space-3); }
+.site-btns .btn { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; }
+.site-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--su-space-6); padding-top: var(--su-space-8); padding-bottom: var(--su-space-8); }
+.site-card { display: flex; gap: var(--su-space-4); margin: 0; }
+.site-card > div { min-width: 0; }
+.site-card h2 { margin: 0 0 var(--su-space-2); font-size: var(--su-text-lg); }
+.site-card p { margin: 0 0 var(--su-space-3); color: #475569; overflow-wrap: anywhere; }
+.site-card p:last-child { margin-bottom: 0; }
+.site-card h2 ~ .btn { border-color: var(--su-blue); color: var(--su-blue); }
+.site-ic { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--su-radius); background: var(--su-blue-50); color: var(--su-blue); }
+.site-tile { display: flex; align-items: center; gap: var(--su-space-3); margin-bottom: var(--su-space-4); padding: 12px 14px; border-radius: var(--su-radius-lg); background: var(--su-blue-50); text-align: left; }
+.site-tile strong { display: block; color: var(--su-blue-deep); line-height: 1.3; } .site-tile div > span { color: #475569; font-size: var(--su-text-sm); }
+.link-row { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .7rem; padding: .55rem 0; border-bottom: var(--su-border); }
+.link-row .link-label { width: 7.5rem; color: var(--su-muted); } .link-row strong { min-width: 0; color: var(--su-blue-deep); overflow-wrap: anywhere; } .link-row .btn { margin-left: auto; }
+.public-card .two-up { margin-top: .8rem; }
+/* The app, as on the main landing page */
+.site-app { background: #fff; border-top: var(--su-border); }
+.site-app .site-in { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3rem; padding-top: 3rem; }
+.site-app h2 { margin: 0; font-size: 2rem; line-height: 1.2; color: var(--su-blue-deep); font-weight: var(--su-weight-heavy); }
+.site-sub { margin: .6rem 0 0; font-size: 1.15rem; color: #475569; font-weight: var(--su-weight-semibold); }
+.site-ticks { list-style: none; padding: 0; margin: 1.4rem 0 0; display: grid; gap: .8rem; font-size: 1.06rem; color: #1E293B; }
+.site-ticks li { display: flex; align-items: center; gap: .7rem; }
+.site-ticks li::before { content: ''; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--su-mint) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230B2A6E' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4 8-9'/%3E%3C/svg%3E") center / 15px no-repeat; }
+.site-phone { display: block; width: 300px; height: auto; align-self: end; border-radius: 34px 34px 0 0; border: 10px solid #0B1F4D; border-bottom: 0; box-shadow: 0 30px 60px -20px rgba(11, 31, 92, .35); }
+/* Square Ump at the foot, in its blue, as the app's top bar */
+.site-end { margin-top: auto; background: var(--su-blue); color: #C9D5F7; font-size: var(--su-text-sm); }
+.site-end .site-in { display: flex; justify-content: space-between; align-items: center; gap: .3rem 1rem; flex-wrap: wrap; min-height: 68px; padding-top: .6rem; padding-bottom: .6rem; }
+.site-by { display: inline-flex; align-items: center; gap: .6rem; } .site-by img { display: block; height: 48px; width: auto; }
+.site-end a { color: #fff; }
+@media (max-width: 640px) {
+  .site-app .site-in { grid-template-columns: 1fr; gap: 1.5rem; padding-top: 2rem; text-align: center; }
+  .site-app h2 { font-size: 1.5rem; } .site-sub { font-size: 1rem; }
+  .site-ticks { text-align: left; max-width: 22rem; margin: 1.2rem auto 0; font-size: 1rem; }
+  .site-phone { width: 250px; margin: 0 auto; }
+  .site-end .site-in { flex-direction: column; justify-content: center; text-align: center; }
+}
+@media (max-width: 640px) {
+  .site-hero .site-in { min-height: 0; flex-direction: column; align-items: flex-start; gap: var(--su-space-3); }
+  .site-hero { background-image: linear-gradient(90deg, rgba(11, 42, 110, .93), rgba(11, 42, 110, .55)), url('/img/banners/cricket-club-800.webp'); }
+  .site-hero .org-tile { --tile: 76px !important; border-radius: 16px; }
+  .site-words h1 { font-size: 1.56rem; } .site-words p { font-size: .95rem; margin: .6rem 0 .8rem; }
+  .site-words, .site-btns { width: 100%; } .site-btns .btn { flex: 1; }
+  .site-cards { gap: .65rem; padding-top: 1rem; padding-bottom: 1rem; } .site-card { padding: 1rem; }
+  .link-row .link-label { width: 100%; }
+}
+
+/* The menu drawer's install box (install.js) and the office bearers (views-site.js, Settings) */
+.drawer-install { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .7rem; margin: .5rem 1rem 0; padding: .75rem; border-radius: var(--su-radius-lg); background: rgba(255, 255, 255, .1); color: #fff; }
+.drawer-install[hidden] { display: none; }
+.drawer-install img { flex: none; width: 40px; height: 40px; border-radius: 10px; }
+.drawer-install .su-btn { grid-column: 1 / -1; width: 100%; }
+.site-bearers { display: grid; grid-template-columns: auto 1fr; gap: .25rem .5rem; margin: 0; color: #475569; }
+.site-bearers dt { font-weight: var(--su-weight-semibold); color: var(--su-blue-deep); } .site-bearers dd { margin: 0; overflow-wrap: anywhere; }
+.public-card h3 { margin: 1.2rem 0 .3rem; font-size: var(--su-text-md, 1rem); }
+.bearer-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; padding: .35rem 0; }
+.bearer-row input { flex: 1 1 12rem; margin: 0; }
+.public-card p:has(> .btn.small) { margin: .3rem 0 1rem; }

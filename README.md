@@ -110,6 +110,40 @@ After each game, every umpire on a published round fills in a short **match repo
 - Start-up asks one question, not eight: `0014_start_context.sql` adds `start_context()`, which returns the signed-in person's memberships, officer roles, associations and features in one request (it runs as that person, so the same row-level rules apply). Without it the app starts the slower way, so run it on each project (staging, then live).
 - Reports are kept in the `match_reports` table (migration `0011_match_reports.sql`): an umpire can write only their own report, only for a published game they were on, and (migration `0012_report_lock.sql`) only until the due date unless an admin reopened it (`report_reopens`; the association's time zone, set under Settings → Association (`config.timezone`; Sydney for one that has not set it), decides when a day ends); admins read every report in their association. The questions are kept on the association (`config.reportForm`).
 
+## Membership years
+
+Each association's members list runs for a year, from 1 July unless **Settings → Membership Form → Membership Year** says another month (`config.membership.yearStart`).
+
+- **A new year starts by itself.** Nothing is moved: a member whose `memberships.renewed_year` is an earlier year shows as **Renewal Pending**, and can still give availability and be appointed (the Assign board offers them under Available Non-Member). Someone **suspended does not carry over**: they stay on the list of the last year they were a member, and are opened from there to lift the suspension. Joining or being approved counts as renewed for the year in progress.
+- **Renewing:** an admin presses **Mark as renewed** on the member's profile, and can change their type there. Members cannot renew themselves yet (it comes with payments); the database refuses it.
+- **A whole year without renewing** takes a member off the list when the next year starts (the same nightly job). They become Not a Member with their games and past years kept; they see Join again, and an admin approves them as usual.
+- **New** beside a member (and the New Umpire filter) means they joined for the first time this year: approved after asking to join, or added by hand (`memberships.joined_year`). A bulk upload does not count, as it usually brings in members an association already has.
+- **A type can renew by itself** (Life Member): tick it on the type. The app shows them as renewed at once, and a small nightly job puts them on the new year's list.
+- **Past years** are kept in `membership_years` (migration `0028_membership_years.sql`): one row per member per year with the type they had, written only by the database and only for the year in progress, so a past list never changes. The year button on Members shows them, read only when picked; **Download** saves the list shown. Someone who has left stays on the lists of the years they were a member.
+- Staging has made-up past years for PDCA: `supabase/staging-only/membership_years.sql`.
+
+## Releases never mix old and new files
+
+`_headers` marks the code files `private, no-cache`: without `private`, Cloudflare keeps them and tells browsers to for 4 hours. The service worker saves a new version only when every code file matches this build's fingerprint (`scripts/build.mjs` writes them into `sw.js`), and `js/boot.js` starts the app again with fresh files if they do not fit together. A commit with `[skip ci]` in its message is not deployed by Cloudflare Pages either.
+
+## Association addresses
+
+An association can have an address of its own, such as `pdcua.squareump.com.au`. It is this same app and the same deployment, opened on that association (`js/sites.js`).
+
+- **The public page** (`js/views-site.js`) shows its name, logo and contact, with Sign in, Become a member, the courses link, office bearers, the contact and a picture of the app, and no Square Ump top bar (Square Ump is in the blue bar at the foot). It names no other association and shows no rounds. Its four details come from `association_site()` (migration `0029_association_address.sql`), the only thing in the database a signed-out visitor can read.
+- **`/join`** there is the short invitation link. The older `www.squareump.com.au/join/<id>` keeps working.
+- **Umpires** are sent on to the main address after signing in, where every association they are in shows together, this one first. **Admins** stay, on `/allocate`; their own appointments and availability open on the main address.
+- **One login for every address** (`js/shared-login.js`): the sign-in is also kept in a cookie for `.squareump.com.au`, separate for production, staging and dev. So nothing but Square Ump may ever run on an address under squareump.com.au.
+- **The app** is always installed from the main address: the card on My Appointments, or Install App in the account menu. On an association's address that menu item leads to My Appointments on the main one.
+
+**Giving an association an address** (platform owner):
+
+1. Cloudflare → Workers & Pages → the production project → **Custom domains** → add `<name>.squareump.com.au`. (The free plan allows 100 for each project.) On staging: the staging project, `<name>-staging.squareump.com.au`. Dev has none.
+2. SQL Editor: `update associations set site = '<name>' where id = '<association id>';`
+3. Once for each Supabase project, not for each association: Authentication → URL Configuration → Redirect URLs → add `https://*.squareump.com.au/**` (staging: `https://*-staging.squareump.com.au/**`), which Google sign-in needs.
+
+The admin then adds the contact under **Settings → Association → Public Page**.
+
 ## Association logos
 
 A Full Admin adds one in **Settings → Association**. The app trims the blank edges and makes it at most 192 px on the admin's own device (about 5 to 20 KB), and saves it in the `association-logos` file storage bucket (migration `0024_association_logos.sql`) under a new name each time, kept on the association as `config.logo`. The name comes with the association at start-up, so showing logos asks the database nothing extra, and each phone downloads a picture once. Without one, the association's initials show (`js/org-logo.js`).
@@ -137,7 +171,7 @@ GitHub holds only the key that locks. The key that opens is the owner's alone: *
 **Everything is lost:**
 1. Make a new Supabase project, and open the backup as above.
 2. `TARGET_URL="postgresql://postgres.<ref>:<password>@<session pooler host>:5432/postgres" scripts/backup/restore.sh opened-backup` (refused unless the project is empty).
-3. Run migrations 0020, 0024, 0026 and 0027 again in the SQL editor (nightly jobs, logo storage, backup account).
+3. Run migrations 0020, 0024, 0026, 0027 and 0028 again in the SQL editor (nightly jobs, logo storage, backup account).
 4. Upload the folders in `opened-backup/logos` to the `association-logos` bucket.
 5. Set again: the Vault secrets, sign-in settings (Google, email through Resend, addresses), the `playhq` function, `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Cloudflare Pages, and the new project's reference in `backup.yml`. Everyone signs in again.
 

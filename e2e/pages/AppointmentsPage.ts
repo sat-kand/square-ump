@@ -2,7 +2,7 @@ import type { Locator } from '@playwright/test';
 import { AppShell } from './AppShell';
 import { DATE_RE } from '../support/dates';
 
-/** My Appointments: the games the umpire is on. */
+/** My appointments: the games the umpire is on. */
 export class AppointmentsPage extends AppShell {
   async open(): Promise<void> {
     await this.goTo('appointments');

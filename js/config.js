@@ -24,6 +24,7 @@ export const SUPABASE_SDK = '/js/vendor-supabase.js';         // our own copy (s
 // The association the demo starts with (demo mode only; live associations are created in the app).
 export const DEMO_ORG = {
   id: 'pdca',
+  site: 'pdca',                                                // its own address: pdca.localhost:<port>
   name: 'Parramatta District Cricket Association',
   playhqOrgId: '00000000-0000-4000-8000-000000000001',        // a made-up id: the demo never calls PlayHQ
   plan: 'trial',

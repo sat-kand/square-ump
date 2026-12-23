@@ -22,7 +22,7 @@ and three played rounds (One Day, Two Day, T20, some with two umpires) with matc
 
 ## Reports
 
-In the Actions run, under **Artifacts**:
+Kept only while the repo is private, because the pictures show staging's real members. In the Actions run, under **Artifacts**:
 - `playwright-report.html`: click it to open the report in the browser, with every test's steps and screenshots.
 - `playwright-report-full` (zip): the same report with traces and videos of failures. Unzip, then `npx playwright show-report playwright-report`.
 

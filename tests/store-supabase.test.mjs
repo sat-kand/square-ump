@@ -221,3 +221,23 @@ test('a key action adds a usage count with no name or email, and a failing count
   const orig = c.from; c.from = t => { if (t === 'events') throw new Error('table missing'); return orig(t); };
   await s.saveAvailability({ seasonId: 's1', email: 'a@x.test', picks: [] });       // must still save
 });
+
+test('membership years: a year\'s list and one person\'s years come back as members', async () => {
+  const { c, s } = await mk({ associations: [{ id: 'pdca', name: 'P', plan: 'trial', config: {} }], membership_years: [{ association_id: 'pdca', year: 2025, email: 'a@x.test', pid: 'p1', first_name: 'Ann', last_name: null, membership: 'life', type_name: 'Life Member' }] });
+  await s.useOrg('pdca');
+  const want = [{ year: 2025, email: 'a@x.test', pid: 'p1', firstName: 'Ann', lastName: '', membership: 'life', typeName: 'Life Member' }];
+  assert.deepEqual(await s.listMembershipYear(2025), want);
+  assert.deepEqual(await s.listYearsOf('A@x.test'), want);
+  await s.membershipYearCounts();
+  assert.deepEqual(c.calls.find(x => x.rpc === 'membership_year_counts').args, { aid: 'pdca' });
+});
+
+test('joining again after dropping off the list asks on the same record, and it is not listed until then', async () => {
+  const row = { association_id: 'pdca', email: 'a@x.test', pid: 'p1', active: false, approved: false, non_member: true, renewed_year: 2020 };
+  const { c, s } = await mk({ associations: [{ id: 'pdca', name: 'P', plan: 'trial', config: {} }], memberships: [row] });
+  assert.deepEqual(await s.listStandings('a@x.test'), []);
+  assert.equal(await s.joinOrg('pdca', { email: 'a@x.test', firstName: 'Ann' }), 'p1');
+  const up = c.calls.find(x => x.table === 'memberships' && x.op === 'update');
+  assert.equal(up.payload.non_member, false);
+  assert.ok(!c.calls.some(x => x.table === 'memberships' && x.op === 'insert'));
+});

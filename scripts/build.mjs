@@ -1,5 +1,6 @@
 // Cloudflare Pages build: point config.js at this environment's Supabase project, then copy the site into dist/.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cpSync, rmSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 
 execFileSync('node', ['scripts/write-config.mjs'], { stdio: 'inherit' });
@@ -14,7 +15,15 @@ writeFileSync('dist/version.json', JSON.stringify({ sha: process.env.CF_PAGES_CO
 const build = (process.env.CF_PAGES_COMMIT_SHA || String(Date.now())).slice(0, 12);
 // Every code file is saved with the build (a mix of old and new files would break the app), so the list comes from what was copied.
 const files = readdirSync('dist/js').filter(f => f.endsWith('.js')).map(f => `/js/${f}`);
-writeFileSync('dist/sw.js', readFileSync('sw.js', 'utf8').replace('__BUILD__', build).replace('...__FILES__', files.map(f => JSON.stringify(f)).join(', ')));
+// With each file's fingerprint, so a phone never saves an old file with the new ones (just after a deploy both can be handed out).
+const sums = Object.fromEntries([...files, '/css/style.css', '/css/ds.css'].map(f => [f, createHash('sha256').update(readFileSync('dist' + f)).digest('hex')]));
+writeFileSync('dist/sw.js', readFileSync('sw.js', 'utf8').replace('__BUILD__', build).replace('__SUMS__', JSON.stringify(sums)));
+// The installed app tells Chrome on Android which app it is, so a page can know it is already on the phone (js/install.js).
+const ORIGIN = { main: 'https://www.squareump.com.au', staging: 'https://staging.squareump.com.au', dev: 'https://dev.squareump.com.au' }[process.env.CF_PAGES_BRANCH];
+if (ORIGIN) { const m = JSON.parse(readFileSync('dist/manifest.webmanifest', 'utf8')); m.related_applications = [{ platform: 'webapp', url: `${ORIGIN}/manifest.webmanifest` }]; writeFileSync('dist/manifest.webmanifest', JSON.stringify(m, null, 2) + '\n'); }
+// Only the page itself, joining and the search files go through functions/_middleware.js (an association's own address gets its
+// own title, preview and details); every other file is served straight from the cache, at no cost.
+writeFileSync('dist/_routes.json', JSON.stringify({ version: 1, include: ['/', '/join', '/robots.txt', '/sitemap.xml'], exclude: [] }));
 // Search engines: only the production site (built from main) may be listed. Staging, previews and local builds stay hidden.
 const SITE = 'https://www.squareump.com.au';
 if (process.env.CF_PAGES_BRANCH === 'main') {

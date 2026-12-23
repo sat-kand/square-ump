@@ -6,11 +6,28 @@
 // Writes, sign-in and anything else are never touched. Signing out clears the saved data.
 const BUILD = '__BUILD__';
 const APP = `tu-app-${BUILD}`, STATIC = 'tu-static-v1', DATA = 'tu-data-v1';
-const CORE = ['/', '/index.html', '/manifest.webmanifest', '/css/style.css', '/css/ds.css', ...__FILES__, '/img/brand/logo-horizontal-dark-v2-400.png', '/img/brand/logo-horizontal-v2-400.png', '/img/brand/app-icon-maskable-192.png', '/img/landing-umpire.jpg', '/fonts/GoogleSans-Medium.woff', '/fonts/Inter-Variable-latin.woff2'];
+const SUMS = __SUMS__;                                        // this build's code and styles, with the fingerprint of each
+const CORE = ['/', '/index.html', '/manifest.webmanifest', '/img/brand/logo-horizontal-dark-v2-400.png', '/img/brand/logo-horizontal-v2-400.png', '/img/brand/app-icon-maskable-192.png', '/img/landing-umpire.jpg', '/fonts/GoogleSans-Medium.woff', '/fonts/Inter-Variable-latin.woff2'];
+
+// For a moment after a deploy the network can still hand out the file from before it: look at what came, and ask again.
+const ownFile = async (cache, u) => {
+  for (let i = 0; i < 6; i++) {
+    if (i) await new Promise(r => setTimeout(r, 2000 * i));
+    try {
+      const res = await fetch(`${u}?v=${BUILD}-${i}`, { cache: 'no-store' });
+      if (!res.ok) continue;
+      const sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await res.clone().arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join('');
+      if (sum === SUMS[u]) { await cache.put(u, res); return; }
+    } catch { /* asked again */ }
+  }
+  throw new Error(`${u} is not from this build yet`);
+};
 
 self.addEventListener('install', e => {
-  // Save what can be saved; a missing file must not stop the app installing.
-  e.waitUntil(caches.open(APP).then(c => Promise.all(CORE.map(u => c.add(new Request(u, { cache: 'reload' })).catch(() => {})))).then(() => self.skipWaiting()));
+  // Code and styles: this build's and no other's, or this version does not take over (the one before keeps working, and it is
+  // tried again at the next opening). Pictures and fonts: what can be saved; a missing one must not stop the app installing.
+  e.waitUntil(caches.open(APP).then(c => Promise.all([...Object.keys(SUMS).map(u => ownFile(c, u)),
+    ...CORE.map(u => c.add(new Request(u, { cache: 'reload' })).catch(() => {}))])).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -59,7 +76,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === location.origin) {
-    if (url.pathname === '/version.json' || url.pathname === '/sw.js') return;
+    if (['/version.json', '/sw.js', '/robots.txt', '/sitemap.xml'].includes(url.pathname)) return;       // straight from the site (search files are made per address)
     if (req.mode === 'navigate') { e.respondWith(inBuild(req, '/index.html')); return; }       // every page is the same index.html
     if (/^\/(fonts|img)\//.test(url.pathname)) { e.respondWith(saved(req, STATIC)); return; }
     e.respondWith(inBuild(req, url.pathname === '/' ? '/index.html' : url.pathname));

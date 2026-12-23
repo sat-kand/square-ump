@@ -8,7 +8,7 @@
 
 import { blobToDataUrl } from './org-logo.js';
 import { DEMO_ORG } from './config.js';
-import { newPid } from './logic.js';
+import { newPid, hasLapsed, joinSettings } from './logic.js';
 import { phase } from './meetings.js';
 import { nowIn, orgZone } from './reports.js';
 
@@ -57,6 +57,11 @@ export function createDemoStore() {
     // ----- associations -----
     get org() { return cur && db.orgs[cur] ? clone(db.orgs[cur].org) : null; },
     useOrg(id) { cur = id && db.orgs[id] ? id : null; return this.org; },
+    async getSite(site) {
+      fresh();
+      const x = Object.values(db.orgs).map(y => y.org).find(y => y.site === site && y.plan !== 'suspended');
+      return x ? clone({ id: x.id, name: x.name, logo: x.logo || '', contact: { name: '', email: '', ...x.contact }, bearers: x.bearers || [], joining: { open: joinSettings(x).open } }) : null;
+    },
     async getOrg(id) { return db.orgs[id] ? clone(db.orgs[id].org) : null; },
     // Like the live back-end: the associations they are an officer of or have a membership in (waiting or not).
     async listMyOrgs(email) { fresh(); return Object.values(db.orgs).filter(x => x.admins.includes(email) || x.umpires[email]).map(x => clone(x.org)); },
@@ -81,7 +86,8 @@ export function createDemoStore() {
       const out = [];
       for (const [id, x] of Object.entries(db.orgs)) {
         const u = x.umpires[email], officer = x.admins.includes(email);
-        if (u || officer) out.push({ orgId: id, u: u ? clone(u) : null, officer });
+        const here = u && !hasLapsed(u);
+        if (here || officer) out.push({ orgId: id, u: here ? clone(u) : null, officer });
       }
       return out;
     },
@@ -105,7 +111,7 @@ export function createDemoStore() {
       // The person's own details go on every association's copy that already has them; the new membership waits for approval.
       const person = Object.fromEntries(['firstName', 'lastName', 'name', 'dob', 'address', 'phone', 'accreditation', 'accreditationProvider'].filter(k => k in details).map(k => [k, details[k]]));
       const answers = details.answers && Object.keys(details.answers).length ? { answers: clone(details.answers) } : {};
-      x.umpires[email] = had ? { ...had, ...clone(person), ...answers } : { ...clone(person), ...answers, email, pid: newPid(), active: false, createdAt: new Date().toISOString() };
+      x.umpires[email] = had ? { ...had, ...clone(person), ...answers, ...(hasLapsed(had) ? { nonMember: false, createdAt: new Date().toISOString() } : {}) } : { ...clone(person), ...answers, email, pid: newPid(), active: false, createdAt: new Date().toISOString() };
       for (const y of Object.values(db.orgs)) if (y.umpires[email]) y.umpires[email] = { ...y.umpires[email], ...clone(person) };
       index(email, orgId); save();
       return x.umpires[email].pid;
@@ -115,6 +121,7 @@ export function createDemoStore() {
       const x = db.orgs[orgId];
       const u = x && x.umpires[email];
       if (!u || u.active || u.approved || u.rejected) return;            // only a request still waiting can be taken back
+      if (u.renewedYear) { u.nonMember = true; save(); return; }         // a member before: back to how they were
       delete x.umpires[email];
       if (!x.admins.includes(email)) db.users[email] = (db.users[email] || []).filter(id => id !== orgId);
       save();
@@ -201,6 +208,11 @@ export function createDemoStore() {
     async saveUmpire(u) { o().umpires[u.email] = { ...(o().umpires[u.email] || {}), ...clone(u) }; index(u.email, cur); save(); },
     async deleteUmpire(email) { delete o().umpires[email]; save(); },
     async listUmpires() { return Object.values(clone(o().umpires)); },
+    // Past years' members lists: { [year]: { [email]: { year, email, pid, firstName, lastName, membership, typeName } } }.
+    async membershipYearCounts() { return Object.entries(o().years || {}).map(([year, l]) => ({ year: Number(year), members: Object.keys(l).length })).sort((a, b) => b.year - a.year); },
+    async listMembershipYear(year) { return Object.values(clone((o().years || {})[year] || {})); },
+    async listYearsOf(email) { return Object.values(clone(o().years || {})).map(l => l[email]).filter(Boolean).sort((a, b) => b.year - a.year); },
+    async seedYears(years) { o().years = clone(years); save(); },
 
     async listRounds() { return Object.values(clone(o().rounds)).sort((a, b) => (b.start || '').localeCompare(a.start || '')); },
     async getRound(id) { return clone(o().rounds[id]) || null; },
@@ -233,10 +245,12 @@ export function createDemoStore() {
     // made-up ones the sample data adds for associations that are not here.
     async listMemberships(email) {
       fresh();
+      const pick = (o, ks) => Object.fromEntries(ks.filter(k => o[k] != null).map(k => [k, o[k]]));
       const out = [];
       for (const [id, x] of Object.entries(db.orgs)) {
         const u = x.umpires && x.umpires[email];
-        if (u) out.push({ orgId: id, orgName: x.org.name || id, active: !!u.active });
+        if (u) out.push({ ...pick(u, ['approved', 'deactivated', 'nonMember', 'rejected', 'suspended', 'membership', 'renewedYear']), orgId: id, orgName: x.org.name || id, active: !!u.active,
+          org: { membership: x.org.membership || {}, ...(x.org.timezone ? { timezone: x.org.timezone } : {}) } });
       }
       return [...out, ...clone((db.otherMemberships || {})[email] || [])];
     },
@@ -251,6 +265,10 @@ export function createDemoStore() {
     async listReopens() { return Object.values(clone(o().reopens || {})); },
     async listMyReopens() { return this.memberView(cur).listMyReopens(); },
     async reopenReport(gameId, pid, until) { (o().reopens ||= {})[`${gameId}__${pid}`] = { gameId, pid: String(pid), until }; save(); },
+    async getRoundReopen(rid) { const x = (o().roundReopens || {})[rid]; return x ? x.until : null; },
+    async listRoundReopens() { return Object.values(clone(o().roundReopens || {})).filter(x => Date.parse(x.until) > Date.now()); },
+    async reopenRound(rid, until) { (o().roundReopens ||= {})[rid] = { roundId: rid, until }; save(); },
+    async closeRound(rid) { delete (o().roundReopens || {})[rid]; save(); },
     async closeReport(gameId, pid) { delete (o().reopens || {})[`${gameId}__${pid}`]; save(); },
     async deleteReport(gameId, pid) { delete (o().reports || {})[`${gameId}__${pid}`]; save(); },
 

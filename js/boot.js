@@ -35,7 +35,7 @@
       }
     } else {
       // First visit: nothing is saved yet, so ask for the app's files together rather than one after another.
-      for (const f of ['config', 'ui', 'logic', 'rounds', 'views-admin', 'views-umpire', 'views-member', 'views-org', 'views-join', 'store-supabase',
+      for (const f of ['config', 'sites', 'shared-login', 'ui', 'logic', 'rounds', 'views-admin', 'views-umpire', 'views-member', 'views-org', 'views-join', 'views-site', 'store-supabase',
         'supabase-map', 'vendor-supabase', 'withdrawals', 'player-umpire', 'org-setup', 'install', 'app-shell', 'brand', 'flags', 'meetings', 'views-meetings', 'app']) {
         const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = `/js/${f}.js`; document.head.append(l);
       }
@@ -52,5 +52,21 @@
       })));
     }
   } catch { /* start as it is */ }
-  await import('/js/app.js');
+  try { await import('/js/app.js'); try { sessionStorage.removeItem('su-start-again'); } catch { /* no storage */ } } catch (e) {
+    // The app's files do not fit together (opened in the moment a new version was going out): start again with fresh ones.
+    console.error(e);
+    let n = 0; try { n = Number(sessionStorage.getItem('su-start-again') || 0); sessionStorage.setItem('su-start-again', n + 1); } catch { n = 9; }
+    if (n < 4 && navigator.onLine) {
+      try { for (const k of await caches.keys()) if (k.startsWith('tu-app-')) await caches.delete(k); const reg = sw && await sw.getRegistration(); if (reg) await reg.unregister();
+        // The browser's own copies too: every code file is asked for again (sw.js lists them).
+        const list = [...new Set((await (await fetch('/sw.js', { cache: 'no-store' })).text()).match(/\/js\/[\w-]+\.js/g) || [])];
+        await Promise.all(list.map(u => fetch(u, { cache: 'reload' })));
+      } catch { /* started again with what there is */ }
+      setTimeout(() => location.reload(), 1500 * (n + 1));
+      return;
+    }
+    document.getElementById('launch')?.remove();
+    document.getElementById('app').innerHTML = '<div class="card narrow"><h2>Could Not Start</h2><p class="muted">Check your connection, then try again.</p><p><button class="btn primary" type="button">Try again</button></p></div>';
+    document.querySelector('#app button').onclick = () => { try { sessionStorage.removeItem('su-start-again'); } catch { /* fine */ } location.reload(); };
+  }
 })();

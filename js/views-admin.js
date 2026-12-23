@@ -1,14 +1,18 @@
 // Screens for the appointments officer.
 
-import { markFields, h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, sectionHead, emptyState } from './ui.js';
+import { downloadCsv, markFields, h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, sectionHead, emptyState } from './ui.js';
+import { mainOrigin } from './sites.js';
 import { ICONS, isAppMode } from './app-shell.js';
 import {
   fmtDay, fmtRange, newSinceSaved, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
   joinFieldsFor, joinSettings,
-  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, firstGroup, membershipOf, standingOf, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, 
+  roundPastWindow, roundLocked, roundLockedFrom, fmtWhen,
+  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, firstGroup, membershipOf, standingOf, renewalPending, suspendedBefore, isNewMember, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, 
 } from './logic.js';
+import { membershipYear, yearName, yearRange, membersCsv } from './membership-year.js';
 import { saveReportPdf } from './report-pdf.js';
+import { orgZone, nowIn, REOPEN_HOURS } from './reports.js';
 import { can, isFullAdmin } from './perms.js';
 import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
 import { applyPlayerUmpires, claimsFrom, playerUmpireAllowed } from './player-umpire.js';
@@ -27,7 +31,7 @@ import { openUploadFixtures, openAddGames, FX_ICONS } from './views-fixtures.js'
 
 // Suspended or rejected: not offered for games and left off availability sheets.
 const barred = u => ['suspended', 'rejected'].includes(membershipOf(u));
-const homeMembers = { mship: [], openFilter: '', panel: false, draft: null, q: '', sort: null, importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
+const homeMembers = { mship: [], openFilter: '', panel: false, draft: null, q: '', sort: null, year: null, yearShip: [], importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
 
 
 const roundHeading = r => `${r.comp ? compLabel(r.comp) + ' · ' : ''}${r.title}`;
@@ -169,7 +173,7 @@ export async function viewAdminHome(ctx) {
               h('div', { class: 'pbar' + (of && n >= of ? ' done' : ''), role: 'progressbar', 'aria-label': 'Games filled', 'aria-valuemin': 0, 'aria-valuemax': of, 'aria-valuenow': n }, h('span', { style: `width:${pct}%` })))
           : h('div', { class: 'tile-stats tile-choose' }, h('span', { class: 'su-status' }, ICONS.notStarted(), 'No grades chosen yet'))),
         // Opens the round with its grade picker showing (the whole tile opens the round).
-        !picked && h('span', { class: 'go su-btn su-btn-accent su-btn-sm su-btn-pill', onclick: () => OPEN_GRADES.add(r.id) }, 'Choose Grades', ICONS.arrow())),
+        !picked && h('span', { class: 'go su-btn su-btn-accent su-btn-sm su-btn-pill', onclick: () => OPEN_GRADES.add(r.id) }, 'Choose grades', ICONS.arrow())),
       newlyAvailable(r),
       contLines(cont, week));
   }
@@ -193,7 +197,7 @@ export async function viewAdminHome(ctx) {
     h('h2', {}, compLabel(comp)), contLines(cont, week));
   const weekName = w => {
     const now = weekOf(today, startDay);
-    return w === now ? 'This Week' : w === addDays(now, 7) ? 'Next Week' : w < now ? 'Started Last Week' : `Week of ${fmtDay(w)}`;
+    return w === now ? 'This week' : w === addDays(now, 7) ? 'Next week' : w < now ? 'Started last week' : `Week of ${fmtDay(w)}`;
   };
   // Second days of two-day games that started in an earlier week, shown in their group's tile for the week they fall in.
   const continuing = week => upcomingRounds(state.rounds, today)
@@ -242,7 +246,7 @@ export async function viewAdminHome(ctx) {
           h('p', { class: 'muted small' }, 'Those places are now empty and the games are flagged on the board.'),
           h('button', { class: 'btn small', type: 'button', onclick: async ev => { ev.currentTarget.disabled = true; await dismissWithdrawals(store, state.dropouts); state.dropouts = []; draw(); } }, 'Got it'))),
       state.pu && (state.pu.added.length + state.pu.removed.length + state.pu.blocked.length) > 0 && h('div', { class: 'notice pu-note' },
-        h('span', { class: 'tag info' }, 'Player Umpires'),
+        h('span', { class: 'tag info' }, 'Player umpires'),
         h('ul', { class: 'plain' },
           state.pu.added.map(x => h('li', {}, `${x.name} chose `, h('a', { href: `/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ' — added to the board')),
           state.pu.removed.map(x => h('li', {}, `${x.name} no longer wants `, h('a', { href: `/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ' — taken off')),
@@ -253,7 +257,7 @@ export async function viewAdminHome(ctx) {
       // A group with nothing coming up has no tile; its tile appears once PlayHQ publishes its games. Only when no group
       // has any games at all does the page say so, so it is never left blank.
       !shown.sets.length && (state.syncing ? h('div', { class: 'su-empty' }, ICONS.info(), 'Loading fixtures…')
-        : emptyState('No Upcoming Games Yet', syncsFromPlayhq(store) ? 'They appear here once PlayHQ publishes them.'
+        : emptyState('No upcoming games yet', syncsFromPlayhq(store) ? 'They appear here once PlayHQ publishes them.'
           : 'Upload PlayHQ’s fixture report, or add games manually.')),
       shown.hasMore && h('div', { class: 'load-more' }, h('button', { class: 'su-btn su-btn-secondary', type: 'button', onclick: () => { state.more = ++homeWeeks.more; draw(); } }, 'Load next week')));
   }
@@ -291,7 +295,7 @@ function fixtureBar(store, after, by = '') {
 function allocHead(on) {
   const tab = (key, href, label, icon) => h('a', { href, class: 'su-tab' + (on === key ? ' on' : ''), 'aria-current': on === key ? 'page' : null }, icon(), label);
   return [pageBanner({ title: 'Allocate', photo: 'cricket-club', tabs: h('nav', { class: 'su-tabs', 'aria-label': 'Allocate' },
-    tab('upcoming', '/allocate', 'Upcoming', ICONS.availability), tab('past', '/allocate/past', 'Past Allocations', ICONS.history)) })];
+    tab('upcoming', '/allocate', 'Upcoming', ICONS.availability), tab('past', '/allocate/past', 'Past allocations', ICONS.history)) })];
 }
 
 // Past Allocations: one season at a time (picked at the top, newest first), rounds under month headings, one slim row a round:
@@ -301,11 +305,14 @@ const pastUi = { season: '', comp: [], round: [] };
 export async function viewPastAllocations(ctx) {
   const { store } = ctx;
   const today = todayLocal();
-  const past = (await store.listRounds()).filter(r => (r.end || '') < today && (r.published || ((r.stats || {}).filled || 0) > 0))
+  const [rounds, reopens] = await Promise.all([store.listRounds(), store.listRoundReopens().catch(e => { console.error('round reopens', e); return []; })]);
+  const zoneToday = nowIn(orgZone(store.org)).date;
+  const openUntil = Object.fromEntries(reopens.map(x => [x.roundId, x.until]));
+  const past = rounds.filter(r => (r.end || '') < today && (r.published || ((r.stats || {}).filled || 0) > 0))
     .sort((x, y) => (y.start || '').localeCompare(x.start || ''));
   const seasonKey = r => (r.season && (r.season.id || r.season.name)) || '';
   const seasons = [];                                                   // newest first, as the rounds are
-  for (const r of past) { const k = seasonKey(r); if (!seasons.some(x => x.key === k)) seasons.push({ key: k, name: (r.season && r.season.name) || 'Earlier Rounds' }); }
+  for (const r of past) { const k = seasonKey(r); if (!seasons.some(x => x.key === k)) seasons.push({ key: k, name: (r.season && r.season.name) || 'Earlier rounds' }); }
   if (!seasons.some(x => x.key === pastUi.season)) pastUi.season = seasons.length ? seasons[0].key : '';
   const wrap = h('div', { class: 'alloc-home su-redesign past-page' }, ...allocHead('past'));
   const body = h('div', {});
@@ -333,7 +340,7 @@ export async function viewPastAllocations(ctx) {
       groups: () => [
         { title: 'Group', items: comps.map(c => ({ label: c ? compLabel(c) : 'Other', n: cnt('comp', r => (r.comp || '') === c), on: pastUi.comp.includes(c), toggle: () => toggleIn(pastUi.comp, c) })) },
         { title: 'Round', items: roundsIn.map(x => ({ label: x || 'No round', n: cnt('round', r => roundNames(r).includes(x)), on: pastUi.round.includes(x), toggle: () => toggleIn(pastUi.round, x) })) }],
-      hint: '', onChange: draw, onClear: () => { pastUi.comp = []; pastUi.round = []; } });
+      onChange: draw, onClear: () => { pastUi.comp = []; pastUi.round = []; } });
     const pick = h('select', { class: 'su-select past-season', 'aria-label': 'Season', onchange: e => { pastUi.season = e.target.value; draw(); } },
       seasons.map(x => h('option', { value: x.key, selected: x.key === pastUi.season }, x.name)));
     const shown = inSeason.filter(r => passes(r));
@@ -345,12 +352,13 @@ export async function viewPastAllocations(ctx) {
         h('span', { class: 'past-date' }, dayOf(r.start)),
         h('span', { class: 'past-tag' }, roundOf(r) || '\u2014'),
         h('span', { class: 'past-what' }, h('span', { class: 'past-group' }, r.comp ? compLabel(r.comp) : '\u2014'),
+          roundPastWindow(r, [], zoneToday) && !roundLocked(r, [], zoneToday, openUntil[r.id]) && h('span', { class: 'past-lock' }, 'Open for editing'),
           (alsoOf(r).length || !r.published) ? h('span', { class: 'past-note' }, [...alsoOf(r), ...(r.published ? [] : ['Not published'])].join(' \u00b7 ')) : null),
         h('span', { class: 'past-n' }, `${st.filled || 0}/${st.needed || 0}`, h('span', { class: 'past-slots' }, ' slots')),
         h('span', { class: 'past-go', 'aria-hidden': 'true' }, ICONS.chevron()))); };
     setChildren(body,
       past.length ? h('div', { class: 'past-tools' }, seasons.length > 1 ? pick : h('strong', { class: 'past-one-season' }, seasons[0].name), filterButton(nOn, openFilter)) : null,
-      !past.length ? emptyState('No Past Allocations Yet', 'A round moves here once its last day has passed, if it was published or had umpires allocated.') : h('section', { class: 'card past-rounds' },
+      !past.length ? emptyState('No past allocations yet', 'A round moves here once its last day has passed, if it was published or had umpires allocated.') : h('section', { class: 'card past-rounds' },
         past.length > 0 && !shown.length && h('div', { class: 'past-empty' }, h('p', { class: 'muted' }, 'No rounds match the filter.'),
           h('button', { type: 'button', class: 'btn small', onclick: () => { pastUi.comp = []; pastUi.round = []; draw(); } }, 'Clear filter')),
         months.map(({ m, rounds }) => [h('h3', { class: 'past-month' }, sameYear ? m.replace(/ \d{4}$/, '') : m),
@@ -375,6 +383,10 @@ export async function viewBoard(ctx, rid) {
   try { await applyPlayerUmpires(store, { today: todayLocal(), enabled: puEnabled(store) }); } catch (e) { console.error('player umpires', e); }   // games members chose themselves
   const [{ round, availList }, games, [umpires, rounds], settings] = await Promise.all([roundAndAnswers(store, rid), store.listGames(rid), early, store.getSettings()]);
   if (!round) return h('p', { class: 'notice warn' }, 'Round not found.');
+  // A week after its last day the round is locked; only then is it worth asking whether a Full Admin has opened it again.
+  const pastWindow = roundPastWindow(round, games, nowIn(orgZone(store.org)).date);
+  const reopenUntil = pastWindow ? await store.getRoundReopen(rid).catch(e => { console.error('round reopen', e); return null; }) : null;
+  const locked = pastWindow && roundLocked(round, games, nowIn(orgZone(store.org)).date, reopenUntil);
   // Anyone with availability can be picked (non-members in a group of their own); suspended or rejected
   // people are never offered, whatever their availability says.
   const pickable = umpires.filter(u => !barred(u));
@@ -383,7 +395,7 @@ export async function viewBoard(ctx, rid) {
   // A game is a player umpire game only while someone has chosen it or is in it as one. Tidy up any
   // left marked from a choice that has since been given back.
   const puIn = g => Object.values(g.alloc || {}).some(arr => (arr || []).some(a => a && a.pu));
-  for (const g of games) {
+  for (const g of locked ? [] : games) {                  // a locked round is left exactly as it is
     if (!(g.puOnly || g.puGame) || chosenGames.has(g.id) || puIn(g)) continue;
     const anyone = Object.values(g.alloc || {}).some(arr => (arr || []).some(Boolean));
     if (g.puOnly && !anyone) { g.slots = 0; g.puOnly = false; }
@@ -655,12 +667,12 @@ export async function viewBoard(ctx, rid) {
 
   function slotSelect(g, date, i, busyMap, loads) {
     const cur = allocFor(g, date)[i];
-    const opts = slotOptions({ game: g, date, slotIndex: i, umpires: B.umpires, availByEmail: B.availByEmail, busy: busyMap, loads, claimOf });
+    const opts = slotOptions({ game: g, date, slotIndex: i, umpires: B.umpires, availByEmail: B.availByEmail, busy: busyMap, loads, claimOf, pending: u => renewalPending(store.org, u) });
     const multi = g.days.length > 1;
     // Two-day games: umpires free on every day come first, so one pick can cover both days.
     const GROUPS = multi
-      ? [['chosen', 'Player umpire (chose this game)'], ['both', 'Available Both Days'], ['ok', 'Available This Day Only'], ['nonmember', 'Available Non-Member'], ['allocated', 'Already allocated'], ['none', 'No Response Yet'], ['unavailable', 'Unavailable']]
-      : [['chosen', 'Player umpire (chose this game)'], ['ok', 'Available'], ['nonmember', 'Available Non-Member'], ['allocated', 'Already allocated'], ['none', 'No Response Yet'], ['unavailable', 'Unavailable']];
+      ? [['chosen', 'Player umpire (chose this game)'], ['both', 'Available both days'], ['ok', 'Available this day only'], ['nonmember', 'Available non-member'], ['allocated', 'Already allocated'], ['none', 'No response yet'], ['unavailable', 'Unavailable']]
+      : [['chosen', 'Player umpire (chose this game)'], ['ok', 'Available'], ['nonmember', 'Available non-member'], ['allocated', 'Already allocated'], ['none', 'No response yet'], ['unavailable', 'Unavailable']];
     const label = o => `${o.umpire.name}${o.elsewhere ? ' · player umpire elsewhere' : ''}`;
     const sel = h('select', { class: 'slot' + (cur ? '' : ' empty'), 'aria-label': `Umpire ${i + 1}, ${gradeShort(g.grade)} ${g.home.name}, ${fmtDay(date)}`,
       onchange: guard(async () => {
@@ -707,7 +719,7 @@ export async function viewBoard(ctx, rid) {
       h('span', { class: 'caret', 'aria-hidden': 'true' }, '\u25be'), sel, hit);
     return h('div', { class: 'slot-wrap' }, face,
       // The tag follows the person, not the entry: it shows whenever the one who chose this game is in it.
-      cur && (cur.pu || claimOf(cur.p, date, compKeyOf(g)) === g.id) && h('span', { class: 'chip pu', title: 'Chose this game themselves' }, 'Player Umpire'),
+      cur && (cur.pu || claimOf(cur.p, date, compKeyOf(g)) === g.id) && h('span', { class: 'chip pu', title: 'Chose this game themselves' }, 'Player umpire'),
       warn.length > 0 && warnIcon(warn));
   }
 
@@ -853,6 +865,20 @@ export async function viewBoard(ctx, rid) {
       h('td', { class: 'c-eg' }, act));
   }
 
+  // ---- past allocations: locked a week after the round's last day; a Full Admin can open it for 24 hours ----
+  function lockBox() {
+    const full = isFullAdmin(ctx.S);
+    const change = (b, fn) => { b.onclick = busy(b, guard(async () => { await fn(); reloadBoard(); })); return b; };
+    if (!locked) return h('div', { class: 'rep-lock open round-lock' },
+      h('span', {}, h('strong', {}, 'Open for editing'), h('span', { class: 'muted small' }, ` until ${fmtWhen(reopenUntil)}`)),
+      full && change(h('button', { type: 'button', class: 'btn small' }, 'Close editing now'), () => store.closeRound(rid)));
+    return h('div', { class: 'rep-lock round-lock' },
+      h('span', {}, h('strong', {}, 'Locked'), h('span', { class: 'muted small' }, ` since ${fmtDay(roundLockedFrom(B.round, B.games))}. ${full
+        ? 'Allocations can be changed for a week after the last game.' : 'Allocations can be changed for a week after the last game. Ask a Full Admin to open it.'}`)),
+      full && change(h('button', { type: 'button', class: 'btn small primary' }, 'Allow editing for 24 hours'),
+        () => store.reopenRound(rid, new Date(Date.now() + REOPEN_HOURS * 3600e3).toISOString(), ctx.S.user && ctx.S.user.email)));
+  }
+
   // ---- games a player umpire added themselves ----
   const sourceOf = x => (x.manual ? 'Added manually' : syncsFromPlayhq(store) ? 'PlayHQ' : 'Uploaded');
   const reloadBoard = () => navigate(`/round/${rid}`, { replace: true });
@@ -984,7 +1010,7 @@ export async function viewBoard(ctx, rid) {
     }
     // What umpires can see, beside the button. Once published the button itself says so (Published <when>).
     const pubStatus = pub.key === 'live' ? null
-      : h('span', { class: 'chip pub-status' + (pub.key === 'stale' ? ' warn' : '') }, pub.key === 'stale' ? 'Changes Not Published Yet' : 'Not Published to Umpires Yet');
+      : h('span', { class: 'chip pub-status' + (pub.key === 'stale' ? ' warn' : '') }, pub.key === 'stale' ? 'Changes not published yet' : 'Not published to umpires yet');
     const unpublishBtn = h('button', { class: 'link', type: 'button' }, 'Unpublish');
     unpublishBtn.onclick = guard(async () => {
       if (!await ask('Hide these allocations from umpires again?', { ok: 'Unpublish', danger: true })) return;
@@ -1049,7 +1075,7 @@ export async function viewBoard(ctx, rid) {
       };
       if (!games.length) return [];
       if (!games.some(g => g.days.length > 1)) return [row('', who, false)];
-      return [row('Both Days', who.filter(x => x.days === dates.length), true), row('One Day Only', who.filter(x => x.days < dates.length), false)];
+      return [row('Both days', who.filter(x => x.days === dates.length), true), row('One day only', who.filter(x => x.days < dates.length), false)];
     })();
     // Tapping an umpires bar lists who is still without a game, in a window that closes on a tap outside it, the cross, or Escape.
     const showTodo = (p) => {
@@ -1061,7 +1087,7 @@ export async function viewBoard(ctx, rid) {
         h('p', { class: 'todo-sec' }, `${t} · ${l.length}`), ...l.map(x => h('div', { class: 'todo-row' }, x.u.name))]);
       const partSec = () => part.length ? [h('p', { class: 'todo-sec' }, `Allocated one day only · ${part.length}`), ...part.sort((a, b) => compareMembers(a.u, b.u)).map(x => h('div', { class: 'todo-row' }, x.u.name, h('span', { class: 'todo-on' }, ' · on ' + x.partial.map(d => fmtDay(d)).join(', '))))] : [];
       const days = [...new Set(p.todo.flatMap(x => x.dates))].sort();
-      const body = p.label === 'One Day Only'
+      const body = p.label === 'One day only'
         ? days.map(d => [h('p', { class: 'todo-day' }, fmtDay(d)), ...groups(p.todo.filter(x => x.dates.includes(d)))])
         : [...groups(p.todo.filter(x => !x.partial.length)), ...partSec()];
       dlg.append(h('div', { class: 'todo-head' }, h('h2', {}, `${p.todo.length} not yet allocated${p.label ? ' · ' + p.label : ''}`),
@@ -1078,8 +1104,9 @@ export async function viewBoard(ctx, rid) {
     return [
       ...roundHead(B.round, rid, '', isFullAdmin(ctx.S)),
       h('div', { class: 'su-toolbar home-head' }, h('span', { class: 'su-toolbar-sub' }, B.round.season && B.round.season.name)),
+      pastWindow && lockBox(),
       B.edit && editBar(),
-      !B.edit && h('div', { class: 'board-tools' },
+      !B.edit && !locked && h('div', { class: 'board-tools' },
         h('div', { class: 'actions' }, gradesBtn, addBtn, editBtn, clearBtn),
         // Two steps, one button at a time: with changes only on this device it is Save for review (other admins can then see them);
         // once they are saved it turns into Publish / Re-publish (umpires see them), or says when it was published.
@@ -1087,12 +1114,12 @@ export async function viewBoard(ctx, rid) {
           pubStatus),
         h('div', { class: 'fills' },
           fillRow(st.filled, st.needed, ` of ${st.needed} slots filled`),
-          pools.map(p => fillRow(p.n, p.of, ` of ${p.of} Available Umpires Allocated${p.label ? ' · ' + p.label : ''}`, p)))),
+          pools.map(p => fillRow(p.n, p.of, ` of ${p.of} available umpires allocated${p.label ? ' · ' + p.label : ''}`, p)))),
       !B.edit && warnings.length > 0 && h('details', { class: 'warns', open: B.ui.warns, ontoggle: e => { B.ui.warns = e.target.open; } },
         h('summary', {}, h('span', { class: 'w-ico', 'aria-hidden': 'true' }, '\u26a0'), h('strong', {}, `${warnings.length} warning${warnings.length > 1 ? 's' : ''}`),
           h('span', { class: 'w-toggle' }, h('span', { class: 'show' }, 'Review'), h('span', { class: 'hide' }, 'Hide'))),
         h('ul', {}, warnings.map(w => h('li', {}, `${gradeShort(w.g.grade)} ${w.g.home.name} v ${w.g.away.name}, ${fmtDay(w.d.date)} — ${w.text}`)))),
-      sections.map(s => h('section', { class: 'card board-sec' },
+      sections.map(s => h('section', { class: 'card board-sec', inert: locked || null },
         h('div', { class: 'sec-head' }, h('h2', {}, s.label),
           h('span', { class: 'muted small' }, fmtRange(s.dates), ' · ', (n => n ? `${n} open` : 'All filled')(openOf(s)))),
         h('div', { class: 'table-wrap' }, h('table', { class: 'board alloc-board' + (B.edit ? ' editing' : '') },        // stacks into cards on a phone
@@ -1104,7 +1131,7 @@ export async function viewBoard(ctx, rid) {
 
   // A "Teams changed" / ground / time note is shown once: it stays on screen while this page is open, and is cleared in the cloud as
   // soon as it has been drawn, so coming back to the page later does not show it again. (Games with unsaved picks are left alone.)
-  for (const g of B.games) {
+  for (const g of locked ? [] : B.games) {
     if (isPicked(g) && FIXTURE_NOTE.test(g.changeNote || '') && !drafts.games[g.id]) { seenNotes.set(g.id, g.changeNote); g.changeNote = ''; seenSave.push(g); }
   }
   draw();
@@ -1181,12 +1208,12 @@ export async function viewAvailabilityOverview(ctx, rid) {
     cols.map(c => {
       const p = pickOf(u.pid, c.date, c.comp);
       if (p) return h('td', { class: 'av pu', title: `Chose ${gradeShort(p.grade)}: ${p.label}` },
-        h('span', { class: 'chip pu' }, 'Player Umpire'), h('div', { class: 'muted small' }, `${gradeShort(p.grade)} \u00b7 ${p.label}`));
+        h('span', { class: 'chip pu' }, 'Player umpire'), h('div', { class: 'muted small' }, `${gradeShort(p.grade)} \u00b7 ${p.label}`));
       const [t, k] = ICON[availStatus(by, u, c.comp, c.date)]; return h('td', { class: 'av ' + k }, h('span', { class: 'av-ico' }, t)); }),
     h('td', {}));
   const tableBox = h('div', { class: 'table-wrap' });
   const drawTable = () => setChildren(tableBox, h('table', { class: 'board sheet' },
-    h('thead', {}, h('tr', {}, sortHead('first', 'First Name'), sortHead('last', 'Last Name'), cols.map((c, i) => sortHead(i, colName(c))), h('th', {}, ''))),
+    h('thead', {}, h('tr', {}, sortHead('first', 'First name'), sortHead('last', 'Last name'), cols.map((c, i) => sortHead(i, colName(c))), h('th', {}, ''))),
     h('tbody', {}, shown().map(row))));
 
   // Each date: how many are available, not available and have not replied (and chose a game, as player umpires).
@@ -1216,7 +1243,7 @@ export async function viewSeasonAvailability(ctx) {
   // dates, before PlayHQ has published even its first round.
   if (seasonIsOver(season, today)) {
     return h('div', { class: 'avail-page su-redesign' }, pageBanner({ title: 'Availabilities', photo: 'availabilities', focus: AVAIL_FOCUS }),
-      emptyState('No Dates Yet', syncsFromPlayhq(store)
+      emptyState('No dates yet', syncsFromPlayhq(store)
         ? 'When PlayHQ publishes the fixtures, their dates show here on their own. To get availability sooner, add the dates you know now.'
         : 'To get availability from umpires, add the competition dates now.',
       h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: () => openNewSeason({ store, season, onSaved: again }) }, 'Add dates')));
@@ -1232,7 +1259,7 @@ export async function viewSeasonAvailability(ctx) {
   // A season on, but every group removed: nothing for umpires to fill in until a group is added in Settings.
   if (!comps.length) {
     return h('div', { class: 'avail-page su-redesign' }, pageBanner({ title: 'Availabilities', photo: 'availabilities', focus: AVAIL_FOCUS }),
-      emptyState('No Groups Yet', `${season.name || 'This season'} is on, but umpires have nothing to fill in. Add a group to put its dates on an availability sheet.`,
+      emptyState('No groups yet', `${season.name || 'This season'} is on, but umpires have nothing to fill in. Add a group to put its dates on an availability sheet.`,
         h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: () => navigate('/settings/groups?add=1') }, 'Add group')));
   }
   const want = stayOnComp; stayOnComp = null;         // used once
@@ -1326,7 +1353,7 @@ export async function viewSeasonAvailability(ctx) {
         const v = st(u, d);
         td.className = 'av ' + KLASS[v] + (d < today ? ' past' : '');
         btn.textContent = ICON[v];
-        btn.title = `${u.name}, ${fmtDay(d)}: ${v === 'yes' ? 'Available' : v === 'no' ? 'Not Available' : 'No Answer'}${by[u.email] && by[u.email].edited && by[u.email].edited[availKey(ui.comp, d)] ? ' (set by the officer)' : ''}. Click to change.`;
+        btn.title = `${u.name}, ${fmtDay(d)}: ${v === 'yes' ? 'Available' : v === 'no' ? 'Not available' : 'No answer'}${by[u.email] && by[u.email].edited && by[u.email].edited[availKey(ui.comp, d)] ? ' (set by the officer)' : ''}. Click to change.`;
         btn.classList.toggle('edited', !!(by[u.email] && by[u.email].edited && by[u.email].edited[availKey(ui.comp, d)]));
       };
       btn.onclick = async () => {
@@ -1345,9 +1372,9 @@ export async function viewSeasonAvailability(ctx) {
     const nOn = ui.ans.length + ui.mem.length + (ui.past ? 1 : 0);
     const openFilter = () => filterPopup({
       groups: () => [
-        { title: 'Answers', items: [['yes', 'Answered'], ['no', 'Not Answered']].map(([k, t]) => ({ label: t, n: shownPeople.filter(u => ansOf(u) === k && inMem(u)).length, on: ui.ans.includes(k), toggle: () => toggleIn(ui.ans, k) })) },
+        { title: 'Answers', items: [['yes', 'Answered'], ['no', 'Not answered']].map(([k, t]) => ({ label: t, n: shownPeople.filter(u => ansOf(u) === k && inMem(u)).length, on: ui.ans.includes(k), toggle: () => toggleIn(ui.ans, k) })) },
         memKeys.length > 1 && { title: 'Membership', items: memKeys.map(k => ({ label: MEMBERSHIP_LABEL[k], n: shownPeople.filter(u => memOf(u) === k && inAns(u)).length, on: ui.mem.includes(k), toggle: () => toggleIn(ui.mem, k) })) },
-        hasPast && { title: 'Dates', items: [{ label: 'Show Past Dates', on: ui.past, toggle: () => { ui.past = !ui.past; } }] }],
+        hasPast && { title: 'Dates', items: [{ label: 'Show past dates', on: ui.past, toggle: () => { ui.past = !ui.past; } }] }],
       onChange: draw, onClear: () => { ui.ans = []; ui.mem = []; ui.past = false; } });
     // Not answered yet: an email to them all (BCC), or the addresses copied when there are too many for a draft.
     const emailRest = async () => {
@@ -1380,7 +1407,7 @@ export async function viewSeasonAvailability(ctx) {
           : h('div', { class: 'table-wrap season-grid' }, h('table', { class: 'board' },
             h('thead', {},
               h('tr', { class: 'months' }, h('th', { colspan: 2, class: 'namehead' }, ''), months.map(([m, n]) => h('th', { colspan: n }, m))),
-              h('tr', {}, h('th', { class: 'namehead' }, sortBtn('first', 'First Name', 'Sort by first name')), h('th', { class: 'namehead' }, sortBtn('last', 'Last Name', 'Sort by last name')),
+              h('tr', {}, h('th', { class: 'namehead' }, sortBtn('first', 'First name', 'Sort by first name')), h('th', { class: 'namehead' }, sortBtn('last', 'Last name', 'Sort by last name')),
                 dates.map(d => { const [w, n] = dayHead(d);
                   const on = dirOf(d);
                   return h('th', { class: d < today ? 'past' : '', 'aria-sort': on === 'asc' ? 'ascending' : on === 'desc' ? 'descending' : 'none' },
@@ -1414,7 +1441,7 @@ export async function viewReport(ctx, rid) {
   const pids = new Set(st.byUmpire ? Object.keys(st.byUmpire) : []);
   const emails = umpires.filter(u => pids.has(u.pid)).map(u => u.email);
   const subject = `Umpire allocations: ${round.title}`;
-  const link = location.origin + '/';
+  const link = mainOrigin() + '/';
   const body = `Hi all,\n\nUmpire allocations for ${round.title} are attached/below.\n\nYou can also see your own appointments at ${link}\n\nThanks`;
 
   const heading = roundHeading(round);
@@ -1483,7 +1510,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
     const fieldSel = i => h('select', { class: 'in-sm', 'aria-label': `Field for ${head[i] || 'column ' + (i + 1)}`, onchange: e => { choice[i] = e.target.value; stale(); drawMap(); } },
       h('optgroup', { label: 'Who' }, AVAIL_FIELDS.map(([k, label]) => h('option', { value: k, selected: choice[i] === k }, label))),
       h('optgroup', { label: `Answers for ${compLabel(comp())}` }, rounds.map(o => h('option', { value: o.id, selected: choice[i] === o.id }, roundName(o)))),
-      single.length > 0 && h('optgroup', { label: 'One Date' }, single.map(o => h('option', { value: o.id, selected: choice[i] === o.id }, roundName(o)))),
+      single.length > 0 && h('optgroup', { label: 'One date' }, single.map(o => h('option', { value: o.id, selected: choice[i] === o.id }, roundName(o)))),
       h('option', { value: '', selected: !choice[i] }, 'Not brought in'));
     const shown = head.map((hd, i) => i).filter(i => choice[i] || guesses[i]);
     const removed = head.map((hd, i) => i).filter(i => !choice[i] && head[i]);
@@ -1496,8 +1523,8 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
       const sv = saved().answers || {};
       for (const v of distinct) { const k = answerKey(v); if (!(k in answers)) answers[k] = k in sv ? sv[k] : (answerCode(v) ?? ''); }
       const unsure = distinct.filter(v => answerCode(v) === null);
-      const chipFor = (v, code) => !code ? h('span', { class: 'chip muted-chip' }, 'Left Blank')
-        : answerCode(v) === code ? h('span', { class: 'chip ok' }, 'Understood') : h('span', { class: 'chip new' }, 'Your Choice');
+      const chipFor = (v, code) => !code ? h('span', { class: 'chip muted-chip' }, 'Left blank')
+        : answerCode(v) === code ? h('span', { class: 'chip ok' }, 'Understood') : h('span', { class: 'chip new' }, 'Your choice');
       const row = v => {
         const k = answerKey(v);
         const chip = h('span', { class: 'map-chip' }, chipFor(v, answers[k]));
@@ -1507,17 +1534,17 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
               ANSWER_CHOICES.map(([c, label]) => h('option', { value: c, selected: answers[k] === c }, label))), chip));
       };
       answerCard = h('details', { class: 'value-map', 'data-field': 'answers', open: unsure.length > 0 },
-        h('summary', {}, h('strong', {}, 'Answers in Your Sheet'), ' ',
+        h('summary', {}, h('strong', {}, 'Answers in your sheet'), ' ',
           unsure.length ? h('span', { class: 'chip warn' }, `${unsure.length} not understood`) : h('span', { class: 'chip ok' }, 'All understood')),
         h('p', { class: 'muted small' }, 'What each answer means. Day 1 and Day 2 are the first and second day of a round. Your choices are kept for next time.'),
-        h('div', { class: 'map-head muted small' }, h('span', {}, 'Answer in Your Sheet'), h('span'), h('span', {}, 'Means')),
+        h('div', { class: 'map-head muted small' }, h('span', {}, 'Answer in your sheet'), h('span'), h('span', {}, 'Means')),
         h('ul', { class: 'plain map-list' }, distinct.map(row)));
     }
     const has = f => choice.includes(f);
     setChildren(mapOut,
-      h('h4', {}, 'Match Your Columns'),
+      h('h4', {}, 'Match your columns'),
       h('p', { class: 'muted small' }, `Each column of your sheet and what it holds: who the umpire is, or their answers for a ${compLabel(comp())} round. We guessed from the headings; change any that are wrong. Your choices are kept for next time.`),
-      h('div', { class: 'map-head muted small' }, h('span', {}, 'Column in Your Sheet'), h('span'), h('span', {}, 'In Square Ump')),
+      h('div', { class: 'map-head muted small' }, h('span', {}, 'Column in your sheet'), h('span'), h('span', {}, 'In Square Ump')),
       h('ul', { class: 'plain map-list' }, shown.map(i => h('li', { class: 'map-row', 'data-col': i },
         h('span', { class: 'map-from' }, h('strong', {}, head[i] || `Column ${i + 1}`), h('span', { class: 'muted small map-sample' }, sample(i))),
         h('span', { class: 'map-arrow', 'aria-hidden': 'true' }, '→'),
@@ -1544,8 +1571,8 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
   };
 
   // What the import will do: first answers, changed answers, nothing to change, and people not on the Members list.
-  const STATUS = { new: ['chip st-new', 'New'], updated: ['chip st-upd', 'Updated'], existing: ['chip st-old', 'No Change'],
-    stranger: ['chip warn', 'Not a Member'], blank: ['chip muted-chip', 'No Answers'] };
+  const STATUS = { new: ['chip st-new', 'New'], updated: ['chip st-upd', 'Updated'], existing: ['chip st-old', 'No change'],
+    stranger: ['chip warn', 'Not a member'], blank: ['chip muted-chip', 'No answers'] };
   const ORDER = { new: 0, updated: 1, stranger: 2, existing: 3, blank: 4 };
   const check = () => {
     plan = planAvailability({ rows, choice, answers, comp: comp(), season, members: people(), availability: by() });
@@ -1624,7 +1651,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
       mapOut,
       h('p', {}, checkBtn, ' ', importBtn), out));
   return h('details', { class: 'card import-card avail-import', open: ui.importOpen, ontoggle: e => { ui.importOpen = e.currentTarget.open; } },
-    h('summary', {}, 'Bulk Upload Availability'),
+    h('summary', {}, 'Bulk upload availability'),
     chooser,
     h('div', { class: 'import-step' },
       h('p', { class: 'muted' }, `Bring in the availability sheet you already keep for ${compLabel(comp())}: one row per umpire, a column for each round. Only the dates in the sheet change; everything else is left alone.`),
@@ -1640,12 +1667,15 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
 const MEMBERS_FOCUS = '90% 50%';
 export async function viewUmpires(ctx) {
   const { store } = ctx;
-  let members = await store.listUmpires();
+  const ui = homeMembers;                                // the filter and open cards stay while the page is open
+  const FKEY = `tu-member-filters:${(store.org && store.org.id) || ''}`;
+  const thisYear = membershipYear(store.org);
+  if (ui.loadedFor !== FKEY || ui.year >= thisYear) ui.year = null;
+  // The members, and the past year's list when one is picked (null: the year in progress).
+  let [members, past] = await Promise.all([store.listUmpires(), ui.year ? store.listMembershipYear(ui.year) : null]);
   const wrap = h('div', { class: 'members-page su-redesign' });
   const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); } };
-  const ui = homeMembers;                                // the filter and open cards stay while the page is open
   // The sort and filter choices are also kept on this device until they are cleared or the person signs out.
-  const FKEY = `tu-member-filters:${(store.org && store.org.id) || ''}`;
   if (ui.loadedFor !== FKEY) {
     ui.loadedFor = FKEY;
     try { const f = JSON.parse(localStorage.getItem(FKEY) || 'null'); if (f) { ui.mship = Array.isArray(f.mship) ? f.mship : []; ui.sort = f.sort || null; } } catch { /* none kept */ }
@@ -1708,7 +1738,7 @@ export async function viewUmpires(ctx) {
       const known = () => [...new Set([...STD_PROVIDERS, ...members.map(u => (u.accreditationProvider || '').trim()).filter(Boolean)])];
       const isKnown = val => known().some(x => headKey(x) === headKey(val));
       const TEXT = {
-        accreditationProvider: { title: 'Accreditation Providers', to: 'Provider in Square Ump', have: 'Providers already in use',
+        accreditationProvider: { title: 'Accreditation providers', to: 'Provider in Square Ump', have: 'Providers already in use',
           old: 'Already in use', fresh: 'New provider', summary: n => `${n} new provider name${n === 1 ? '' : 's'} will be saved on these members: `, after: '' },
       };
       const valueCards = VALUE_FIELDS.filter(f => f in c).map(f => {
@@ -1717,7 +1747,7 @@ export async function viewUmpires(ctx) {
         values[f] = values[f] || {};
         const T = TEXT[f], listId = `known-${f}`;
         const summary = h('p', { class: 'map-summary' });
-        const chipFor = val => !val ? h('span', { class: 'chip muted-chip' }, 'Left Blank')
+        const chipFor = val => !val ? h('span', { class: 'chip muted-chip' }, 'Left blank')
           : isKnown(val) ? h('span', { class: 'chip ok' }, T.old) : h('span', { class: 'chip new' }, T.fresh);
         const drawSummary = () => {
           const fresh = [...new Set(Object.values(values[f]).filter(x => x && !isKnown(x)))];
@@ -1745,19 +1775,19 @@ export async function viewUmpires(ctx) {
           h('h4', {}, T.title),
           h('p', { class: 'muted small' }, `${T.have}: `, have.map(x => h('span', { class: 'chip ok' }, x))),
           h('datalist', { id: listId }, have.map(x => h('option', { value: x }))),
-          h('div', { class: 'map-head muted small' }, h('span', {}, 'Answer in Your Sheet'), h('span'), h('span', {}, T.to)),
+          h('div', { class: 'map-head muted small' }, h('span', {}, 'Answer in your sheet'), h('span'), h('span', {}, T.to)),
           h('ul', { class: 'plain map-list' }, rowsEl),
           summary);
       });
       setChildren(mapOut,
-        h('h4', {}, 'Match Your Columns'),
+        h('h4', {}, 'Match your columns'),
         h('p', { class: 'muted small' }, 'Each column of your sheet and what it holds. We guessed from the headings; change any that are wrong. Your choices are kept for next time.'),
-        h('div', { class: 'map-head muted small' }, h('span', {}, 'Column in Your Sheet'), h('span'), h('span', {}, 'Field in Square Ump')),
+        h('div', { class: 'map-head muted small' }, h('span', {}, 'Column in your sheet'), h('span'), h('span', {}, 'Field in Square Ump')),
         h('ul', { class: 'plain map-list' }, head.map((hd, i) => choice[i] && h('li', { class: 'map-row', 'data-col': i },
           h('span', { class: 'map-from' }, h('strong', {}, hd || `Column ${i + 1}`), h('span', { class: 'muted small map-sample' }, sample(i))),
           h('span', { class: 'map-arrow', 'aria-hidden': 'true' }, '→'),
           h('span', { class: 'map-to' }, fieldSel(i),
-            choice[i] === 'new' && h('span', { class: 'chip new' }, 'New Field'),
+            choice[i] === 'new' && h('span', { class: 'chip new' }, 'New field'),
             choice[i] === 'new' && h('button', { class: 'link map-remove', type: 'button', 'aria-label': `Do not bring in ${hd || 'column ' + (i + 1)}`,
               onclick: () => { choice[i] = ''; plan = null; importBtn.disabled = true; drawMap(); } }, 'Remove'))))),
         customCols().some(c => c.fresh) && h('p', { class: 'muted small' }, 'New fields are added to your association (Settings → Membership Form) and each member\'s answer is kept. Remove any you do not need.'),
@@ -1871,19 +1901,20 @@ export async function viewUmpires(ctx) {
     const extra = fields.map(f => ({ f, el: !f.custom ? (f.list ? providerInput('', { 'data-field': f.key }) : inp({ type: f.type, 'data-field': f.key }))
       : f.type === 'text' ? inp({ 'data-field': f.key })
       : h('select', { 'data-field': f.key }, h('option', { value: '' }, '—'), (f.type === 'yesno' ? ['Yes', 'No'] : f.options).map(o => h('option', { value: o }, o))) }));
-    const dlg = h('dialog', { class: 'modal add-member-modal', 'aria-label': 'Add a Member' });
+    const dlg = h('dialog', { class: 'modal add-member-modal', 'aria-label': 'Add a member' });
     const close = () => { dlg.close(); dlg.remove(); };
     const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Add member');
     const form = h('form', { class: 'add-member', onsubmit: busy(btn, guard(async e => {
       e.preventDefault();
       const key = emailKey(email.value);
       const had = members.find(u => u.email === key) || null;
+      if (had && suspendedBefore(store.org, had)) { toast(`${had.name || key} was suspended in ${yearName(had.renewedYear, store.org)}. Open them from that year\u2019s list to lift it.`, 'warn'); return; }
       if (had && ['member', 'suspended'].includes(membershipOf(had))) { toast(`${had.name || key} is already a member.`, 'warn'); return; }
       const given = { firstName: first.value.trim(), lastName: last.value.trim() };
       const answers = {};
       for (const { f, el } of extra) { const v = el.value.trim(); if (!v) continue; if (f.custom) answers[f.key] = v; else given[f.key] = v; }
       const p = { email: key, ...given, name: had ? had.name : fullName(given.firstName, given.lastName), existing: had,
-        ...(Object.keys(answers).length ? { answers } : {}) };
+        ...(Object.keys(answers).length ? { answers } : {}), ...(had && had.renewedYear ? {} : { joinedYear: thisYear }) };
       if (had) {
         p.status = 'updated';
         p.fills = Object.fromEntries(FILLABLE.filter(([k]) => given[k] && !String(had[k] || '').trim()).map(([k]) => [k, given[k]]));
@@ -1894,8 +1925,8 @@ export async function viewUmpires(ctx) {
       close();
       await reload();
     })) },
-      h('h2', {}, 'Add a Member'),
-      h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
+      h('h2', {}, 'Add a member'),
+      h('div', { class: 'two-up' }, h('label', {}, 'First name', first), h('label', {}, 'Last name', last)),
       h('label', {}, 'Email', email),
       extra.map(({ f, el }) => h('label', {}, f.label + ' (optional)', el)),
       h('p', { class: 'muted small' }, 'They can sign in with this email to see their games, give their availability and fill in the rest of their details.'),
@@ -1910,13 +1941,49 @@ export async function viewUmpires(ctx) {
   // The list: waiting for approval first, then everyone else, by first name. Approving and rejecting is done in the
   // Join requests card above it (or on the member's profile); so is suspending.
   // One filter: membership type, which also covers where they stand (waiting, suspended...). With none ticked, rejected people and non-members stay off the list.
-  const inFilter = u => {
-    const k = standingOf(store.org, u).key;
-    return ui.mship.length ? ui.mship.includes(k) : !['rejected', 'nonmember'].includes(k);
+  // A past year has its own ticks, and shows the type each member had then (by its name now, or as it was if since removed).
+  const types = memberTypes(store.org);
+  const standing = u => {
+    if (!past) return standingOf(store.org, u);
+    const t = types.types.find(x => x.key === u.membership);
+    return u.membership ? { key: u.membership, label: t ? t.name : u.typeName, chip: 'type' } : { key: 'member', label: types.default, chip: 'ok' };
   };
+  // New: joined this year. It is a tag beside their type, so it has a filter choice of its own.
+  const NEW = 'new-member', isNew = u => !past && isNewMember(store.org, u);
+  const hasKey = (u, k) => (k === NEW ? isNew(u) : standing(u).key === k);
+  const inFilter = u => {
+    const k = standing(u).key, ship = past ? ui.yearShip : ui.mship;
+    return ship.length ? ship.some(x => hasKey(u, x)) : past || !['rejected', 'nonmember'].includes(k);
+  };
+  const nameOf = u => u.name || fullName(u.firstName, u.lastName);
+  // The year button: the year in progress and every past year there is a list for, with how many members each had.
+  const current = () => members.filter(u => !suspendedBefore(store.org, u));       // someone suspended does not carry over to a new year
+  const onList = () => current().filter(u => ['member', 'suspended'].includes(membershipOf(u)));
+  const people = n => `${n} member${n === 1 ? '' : 's'}`;
+  const yearButton = () => {
+    const b = h('button', { type: 'button', class: 'btn year-btn', 'aria-haspopup': 'dialog', onpointerenter: () => store.membershipYearCounts().catch(() => {}) },
+      h('strong', {}, yearName(ui.year || thisYear, store.org)), h('span', { class: 'muted' }, past ? 'Past year' : 'Current'), h('span', { class: 'year-caret', 'aria-hidden': 'true' }, '\u25be'));
+    b.onclick = busy(b, guard(async () => {
+      const counts = (await store.membershipYearCounts()).filter(c => c.year < thisYear);
+      const row = (year, n) => { const on = year === (ui.year || thisYear);
+        return h('button', { type: 'button', class: 'year-row' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { pop.close(); pick(year); } },
+          h('strong', {}, yearName(year, store.org)), year === thisYear && h('span', { class: 'chip ok' }, 'Current'), h('span', { class: 'muted year-n' }, people(n))); };
+      const pop = popup('year-pop', 'Membership year', row(thisYear, onList().length), counts.map(c => row(c.year, c.members)));
+      const at = b.getBoundingClientRect();                          // under the button on a computer (see style.css)
+      pop.dlg.style.setProperty('--x', `${at.left}px`); pop.dlg.style.setProperty('--y', `${at.bottom + 6}px`);
+    }));
+    return b;
+  };
+  const pick = guard(async year => {
+    const y = year === thisYear ? null : year;
+    past = y ? await store.listMembershipYear(y) : null;
+    ui.year = y; ui.yearShip = [];
+    draw();
+    const b = wrap.querySelector('.year-btn'); if (b) b.focus({ preventScroll: true });
+  });
   const change = (list, kind) => guard(async () => {
     for (const u of list) {
-      Object.assign(u, MEMBER_CHANGE[kind](u));
+      Object.assign(u, MEMBER_CHANGE[kind](store.org, u));
       await store.saveUmpire({ ...u, updatedAt: new Date().toISOString() });
     }
     draw();
@@ -1924,28 +1991,30 @@ export async function viewUmpires(ctx) {
   })();
   const draw = () => {
     keepFilters();
-    const n = fn => members.filter(fn).length;
+    const list = past || current();
+    const n = fn => list.filter(fn).length;
     // Choices without counts; a membership nobody has is left out (unless it is ticked).
-    const mshipOpts = standings(store.org).filter(([k]) => ui.mship.includes(k) || n(u => standingOf(store.org, u).key === k) > 0);
-    ui.mship = ui.mship.filter(v => mshipOpts.some(o => o[0] === v));
+    const mshipOpts = past ? [...new Map(list.map(u => { const s = standing(u); return [s.key, s.label]; }))].sort((a, b) => a[1].localeCompare(b[1]))
+      : [...standings(store.org), [NEW, 'New umpire']].filter(([k]) => ui.mship.includes(k) || n(u => hasKey(u, k)) > 0);
+    const ship = past ? ui.yearShip : (ui.mship = ui.mship.filter(v => mshipOpts.some(o => o[0] === v)));
     const q = ui.q.trim().toLowerCase();
     // Default order: people waiting for approval first, then by first name. Clicking a column heading sorts by it
     // (A to Z, then Z to A on the next click); empty values stay at the end either way, and ties go by last then first name.
     const SORTS = {
-      first: { label: 'First Name', val: u => nameParts(u).firstName },
-      last: { label: 'Last Name', val: u => nameParts(u).lastName },
-      membership: { label: 'Membership Type', val: u => standingOf(store.org, u).label },
+      first: { label: 'First name', val: u => nameParts(u).firstName },
+      last: { label: 'Last name', val: u => nameParts(u).lastName },
+      membership: { label: 'Membership type', val: u => standing(u).label },
     };
     const text = (a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base', numeric: true });
     const sortBy = ui.sort && SORTS[ui.sort.key];
-    const shown = members.filter(u => inFilter(u) && (!q || `${u.name} ${u.email}`.toLowerCase().includes(q)))
+    const shown = list.filter(u => inFilter(u) && (!q || `${nameOf(u)} ${u.email}`.toLowerCase().includes(q)))
       .sort(sortBy
         ? (a, b) => {
             const x = sortBy.val(a), y = sortBy.val(b);
             if (!x !== !y) return x ? -1 : 1;                           // empty values last, whichever way it is sorted
             return (text(x, y) * (ui.sort.dir === 'desc' ? -1 : 1)) || compareMembers(a, b);
           }
-        : (a, b) => Number(membershipOf(b) === 'applied') - Number(membershipOf(a) === 'applied') || compareMembers(a, b));
+        : past ? compareMembers : (a, b) => Number(membershipOf(b) === 'applied') - Number(membershipOf(a) === 'applied') || compareMembers(a, b));
     const sortOn = (key, dir) => { ui.sort = { key, dir: dir || (ui.sort && ui.sort.key === key && ui.sort.dir === 'asc' ? 'desc' : 'asc') }; draw(); const b = wrap.querySelector(`[data-sort="${key}"]`); if (b) b.focus(); };
     const sortHead = key => {
       const on = ui.sort && ui.sort.key === key ? ui.sort.dir : '';
@@ -1954,27 +2023,27 @@ export async function viewUmpires(ctx) {
           SORTS[key].label, h('span', { class: 'sort-arrow', 'aria-hidden': 'true' }, on === 'asc' ? '\u25b2' : on === 'desc' ? '\u25bc' : '\u21c5')));
     };
     // One Filter pop-up: Membership Type, each choice with its count (ticks add together). Phones have no heading row, so the pop-up also holds the sort there.
-    const nOn = ui.mship.length;
+    const nOn = ship.length;
     const toggleIn = (list, k) => { const at = list.indexOf(k); if (at >= 0) list.splice(at, 1); else list.push(k); };
-    const matchQ = u => !q || `${u.name} ${u.email}`.toLowerCase().includes(q);
+    const matchQ = u => !q || `${nameOf(u)} ${u.email}`.toLowerCase().includes(q);
     const openFilter = () => filterPopup({
       title: window.matchMedia('(max-width: 640px)').matches ? 'Sort & filter' : 'Filter',   // only a phone's pop-up has the sort choices
       groups: () => [
-        { title: 'Membership Type', items: mshipOpts.map(([v, l]) => ({ label: l, n: n(u => matchQ(u) && standingOf(store.org, u).key === v), on: ui.mship.includes(v), toggle: () => toggleIn(ui.mship, v) })) },
+        { title: 'Membership type', items: mshipOpts.map(([v, l]) => ({ label: l, n: n(u => matchQ(u) && hasKey(u, v)), on: ship.includes(v), toggle: () => toggleIn(ship, v) })) },
         { title: 'Sort By', single: true, cls: 'only-phone', items: Object.entries(SORTS).map(([k, st]) => { const on = ui.sort && ui.sort.key === k ? ui.sort.dir : '';
           return { label: st.label + (on === 'asc' ? ' A\u2192Z' : on === 'desc' ? ' Z\u2192A' : ''), on: !!on, toggle: () => { ui.sort = { key: k, dir: on === 'asc' ? 'desc' : 'asc' }; } }; }) }],
-      onChange: draw, onClear: () => { ui.mship = []; } });
+      onChange: draw, onClear: () => { ship.length = 0; } });
 
     const membershipCell = u => {
-      const s = standingOf(store.org, u);
-      return h('span', { class: 'chip ' + s.chip }, s.label);
+      const s = standing(u);
+      return [h('span', { class: 'chip ' + s.chip }, s.label), isNew(u) && h('span', { class: 'chip new-tag' }, 'New')];
     };
     const search = h('input', { type: 'search', class: 'member-search', placeholder: 'Search name or email', value: ui.q, 'aria-label': 'Search members' });
     search.classList.add('su-search');
     search.oninput = () => { ui.q = search.value; draw(); const s2 = wrap.querySelector('.member-search'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } };
     const COLS = ['first', 'last', 'membership'];
     // People who have asked to join, with the details they gave (the list below keeps those off the page).
-    const requests = members.filter(u => membershipOf(u) === 'applied').sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || compareMembers(a, b));
+    const requests = past ? [] : members.filter(u => membershipOf(u) === 'applied').sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || compareMembers(a, b));
     const needApproval = joinSettings(store.org).membershipRequired;
     const asked = joinFieldsFor(store.org);
     const detail = (u, f) => (f.custom ? (u.answers || {})[f.key] : f.key === 'dob' && u.dob ? new Date(`${u.dob}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : u[f.key]);
@@ -2014,32 +2083,40 @@ export async function viewUmpires(ctx) {
           h('button', { type: 'button', class: 'btn small primary', onclick: () => change([u], 'approve') }, 'Approve'))))));
     // On a phone the requests fold into one bar that opens the same pop-up.
     const requestsBar = () => h('button', { type: 'button', class: 'join-bar', onclick: () => openRequests() },
-      h('strong', {}, `${requests.length} Join Request${requests.length === 1 ? '' : 's'}`),
+      h('strong', {}, `${requests.length} join request${requests.length === 1 ? '' : 's'}`),
       h('span', { class: 'join-bar-names' }, requests.map(u => nameParts(u).firstName || u.name).join(', ')), h('span', { 'aria-hidden': 'true' }, '\u203a'));
-    const mailIcon = () => { const t = document.createElement('template'); t.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>'; return t.content.firstChild; };
-    const emailB = isFullAdmin(ctx.S) && emailBtn('Email these', shown);       // emailing members: Full Admins only
-    if (emailB) emailB.classList.add('tools-wide');
+    // Downloading the list and emailing the members: Full Admins only. Side by side on a computer, under one button on a phone.
+    const listActions = () => (!isFullAdmin(ctx.S) ? [] : [
+      h('button', { type: 'button', class: 'btn', disabled: !shown.length, onclick: () => downloadCsv(`${store.org.name || 'Association'} members ${yearName(ui.year || thisYear, store.org).replace('/', '-')}.csv`.replace(/[^\w .-]+/g, ''),
+        membersCsv(shown.map(u => ({ ...nameParts(u), email: u.email, type: standing(u).label })))) }, 'Download'),
+      !past && emailBtn('Email these', shown)].filter(Boolean));
+    const wide = listActions();
+    wide.forEach(b => b.classList.add('tools-wide'));
     setChildren(wrap,
       pageBanner({ title: 'Members', photo: 'members-hats', focus: MEMBERS_FOCUS,
-        tabs: h('div', { class: 'mem-bar' }, h('button', { class: 'btn su-btn su-btn-primary add-member-btn', type: 'button', onclick: addMemberModal }, '+ Add a member')) }),
+        tabs: h('div', { class: 'mem-bar', style: past ? 'visibility:hidden' : null }, h('button', { class: 'btn su-btn su-btn-primary add-member-btn', type: 'button', onclick: addMemberModal }, '+ Add a member')) }),
       requests.length > 0 && requestsCard(),
       requests.length > 0 && requestsBar(),
-      h('div', { class: 'page-tools su-toolbar' }, h('span', { class: 'su-search-wrap' }, ICONS.search(), search), filterButton(nOn, openFilter, h('span', {}, h('span', { class: 'sf-sort' }, 'Sort & '), 'Filter')), h('span', { class: 'tools-gap' }), emailB,
-        emailB && h('button', { type: 'button', class: 'btn tools-more', 'aria-label': `Email these ${shown.length}`, onclick: () => emailB.click() }, mailIcon())),
+      h('div', { class: 'page-tools su-toolbar' }, yearButton(), h('span', { class: 'su-search-wrap' }, ICONS.search(), search), filterButton(nOn, openFilter, h('span', {}, h('span', { class: 'sf-sort' }, 'Sort & '), 'Filter')), h('span', { class: 'tools-gap' }), wide,
+        wide.length > 0 && h('button', { type: 'button', class: 'btn tools-more', 'aria-label': 'More', onclick: () => {
+          const acts = listActions(), pop = popup('list-acts', people(shown.length), acts);
+          acts.forEach(b => b.addEventListener('click', () => pop.close()));
+        } }, '\u22ef')),
+      past && h('p', { class: 'notice warn year-note' }, `Members from ${yearRange(ui.year, store.org)}, with the type each one had that year. Changes you make now don\u2019t alter it.`),
       h('section', { class: 'card member-card' },
         shown.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'board members' },        // stacks into cards on a phone
           h('thead', {}, h('tr', {}, COLS.map(sortHead), h('th', { class: 'm-go', 'aria-hidden': 'true' }))),
           // The whole row opens the profile: one link (on the first name, read out as the full name), the row lights up
           // as one on hover, and a chevron at the end says it goes somewhere.
-          h('tbody', {}, shown.map(u => { const st = membershipOf(u); return h('tr', { class: 'm-row ' + (st === 'applied' ? 'needs' : ['suspended', 'rejected', 'nonmember'].includes(st) ? 'inactive' : ''), 'data-pid': u.pid,
+          h('tbody', {}, shown.map(u => { const st = past ? 'member' : membershipOf(u), here = !past || members.some(m => m.pid === u.pid); return h('tr', { class: (here ? 'm-row ' : '') + (st === 'applied' ? 'needs' : ['suspended', 'rejected', 'nonmember'].includes(st) ? 'inactive' : ''), 'data-pid': u.pid,
               onclick: e => { if (!e.target.closest('a, button, select, input')) { const a = e.currentTarget.querySelector('a.member-link'); if (a) a.click(); } } },
-            h('td', { class: 'm-first' }, h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, 'aria-label': `${u.name}, open profile` }, nameParts(u).firstName || u.name)),
+            h('td', { class: 'm-first' }, here ? h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, 'aria-label': `${nameOf(u)}, open profile` }, nameParts(u).firstName || u.name) : h('span', { class: 'm-name' }, u.firstName)),
             h('td', { class: 'm-last' }, nameParts(u).lastName ? h('span', { class: 'm-name' }, nameParts(u).lastName) : ''),
             h('td', {}, membershipCell(u)),
-            h('td', { class: 'm-go', 'aria-hidden': 'true' }, '\u203a')); }))))
-          : h('p', { class: 'muted' }, members.length ? 'No one matches.' : 'No members yet. Add them one by one, bulk upload your membership list below, or send people the link from Settings so they can apply.')),
-      h('details', { class: 'card import-card', open: ui.importOpen || !members.length, ontoggle: e => { ui.importOpen = e.currentTarget.open; } },
-        h('summary', {}, 'Bulk Upload Your Membership List'),
+            h('td', { class: 'm-go', 'aria-hidden': 'true' }, here ? '\u203a' : '')); }))))
+          : h('p', { class: 'muted' }, list.length ? 'No one matches.' : 'No members yet. Add them one by one, bulk upload your membership list below, or send people the link from Settings so they can apply.')),
+      !past && h('details', { class: 'card import-card', open: ui.importOpen || !members.length, ontoggle: e => { ui.importOpen = e.currentTarget.open; } },
+        h('summary', {}, 'Bulk upload your membership list'),
         h('p', { class: 'muted' }, 'Add many members at once. Each person in the file becomes a member and can sign in with their email; anyone already on your list is updated, not added twice.'),
         membershipImport()));
   };

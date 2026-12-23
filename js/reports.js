@@ -15,8 +15,8 @@
 import { fmtDay, gradeShort } from './logic.js';
 
 export const REPORT_TYPES = [
-  ['yesno', 'Yes or No'], ['choice', 'Choose from a List'], ['time', 'Start and End Time'], ['score', 'Score'],
-  ['team', 'Pick a Team'], ['number', 'Number'], ['rating', 'Rating 1 to 5'], ['text', 'Short Answer'], ['longtext', 'Long Answer'],
+  ['yesno', 'Yes or no'], ['choice', 'Choose from a list'], ['time', 'Start and end time'], ['score', 'Score'],
+  ['team', 'Pick a team'], ['number', 'Number'], ['rating', 'Rating 1 to 5'], ['text', 'Short answer'], ['longtext', 'Long answer'],
 ];
 export const typeLabel = t => (REPORT_TYPES.find(x => x[0] === t) || [, t])[1];
 
@@ -27,21 +27,21 @@ const NO_WINNER = ['Draw', 'Tie', 'No result', 'Abandoned'];
 
 // Every question an association can pick from. The first eight are on a new form (PDCA's own list); the rest are there to add.
 export const QUESTION_BANK = [
-  { id: 'attended', label: 'Attended the Game', type: 'yesno', perDay: true, required: true },
-  { id: 'times', label: 'Start and End Time', type: 'time', perDay: true, required: true, help: 'When play actually started and finished' },
-  { id: 'playStatus', label: 'Play Status', type: 'choice', perDay: true, required: true, options: ['Played', 'Shortened', NO_PLAY, 'Abandoned, part play'], noPlay: true },
+  { id: 'attended', label: 'Attended the game', type: 'yesno', perDay: true, required: true },
+  { id: 'times', label: 'Start and end time', type: 'time', perDay: true, required: true, help: 'When play actually started and finished' },
+  { id: 'playStatus', label: 'Play status', type: 'choice', perDay: true, required: true, options: ['Played', 'Shortened', NO_PLAY, 'Abandoned, part play'], noPlay: true },
   { id: 'scores', label: 'Scores', type: 'score', perTeam: true, required: true },
-  { id: 'result', label: 'Match Result', type: 'choice', required: true, options: ['Outright win', 'First innings win', 'Win', 'Draw', 'Tie', 'No result', 'Abandoned'],
+  { id: 'result', label: 'Match result', type: 'choice', required: true, options: ['Outright win', 'First innings win', 'Win', 'Draw', 'Tie', 'No result', 'Abandoned'],
     optionFormats: { 'Outright win': 'twoDay', 'First innings win': 'twoDay', Win: 'oneDay' }, noPlay: true },
-  { id: 'winner', label: 'Who Won', type: 'team', required: true, when: { q: 'result', values: NO_WINNER, not: true } },
-  { id: 'incidents', label: 'Any Incidents to Report?', type: 'yesno', required: true, detail: 'Describe what happened', noPlay: true },
-  { id: 'comments', label: 'General Comments', type: 'longtext', noPlay: true },
-  { id: 'pitch', label: 'Pitch Condition', type: 'rating', extra: true },
-  { id: 'outfield', label: 'Outfield and Facilities', type: 'rating', extra: true },
+  { id: 'winner', label: 'Who won', type: 'team', required: true, when: { q: 'result', values: NO_WINNER, not: true } },
+  { id: 'incidents', label: 'Any incidents to report?', type: 'yesno', required: true, detail: 'Describe what happened', noPlay: true },
+  { id: 'comments', label: 'General comments', type: 'longtext', noPlay: true },
+  { id: 'pitch', label: 'Pitch condition', type: 'rating', extra: true },
+  { id: 'outfield', label: 'Outfield and facilities', type: 'rating', extra: true },
   { id: 'spirit', label: 'Spirit of Cricket', type: 'rating', perTeam: true, extra: true },
-  { id: 'captains', label: "Captain's Cooperation", type: 'rating', perTeam: true, extra: true },
-  { id: 'lostTime', label: 'Late Start or Lost Time (Minutes)', type: 'number', extra: true },
-  { id: 'scorers', label: 'Scorer Provided', type: 'yesno', perTeam: true, extra: true },
+  { id: 'captains', label: "Captain's cooperation", type: 'rating', perTeam: true, extra: true },
+  { id: 'lostTime', label: 'Late start or lost time (minutes)', type: 'number', extra: true },
+  { id: 'scorers', label: 'Scorer provided', type: 'yesno', perTeam: true, extra: true },
 ];
 const fromBank = b => { const { extra, ...q } = b; return { ...structuredClone(q), bank: b.id }; };
 export const bankQuestion = id => { const b = QUESTION_BANK.find(x => x.id === id); return b ? fromBank(b) : null; };
@@ -64,6 +64,12 @@ function withBankFormats(q) {
   return { ...q, optionFormats: Object.fromEntries(Object.entries(b.optionFormats).filter(([o]) => (q.options || []).includes(o))) };
 }
 
+// The bank's questions as they were worded before everything went to sentence case: a form saved then shows the new
+// wording, unless the admin had reworded the question themselves.
+const OLD_BANK_LABELS = { attended: 'Attended the Game', times: 'Start and End Time', playStatus: 'Play Status', result: 'Match Result', winner: 'Who Won',
+  incidents: 'Any Incidents to Report?', comments: 'General Comments', pitch: 'Pitch Condition', outfield: 'Outfield and Facilities',
+  captains: "Captain's Cooperation", lostTime: 'Late Start or Lost Time (Minutes)', scorers: 'Scorer Provided' };
+
 // Saved before questions could depend on other answers: Who Won's old rule becomes a condition, bank questions take the bank's noPlay.
 function withBankRules(q) {
   const out = { ...q };
@@ -71,6 +77,7 @@ function withBankRules(q) {
   delete out.hideWhen;
   const b = q.bank && QUESTION_BANK.find(x => x.id === q.bank);
   if (b && out.noPlay === undefined && b.noPlay) out.noPlay = true;
+  if (b && OLD_BANK_LABELS[b.id] === out.label) out.label = b.label;
   return out;
 }
 

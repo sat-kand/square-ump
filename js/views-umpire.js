@@ -6,6 +6,7 @@ import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
 import { logo } from './brand.js';
 import { orgLabel } from './org-logo.js';
+import { siteTile } from './views-site.js';
 import { agreeLine } from './legal.js';
 import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead, emptyState, popup } from './ui.js';
 import { recordWithdrawal } from './withdrawals.js';
@@ -15,7 +16,8 @@ import { newDatesFor, newDatesBanner } from './notify.js';
 import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, publishedAllocFor, gamesOfMember, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings } from './logic.js';
 import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn } from './views-join.js';
 
-export function viewLogin(ctx) {
+// at: on an association's own address, { org, joining }: whose it is shows above the form.
+export function viewLogin(ctx, at) {
   const { store, S } = ctx;
   const live = store.mode !== 'demo' || store.demoCodes;            // demo mode signs straight in, unless testing the code screen
   let pending = null;                                                 // { email, at }: a code was sent; kept over a reload
@@ -52,7 +54,7 @@ export function viewLogin(ctx) {
     problem.remove();
     pending = { email: addr, at: Date.now() }; remember(pending);
     showCode();
-  }) }, h('label', {}, 'Email Address', email), btn);
+  }) }, h('label', {}, 'Email address', email), btn);
 
   // Step 2: the code from the email, typed in this same tab.
   const step2 = h('div', { class: 'code-step' });
@@ -117,7 +119,7 @@ export function viewLogin(ctx) {
         h('div', { class: 'tl-brand' }, logo('horizontal-dark', { width: 220, eager: true })),
         h('h1', {}, 'Your umpiring, in one place'),
         h('p', {}, 'Availability, appointments and match reports for your association.')),
-      h('div', { class: 'tl-bottom' }, problem, panel,
+      h('div', { class: 'tl-bottom' }, at && siteTile(at.org, at.joining), problem, panel,
         h('p', { class: 'tl-trust' }, 'No password stored · Never sold · ', h('a', { href: '/privacy' }, 'How we keep it safe')),
         agreeLine()));
     show(pending && live ? emailStep : start);
@@ -130,6 +132,7 @@ export function viewLogin(ctx) {
         h('div', { class: 'si-words' }, h('h2', {}, 'Your umpiring, in one place'), h('p', {}, 'Availability, appointments and match reports for your association.')),
         h('p', { class: 'si-trust' }, 'No password stored · Never sold · ', h('a', { href: '/privacy' }, 'How we keep it safe'))),
       h('div', { class: 'si-panel' }, h('div', { class: 'si-form' },
+        at && siteTile(at.org, at.joining),
         h('h1', {}, 'Sign in'),
         problem,
         !live && h('p', { class: 'muted' }, 'Demo mode: no email is sent. Type any address to continue. Use admin@demo.test for the appointments officer view, or umpire1@demo.test … umpire10@demo.test for sample umpires.'),
@@ -178,27 +181,27 @@ export async function viewProfile(ctx) {
   }) },
   !existing && h('h1', {}, 'Welcome'),
   !existing && h('p', { class: 'muted' }, `Apply to join ${(store.org && store.org.name) || 'the association'}. You can add the rest of your details later from your profile.`),
-  h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
-  existing && [h('label', {}, 'Date of Birth', dob),
+  h('div', { class: 'two-up' }, h('label', {}, 'First name', first), h('label', {}, 'Last name', last)),
+  existing && [h('label', {}, 'Date of birth', dob),
   h('label', {}, 'Address (optional)', address),
   h('label', {}, 'Mobile (optional)', phone),
-  h('div', { class: 'two-up' }, h('label', {}, 'Umpire Accreditation Number (optional)', accreditation), h('label', {}, 'Accreditation Provider', provider)),
+  h('div', { class: 'two-up' }, h('label', {}, 'Umpire Accreditation Number (optional)', accreditation), h('label', {}, 'Accreditation provider', provider)),
   h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to your association.')],
   h('p', {}, btn, ' ', existing && h('a', { class: 'btn', href: '/profile' }, 'Cancel')));
   // Changing their details: the title in the bar, as on the other pages of their own. Signing up: the form alone.
-  return existing ? h('div', { class: 'narrow-page' }, ...titleBar({ title: 'Edit My Details', center: true }), form) : form;
+  return existing ? h('div', { class: 'narrow-page' }, ...titleBar({ title: 'Edit my details', center: true }), form) : form;
 }
 
 // The umpire's one and only page: upcoming appointments (if any) and the
 // season's availability, answered with two buttons per day and one Save.
-const availTitle = () => titleBar({ title: 'My Availability', cls: 'avail-title', center: true });
+const availTitle = () => titleBar({ title: 'My availability', cls: 'avail-title', center: true });
 
 // One "My Appointments" list for every association the umpire is in, soonest first. Each association adds its
 // own games (main = the open association, extra = the others); with more than one, each game says whose it is.
 // (the association the page opened on; set by viewMy)
 let ctxOrgId = () => '';
 function apptHost() {
-  const head = h('h2', { class: 'page-h appt-head' }, 'My Appointments');
+  const head = h('h2', { class: 'page-h appt-head' }, 'My appointments');
   const list = h('ul', { class: 'plain appt-list-all' });
   const host = { head, list, main: [], extra: [], hidden: new Set(),      // hidden: "association|game" of games now in Match Reports
     render() {
@@ -237,7 +240,7 @@ export async function viewMy(ctx, mode = 'availability') {
     return page;
   }
   const [season, rounds] = await Promise.all([store.getSeason(), store.listRounds()]);
-  const root = h('div', { class: 'narrow-page avail-page' }, installBanner());
+  const root = h('div', { class: 'narrow-page avail-page' });
   // Everyone who is (or is asking to be) a member gives availability; that is what makes them an
   // Active umpire. Suspended and rejected people are not asked.
   const status = membershipOf(u);
@@ -379,7 +382,7 @@ export async function viewMy(ctx, mode = 'availability') {
       return h('li', { class: 'appt-game', 'data-org': (store.org && store.org.id) || '', 'data-game': g.id, 'data-sort': `${days[0].d.date} ${days[0].d.time || ''}` },
         apptOrgLine(store.org),
         h('div', { class: 'appt-tags' }, h('span', { class: 'chip' }, compLabel(compKeyOf(g))), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null,
-          days.some(x => x.pu) && h('span', { class: 'chip pu', title: 'You chose this game as a player umpire' }, 'Player Umpire')),
+          days.some(x => x.pu) && h('span', { class: 'chip pu', title: 'You chose this game as a player umpire' }, 'Player umpire')),
         h('div', { class: 'appt-title' }, `${g.home.name} v ${g.away.name}`),
         h('div', { class: 'muted appt-ground' }, link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, g.ground || 'Ground TBC') : (g.ground || 'Ground TBC')),
         h('div', { class: 'appt-days' }, days.map(({ d, r }) => {
@@ -528,7 +531,7 @@ export async function viewMy(ctx, mode = 'availability') {
           onclick: () => choosePick(list, g, dates) }, text);
       };
       const choices = future.length > 1
-        ? [...future.map(d => btn(`Day ${d.day}`, [d.date])), btn('Both Days', future.map(d => d.date))]
+        ? [...future.map(d => btn(`Day ${d.day}`, [d.date])), btn('Both days', future.map(d => d.date))]
         : future.length ? [btn(mine ? 'Chosen' : 'Choose', [future[0].date])] : [];
       return h('li', { class: 'game-pick' + (mine ? ' chosen' : '') },
         h('div', {}, h('span', { class: 'chip grade' }, gradeShort(g.grade)), ` ${g.home.name} v ${g.away.name}`),
@@ -611,7 +614,7 @@ export async function viewMy(ctx, mode = 'availability') {
     const k = c.comp, keys = keysOf(c);
     const markAll = h('button', { class: 'link', type: 'button', onclick: () => { keys.forEach(x => { days[x] = 'yes'; paint(x); }); drawStatus(); } }, 'Mark all available');
     const row = (date, label, key = availKey(c.comp, date)) => {
-      const yes = optBtn(key, 'yes', 'Available'), no = optBtn(key, 'no', 'Not Available');
+      const yes = optBtn(key, 'yes', 'Available'), no = optBtn(key, 'no', 'Not available');
       buttons[key] = [['yes', yes], ['no', no]];
       yes.classList.toggle('on', days[key] === 'yes'); no.classList.toggle('on', days[key] === 'no');
       newTags[key] = h('span', { class: 'chip new date-new', hidden: '' }, 'New');
@@ -775,9 +778,9 @@ export async function viewMy(ctx, mode = 'availability') {
 
 // A group's status: Unsaved Changes, N New Dates (dates waiting for their answer), Submitted, Newly Added or Not Submitted.
 function paintStatus(c, changed, has, fresh, newDates, todo = newDates) {
-  if (!changed && !newDates && todo) { c.className = 'chip warn'; c.textContent = `${todo} Not Answered`; return; }
+  if (!changed && !newDates && todo) { c.className = 'chip warn'; c.textContent = `${todo} not answered`; return; }
   c.className = 'chip ' + (changed ? 'warn' : newDates ? 'new attn' : has ? 'ok' : fresh ? 'new' : 'muted-chip');
-  c.textContent = changed ? 'Unsaved Changes' : newDates ? `${newDates} New Date${newDates === 1 ? '' : 's'}` : has ? '✓ Submitted' : fresh ? 'Newly Added' : 'Not Submitted';
+  c.textContent = changed ? 'Unsaved changes' : newDates ? `${newDates} new date${newDates === 1 ? '' : 's'}` : has ? '✓ Submitted' : fresh ? 'Newly added' : 'Not submitted';
 }
 
 // A group the association added after the member last saved, and that they have not answered.
@@ -789,7 +792,7 @@ function isNewFor(group, avail) {
 function summaryRow(label, sent, yes, no, fresh) {
   return h('li', { class: 'row-between' },
     h('span', {}, h('strong', {}, label), sent && h('span', { class: 'muted' }, ` \u00b7 ${yes} available \u00b7 ${no} not available`)),
-    h('span', { class: 'chip ' + (sent ? 'ok' : fresh ? 'new' : 'muted-chip') }, sent ? '\u2713 Submitted' : fresh ? 'Newly Added' : 'Not Submitted'));
+    h('span', { class: 'chip ' + (sent ? 'ok' : fresh ? 'new' : 'muted-chip') }, sent ? '\u2713 Submitted' : fresh ? 'Newly added' : 'Not submitted'));
 }
 
 // Summary cards for every other association this member belongs to, read with their member access there.
@@ -858,7 +861,7 @@ async function otherOrgCards(ctx, email, today, host) {
       const put = d => sv.saveAvailability({ ...(last || {}), seasonId: season.id, email, name: umpire.name, days: d,
         modes: { regular: true, player: ((last && last.picks) || []).length > 0, comps: groups.map(g => g.key).filter(k => Object.keys(d).some(x => x.startsWith(k + ':'))) },
         picks: (last && last.picks) || [], updatedAt: new Date().toISOString() });
-      const chipOf = (sent, fresh) => h('span', { class: 'chip ' + (sent ? 'ok' : fresh ? 'new' : 'muted-chip') }, sent ? '✓ Submitted' : fresh ? 'Newly Added' : 'Not Submitted');
+      const chipOf = (sent, fresh) => h('span', { class: 'chip ' + (sent ? 'ok' : fresh ? 'new' : 'muted-chip') }, sent ? '✓ Submitted' : fresh ? 'Newly added' : 'Not submitted');
       const line = (key, title, summary, chip) => h('li', { class: 'comp-section' },
         h('div', { class: 'row-between comp-head tap', role: 'button', tabindex: '0', 'aria-expanded': 'false', onclick: () => go(key),
           onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(key); } } },
@@ -869,7 +872,7 @@ async function otherOrgCards(ctx, email, today, host) {
         const rowEls = {};
         const row = (date, label, key = availKey(g.key, date)) => {
           const yes = h('button', { type: 'button', class: 'opt yes', onclick: () => pick(key, 'yes') }, 'Available');
-          const no = h('button', { type: 'button', class: 'opt no', onclick: () => pick(key, 'no') }, 'Not Available');
+          const no = h('button', { type: 'button', class: 'opt no', onclick: () => pick(key, 'no') }, 'Not available');
           const tag = h('span', { class: 'chip new date-new', hidden: '' }, 'New');
           rowEls[key] = { el: h('div', { class: 'drow' }, h('span', { class: 'dlabel' }, label, ' ', tag), h('div', { class: 'opts' }, yes, no)), yes, no, tag };
           return rowEls[key].el;
@@ -986,7 +989,7 @@ async function addOrgAppointments({ games, host, sv, org, groups, umpire, today,
     const { g } = list[0], link = mapsLink(g), k = keyOf(g);
     const li = h('li', { class: 'appt-game', 'data-org': org.id, 'data-game': g.id, 'data-sort': `${list[0].d.date} ${list[0].d.time || ''}` }, apptOrgLine(org),
       h('div', { class: 'appt-tags' }, h('span', { class: 'chip' }, nameOf(k)), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null,
-        list.some(x => x.pu) && h('span', { class: 'chip pu', title: 'You chose this game as a player umpire' }, 'Player Umpire')),
+        list.some(x => x.pu) && h('span', { class: 'chip pu', title: 'You chose this game as a player umpire' }, 'Player umpire')),
       h('div', { class: 'appt-title' }, `${g.home.name} v ${g.away.name}`),
       h('div', { class: 'muted appt-ground' }, link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, g.ground || 'Ground TBC') : (g.ground || 'Ground TBC')),
       h('div', { class: 'appt-days' }, list.map(({ d, r }) => {
@@ -1032,9 +1035,9 @@ async function appointmentsPage(ctx, host) {
     try { inOne = (await store.listStandings(S.user.email)).some(st => st.u && membershipOf(st.u) === 'member'); } catch { /* keep the first answer */ }
   }
   const empty = inOne
-    ? emptyState('No Appointments Yet', 'When your association publishes a round with you in it, your games show here, with the ground and the time.',
+    ? emptyState('No appointments yet', 'When your association publishes a round with you in it, your games show here, with the ground and the time.',
       h('a', { class: 'btn su-btn su-btn-primary', href: '/my' }, 'Give availability'))
-    : emptyState('No Appointments Yet', 'You are not a member of an association yet. Once one approves you, the games they give you show here.',
+    : emptyState('No appointments yet', 'You are not a member of an association yet. Once one approves you, the games they give you show here.',
       h('a', { class: 'btn su-btn su-btn-primary', href: '/my' }, 'See associations'));
   host.after = n => { empty.hidden = n > 0; };
   try { await otherOrgCards(ctx, S.user.email, todayLocal(), host); } catch (e) { console.warn('appointments in other associations', e); }   // their games there too; the cards stay on My Availability
@@ -1047,6 +1050,6 @@ async function appointmentsPage(ctx, host) {
   try { [reports, meetings] = await Promise.all([reportsDueSection(ctx, started), myMeetingsSection(ctx, await readers(ctx))]); } catch (e) { console.warn('match reports or meetings', e); }
   host.hidden = started; host.render();
   if (reports || meetings) empty.hidden = true;
-  return h('div', { class: 'narrow-page appts-page su-redesign' }, ...titleBar({ title: 'My Appointments', center: true }), installBanner(), reports, (reports || meetings) && host.list.children.length ? sectionHead('Upcoming Appointments') : null, host.list, empty,
+  return h('div', { class: 'narrow-page appts-page su-redesign' }, ...titleBar({ title: 'My appointments', center: true }), installBanner(), reports, (reports || meetings) && host.list.children.length ? sectionHead('Upcoming appointments') : null, host.list, empty,
     meetings);                                                   // meetings come after the games
 }

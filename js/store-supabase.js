@@ -6,13 +6,14 @@
 import { mergeFlags } from './flags.js';
 import { merge3 } from './merge.js';
 import { SUPABASE_SDK } from './config.js';
+import { sharedLogin } from './shared-login.js';
 import { fixtureList } from './rounds.js';
 import { LOGO_BUCKET } from './org-logo.js';
 import {
   orgToRow, rowToOrg, personRow, membershipRow, rowToUmpire, roundToRow, rowToRound,
-  gameToItem, itemToGame, withdrawalToRow, rowToWithdrawal, rowToMembershipLine, rowToStanding,
+  gameToItem, itemToGame, withdrawalToRow, rowToWithdrawal, rowToMembershipLine, rowToStanding, rowToYear,
 } from './supabase-map.js';
-import { newPid } from './logic.js';
+import { newPid, hasLapsed } from './logic.js';
 
 const PAGE = 1000;
 // A match report row (migration 0011) as the app reads it.
@@ -42,7 +43,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
   let chain = Promise.resolve();
   const tabLock = (_name, _timeout, fn) => { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; };
   const disk = makeDiskFetch({ net: makeSharedFetch(makeTimedFetch()) });
-  const sb = createClient(cfg.url, cfg.anonKey, { auth: { flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock },
+  const login = typeof location === 'undefined' ? null : sharedLogin();          // one sign-in for the main address and the associations' own
+  const sb = createClient(cfg.url, cfg.anonKey, { auth: { ...(login ? { storage: login } : {}), flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock },
     global: { fetch: disk.fetch } });
   let org = null;                                               // the association in use
   let me = '';
@@ -250,6 +252,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r({ error: new Error('timed out') }), ms))]);
       let r; try { r = await within(sb.auth.signOut(), 5000); } catch (e) { r = { error: e }; }
       if (r && r.error) { try { await within(sb.auth.signOut({ scope: 'local' }), 1500); } catch { /* removed below */ } }
+      if (login) login.removeItem(`sb-${new URL(cfg.url).hostname.split('.')[0]}-auth-token`);
       try { Object.keys(localStorage).filter(k => /^sb-.+-auth-token(-code-verifier)?$/.test(k)).forEach(k => localStorage.removeItem(k)); } catch { /* no storage */ }
       me = '';
     },
@@ -284,6 +287,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       if (org) org.flags = flags || await flagsOf(id);
       return org;
     },
+    // The association whose own address this is, as its public page shows it (null when there is none). Anyone may ask.
+    async getSite(site) { return ok(sb.rpc('association_site', { p_site: site })); },
     async getOrg(id) { return rowToOrg(await one(sb.from('associations').select('*').eq('id', id))); },
     async listMyOrgs(email) {
       const d = live(email);
@@ -308,15 +313,16 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     // A person's own details (name, mobile, date of birth, address, accreditation), kept whether or not they are in an association.
     async saveProfile(details) { await ok(sb.from('people').upsert(personRow({ ...details, email: (details.email || me).toLowerCase() }))); },
-    // Where this person stands in every association they have asked to join or officiate for.
+    // Where this person stands in every association they have asked to join or officiate for (not one whose list they have
+    // dropped off: they can join it again).
     async listStandings(email) {
       const d = live(email);
       const [m, o] = d ? [d.memberships, d.officers] : await Promise.all([
-        ok(sb.from('memberships').select('association_id, pid, email, active, approved, rejected, suspended, deactivated, non_member, membership, created_at').eq('email', email)),
+        ok(sb.from('memberships').select('association_id, pid, email, active, approved, rejected, suspended, deactivated, non_member, membership, renewed_year, created_at').eq('email', email)),
         ok(sb.from('officers').select('association_id').eq('email', email)),
       ]);
       const officer = new Set(o.map(r => r.association_id));
-      const out = m.map(r => ({ ...rowToStanding(r), officer: officer.has(r.association_id) }));
+      const out = m.map(r => ({ ...rowToStanding(r), officer: officer.has(r.association_id) })).filter(x => !hasLapsed(x.u));
       for (const id of officer) if (!out.some(x => x.orgId === id)) out.push({ orgId: id, u: null, officer: true });
       return out;
     },
@@ -324,12 +330,14 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     // Not tied to the association in use: a person can join one they have not opened. Safe to repeat.
     async joinOrg(orgId, details) {
       const email = (details.email || me).toLowerCase();
-      const had = await one(sb.from('memberships').select('pid').eq('association_id', orgId).eq('email', email));
+      const had = await one(sb.from('memberships').select('*').eq('association_id', orgId).eq('email', email));
       await ok(sb.from('people').upsert(personRow({ ...details, email })));
       // The association's own questions are answered on the membership (needs the answers column, migration 0008).
       const answers = details.answers && Object.keys(details.answers).length ? { answers: details.answers } : {};
       if (had) {
-        if (answers.answers) await ok(sb.from('memberships').update(answers).eq('association_id', orgId).eq('email', email));
+        // Back after dropping off the list: a new request on the same record, so their games stay theirs.
+        const again = hasLapsed(rowToUmpire(had)) ? { non_member: false, created_at: new Date().toISOString() } : {};
+        if (answers.answers || again.created_at) await ok(sb.from('memberships').update({ ...answers, ...again }).eq('association_id', orgId).eq('email', email));
         return had.pid;
       }
       const pid = newPid();
@@ -338,7 +346,12 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       return pid;
     },
     // Take back a request that is still waiting (the database refuses once an officer has decided).
-    async cancelJoin(orgId, email) { await ok(sb.from('memberships').delete().eq('association_id', orgId).eq('email', email)); },
+    // Someone who was a member before goes back to how they were instead.
+    async cancelJoin(orgId, email) {
+      const back = await ok(sb.from('memberships').update({ non_member: true }).eq('association_id', orgId).eq('email', email).not('renewed_year', 'is', null).select('pid'));
+      if (back && back.length) return;
+      await ok(sb.from('memberships').delete().eq('association_id', orgId).eq('email', email));
+    },
     // The people in this association who might be waiting for approval (not active); the app picks out who is.
     async listJoinRequests() { return (await all(() => sb.from('memberships').select('*, people(*)').eq('association_id', A()).eq('active', false).order('created_at'))).map(rowToUmpire); },
     async rememberOrg() {},                                    // membership and officer rows are the list; nothing to remember
@@ -351,7 +364,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     async saveOrg(patch) {
       const next = { ...org, ...patch };
-      const { id, createdBy, plan, flags, playhqOrgId, playhqLinked, ...rest } = next;   // the plan, flags and PlayHQ link are not the admins' to write here
+      const { id, site, createdBy, plan, flags, playhqOrgId, playhqLinked, ...rest } = next;   // the address, plan, flags and PlayHQ link are not the admins' to write here
       const row = orgToRow(rest); delete row.created_by;
       await ok(sb.from('associations').update(row).eq('id', org.id));
       org = next;
@@ -397,6 +410,10 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async saveUmpire(u) { return saveUmpire(A(), u); },
     async deleteUmpire(email) { await ok(sb.from('memberships').delete().eq('association_id', A()).eq('email', email)); },
     async getUmpireByPid(pid) { return rowToUmpire(await one(sb.from('memberships').select('*, people(*)').eq('association_id', A()).eq('pid', pid))); },
+    // Past years' members lists (written by the database only): how many each year has, one year's list, one person's years.
+    async membershipYearCounts() { return await ok(sb.rpc('membership_year_counts', { aid: A() })); },
+    async listMembershipYear(year) { return (await all(() => sb.from('membership_years').select('*').eq('association_id', A()).eq('year', year).order('pid'))).map(rowToYear); },
+    async listYearsOf(email) { return (await ok(sb.from('membership_years').select('*').eq('association_id', A()).eq('email', String(email).toLowerCase()).order('year', { ascending: false }))).map(rowToYear); },
     async listUmpires() { return (await all(() => sb.from('memberships').select('*, people(*)').eq('association_id', A()).order('pid'))).map(rowToUmpire); },
 
     // ----- rounds & games -----
@@ -459,6 +476,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async listReopens() { return (await all(() => sb.from('report_reopens').select('*').eq('association_id', A()))).map(rowToReopen); },
     listMyReopens: () => view(A()).listMyReopens(),
     async reopenReport(gameId, pid, until, by) { await ok(sb.from('report_reopens').upsert({ association_id: A(), game_id: gameId, pid: String(pid), until, by_email: by || null })); },
+    // Past allocations opened again for 24 hours (migration 0030): one round's, or every round's for the list of past rounds.
+    async getRoundReopen(rid) { const r = await ok(sb.from('round_reopens').select('until').eq('association_id', A()).eq('round_id', rid).maybeSingle()); return r ? r.until : null; },
+    async listRoundReopens() { return (await ok(sb.from('round_reopens').select('round_id, until').eq('association_id', A()).gt('until', new Date().toISOString()))).map(r => ({ roundId: r.round_id, until: r.until })); },
+    async reopenRound(rid, until, by) { await ok(sb.from('round_reopens').upsert({ association_id: A(), round_id: rid, until, by_email: by || null })); },
+    async closeRound(rid) { await ok(sb.from('round_reopens').delete().eq('association_id', A()).eq('round_id', rid)); },
     async closeReport(gameId, pid) { await ok(sb.from('report_reopens').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
     async deleteReport(gameId, pid) { await ok(sb.from('match_reports').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
     // ----- meetings (migration 0018) -----
@@ -501,7 +523,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 
     // ----- memberships across associations: membership only (association, active) -----
     async listMemberships(email) {
-      const rows = await ok(sb.from('memberships').select('association_id, active, associations(name)').eq('email', email));
+      const rows = await ok(sb.from('memberships').select('association_id, active, approved, deactivated, non_member, rejected, suspended, membership, renewed_year, associations(name, membership:config->membership, timezone:config->>timezone)').eq('email', email));
       return rows.map(rowToMembershipLine);
     },
   };
@@ -517,7 +539,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 // Each caller gets its own copy of every row, so a page that edits what it was given cannot change what is kept.
 const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'listAdmins', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
   'listGames', 'gamesByRound', 'gamesOfPerson', 'gamesAppointed', 'gamesWithIds', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists', 'listReports', 'listMyReports', 'listReopens', 'listMyReopens',
-  'listOfficers', 'listMeetings'];      // who came to a meeting is not kept: people check in while the page is open
+  'listOfficers', 'listMeetings', 'membershipYearCounts', 'listMembershipYear', 'listYearsOf'];      // who came to a meeting is not kept: people check in while the page is open
 // A read answered from a list already in memory (one member, or one umpire's availability, from the whole list).
 const FROM_LIST = {
   getUmpireByPid: { list: 'listUmpires', args: () => [], pick: (all, [pid]) => all.find(u => String(u.pid) === String(pid)) || null },
@@ -805,7 +827,7 @@ export function makeTimedFetch(base = (...a) => fetch(...a), { firstMs = 10000, 
 
 // One line for each thing both changed, in words.
 function describe(kind, c, nameOfPid, ctx = {}) {
-  const v = x => x === 'yes' ? 'Available' : x === 'no' ? 'Not Available' : x == null || x === '' ? 'blank' : String(x);
+  const v = x => x === 'yes' ? 'Available' : x === 'no' ? 'Not available' : x == null || x === '' ? 'blank' : String(x);
   const day = d => { try { return new Date(d + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }); } catch { return d; } };
   const parts = c.path.split('/').slice(1);
   if (kind === 'availability' && parts[0] === 'days') {

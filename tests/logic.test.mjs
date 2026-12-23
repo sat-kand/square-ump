@@ -168,10 +168,10 @@ test('autoAllocate leaves a slot empty when nobody is free', () => {
 });
 
 test('report text: one day, two slots, and a different umpire each day', () => {
-  const one = mk('1', 'Senior A Grade', 'A', 'B', [D1], 2, { [D1]: [{ p: 'a', n: 'K Bakon' }, { p: 'b', n: 'B Chellapa' }] });
-  assert.equal(umpireText(one), 'K BAKON & B CHELLAPA');
-  const two = mk('2', 'Senior A Grade', 'A', 'B', [D1, D2], 1, { [D1]: [{ p: 'a', n: 'G Serrao' }], [D2]: [{ p: 'b', n: 'D Everton' }] });
-  assert.equal(umpireText(two), 'G SERRAO (DAY 1) / D EVERTON (DAY 2)');
+  const one = mk('1', 'Senior A Grade', 'A', 'B', [D1], 2, { [D1]: [{ p: 'a', n: 'K Tindall' }, { p: 'b', n: 'B Ferris' }] });
+  assert.equal(umpireText(one), 'K TINDALL & B FERRIS');
+  const two = mk('2', 'Senior A Grade', 'A', 'B', [D1, D2], 1, { [D1]: [{ p: 'a', n: 'G Hollins' }], [D2]: [{ p: 'b', n: 'D Marlow' }] });
+  assert.equal(umpireText(two), 'G HOLLINS (DAY 1) / D MARLOW (DAY 2)');
   const same = mk('3', 'Senior A Grade', 'A', 'B', [D1, D2], 1, { [D1]: [{ p: 'a', n: 'M Verma' }], [D2]: [{ p: 'a', n: 'M Verma' }] });
   assert.equal(umpireText(same), 'M VERMA');
   assert.equal(umpireText(mk('4', 'Senior B02', 'A', 'B', [D1], 1)), '—');

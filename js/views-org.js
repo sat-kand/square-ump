@@ -16,6 +16,7 @@ import { viewReportForm } from './views-reports.js';
 import { memberTypesCard } from './views-member-types.js';
 import { viewJoinForm } from './views-join-form.js';
 import { reportForm, TIME_ZONES, orgZone } from './reports.js';
+import { joinLink, siteOrigin } from './sites.js';
 import { PERMS, PERM_KEYS, permLabels, isFullAdmin, can } from './perms.js';
 
 // A PlayHQ page link or the bare id -> the organisation id.
@@ -30,9 +31,6 @@ export function orgIdFrom(name, rand = Math.random) {
   const slug = (name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'association';
   return `${slug}-${Math.floor(rand() * 36 ** 4).toString(36).padStart(4, '0')}`;
 }
-
-export const joinLink = id => `${location.origin}/join/${id}`;
-
 
 // Officers only: name, PlayHQ organisation, who the officers are, and the link umpires join with.
 let tabsScroll = 0;                                             // how far the Settings tabs were scrolled, kept across sections
@@ -50,7 +48,7 @@ export async function viewOrgSettings(ctx, section) {
     const changed = () => { btn.disabled = false; btn.textContent = label; };
     form.addEventListener('input', changed);
     form.addEventListener('change', changed);
-    form.addEventListener('click', e => { if (e.target.closest('button[type=button]')) changed(); });   // Add / Remove
+    form.addEventListener('click', e => { if (e.target.closest('button[type=button]:not([data-copy])')) changed(); });   // Add / Remove
     return form;
   };
 
@@ -65,7 +63,7 @@ export async function viewOrgSettings(ctx, section) {
     const text = h('textarea', { rows: 2 }, now.description || '');
     const chosen = Array.isArray(now.groups) ? now.groups : [];             // none until the officer ticks some
     const groupBoxes = COMPS.map(c => [c.key, h('input', { type: 'checkbox', checked: chosen.includes(c.key) })]);
-    const title = h('input', { value: now.title || '', 'aria-label': 'Name for Player Umpiring' });
+    const title = h('input', { value: now.title || '', 'aria-label': 'Name for player umpiring' });
     const groupErr = h('p', { class: 'notice warn', hidden: true, role: 'alert' }, 'Choose at least one group, or switch player umpires off.');
     groupBoxes.forEach(([, bx]) => bx.addEventListener('change', () => { if (groupBoxes.some(([, x]) => x.checked)) groupErr.hidden = true; }));
     // Off clears and locks the groups; on lets them be ticked (at least one is needed to save).
@@ -91,7 +89,7 @@ export async function viewOrgSettings(ctx, section) {
       toast('Saved', 'ok');
       card.replaceWith(playerUmpireCard());
     }) },
-    h('h2', {}, 'Player Umpires'),
+    h('h2', {}, 'Player umpires'),
     h('label', { class: 'inline' }, on, ' Let members choose their own games to umpire'),
     h('p', { class: 'muted small' }, 'In these groups:'),
     h('div', { class: 'row-gap' }, groupBoxes.map(([k, b]) => h('label', { class: 'inline' }, b, ' ', COMPS.find(c => c.key === k).label))),
@@ -226,7 +224,7 @@ export async function viewOrgSettings(ctx, section) {
       if (!ui.groups.length) {
         // No season (or it is over): the season comes first, through the Add dates steps.
         const over = seasonIsOver(season, today);
-        return setChildren(box, emptyState('No Groups Yet', over
+        return setChildren(box, emptyState('No groups yet', over
           ? 'Add a group to get availability from umpires. You choose the season and its dates as you go.'
           : `${(season && season.name) || 'This season'} is on, but umpires have nothing to fill in. Add a group to put its dates on an availability sheet.`,
         h('button', { type: 'button', class: 'su-btn su-btn-primary', onclick: over
@@ -308,7 +306,7 @@ export async function viewOrgSettings(ctx, section) {
       }
       await draw();
     }) },
-    h('h2', {}, 'Availability Sheet'),
+    h('h2', {}, 'Availability sheet'),
     h('p', { class: 'muted' }, 'Group the grades. Umpires fill a separate availability sheet per group.'),
     liveLine,
     box,
@@ -359,9 +357,9 @@ export async function viewOrgSettings(ctx, section) {
   const SECTIONS = [
     { key: 'association', title: 'Association', icon: '🏏', app: 'association', tint: 'green' },
     { key: 'fixtures', title: 'Fixtures', icon: '📅', app: 'allocate', tint: 'blue' },
-    { key: 'groups', title: 'Availability Sheet', icon: '🗂', app: 'sheet', tint: 'blue' },
-    { key: 'membership-form', title: 'Membership Form', icon: '✉️', app: 'mail', tint: 'amber' },
-    { key: 'match-reports', title: 'Match Reports', icon: '📝', app: 'sheet', tint: 'green' },
+    { key: 'groups', title: 'Availability sheet', icon: '🗂', app: 'sheet', tint: 'blue' },
+    { key: 'membership-form', title: 'Membership form', icon: '✉️', app: 'mail', tint: 'amber' },
+    { key: 'match-reports', title: 'Match reports', icon: '📝', app: 'sheet', tint: 'green' },
   ];
 
   let officers = [];                                            // the admins, as last read (build)
@@ -384,10 +382,10 @@ export async function viewOrgSettings(ctx, section) {
     const tick = (box, label, hint, cls = '') => h('label', { class: 'perm-tick ' + cls }, box, h('span', {}, h('strong', {}, label), hint ? h('small', { class: 'muted' }, hint) : null));
     const save = h('button', { class: 'btn primary', type: 'button' }, isNew ? 'Add admin' : 'Save');
     const remove = !isNew && h('button', { class: 'btn danger', type: 'button' }, 'Remove admin');
-    const permList = h('div', { onchange: () => permList.classList.remove('missing') }, tick(fullBox, 'Full Admin', 'Everything, including settings and admins', 'perm-full'),
+    const permList = h('div', { onchange: () => permList.classList.remove('missing') }, tick(fullBox, 'Full admin', 'Everything, including settings and admins', 'perm-full'),
       PERMS.map(x => tick(boxes[x.key], x.label, x.hint)));
     const p = popup('admin-pop', isNew ? 'Add admin' : 'Change admin',
-      isNew ? h('label', {}, 'Email Address', email) : h('p', { class: 'muted' }, o.email),
+      isNew ? h('label', {}, 'Email address', email) : h('p', { class: 'muted' }, o.email),
       permList,
       h('p', { class: 'admin-pop-btns' }, save, remove));
     save.onclick = busy(save, async () => {
@@ -402,7 +400,7 @@ export async function viewOrgSettings(ctx, section) {
           const e = emailKey(email.value);
           if (officers.some(x => x.email === e)) { toast(`${e} is already an admin`, 'err'); return; }
           await store.addAdmin(e, perms);
-          toast(`${e} is now an admin. They sign in at ${location.host} with that email.`, 'ok');
+          toast(`${e} is now an admin. They sign in at ${new URL(siteOrigin(store.org.site) || location.origin).host} with that email.`, 'ok');
         } else {
           await store.setAdminPerms(o.email, perms);
           toast('Saved', 'ok');
@@ -425,7 +423,6 @@ export async function viewOrgSettings(ctx, section) {
     officers = admins0
       .sort((a, b) => (b.email === S.user.email) - (a.email === S.user.email) || a.email.localeCompare(b.email));
     const admins = officers.map(o => o.email);
-    const link = joinLink(org.id);
     const full = isFullAdmin(S);
     const list = SECTIONS.filter(x => (x.key !== 'fixtures' || playhqOn(org)) && (full || (x.key === 'match-reports' && can(S, 'reports'))));
     const cur = list.find(x => x.key === section) || list[0];
@@ -440,7 +437,7 @@ export async function viewOrgSettings(ctx, section) {
     };
 
     const body = {
-      association: () => [body._assoc(), body._admins()],                // the admins sit under the association
+      association: () => [body._assoc(), body._public(), body._admins()],                // the admins sit under the association
       groups: async () => [await groupsCard(), playerUmpireCard()],         // player umpires choose from the same groups
       fixtures: () => fixturesSection(ctx, { redraw: () => { const el = document.querySelector('.settings-link.active .settings-text .muted, .su-tab.on'); if (el && el.matches('.muted')) el.textContent = fixturesSummary(store.org); } }),
       _assoc: () => {
@@ -476,9 +473,44 @@ export async function viewOrgSettings(ctx, section) {
         }) },
         h('h2', {}, 'Association'),
         h('label', {}, 'Name', name),
-        h('label', {}, 'Time Zone', tz),
+        h('label', {}, 'Time zone', tz),
         logoRow,
         save), save, 'assoc');
+      },
+      // The association's own address: its public page and who to contact there. Without an address, only the link to join with.
+      _public: () => {
+        const home = siteOrigin(org.site), contact = org.contact || {};
+        const people = (org.bearers || []).map(b => ({ ...b }));
+        const row = (label, url) => h('div', { class: 'link-row' }, h('span', { class: 'link-label' }, label), h('strong', {}, url.replace(/^https?:\/\//, '')),
+          h('button', { class: 'btn small', type: 'button', 'data-copy': '', 'aria-label': `Copy ${label.toLowerCase()}`, onclick: async () => { const ok = await copyText(url); toast(ok ? 'Link copied' : 'Could not copy', ok ? 'ok' : 'err'); } }, 'Copy'));
+        const invite = row('Invitation link', joinLink(org));
+        if (!home) return h('section', { class: 'card' }, h('h2', {}, 'Invitation link'), invite);
+        const who = h('input', { value: contact.name || '', maxlength: 80, autocomplete: 'off' });
+        const mail = h('input', { type: 'email', value: contact.email || '', maxlength: 120, autocomplete: 'off' });
+        // Office bearers: a role and a name for each. A row with one filled in needs the other; an empty row is left out.
+        const list = h('ul', { class: 'plain bearer-list' });
+        const drawPeople = () => setChildren(list, people.map((b, i) => {
+          const both = () => { const need = !!(b.role.trim() || b.name.trim()); role.required = need; who2.required = need; };
+          const role = h('input', { value: b.role, maxlength: 40, placeholder: 'President', 'aria-label': `Office bearer ${i + 1} role`, autocomplete: 'off', oninput: e => { b.role = e.target.value; both(); } });
+          const who2 = h('input', { value: b.name, maxlength: 80, placeholder: 'Name', 'aria-label': `Office bearer ${i + 1} name`, autocomplete: 'off', oninput: e => { b.name = e.target.value; both(); } });
+          both();
+          return h('li', { class: 'bearer-row' }, role, who2, h('button', { class: 'link', type: 'button', onclick: () => { people.splice(i, 1); drawPeople(); } }, 'Remove'));
+        }));
+        drawPeople();
+        const addPerson = h('button', { class: 'btn small', type: 'button', onclick: () => { people.push({ role: '', name: '' }); drawPeople(); list.lastChild.querySelector('input').focus(); } }, 'Add office bearer');
+        const save = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
+        return saveButton(h('form', { class: 'card public-card', onsubmit: busy(save, async e => {
+          e.preventDefault();
+          await store.saveOrg({ contact: { name: who.value.trim(), email: mail.value.trim().toLowerCase() },
+            bearers: people.map(b => ({ role: b.role.trim(), name: b.name.trim() })).filter(b => b.role && b.name), updatedAt: new Date().toISOString() });
+          saved.add('public');
+          toast('Saved', 'ok');
+          await draw();
+        }) },
+        h('h2', {}, 'Public page'), row('Your page', home), invite,
+        h('div', { class: 'two-up' }, h('label', {}, 'Contact name', who), h('label', {}, 'Contact email', mail)),
+        h('h3', {}, 'Office bearers'), list, h('p', {}, addPerson),
+        save), save, 'public');
       },
       _admins: () => {
         const tags = perms => h('span', { class: 'perm-tags' }, permLabels(perms).map(l => h('span', { class: 'chip ' + (perms ? 'ok' : 'new') }, l)));
@@ -496,9 +528,6 @@ export async function viewOrgSettings(ctx, section) {
       },
       'membership-form': () => [
         memberTypesCard(ctx),
-        h('div', { class: 'card' }, h('h2', {}, 'Invitation Link'),
-          h('p', {}, h('code', { class: 'join-link' }, link)),
-          h('button', { class: 'btn', type: 'button', onclick: async () => { const ok = await copyText(link); toast(ok ? 'Link copied' : 'Could not copy', ok ? 'ok' : 'err'); } }, 'Copy link')),
         viewJoinForm(ctx)],
       'match-reports': () => viewReportForm(ctx, { embedded: true }),
     };

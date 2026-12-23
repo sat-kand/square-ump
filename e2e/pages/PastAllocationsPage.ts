@@ -1,6 +1,6 @@
 import { AppShell } from './AppShell';
 
-/** Past Allocations: the rounds already played. */
+/** Past allocations: the rounds already played. */
 export class PastAllocationsPage extends AppShell {
   readonly rows = this.page.locator('.past-row');
 

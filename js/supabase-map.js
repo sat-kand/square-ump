@@ -2,14 +2,14 @@
 // No network, no DOM: unit-tested in tests/supabase-map.test.mjs.
 
 const PERSON_F = ['firstName', 'lastName', 'name', 'dob', 'address', 'phone', 'accreditation', 'accreditationProvider'];
-const MEMBER_F = ['answers', 'membership', 'memberSince', 'wantsToUmpire', 'approved', 'deactivated', 'nonMember', 'rejected', 'suspended', 'active'];
+const MEMBER_F = ['answers', 'membership', 'renewedYear', 'joinedYear', 'memberSince', 'wantsToUmpire', 'approved', 'deactivated', 'nonMember', 'rejected', 'suspended', 'active'];
 const snake = k => k.replace(/[A-Z]/g, c => '_' + c.toLowerCase());
 const camel = k => k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 const blank = v => (v === '' ? null : v);
 const defined = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
 // ----- association -----
-const ORG_COLS = ['id', 'name', 'playhqOrgId', 'notifyEmail', 'plan', 'weekStart', 'createdBy'];
+const ORG_COLS = ['id', 'site', 'name', 'playhqOrgId', 'notifyEmail', 'plan', 'weekStart', 'createdBy'];
 export function orgToRow(o) {
   const row = { config: {} };
   for (const [k, v] of Object.entries(o)) {
@@ -22,7 +22,7 @@ export function orgToRow(o) {
 export function rowToOrg(r) {
   if (!r) return null;
   return defined({
-    ...(r.config || {}), id: r.id, name: r.name, playhqOrgId: r.playhq_org_id || '', playhqLinked: !!r.playhq_linked, notifyEmail: r.notify_email || '',
+    ...(r.config || {}), id: r.id, site: r.site || undefined, name: r.name, playhqOrgId: r.playhq_org_id || '', playhqLinked: !!r.playhq_linked, notifyEmail: r.notify_email || '',
     plan: r.plan, weekStart: r.week_start, createdBy: r.created_by || undefined,
   });
 }
@@ -106,7 +106,16 @@ export const withdrawalToRow = (aid, w) => { const { id, email, pid, handled, ..
 export const rowToWithdrawal = r => ({ ...(r.data || {}), id: r.id, email: r.email, pid: r.pid, handled: !!r.handled });
 
 // ----- membership across associations -----
-export const rowToMembershipLine = m => ({ orgId: m.association_id, orgName: (m.associations && m.associations.name) || m.association_id, active: !!m.active });
+// One line per association: the membership and what is needed to tell whether it is current there (its membership types and year).
+export const rowToMembershipLine = m => {
+  const a = m.associations || {}, u = { orgId: m.association_id, orgName: a.name || m.association_id, active: !!m.active,
+    org: { membership: a.membership || {}, ...(a.timezone ? { timezone: a.timezone } : {}) } };
+  for (const k of ['approved', 'deactivated', 'nonMember', 'rejected', 'suspended', 'membership', 'renewedYear']) if (m[snake(k)] != null) u[k] = m[snake(k)];
+  return u;
+};
+
+// ----- one member in one year's list -----
+export const rowToYear = r => ({ year: r.year, email: r.email, pid: r.pid, firstName: r.first_name || '', lastName: r.last_name || '', membership: r.membership || '', typeName: r.type_name });
 
 export { camel, snake };
 

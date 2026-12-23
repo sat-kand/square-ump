@@ -217,10 +217,10 @@ export function viewMore({ S, org, report, others, switchTo, signOut, install, a
     h('div', { class: 'more-who' }, orgTile(org, 48),
       h('div', {}, h('strong', {}, (org && org.name) || ''), h('span', { class: 'list-sub' }, `${name} · Officer`))),
     group('Association', [allowed('/meetings') && row(ICONS.meetings, 'Meetings', { href: '/meetings' }), allowed('/settings') && row(ICONS.settings, 'Settings', { href: '/settings', tint: 'grey' })]),
-    group('You', [row(ICONS.allocate, 'My Appointments', { href: '/appointments', tint: 'blue' }), row(ICONS.availability, 'My Availability', { href: '/my', tint: 'blue' }), row(ICONS.stats, 'My Statistics', { href: '/stats', tint: 'blue' }), row(ICONS.profile, 'My Profile', { href: '/profile', tint: 'blue', sub: S.user.email })]),
-    others.length > 0 && group('Switch Association', others.map(o => row(null, o.name, { org: o, onclick: () => switchTo(o.id) }))),
-    group('Help', [row(ICONS.feedback, 'Report a Bug or Suggestion', { onclick: report }), S.owner && row(ICONS.sheet, 'Feedback', { href: '/feedback', tint: 'blue', badge: S.owner.waiting })]),
-    group('', [install && row(ICONS.allocate, 'Install App', { onclick: install }), row(ICONS.signout, 'Sign Out', { tint: 'red', danger: true, onclick: signOut })]),
+    group('You', [row(ICONS.allocate, 'My appointments', { href: '/appointments', tint: 'blue' }), row(ICONS.availability, 'My availability', { href: '/my', tint: 'blue' }), row(ICONS.stats, 'My statistics', { href: '/stats', tint: 'blue' }), row(ICONS.profile, 'My profile', { href: '/profile', tint: 'blue', sub: S.user.email })]),
+    others.length > 0 && group('Switch association', others.map(o => row(null, o.name, { org: o, onclick: () => switchTo(o.id) }))),
+    group('Help', [row(ICONS.feedback, 'Report a bug or suggestion', { onclick: report }), S.owner && row(ICONS.sheet, 'Feedback', { href: '/feedback', tint: 'blue', badge: S.owner.waiting })]),
+    group('', [install && row(ICONS.allocate, 'Install App', { onclick: install }), row(ICONS.signout, 'Sign out', { tint: 'red', danger: true, onclick: signOut })]),
     group('About', [row(ICONS.history, 'Terms of Use', { href: '/terms', tint: 'grey' }), row(ICONS.profile, 'Privacy Policy', { href: '/privacy', tint: 'grey' })]));
 }
 
@@ -231,15 +231,15 @@ export function accountList({ email, report, owner, signOut, switchTo = [] }) {
     h('ul', { class: 'list' },
       h('li', {}, h('div', { class: 'list-row static' }, h('span', { class: 'list-icon blue' }, ICONS.profile()), h('span', { class: 'list-label' }, 'Signed in as', h('span', { class: 'list-sub' }, email)))),
       ...switchTo.map(o => h('li', {}, h('button', { type: 'button', class: 'list-row', onclick: o.onclick }, orgTile(o.org, 32), h('span', { class: 'list-label' }, 'Switch to ' + o.org.name)))),
-      h('li', {}, h('button', { type: 'button', class: 'list-row', onclick: report }, h('span', { class: 'list-icon green' }, ICONS.feedback()), h('span', { class: 'list-label' }, 'Report a Bug or Suggestion'))),
+      h('li', {}, h('button', { type: 'button', class: 'list-row', onclick: report }, h('span', { class: 'list-icon green' }, ICONS.feedback()), h('span', { class: 'list-label' }, 'Report a bug or suggestion'))),
       owner && h('li', {}, h('a', { class: 'list-row', href: '/feedback' }, h('span', { class: 'list-icon blue' }, ICONS.sheet()), h('span', { class: 'list-label' }, 'Feedback'), owner.waiting > 0 && h('span', { class: 'list-badge' }, String(owner.waiting)))),
-      h('li', {}, h('button', { type: 'button', class: 'list-row danger', onclick: signOut }, h('span', { class: 'list-icon red' }, ICONS.signout()), h('span', { class: 'list-label' }, 'Sign Out')))),
+      h('li', {}, h('button', { type: 'button', class: 'list-row danger', onclick: signOut }, h('span', { class: 'list-icon red' }, ICONS.signout()), h('span', { class: 'list-label' }, 'Sign out')))),
     h('p', { class: 'app-legal' }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy')));
 }
 
 // In a browser (not the installed app), the page links live in a drawer that slides in from the left, opened by the
 // hamburger at the top left. groups: [{ head?, org?, items: [{ href?, label, icon, badge?, onclick? }] }]. The current page is tinted.
-export function navDrawer({ path, groups, go }) {
+export function navDrawer({ path, groups, go, foot }) {
   const isOn = href => href && (href === '/allocate' ? /^\/allocate$|^\/round\//.test(path) : path === href || path.startsWith(href + '/'));
   const waiting = groups.filter(Boolean).flatMap(g => g.items).reduce((n, it) => n + (it.badge || 0), 0);   // e.g. join requests, shown on the button too
   const close = () => { dlg.classList.remove('shown'); setTimeout(() => { if (dlg.open) dlg.close(); dlg.remove(); }, 180); };
@@ -256,6 +256,7 @@ export function navDrawer({ path, groups, go }) {
     h('div', { class: 'drawer-top' }, h('button', { type: 'button', class: 'drawer-close', 'aria-label': 'Close menu', onclick: close }, ICONS.close())),
     h('nav', { class: 'drawer-body', 'aria-label': 'Main' }, groups.filter(g => g && g.items.length).map((g, i) => h('div', { class: 'drawer-group' },
       i > 0 && h('hr', { class: 'drawer-rule' }), g.head && h('div', { class: 'drawer-head' + (g.top ? ' drawer-org' : '') }, g.org ? orgLabel(g.org, 36) : g.head), g.items.map(row)))),
+    foot && foot(close),
     h('p', { class: 'drawer-legal', onclick: e => { if (e.target.closest('a')) close(); } }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy')));
   dlg.addEventListener('click', e => { if (e.target === dlg) close(); });            // a tap on the dimmed page closes it
   dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });              // Escape

@@ -38,7 +38,7 @@ test('Scenario: a new person asks to join, the officer approves them, and they b
       const profile = new ProfilePage(page);
       await profile.open();
       const text = await profile.details.innerText();
-      for (const label of ['Mobile', 'Date of Birth', 'Accreditation No.', 'Accreditation Provider', email]) expect(text).toContain(label);
+      for (const label of ['Mobile', 'Date of birth', 'Accreditation no.', 'Accreditation provider', email]) expect(text).toContain(label);
     });
 
     let waiting = false;
@@ -69,7 +69,7 @@ test('Scenario: a new person asks to join, the officer approves them, and they b
       await members.search(email);
       await expect(members.rows).toHaveCount(1);
       await expect(members.rows.first()).toContainText('Member');
-      await expect(members.rows.first()).not.toContainText('Waiting for Approval');
+      await expect(members.rows.first()).not.toContainText('Waiting for approval');
     });
 
     await Then('the new member sees their membership and the availability form', async () => {

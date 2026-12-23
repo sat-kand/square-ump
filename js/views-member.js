@@ -4,8 +4,9 @@
 // except one card: memberships with other associations. That card shows only the membership itself
 // (association, active or not), never another association's availability or games.
 
-import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask, titleBar, sectionHead } from './ui.js';
-import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask, popup, titleBar, sectionHead } from './ui.js';
+import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, renewalPending, suspendedBefore, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
+import { membershipYear, yearName, yearRange } from './membership-year.js';
 import { myAssociationsList } from './views-join.js';
 import { phoneFrom } from './import-members.js';
 import { can } from './perms.js';
@@ -26,15 +27,16 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   const manage = self || can(ctx.S, 'members');
   const editAvail = !self && (manage || can(ctx.S, 'availability'));
   const [u, season] = await Promise.all([self ? ctx.S.umpire : store.getUmpireByPid(pid), store.getSeason()]);
-  if (!u) return h('p', { class: 'notice warn' }, 'Member not found. ', h('a', { href: '/members' }, 'Back to Members'));
+  if (!u) return h('p', { class: 'notice warn' }, 'Member not found. ', h('a', { href: '/members' }, 'Back to members'));
 
   // Everything at once: one round trip's wait, not one after another.
-  const [avail, rounds, withdrawals, othersRaw, meetingsCard] = await Promise.all([
+  const [avail, rounds, withdrawals, othersRaw, meetingsCard, years] = await Promise.all([
     season ? store.getAvailability(season.id, u.email) : null,
     store.listRounds(),
     !self && store.listWithdrawals ? store.listWithdrawals() : [],
     store.listMemberships ? store.listMemberships(u.email).catch(e => { console.error('memberships', e); return []; }) : [],
     self ? null : memberMeetingsCard(ctx, u),                                    // only for admins with Meetings
+    store.listYearsOf(u.email).catch(e => { console.error('membership years', e); return []; }),
   ]);
 
   // ---- appointments in this association: every round, every game day they are in
@@ -75,7 +77,8 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   const rate = kept + dropped ? kept / (kept + dropped) : null;
 
   // ---- memberships with other associations
-  const others = (othersRaw || []).filter(m => m.orgId !== store.org.id);
+  // Other associations where they are a member now, of any type; asked to join, renewal due, suspended, rejected or past are left out.
+  const others = (othersRaw || []).filter(m => m.orgId !== store.org.id && m.active && !m.deactivated && membershipOf(m) === 'member' && !renewalPending(m.org || {}, m));
 
   // ---- availability this season: every upcoming playing date by competition, from the season calendar
   let rec = avail || (season ? { seasonId: season.id || 'manual', email: u.email, name: u.name, days: {} } : null);
@@ -97,7 +100,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
 
   // Clicking a date steps it on, exactly like the officer's Availability sheet, and is marked as theirs.
   const NEXT = { none: 'yes', yes: 'no', no: 'none' };
-  const LABEL = { yes: 'Available', no: 'Not Available', none: 'No Answer' };
+  const LABEL = { yes: 'Available', no: 'Not available', none: 'No answer' };
   function availLine(c) {
     const dates = byComp.get(c.key);
     const line = h('div', { class: 'avail-line' });
@@ -133,16 +136,43 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   const saveStatus = async (patch, msg) => {
     Object.assign(u, patch);
     await store.saveUmpire({ ...u, updatedAt: new Date().toISOString() });
-    drawStatus();
+    drawStatus(); drawHistory();
     toast(msg, 'ok');
   };
   const chip = () => { const s = standingOf(store.org, u); return h('span', { class: 'chip ' + s.chip }, s.label); };
+  const pending = () => renewalPending(store.org, u);
+  // They have renewed outside Square Ump: this year's renewal, on the type they had or another.
+  function markRenewed() {
+    const set = memberTypes(store.org), year = membershipYear(store.org);
+    const sel = set.types.length ? h('select', {}, h('option', { value: '' }, set.default),
+      set.types.map(t => h('option', { value: t.key, selected: t.key === u.membership }, t.name))) : null;
+    const go = h('button', { class: 'btn primary', type: 'submit' }, 'Mark as renewed');
+    const pop = popup('rep-edit', `Mark ${u.name || u.email} as renewed?`, h('form', { class: 'rep-edit-form', onsubmit: busy(go, async e => {
+      e.preventDefault();
+      const was = { renewedYear: u.renewedYear, membership: u.membership };
+      try { await saveStatus({ renewedYear: year, ...(sel ? { membership: sel.value } : {}) }, `Renewed for ${yearName(year, store.org)}`); pop.close(); }
+      catch (err) { Object.assign(u, was); console.error(err); toast(err.message || String(err), 'err'); }
+    }) },
+      h('p', {}, `For ${yearName(year, store.org)}, ${yearRange(year, store.org)}. Use this when they have renewed outside Square Ump.`),
+      sel && h('label', {}, 'Membership type', sel),
+      h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', onclick: () => pop.close() }, 'Cancel'), go)));
+  }
+  // The type they had each year. This year follows the card above; past years are as the database kept them.
+  const historyBox = h('section', { class: 'card year-history' });
+  function drawHistory() {
+    const now = membershipYear(store.org), set = memberTypes(store.org);
+    const typeOf = y => { const t = set.types.find(x => x.key === y.membership);
+      return y.membership ? h('span', { class: 'chip type' }, t ? t.name : y.typeName) : h('span', { class: 'chip ok' }, set.default); };
+    const row = (year, what) => h('div', { class: 'kv' }, h('strong', {}, yearName(year, store.org)), h('span', {}, what));
+    setChildren(historyBox, h('h2', {}, 'Membership history'),
+      ['member', 'suspended'].includes(membershipOf(u)) && !suspendedBefore(store.org, u) && row(now, chip()), years.filter(y => y.year < now).map(y => row(y.year, typeOf(y))));
+  }
   // A member's type: picked from the association's list (Settings › Membership Form), or just shown when there is nothing to pick.
   const typePicker = () => {
     const set = memberTypes(store.org);
-    if (!manage || !set.types.length) return chip();
+    if (!manage || !set.types.length || pending()) return chip();
     const now = standingOf(store.org, u).key;
-    const sel = h('select', { class: 'in-sm type-pick', 'aria-label': 'Membership Type' }, h('option', { value: '' }, set.default),
+    const sel = h('select', { class: 'in-sm type-pick', 'aria-label': 'Membership type' }, h('option', { value: '' }, set.default),
       set.types.map(t => h('option', { value: t.key, selected: t.key === now }, t.name)));
     sel.onchange = busy(sel, () => saveStatus({ membership: sel.value }, 'Saved'));
     return sel;
@@ -150,25 +180,26 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   function drawStatus() {
     const btn = (label, cls, fn) => { if (!manage) return null; const b = h('button', { type: 'button', class: `btn small ${cls}` }, label); b.onclick = busy(b, fn); return b; };
     const m = membershipOf(u);
-    const set = (kind, msg) => saveStatus(MEMBER_CHANGE[kind](u), msg);
+    const set = (kind, msg) => saveStatus(MEMBER_CHANGE[kind](store.org, u), msg);
     setChildren(statusBox,
-      h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership Type'), h('div', { class: 'status-line' },
+      h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership type'), h('div', { class: 'status-line' },
         m === 'member' ? typePicker() : chip(),
+        m === 'member' && pending() && btn('Mark as renewed', 'primary', markRenewed),
                 m === 'applied' && [btn('Approve', 'primary', () => set('approve', 'Approved as a member')), ' ',
           btn('Reject', 'danger', () => set('reject', 'Application rejected'))],
         m === 'member' && btn('Suspend', 'danger', () => set('suspend', 'Membership suspended')),
         m === 'suspended' && btn('Lift suspension', 'primary', () => set('unsuspend', 'Suspension lifted')),
         (m === 'rejected' || m === 'nonmember') && btn('Approve as member', 'primary', () => set('approve', 'Approved')))));
   }
-  drawStatus();
+  drawStatus(); drawHistory();
 
   // One row per game, with all its days ("Sat, 28 Nov & Sat, 5 Dec").
   const apptRow = a => h('li', { class: 'row-between' },
     h('span', {}, h('strong', {}, (a.dates || [a.d.date]).map(fmtDay).join(' & ')), ' ', h('span', { class: 'chip' }, compLabel(compKeyOf(a.g))), ' ',
       h('span', { class: 'chip grade' }, gradeShort(a.g.grade)), ` ${a.g.home.name} v ${a.g.away.name}`,
       a.g.days.length > 1 && (a.dates || []).length === 1 ? h('span', { class: 'muted' }, ` · Day ${a.d.day}`) : null),
-    h('span', {}, a.pu && h('span', { class: 'chip pu' }, 'Player Umpire'), ' ',
-      a.d.date >= today && !a.published && h('span', { class: 'chip muted-chip' }, 'Not Published Yet'),
+    h('span', {}, a.pu && h('span', { class: 'chip pu' }, 'Player umpire'), ' ',
+      a.d.date >= today && !a.published && h('span', { class: 'chip muted-chip' }, 'Not published yet'),
       !self && h('a', { class: 'muted small', href: `/round/${a.r.id}` }, ' Open')));
 
   const stat = (big, label) => h('div', { class: 'stat' }, h('strong', {}, big), h('span', { class: 'muted' }, label));
@@ -178,21 +209,23 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       : titleBar({ title: u.name || `${n.firstName} ${n.lastName}` }),
 
     h('div', { class: 'stats' },
-      stat(String(gamesUmpired), gamesUmpired === 1 ? 'Game Umpired Here' : 'Games Umpired Here'),
-      stat(String(gameCount(upcoming)), 'Upcoming Appointments'),
-      stat(String(dropped), dropped === 1 ? 'Pull-Out' : 'Pull-Outs'),
+      stat(String(gamesUmpired), gamesUmpired === 1 ? 'Game umpired here' : 'Games umpired here'),
+      stat(String(gameCount(upcoming)), 'Upcoming appointments'),
+      stat(String(dropped), dropped === 1 ? 'Pull-out' : 'Pull-outs'),
       stat(rate === null ? '—' : pct(rate), 'Fulfilment Rate')),
 
     h('section', { class: 'card' }, h('h2', {}, 'Membership'),
-      row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', u.email), row('Mobile', phoneFrom(u.phone)),
-      row('Date of Birth', fmtLong(u.dob)), row('Address', u.address),
-      row('Accreditation No.', u.accreditation), row('Accreditation Provider', u.accreditationProvider),
+      row('First name', n.firstName), row('Last name', n.lastName), row('Email', u.email), row('Mobile', phoneFrom(u.phone)),
+      row('Date of birth', fmtLong(u.dob)), row('Address', u.address),
+      row('Accreditation no.', u.accreditation), row('Accreditation provider', u.accreditationProvider),
       joinSettings(store.org).custom.map(q => row(q.label, (u.answers || {})[q.key])),
       self
-        ? [h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership Type'), h('span', {}, chip())),
+        ? [h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership type'), h('span', {}, chip())),
            h('p', { class: 'muted small' }, 'The association sets your membership type. Your date of birth, address and mobile are only visible to them.')]
         : [statusBox,
            h('p', { class: 'muted small' }, manage ? 'Members keep their own details up to date. You set their membership type.' : 'Members keep their own details up to date.')]),
+
+    (['member', 'suspended'].includes(membershipOf(u)) || years.length > 0) && historyBox,
 
     h('section', { class: 'card' }, h('h2', {}, 'Availability'),
       !season ? h('p', { class: 'muted' }, 'No season set up yet.')
@@ -202,29 +235,29 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
             : editAvail ? h('p', { class: 'muted small' }, 'Click a date to change it: Available → Not available → no answer. Changes you make are marked as set by the officer.') : null,
           ORDER.map(k => COMPS.find(c => c.key === k)).filter(c => c && byComp.has(c.key)).map(c => availLine(c)),
           picks.length > 0 && h('div', { class: 'avail-line' },
-            h('div', {}, h('strong', {}, (store.org.playerUmpire && store.org.playerUmpire.title) || 'Player Umpire'), h('span', { class: 'muted' }, ` · ${picks.length} game${picks.length === 1 ? '' : 's'} chosen`)),
+            h('div', {}, h('strong', {}, (store.org.playerUmpire && store.org.playerUmpire.title) || 'Player umpire'), h('span', { class: 'muted' }, ` · ${picks.length} game${picks.length === 1 ? '' : 's'} chosen`)),
             h('ul', { class: 'plain muted small' }, picks.map(p => h('li', {}, `${p.dates.map(fmtDay).join(' & ')} · ${gradeShort(p.grade)} · ${p.label}`)))))),
 
-    h('section', { class: 'card' }, h('h2', {}, `Upcoming Appointments (${gameCount(upcoming)})`),
+    h('section', { class: 'card' }, h('h2', {}, `Upcoming appointments (${gameCount(upcoming)})`),
       upcoming.length ? h('ul', { class: 'plain appt-list' }, byGame(upcoming).map(apptRow)) : h('p', { class: 'muted' }, 'None.')),
 
-    h('section', { class: 'card' }, h('h2', {}, `Past Appointments (${gamesUmpired})`),
+    h('section', { class: 'card' }, h('h2', {}, `Past appointments (${gamesUmpired})`),
       past.length ? h('ul', { class: 'plain appt-list' }, byGame([...past].reverse()).map(apptRow)) : h('p', { class: 'muted' }, 'None yet.')),
 
     h('section', { class: 'card' }, h('h2', {}, `Pull-outs (${gameCount(pulls)})`),
       h('p', { class: 'muted small' }, self ? 'Published games you said you could not do. Fulfilment rate is the share of your published games you kept.' : 'Published games they later said they could not do. Fulfilment rate is the share of their published games they kept.'),
       pulls.length ? h('ul', { class: 'plain appt-list' }, byGame(pulls).map(p => h('li', { class: 'row-between' },
         h('span', {}, h('strong', {}, p.dates.map(fmtDay).join(' & ')), ` ${p.label || ''}`),
-        h('span', { class: 'muted small' }, p.restored ? 'Taken Back' : p.at ? `Pulled out ${fmtLong(ymd(p.at))}` : 'Pulled Out'))))
+        h('span', { class: 'muted small' }, p.restored ? 'Taken back' : p.at ? `Pulled out ${fmtLong(ymd(p.at))}` : 'Pulled out'))))
         : h('p', { class: 'muted' }, 'None.')),
 
     meetingsCard,
 
-    h('section', { class: 'card' }, h('h2', {}, 'Other Associations'),
+    h('section', { class: 'card' }, h('h2', {}, 'Other associations'),
       h('p', { class: 'muted small' }, self ? 'Your memberships with other associations using Square Ump. Only the membership is shared between them.' : 'Membership only. Their availability and appointments elsewhere are not shared.'),
       others.length ? h('ul', { class: 'plain appt-list' }, others.map(m => h('li', { class: 'row-between' },
         h('span', {}, h('strong', {}, m.orgName || m.orgId)),
-        h('span', { class: 'chip ' + (m.active ? 'ok' : 'muted-chip') }, m.active ? 'Active' : 'Past'))))
+        h('span', { class: 'chip ok' }, 'Member'))))
         : h('p', { class: 'muted' }, 'No other memberships on record.')),
 
     !self && manage && deleteCard());
@@ -243,7 +276,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       if (ctx.refreshPending) ctx.refreshPending();
       ctx.go('/members');
     });
-    return h('section', { class: 'card delete-member' }, h('h2', {}, 'Delete Member'),
+    return h('section', { class: 'card delete-member' }, h('h2', {}, 'Delete member'),
       h('p', { class: 'muted small' }, onGames
         ? `${name} is on ${onGames} game${onGames === 1 ? '' : 's'} here, so they stay on the list to keep those games' umpire. To stop them umpiring, suspend their membership above.`
         : `Takes ${name} off ${store.org.name || 'this association'}'s list. Their own details and memberships with other associations are not affected.`),
@@ -263,12 +296,12 @@ export async function viewMyProfile(ctx) {
   const assocList = await myAssociationsList(ctx).catch(e => { console.warn('associations', e); return null; });
   return h('div', { class: 'member-profile' },
     ...titleBar({ center: true, title: me.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') }),
-    h('section', { class: 'card' }, h('h2', {}, 'My Details'),
-      row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', me.email), row('Mobile', phoneFrom(me.phone)),
-      row('Date of Birth', fmtLong(me.dob)), row('Address', me.address),
-      row('Accreditation No.', me.accreditation), row('Accreditation Provider', me.accreditationProvider),
+    h('section', { class: 'card' }, h('h2', {}, 'My details'),
+      row('First name', n.firstName), row('Last name', n.lastName), row('Email', me.email), row('Mobile', phoneFrom(me.phone)),
+      row('Date of birth', fmtLong(me.dob)), row('Address', me.address),
+      row('Accreditation no.', me.accreditation), row('Accreditation provider', me.accreditationProvider),
       h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to your associations.')),
-    sectionHead('My Associations'),
+    sectionHead('My associations'),
     assocList ? h('section', { class: 'card' }, assocList) : h('p', { class: 'muted' }, 'No memberships yet.'));
 }
 
@@ -278,8 +311,8 @@ export async function viewPersonProfile(ctx) {
   const { store, S } = ctx;
   const email = S.user.email;
   const mine = { current: (store.getProfile ? await store.getProfile(email) : null) || {} };
-  const FIELDS = [['phone', 'Mobile', 'tel'], ['dob', 'Date of Birth', 'date'], ['address', 'Address', 'text'],
-    ['accreditation', 'Umpire Accreditation Number', 'text'], ['accreditationProvider', 'Accreditation Provider', 'text']];
+  const FIELDS = [['phone', 'Mobile', 'tel'], ['dob', 'Date of birth', 'date'], ['address', 'Address', 'text'],
+    ['accreditation', 'Umpire accreditation number', 'text'], ['accreditationProvider', 'Accreditation provider', 'text']];
   const root = h('div', { class: 'member-profile' });
   const assocList = await myAssociationsList(ctx).catch(e => { console.warn('associations', e); return null; });
   let editing = false;
@@ -288,24 +321,24 @@ export async function viewPersonProfile(ctx) {
     const row = (label, value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, value || '—'));
     if (!editing) {
       setChildren(root,
-        ...titleBar({ center: true, title: p.name || `${n.firstName} ${n.lastName}`.trim() || 'My Details',
+        ...titleBar({ center: true, title: p.name || `${n.firstName} ${n.lastName}`.trim() || 'My details',
           actions: h('button', { class: 'btn primary', type: 'button', onclick: () => { editing = true; draw(); } }, 'Edit my details') }),
-        h('section', { class: 'card' }, h('h2', {}, 'My Details'),
-          row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', email), row('Mobile', phoneFrom(p.phone)),
-          row('Date of Birth', fmtLong(p.dob)), row('Address', p.address),
-          row('Accreditation No.', p.accreditation), row('Accreditation Provider', p.accreditationProvider),
+        h('section', { class: 'card' }, h('h2', {}, 'My details'),
+          row('First name', n.firstName), row('Last name', n.lastName), row('Email', email), row('Mobile', phoneFrom(p.phone)),
+          row('Date of birth', fmtLong(p.dob)), row('Address', p.address),
+          row('Accreditation no.', p.accreditation), row('Accreditation provider', p.accreditationProvider),
           h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to the associations you join.')),
-        sectionHead('My Associations'),
+        sectionHead('My associations'),
         h('section', { class: 'card' },
           assocList || [h('p', { class: 'muted' }, 'You are not in an association yet.'),
-            h('a', { class: 'btn primary', href: '/associations' }, 'Join an Association')]));
+            h('a', { class: 'btn primary', href: '/associations' }, 'Join an association')]));
       return;
     }
     const first = h('input', { required: true, ...NAME_RULE, value: n.firstName, autocomplete: 'given-name' });
     const last = h('input', { required: true, ...NAME_RULE, value: n.lastName, autocomplete: 'family-name' });
     const inputs = FIELDS.map(([k, label, type]) => [k, label, (k === 'accreditationProvider' ? providerInput(p[k] || '') : h('input', { type, value: p[k] || '' }))]);
     const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
-    setChildren(root, ...titleBar({ title: 'Edit My Details', center: true }), h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
+    setChildren(root, ...titleBar({ title: 'Edit my details', center: true }), h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
       e.preventDefault();
       const next = { email, firstName: first.value.trim(), lastName: last.value.trim(), name: `${first.value.trim()} ${last.value.trim()}`.trim() };
       for (const [k, , el] of inputs) next[k] = el.value.trim();
@@ -313,7 +346,7 @@ export async function viewPersonProfile(ctx) {
       mine.current = { ...mine.current, ...next };
       editing = false; toast('Details saved'); draw();
     }) },
-    h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
+    h('div', { class: 'two-up' }, h('label', {}, 'First name', first), h('label', {}, 'Last name', last)),
     inputs.map(([k, label, el]) => h('label', {}, label + (k === 'accreditationProvider' ? '' : ' (optional)'), el)),
     h('p', {}, btn, ' ', h('button', { class: 'btn', type: 'button', onclick: () => { editing = false; draw(); } }, 'Cancel'))));
   };

@@ -7,6 +7,7 @@
 
 import { agreeLine } from './legal.js';
 import { orgLabel } from './org-logo.js';
+import { SITE, mainOrigin } from './sites.js';
 import { h, NAME_RULE, providerInput, toast, busy, routePath, ask , titleBar, sectionHead } from './ui.js';
 import { membershipOf, standingOf, joinSettings, joinFieldsFor, missingJoinDetails, nameParts, fullName, JOIN_STATUS_LABEL, JOIN_STATUS_CHIP } from './logic.js';
 
@@ -67,7 +68,7 @@ export async function viewAssociations(ctx) {
   const toJoin = orgs.filter(o => !standings.some(x => x.orgId === o.id) && joinSettings(o).open).sort(byName);
   const joinRow = o => h('li', { class: 'org-row' }, h('strong', { class: 'assoc-name' }, orgLabel(o, 40)), joinBtn(o));
   return h('div', { class: 'narrow-page join-page su-redesign' },
-    ...titleBar({ title: 'Join an Association', center: true }),
+    ...titleBar({ title: 'Join an association', center: true }),
     h('section', { class: 'card' },
       toJoin.length
         ? h('ul', { class: 'plain org-list' }, toJoin.map(joinRow))
@@ -77,7 +78,7 @@ export async function viewAssociations(ctx) {
 // ---------- the join form ----------
 export async function viewJoin(ctx, orgId) {
   const { store, S } = ctx;
-  const back = h('a', { href: '/associations' }, 'See all associations');
+  const back = SITE ? h('a', { href: '/' }, 'Go back') : h('a', { href: '/associations' }, 'See all associations');
   const org = await store.getOrg(orgId);
   if (!org || org.plan === 'suspended') return h('p', { class: 'notice warn' }, 'We could not find that association. ', back);
   const set = joinSettings(org);
@@ -110,6 +111,8 @@ export async function viewJoin(ctx, orgId) {
     if (missing.length) { toast(`Please fill in: ${missing.join(', ')}`, 'err'); return; }
     await store.joinOrg(orgId, details);
     toast(set.membershipRequired ? `Request sent to ${org.name}` : `You have joined ${org.name}`, 'ok');
+    // On the association's own address: their pages are on the main one, where it now shows as waiting (or open to answer).
+    if (SITE) { location.assign(`${mainOrigin()}/my?org=${encodeURIComponent(orgId)}`); return; }
     // Already in an association: stay put. My Availability shows every association they are in, the new one included.
     if (S.org) { await ctx.refreshUser(); ctx.go('/my'); return; }
     await ctx.chooseOrg(orgId);                      // their first association
@@ -119,9 +122,9 @@ export async function viewJoin(ctx, orgId) {
   h('p', { class: 'muted' }, set.membershipRequired
     ? 'Send your details to the association. The association will approve your request.'
     : 'Send your details to the association. You can give your availability straight away.'),
-  h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
+  h('div', { class: 'two-up' }, h('label', {}, 'First name', first), h('label', {}, 'Last name', last)),
   inputs.map(({ f, el }) => h('label', {}, f.label + (f.level === 'optional' ? ' (optional)' : ''), el)),
-  h('p', {}, btn, ' ', h('a', { class: 'btn', href: '/associations' }, 'Back')),
+  h('p', {}, btn, ' ', h('a', { class: 'btn', href: SITE ? '/' : '/associations' }, 'Back')),
   agreeLine('By joining you agree to the'));
   return h('div', { class: 'narrow-page join-page su-redesign' }, ...titleBar({ title: `Join ${org.name}`, center: true }), form);
 }
@@ -134,7 +137,7 @@ export async function otherAssociationsCard(ctx, skipId) {
   const have = new Set(standings.filter(x => x.u).map(x => x.orgId));       // admins who have not joined still get a Join button
   const toJoin = orgs.filter(o => !have.has(o.id) && o.id !== skipId && joinSettings(o).open).sort(byName);
   if (!toJoin.length) return null;
-  return h('section', { class: 'card other-associations' }, h('h2', {}, 'Other Associations'),
+  return h('section', { class: 'card other-associations' }, h('h2', {}, 'Other associations'),
     h('ul', { class: 'plain org-list' },
       toJoin.map(o => h('li', { class: 'org-row', 'data-org': o.id }, h('strong', { class: 'assoc-name' }, orgLabel(o, 40)), joinBtn(o)))));
 }
@@ -145,7 +148,7 @@ export function pendingCard(ctx, u) {
   const org = store.org;
   return h('section', { class: 'card pending-card' },
     h('div', { class: 'avail-head' }, h('h2', {}, orgLabel(org, 40))),
-    h('p', {}, ctx.S.isAdmin && h('span', { class: 'chip ' + JOIN_STATUS_CHIP.officer }, JOIN_STATUS_LABEL.officer), ' ', h('span', { class: 'chip warn' }, 'Waiting for Approval')),
+    h('p', {}, ctx.S.isAdmin && h('span', { class: 'chip ' + JOIN_STATUS_CHIP.officer }, JOIN_STATUS_LABEL.officer), ' ', h('span', { class: 'chip warn' }, 'Waiting for approval')),
     h('p', {}, 'Your request to join was sent', u && u.createdAt ? ` on ${fmtWhen(u.createdAt)}` : '', '. The association has to approve it before you can give your availability. We will show your availability here as soon as they do.'),
     ctx.S.isAdmin && h('p', { class: 'muted small' }, 'You are an admin here, so you can approve yourself on the Members page.'),
     h('p', {}, cancelButton(ctx, org)));

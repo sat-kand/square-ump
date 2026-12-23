@@ -9,6 +9,8 @@
 //            Availability is given separately per competition (senior / t20 / junior),
 //            so a key is `${competition}:${date}`.
 
+import { membershipYear } from './membership-year.js';
+
 export const AVAIL = { YES: 'yes', MAYBE: 'maybe', NO: 'no' };
 
 // ---------- competitions ---------------------------------------------------
@@ -190,9 +192,9 @@ export function formatSummary(games) {
 // Where a round stands with umpires: never published, published and current, or changed since.
 export function publishState(round = {}) {
   if (!round.published && !round.publishedAt && round.stats && round.stats.filled > 0) return { key: 'draft', cls: '', label: 'Saved', short: 'Saved' };
-  if (!round.published) return { key: round.publishedAt ? 'off' : 'never', cls: '', label: round.publishedAt ? 'Unpublished' : 'Not Published Yet', short: round.publishedAt ? 'Unpublished' : 'Not published' };
+  if (!round.published) return { key: round.publishedAt ? 'off' : 'never', cls: '', label: round.publishedAt ? 'Unpublished' : 'Not published yet', short: round.publishedAt ? 'Unpublished' : 'Not published' };
   const stale = round.changedAt && round.publishedAt && round.changedAt > round.publishedAt;
-  if (stale) return { key: 'stale', cls: 'warn', label: 'Changed since it was published', short: 'Changes to Publish' };
+  if (stale) return { key: 'stale', cls: 'warn', label: 'Changed since it was published', short: 'Changes to publish' };
   return { key: 'live', cls: 'ok', label: round.publishedAt ? `Published ${fmtWhen(round.publishedAt)}` : 'Published', short: 'Published' };
 }
 
@@ -252,34 +254,44 @@ export function membershipOf(u) {
   if (u.approved || u.active || u.deactivated) return 'member';
   return 'applied';
 }
-export const MEMBERSHIP_LABEL = { applied: 'Waiting for Approval', member: 'Member', suspended: 'Suspended', rejected: 'Rejected', nonmember: 'Not a Member' };
-export const MEMBERSHIP_CHIP = { applied: 'warn', member: 'ok', suspended: 'no', rejected: 'muted-chip', nonmember: 'muted-chip' };
+export const MEMBERSHIP_LABEL = { applied: 'Waiting for approval', member: 'Member', suspended: 'Suspended', rejected: 'Rejected', nonmember: 'Not a member', pending: 'Renewal pending' };
+export const MEMBERSHIP_CHIP = { applied: 'warn', pending: 'warn', member: 'ok', suspended: 'no', rejected: 'muted-chip', nonmember: 'muted-chip' };
 // Membership types: the association's own names for its members (Life Member, Principal Member...), kept in its config as
-// { default, types: [{ key, name }] }. A member's row holds the key, so renaming a type renames it for everyone, and a member
+// { default, types: [{ key, name, auto }], yearStart }. auto: renews by itself each year (membership-year.js). A member's row holds the key, so renaming a type renames it for everyone, and a member
 // whose type is gone (or who never had one) is on the default. Types from before they had keys are left out.
 export function memberTypes(org) {
   const m = (org && org.membership) || {};
   return { default: String(m.default || '').trim() || 'Member',
-    types: (Array.isArray(m.types) ? m.types : []).filter(t => t && t.key && String(t.name || '').trim()).map(t => ({ key: String(t.key), name: String(t.name).trim() })) };
+    types: (Array.isArray(m.types) ? m.types : []).filter(t => t && t.key && String(t.name || '').trim()).map(t => ({ key: String(t.key), name: String(t.name).trim(), ...(t.auto ? { auto: true } : {}) })) };
 }
 // What is wrong with a type's name, or ''. key: the type being renamed ('' the default, null a new one).
 export function memberTypeProblem(set, name, key = null) {
   const same = x => x.toLowerCase() === name.toLowerCase();
   if (!name) return 'Type a name.';
   if ([{ key: '', name: set.default }, ...set.types].some(t => t.key !== key && same(t.name))) return 'You already have that type.';
-  if (['applied', 'suspended', 'rejected', 'nonmember'].some(k => same(MEMBERSHIP_LABEL[k]))) return 'That name is already used for where someone stands. Choose another.';
+  if (Object.keys(MEMBERSHIP_LABEL).some(k => k !== 'member' && same(MEMBERSHIP_LABEL[k]))) return 'That name is already used for where someone stands. Choose another.';
   return '';
 }
 // Where someone stands, in one word for the Members list and profiles: a member's type, else waiting, suspended...
-// key: 'member' (the default type), a type's key, or what membershipOf says.
+// key: 'member' (the default type), a type's key, 'pending' (a member who has not renewed for this year), or what membershipOf says.
 export function standingOf(org, u) {
   const m = membershipOf(u);
   if (m !== 'member') return { key: m, label: MEMBERSHIP_LABEL[m], chip: MEMBERSHIP_CHIP[m] };
   const set = memberTypes(org), t = set.types.find(x => x.key === u.membership);
+  if (!(t && t.auto) && notRenewed(org, u)) return { key: 'pending', label: MEMBERSHIP_LABEL.pending, chip: MEMBERSHIP_CHIP.pending };
   return t ? { key: t.key, label: t.name, chip: 'type' } : { key: 'member', label: set.default, chip: 'ok' };
 }
+// Has not renewed for the year in progress; someone suspended is then off the list for good, and is found on last year's.
+const notRenewed = (org, u) => !!u.renewedYear && u.renewedYear < membershipYear(org);
+export const renewalPending = (org, u) => standingOf(org, u).key === 'pending';
+export const suspendedBefore = (org, u) => membershipOf(u) === 'suspended' && notRenewed(org, u);
+// Did not renew for a whole year: the database takes them off the list (drop_lapsed_members, migration 0028). Their games and
+// past years are kept, and they can ask to join again.
+export const hasLapsed = u => !!u && membershipOf(u) === 'nonmember' && !!u.renewedYear;
+// Joined for the first time in the year in progress (joinedYear is set when they are approved or added by hand, not by a bulk upload).
+export const isNewMember = (org, u) => membershipOf(u) === 'member' && !!u.joinedYear && u.joinedYear === membershipYear(org);
 // Every standing there is, in order: the types, then the rest.
-export const standings = org => { const set = memberTypes(org); return [['member', set.default], ...set.types.map(t => [t.key, t.name]), ...['applied', 'suspended', 'rejected', 'nonmember'].map(k => [k, MEMBERSHIP_LABEL[k]])]; };
+export const standings = org => { const set = memberTypes(org); return [['member', set.default], ...set.types.map(t => [t.key, t.name]), ...['pending', 'applied', 'suspended', 'rejected', 'nonmember'].map(k => [k, MEMBERSHIP_LABEL[k]])]; };
 // Why someone cannot be appointed, in words the officer can act on.
 export const notAppointableReason = u => ({
   applied: 'Membership is waiting for approval',
@@ -300,10 +312,10 @@ export const setMembershipRequired = required => { openUmpiring = required === f
 // are always asked for. Stored in the association's config as `joining`.
 export const JOIN_FIELDS = [
   { key: 'phone', label: 'Mobile', type: 'tel', autocomplete: 'tel' },
-  { key: 'dob', label: 'Date of Birth', type: 'date', autocomplete: 'bday' },
+  { key: 'dob', label: 'Date of birth', type: 'date', autocomplete: 'bday' },
   { key: 'address', label: 'Address', type: 'text', autocomplete: 'street-address' },
-  { key: 'accreditation', label: 'Umpire Accreditation Number', type: 'text' },
-  { key: 'accreditationProvider', label: 'Accreditation Provider', type: 'text', list: 'acc-providers' },
+  { key: 'accreditation', label: 'Umpire accreditation number', type: 'text' },
+  { key: 'accreditationProvider', label: 'Accreditation provider', type: 'text', list: 'acc-providers' },
 ];
 export const DEFAULT_JOIN_FIELDS = { phone: 'required', dob: 'optional', address: 'optional', accreditation: 'optional', accreditationProvider: 'optional' };
 export function joinSettings(org) {
@@ -317,7 +329,7 @@ export function joinSettings(org) {
 }
 // The association's own questions for people who join, beside the standard details: a short answer, yes or no,
 // or one of a list. [{ key, label, type: 'text'|'yesno'|'choice', options: [...], level: 'optional'|'required' }]
-export const QUESTION_TYPES = [['text', 'Short Answer'], ['yesno', 'Yes or No'], ['choice', 'Choose from a List']];
+export const QUESTION_TYPES = [['text', 'Short answer'], ['yesno', 'Yes or no'], ['choice', 'Choose from a list']];
 export function customQuestions(list) {
   return (Array.isArray(list) ? list : []).filter(q => q && q.key && String(q.label || '').trim()).map(q => ({
     key: String(q.key), label: String(q.label).trim(),
@@ -343,18 +355,19 @@ export const answerOf = (d, f) => (f.custom ? ((d && d.answers) || {})[f.key] : 
 // Required details still blank, as labels. Names are always required.
 export function missingJoinDetails(org, d) {
   const out = [];
-  if (!((d.firstName || '').trim())) out.push('First Name');
-  if (!((d.lastName || '').trim())) out.push('Last Name');
+  if (!((d.firstName || '').trim())) out.push('First name');
+  if (!((d.lastName || '').trim())) out.push('Last name');
   for (const f of joinFieldsFor(org)) if (f.level === 'required' && !String(answerOf(d, f) || '').trim()) out.push(f.label);
   return out;
 }
 // Where someone stands with an association they asked to join, in words for them.
-export const JOIN_STATUS_LABEL = { officer: 'Admin', member: 'Member', applied: 'Waiting for Approval', suspended: 'Suspended', rejected: 'Not Approved', nonmember: 'Waiting for Approval' };
+export const JOIN_STATUS_LABEL = { officer: 'Admin', member: 'Member', applied: 'Waiting for approval', suspended: 'Suspended', rejected: 'Not approved', nonmember: 'Waiting for approval' };
 export const JOIN_STATUS_CHIP = { officer: 'ok', member: 'ok', applied: 'warn', suspended: 'no', rejected: 'muted-chip', nonmember: 'warn' };
 // What each membership change sets. `active` is kept as "a member in good standing" for older data;
 // suspending or rejecting clears it.
 export const MEMBER_CHANGE = {
-  approve: () => ({ approved: true, rejected: false, suspended: false, nonMember: false, active: true, deactivated: false, membership: '' }),     // on the default type
+  approve: (org, u) => ({ approved: true, rejected: false, suspended: false, nonMember: false, active: true, deactivated: false, membership: '', renewedYear: membershipYear(org),     // on the default type, for this year
+    ...(u.renewedYear ? {} : { joinedYear: membershipYear(org) }) }),
   reject: () => ({ rejected: true, approved: false, active: false, deactivated: false }),
   suspend: () => ({ suspended: true, active: false }),
   unsuspend: () => ({ suspended: false, approved: true, active: true, deactivated: false }),
@@ -499,7 +512,7 @@ export function assignmentWarnings({ game, date, slotIndex, umpire, availByEmail
 }
 
 // Options for a slot dropdown, grouped and sorted.
-export function slotOptions({ game, date, slotIndex, umpires, availByEmail, busy, loads, claimOf }) {
+export function slotOptions({ game, date, slotIndex, umpires, availByEmail, busy, loads, claimOf, pending = () => false }) {
   const rows = [];
   const claimed = (pid, dt) => (claimOf ? claimOf(pid, dt, compKeyOf(game)) : null);
   for (const u of umpires) {
@@ -519,12 +532,14 @@ export function slotOptions({ game, date, slotIndex, umpires, availByEmail, busy
     const okDays = days.filter(freeOn);
     const bothDays = days.length > 1 && okDays.length === days.length;
     // Someone who is not a member (yet) can still be allocated if they are available, but they are kept
-    // in a group of their own ("Available Non-Member") so the officer chooses them on purpose.
+    // in a group of their own ("Available Non-Member") so the officer chooses them on purpose. A member who has not
+    // renewed yet is in that group too.
     const member = canUmpire(u);
     const group = allocated ? 'allocated'
       : unavailable ? 'unavailable'
       : chosen ? 'chosen'
       : !member ? (st === 'yes' ? 'nonmember' : 'unavailable')
+      : st === 'yes' && pending(u) ? 'nonmember'
       : st === 'yes' ? (days.length > 1 ? (bothDays ? 'both' : 'ok') : 'ok') : 'none';
     rows.push({ umpire: u, status: st, busy: others.length > 0, dup, chosen, elsewhere, group, bothDays, okDays, member, load: (loads && loads[u.pid]) || 0 });
   }
@@ -869,3 +884,23 @@ export function roundShort(name) {
   const m = /^Round\s+(\d+)$/i.exec((name || '').trim());
   return m ? 'R' + m[1] : (name || '').trim();
 }
+
+// ----- past allocations lock (migration 0030) -----
+// A round's umpires can be changed until a week after its last day; after that only while a Full Admin has opened it (24 hours).
+export const ROUND_EDIT_DAYS = 7;
+const plusDays = (iso, n) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+// The round's last day: the latest day of its games; without them (the list of past rounds), the round's end date or the later day
+// of a game that runs on past it ('' when nothing is known).
+export function roundLastDay(round, games) {
+  const r = round || {};
+  const days = (games || []).flatMap(g => (g.days || []).map(d => d.date)).filter(Boolean);
+  if (!days.length) days.push(...[r.end, ...(r.starts || []).flatMap(x => x.later || [])].filter(Boolean));
+  return days.sort().pop() || '';
+}
+// The last day its umpires can still be changed without being opened again ('' when it never locks).
+export const roundEditableUntil = (round, games) => { const last = roundLastDay(round, games); return last ? plusDays(last, ROUND_EDIT_DAYS) : ''; };
+// The first day it is locked (the day after the week ends).
+export const roundLockedFrom = (round, games) => { const end = roundEditableUntil(round, games); return end ? plusDays(end, 1) : ''; };
+// Past the week, on the association's own date (today) and not opened again (until: when an opening ends, or none).
+export const roundPastWindow = (round, games, today) => { const end = roundEditableUntil(round, games); return !!end && today > end; };
+export const roundLocked = (round, games, today, until, now = Date.now()) => roundPastWindow(round, games, today) && !(until && Date.parse(until) > now);

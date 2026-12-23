@@ -32,7 +32,7 @@ const rows = async (page: Page, path: string) => {
 };
 
 /** Tables that are about the person (only their own lines) and tables only admins read. */
-const OWN_LINES = ['availability', 'match_reports', 'meeting_attendance', 'officers', 'memberships', 'people'];
+const OWN_LINES = ['availability', 'match_reports', 'meeting_attendance', 'officers', 'memberships', 'membership_years', 'people'];
 const ADMIN_ONLY = ['withdrawals', 'sync_runs', 'audit_log', 'association_settings', 'meeting_keys', 'mail_queue', 'platform_admins', 'events', 'feedback'];
 const OPEN_BY_DESIGN = ['associations', 'feature_flags'];       // names and feature switches, no personal data
 
@@ -74,6 +74,8 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
         tries['rename the association'] = await api(ump, 'PATCH', `associations?id=eq.${A}`, { name: assoc?.name ?? TEST_ORG.name });
         tries['change the games'] = await api(ump, 'PATCH', `games?association_id=eq.${A}`, { association_id: A });
         tries['change the appointments'] = await api(ump, 'PATCH', `appointments?association_id=eq.${A}`, { association_id: A });
+        tries['renew their own membership'] = await api(ump, 'PATCH', `memberships?association_id=eq.${A}&email=eq.${UMPIRE}`, { renewed_year: 9999 });   // the database would bring it back to this year
+        tries['put themselves on a past year\'s list'] = await api(ump, 'POST', 'membership_years', { association_id: A, year: 1900, email: UMPIRE, pid: 'x', type_name: 'x' });
         tries['change another member\'s membership'] = await api(ump, 'PATCH', `memberships?association_id=eq.${A}&email=eq.${OTHER}`, { association_id: A });
         tries['change another member\'s availability'] = await api(ump, 'PATCH', `availability?association_id=eq.${A}&email=eq.${OTHER}`, { association_id: A });
         tries['change another member\'s details'] = await api(ump, 'PATCH', `people?email=eq.${OTHER}`, { email: OTHER });
@@ -119,7 +121,7 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
         expect(allowed, 'things a Members-only admin could do').toEqual([]);
       });
       await And('they see no match reports and no check-in codes', () => {
-        expect(reports.filter(r => r.email !== APPLICANT), 'match reports seen without the Match Reports permission').toEqual([]);
+        expect(reports.filter(r => r.email !== APPLICANT), 'match reports seen without the Match reports permission').toEqual([]);
         expect(keys, 'check-in codes seen without the Meetings permission').toEqual([]);
       });
     } finally {
@@ -177,7 +179,7 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
 
   test('Scenario: a bug report can be sent, but not read, changed or sent in someone else\'s name', async ({ testUmpirePage: ump, testOfficerPage: officer }) => {
     const tries: Record<string, ApiResult> = {};
-    await Given('the test umpire and the test association\'s Full Admin, neither the platform owner', () => {});
+    await Given('the test umpire and the test association\'s Full admin, neither the platform owner', () => {});
     await When('they try, straight at the database, to', async () => {
       tries['send as someone else'] = await api(ump, 'POST', 'feedback', { kind: 'bug', message: 'E2E probe', email: OTHER });
       tries['send with a status of their own'] = await api(ump, 'POST', 'feedback', { kind: 'bug', message: 'E2E probe', status: 'fixed' });

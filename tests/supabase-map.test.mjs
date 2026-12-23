@@ -6,7 +6,7 @@ const game = {
   id: 'g1', comp: 'Senior Competition', grade: 'Senior A Grade', roundName: 'Round 3', matchType: 'Two Day', status: 'SCHEDULED',
   days: [{ day: 1, date: '2026-10-24', time: '13:30' }, { day: 2, date: '2026-10-31', time: '13:30' }],
   home: { name: 'GLCC', org: 'GLCC-org' }, away: { name: 'Hills', org: 'Hills-org' }, ground: 'McCredie Park', address: '1 Road', lat: -33.8, lng: 151.0,
-  slots: 2, alloc: { '2026-10-24': [{ p: 'p1', n: 'G Serrao' }, null], '2026-10-31': [null, { p: 'p2', n: 'D Everton', pu: true }] }, manual: true,
+  slots: 2, alloc: { '2026-10-24': [{ p: 'p1', n: 'G Hollins' }, null], '2026-10-31': [null, { p: 'p2', n: 'D Marlow', pu: true }] }, manual: true,
 };
 
 test('a game survives the trip to rows and back', () => {
@@ -19,7 +19,7 @@ test('a game survives the trip to rows and back', () => {
 
 test('player-umpire flag and slot position are kept', () => {
   const item = gameToItem(game);
-  assert.deepEqual(item.appts.find(a => a.pid === 'p2'), { date: '2026-10-31', slot_index: 1, pid: 'p2', name: 'D Everton', player_umpire: true });
+  assert.deepEqual(item.appts.find(a => a.pid === 'p2'), { date: '2026-10-31', slot_index: 1, pid: 'p2', name: 'D Marlow', player_umpire: true });
 });
 
 test('a game with no allocation has no appointment rows and an empty alloc', () => {
