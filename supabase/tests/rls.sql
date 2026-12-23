@@ -257,18 +257,22 @@ select as_user('off@x.test');
 select denied('an admin cannot change their association''s address', $$update associations set site = 'other' where id = 'pdca'$$);
 update associations set config = config || '{"contact":{"name":"Jo","email":"jo@x.test"}}' where id = 'pdca';
 select expect('a Full Admin can change the contact', (select config #>> '{contact,name}' from associations where id = 'pdca') = 'Jo');
+update associations set config = config || jsonb_build_object('about', repeat('a', 1200)) where id = 'pdca';
+select expect('a Full Admin can write the About text', length(config ->> 'about') = 1200) from associations where id = 'pdca';
 reset role;
 select as_user('owner@x.test');
 create temp table seen (what text); grant insert, select on seen to anon;
 set role anon;
 insert into seen select association_site('PDCUA')::text;
+insert into seen select association_site('pdcua') ->> 'about';
 insert into seen select coalesce(association_site('nobody')::text, 'none');
 do $$ begin perform 1 from associations; insert into seen values ('READ'); exception when insufficient_privilege then insert into seen values ('refused'); end $$;
 reset role;
 select as_user('owner@x.test');
-select expect('a signed-out visitor reads the public page', (select what::jsonb = (select jsonb_build_object('id', id, 'name', name, 'logo', coalesce(config ->> 'logo', ''), 'contact', '{"name":"Jo","email":"jo@x.test"}'::jsonb, 'bearers', '[]'::jsonb, 'joining', '{"open":true}'::jsonb) from associations where id = 'pdca') from seen limit 1));
-select expect('an unknown address gives nothing', (select what = 'none' from seen offset 1 limit 1));
-select expect('the associations table stays closed to them', (select what = 'refused' from seen offset 2 limit 1));
+select expect('a signed-out visitor reads the public page', (select what::jsonb = (select jsonb_build_object('id', id, 'name', name, 'logo', coalesce(config ->> 'logo', ''), 'about', repeat('a', 1000), 'contact', '{"name":"Jo","email":"jo@x.test"}'::jsonb, 'bearers', '[]'::jsonb, 'joining', '{"open":true}'::jsonb) from associations where id = 'pdca') from seen limit 1));
+select expect('the About text on the public page is at most 1,000 characters', (select length(what) = 1000 from seen offset 1 limit 1));
+select expect('an unknown address gives nothing', (select what = 'none' from seen offset 2 limit 1));
+select expect('the associations table stays closed to them', (select what = 'refused' from seen offset 3 limit 1));
 set role authenticated;
 
 -- Past allocations lock a week after the round's last day (0030); a Full Admin can open one for 24 hours.

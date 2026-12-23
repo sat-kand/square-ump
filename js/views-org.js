@@ -487,6 +487,7 @@ export async function viewOrgSettings(ctx, section) {
         if (!home) return h('section', { class: 'card' }, h('h2', {}, 'Invitation link'), invite);
         const who = h('input', { value: contact.name || '', maxlength: 80, autocomplete: 'off' });
         const mail = h('input', { type: 'email', value: contact.email || '', maxlength: 120, autocomplete: 'off' });
+        const about = h('textarea', { rows: 5, maxlength: 1000, value: org.about || '' });
         // Office bearers: a role and a name for each. A row with one filled in needs the other; an empty row is left out.
         const list = h('ul', { class: 'plain bearer-list' });
         const drawPeople = () => setChildren(list, people.map((b, i) => {
@@ -501,13 +502,14 @@ export async function viewOrgSettings(ctx, section) {
         const save = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
         return saveButton(h('form', { class: 'card public-card', onsubmit: busy(save, async e => {
           e.preventDefault();
-          await store.saveOrg({ contact: { name: who.value.trim(), email: mail.value.trim().toLowerCase() },
+          await store.saveOrg({ about: about.value.trim(), contact: { name: who.value.trim(), email: mail.value.trim().toLowerCase() },
             bearers: people.map(b => ({ role: b.role.trim(), name: b.name.trim() })).filter(b => b.role && b.name), updatedAt: new Date().toISOString() });
           saved.add('public');
           toast('Saved', 'ok');
           await draw();
         }) },
         h('h2', {}, 'Public page'), row('Your page', home), invite,
+        h('label', { class: 'about-label' }, 'About the association', h('span', { class: 'muted small' }, 'A few lines on your public page: who you are, the area you cover and how you look after your umpires.'), about),
         h('div', { class: 'two-up' }, h('label', {}, 'Contact name', who), h('label', {}, 'Contact email', mail)),
         h('h3', {}, 'Office bearers'), list, h('p', {}, addPerson),
         save), save, 'public');

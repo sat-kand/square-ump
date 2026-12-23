@@ -60,7 +60,7 @@ export function createDemoStore() {
     async getSite(site) {
       fresh();
       const x = Object.values(db.orgs).map(y => y.org).find(y => y.site === site && y.plan !== 'suspended');
-      return x ? clone({ id: x.id, name: x.name, logo: x.logo || '', contact: { name: '', email: '', ...x.contact }, bearers: x.bearers || [], joining: { open: joinSettings(x).open } }) : null;
+      return x ? clone({ id: x.id, name: x.name, logo: x.logo || '', about: x.about || '', contact: { name: '', email: '', ...x.contact }, bearers: x.bearers || [], joining: { open: joinSettings(x).open } }) : null;
     },
     async getOrg(id) { return db.orgs[id] ? clone(db.orgs[id].org) : null; },
     // Like the live back-end: the associations they are an officer of or have a membership in (waiting or not).

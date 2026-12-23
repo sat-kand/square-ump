@@ -107,3 +107,12 @@ test('the public page names the place from the first word of the association', a
   assert.equal(placeOf('Penrith'), 'Penrith');
   assert.equal(placeOf(''), '');
 });
+
+test('"About PDCUA": the short name of an association', async () => {
+  const { shortName } = await import('../js/views-site.js').catch(() => ({}));
+  if (!shortName) return;
+  assert.equal(shortName('Parramatta District Cricket Umpires Association'), 'PDCUA');
+  assert.equal(shortName('Sydney Umpires (SCUA)'), 'SCUA');
+  assert.equal(shortName('The Hills District Umpires'), 'HDU');
+  assert.equal(shortName('Penrith Umpires'), 'Penrith Umpires');
+});

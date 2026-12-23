@@ -18,6 +18,8 @@
     if (demo && JSON.parse(demo).session) off = true;
   } catch (e) { /* no storage: the app sorts it out once it starts */ }
   if (off) { document.documentElement.classList.add('lp-off'); document.title = 'Square Ump'; }
+  // The app's own ground photo (sign-in and launch screens) is asked for early, as before; the landing page has photos of its own.
+  if (off) { var pl = document.createElement('link'); pl.rel = 'preload'; pl.as = 'image'; pl.href = '/img/landing-umpire.jpg'; document.head.appendChild(pl); }
   // Dev and staging builds (data-env, set by scripts/build.mjs) say so in the tab title too.
   var env = document.documentElement.getAttribute('data-env');
   if (env) document.title = env.toUpperCase() + ' · ' + document.title;
