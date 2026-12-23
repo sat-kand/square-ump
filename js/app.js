@@ -274,7 +274,7 @@ function siteStep(path) {
 // previous person (pages, data in memory) carries over, and the launch screen loads everything for the new one.
 let restarting = false;
 function freshStart(to = location.pathname + location.search) { if (restarting) return; restarting = true; location.replace(to); }
-const appSignOut = async () => { if (!await ask('Sign out of Square Ump?', { ok: 'Sign out', danger: true })) return; clearOfflineData(); await S.store.signOut(); freshStart('/'); };
+const appSignOut = async () => { if (!await ask('Sign out of Square Ump?', { ok: 'Sign out', danger: true })) return; await clearOfflineData(); await S.store.signOut(); freshStart('/'); };
 let homePath = null;                                 // where '/' took this person: the page they land on
 // Allocate's two tabs (Upcoming, Past Allocations) look alike in the installed app: the logo in the bar and the big title on the banner.
 const isLanding = path => !S.user || path === (S.isAdmin ? adminHome(S) : (homePath || '/appointments'))
@@ -429,7 +429,7 @@ function drawHeader() {
               h('button', { class: 'nav-link menu-plain', type: 'button', onclick: () => openFeedback(ctx) }, 'Report a bug or suggestion'),
               S.owner && h('a', { href: '/feedback', class: 'nav-link menu-n' }, 'Feedback', S.owner.waiting > 0 && h('span', { class: 'fb-n', 'aria-label': `${S.owner.waiting} new` }, String(S.owner.waiting))),
               h('hr'),
-              h('button', { class: 'nav-link menu-signout', type: 'button', onclick: async () => { clearOfflineData(); await S.store.signOut(); freshStart('/'); } }, 'Sign out'))));
+              h('button', { class: 'nav-link menu-signout', type: 'button', onclick: async () => { await clearOfflineData(); await S.store.signOut(); freshStart('/'); } }, 'Sign out'))));
       })()),
     S.org && S.org.plan === 'suspended' && h('div', { class: 'demo-banner' }, 'This association has been set to read-only, so changes cannot be saved.'));
   header.classList.toggle('inner', !!S.user && !isTopPage(routePath(), S.isAdmin));
@@ -792,7 +792,7 @@ async function boot() {
     setChildren(main, h('div', { class: 'card narrow' }, h('h2', {}, 'This is taking longer than it should'),
       h('p', { class: 'muted' }, 'Check your connection, then try again. If it keeps happening, sign out and sign in again.'),
       h('p', {}, h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Try again'), ' ',
-        h('button', { class: 'btn', type: 'button', onclick: async () => { clearOfflineData(); try { await S.store.signOut(); } catch { /* signed out locally anyway */ } location.replace('/'); } }, 'Sign out'))));
+        h('button', { class: 'btn', type: 'button', onclick: async () => { await clearOfflineData(); try { await S.store.signOut(); } catch { /* signed out locally anyway */ } location.replace('/'); } }, 'Sign out'))));
   }, 20000);
   let loading = null, authSeen = false, lastWho = null, opened = false;
   S.store.onAuth(async user => {

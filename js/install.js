@@ -63,11 +63,12 @@ export function registerServiceWorker() {
   });
 }
 
-// Signing out removes the data kept for offline use, so the next person on this phone never sees it.
-export function clearOfflineData() {
+// Signing out removes the data kept for offline use, so the next person on this phone never sees it. Wait for it before
+// leaving the page: a page that reloads first can stop it half done.
+export async function clearOfflineData() {
   try { Object.keys(localStorage).filter(k => k.startsWith('tu-member-filters')).forEach(k => localStorage.removeItem(k)); } catch { /* nothing kept */ }
-  try { if ('caches' in window) caches.delete('tu-data-v1'); } catch { /* nothing kept */ }
   try { navigator.serviceWorker && navigator.serviceWorker.controller && navigator.serviceWorker.controller.postMessage('clear-data'); } catch { /* none */ }
+  try { if ('caches' in window) await Promise.all((await caches.keys()).filter(k => k.startsWith('tu-data-')).map(k => caches.delete(k))); } catch { /* nothing kept */ }
 }
 
 export async function install() {

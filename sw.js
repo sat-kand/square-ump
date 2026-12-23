@@ -3,9 +3,10 @@
 //   itself at start-up when a newer one has arrived), so opening the app never waits on the network;
 // - fonts, images, association logos and the Supabase library: from the phone once saved (they never change under the same name);
 // - data reads from the database: fresh when online, the last copy when offline (so umpires still see their appointments).
+//   Each copy is saved under the person who asked for it, so on a shared phone nobody is ever shown someone else's.
 // Writes, sign-in and anything else are never touched. Signing out clears the saved data.
 const BUILD = '__BUILD__';
-const APP = `tu-app-${BUILD}`, STATIC = 'tu-static-v1', DATA = 'tu-data-v1';
+const APP = `tu-app-${BUILD}`, STATIC = 'tu-static-v1', DATA = 'tu-data-v2';
 const SUMS = __SUMS__;                                        // this build's code and styles, with the fingerprint of each
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/img/brand/logo-horizontal-dark-v2-400.png', '/img/brand/logo-horizontal-v2-400.png', '/img/brand/app-icon-maskable-192.png', '/img/landing-umpire.jpg', '/fonts/GoogleSans-Medium.woff', '/fonts/Inter-Variable-latin.woff2'];
 
@@ -31,7 +32,7 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('tu-app-') && k !== APP).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => (k.startsWith('tu-app-') && k !== APP) || (k.startsWith('tu-data-') && k !== DATA)).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('message', e => {
@@ -43,6 +44,13 @@ self.addEventListener('message', e => {
 // (A phone at a ground often shows signal but gets no data, so the browser's own online flag is not enough.)
 let lastOnline = true;
 const tell = online => { if (online === lastOnline) return; lastOnline = online; self.clients.matchAll().then(cs => cs.forEach(c => c.postMessage({ type: 'network', online }))); };
+// Whose data a database read is: the person in its sign-in token (it is only a label for the saved copy; the database itself
+// checks the token). A read with no person in it is saved apart from everyone's.
+const person = req => {
+  try { const t = (req.headers.get('authorization') || '').split(' ')[1].split('.')[1]; return JSON.parse(atob(t.replace(/-/g, '+').replace(/_/g, '/'))).sub || 'none'; }
+  catch { return 'none'; }
+};
+const dataKey = req => { const u = new URL(req.url); u.searchParams.set('su-person', person(req)); return u.href; };
 const fresh = async (req, cacheName, key = req) => {
   try {
     const res = await fetch(req);
@@ -84,5 +92,5 @@ self.addEventListener('fetch', e => {
   }
   // An association's logo: each picture has a name of its own and never changes, so it is downloaded once.
   if (url.pathname.startsWith('/storage/v1/object/public/association-logos/') && url.hostname.endsWith('.supabase.co')) { e.respondWith(saved(req, STATIC)); return; }
-  if (url.pathname.startsWith('/rest/v1/') && url.hostname.endsWith('.supabase.co')) { e.respondWith(fresh(req, DATA)); return; }
+  if (url.pathname.startsWith('/rest/v1/') && url.hostname.endsWith('.supabase.co')) { e.respondWith(fresh(req, DATA, dataKey(req))); return; }
 });

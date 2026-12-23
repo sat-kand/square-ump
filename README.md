@@ -126,6 +126,8 @@ Each association's members list runs for a year, from 1 July unless **Settings â
 
 `_headers` marks the code files `private, no-cache`: without `private`, Cloudflare keeps them and tells browsers to for 4 hours. The service worker saves a new version only when every code file matches this build's fingerprint (`scripts/build.mjs` writes them into `sw.js`), and `js/boot.js` starts the app again with fresh files if they do not fit together. A commit with `[skip ci]` in its message is not deployed by Cloudflare Pages either.
 
+At build time the security header in `_headers` is narrowed to the deployment's own Supabase project, and the build stops if `SUPABASE_ANON_KEY` is anything but the publishable key or the old anon key (`scripts/config-check.mjs`). The service worker saves each offline copy of a database read under the person who asked for it, so on a shared phone nobody is shown someone else's data, and signing out waits for those copies to be removed.
+
 ## Association addresses
 
 An association can have an address of its own, such as `pdcua.squareump.com.au`. It is this same app and the same deployment, opened on that association (`js/sites.js`).

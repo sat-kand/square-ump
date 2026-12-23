@@ -2,11 +2,19 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, rmSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
+import { pinProject } from './config-check.mjs';
 
 execFileSync('node', ['scripts/write-config.mjs'], { stdio: 'inherit' });
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist');
 for (const p of ['index.html', '_headers', 'manifest.webmanifest', 'css', 'js', 'img', 'fonts']) cpSync(p, `dist/${p}`, { recursive: true });
+// The security header lets the page talk to this deployment's own Supabase project and no other.
+const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
+if (supabaseUrl) {
+  const h = readFileSync('dist/_headers', 'utf8'), pinned = pinProject(h, supabaseUrl);
+  if (pinned === h) throw new Error('build: could not find the Supabase addresses in _headers');
+  writeFileSync('dist/_headers', pinned);
+}
 // Browsers also ask for /favicon.ico on their own, so the approved one is at the top of the site too.
 cpSync('img/brand/favicon.ico', 'dist/favicon.ico');
 // Which commit this deployment is, so the post-deploy tests know when the new version is live.
