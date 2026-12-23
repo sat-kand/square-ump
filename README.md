@@ -138,6 +138,8 @@ An association can have an address of its own, such as `pdcua.squareump.com.au`.
 - **One login for every address** (`js/shared-login.js`): the sign-in is also kept in a cookie for `.squareump.com.au`, separate for production, staging and dev. So nothing but Square Ump may ever run on an address under squareump.com.au.
 - **The app** is always installed from the main address: the card on My Appointments, or Install App in the account menu. On an association's address that menu item leads to My Appointments on the main one.
 
+**The landing page's own address** (once): add `home.squareump.com.au` to the production project's Custom domains, and `home-staging.squareump.com.au` to the staging project's. The logo at the bottom of an association's page opens it.
+
 **Giving an association an address** (platform owner):
 
 1. Cloudflare → Workers & Pages → the production project → **Custom domains** → add `<name>.squareump.com.au`. (The free plan allows 100 for each project.) On staging: the staging project, `<name>-staging.squareump.com.au`. Dev has none.
