@@ -1817,7 +1817,7 @@ html.app #top.titled .env-tag-bar { display: inline-flex; order: 1; margin-left:
 /* The tick box under the sign-in buttons (js/legal.js). The message line always has its space, so nothing moves when it appears. */
 .terms-tick { margin: .7rem 0 0; }
 .terms-row { display: flex; gap: .75rem; align-items: flex-start; padding: .6rem; border: 2px solid transparent; border-radius: 12px; }
-.terms-row label { display: block; margin: 0; font-size: .9rem; line-height: 1.5; font-weight: 400; }
+.terms-tick .terms-row label { display: block; margin: 0; font-size: .9rem; line-height: 1.5; font-weight: 400; color: #334155; }
 .terms-row a { color: inherit; text-decoration: underline; }
 .terms-box { appearance: none; -webkit-appearance: none; width: 22px; height: 22px; margin: 1px 0 0; flex: none; position: relative; cursor: pointer; border: 2px solid #64748B; border-radius: 6px; background: #fff; }
 .terms-box:checked { background: #1638A8; border-color: #1638A8; }
@@ -1827,7 +1827,7 @@ html.app #top.titled .env-tag-bar { display: inline-flex; order: 1; margin-left:
 .terms-tick.bad .terms-row { border-color: #B42318; background: #FEF3F2; }
 .terms-tick.bad .terms-box { border-color: #B42318; }
 .tl-landing .terms-tick { margin: 0; }
-.tl-landing .terms-row label, .tl-landing .terms-row a { color: #fff; }
+.tl-landing .terms-tick .terms-row label, .tl-landing .terms-tick .terms-row a { color: #fff; }
 .tl-landing .terms-box { background: transparent; border-color: #fff; }
 .tl-landing .terms-box:checked { background: #3EE6B0; border-color: #3EE6B0; }
 .tl-landing .terms-box:checked::after { border-color: #0F172A; left: 7px; }
