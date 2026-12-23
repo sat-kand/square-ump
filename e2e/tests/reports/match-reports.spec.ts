@@ -371,8 +371,10 @@ test.describe('Feature: match reports', () => {
       await Given('the officer and Test Umpire are signed in', () => Promise.all([new AppShell(officer).start(), new AppShell(umpire).start()]));
       await When('the officer turns match reports off in Settings', async () => {
         await settings.open();
+        // Wait for the setting to be saved (a fixed pause was sometimes too short on staging).
+        const saved = officer.waitForResponse(r => /\/rest\/v1\/associations/.test(r.url()) && r.request().method() === 'PATCH' && r.ok(), { timeout: 30_000 });
         await settings.switch.uncheck();
-        await officer.waitForTimeout(800);
+        await saved;
       });
       await Then('Match reports says they are off, and lists only the reports already sent', async () => {
         await reports.open();
