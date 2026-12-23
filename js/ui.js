@@ -81,6 +81,15 @@ export function mapsLink(g) {
   return g.ground ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(g.ground + ' ' + (g.address || ''))}` : null;
 }
 
+// A page with changes waiting for its Save button marks that bar data-unsaved (Settings). Leaving it asks first.
+export const hasUnsaved = () => !!document.querySelector('main [data-unsaved]');
+/** True to leave: the changes are then let go. */
+export async function leaveUnsaved() {
+  const ok = await ask('Your changes on this page are not saved.', { title: 'Leave without saving?', ok: 'Leave without saving', cancel: 'Keep editing', danger: true });
+  if (ok) document.querySelectorAll('main [data-unsaved]').forEach(e => e.removeAttribute('data-unsaved'));
+  return ok;
+}
+
 // Pages are real paths (/members, /join/bcdca). The server sends every path to index.html and this runs the screen.
 export const routePath = () => location.pathname.replace(/\/+$/, '') || '/';
 // Pages only an officer can open.
@@ -90,6 +99,12 @@ export const OFFICER_PATH = /^\/(allocate|availability|reports|members|member|se
 let sameGroup = () => false;
 export const setSameGroup = fn => { sameGroup = fn; };
 export function navigate(path, { replace = false } = {}) {
+  if (hasUnsaved()) {                                    // asked first; staying leaves the page exactly as it was
+    const stay = () => document.querySelectorAll('.nav-pending').forEach(e => e.classList.remove('nav-pending'));
+    if (!replace && location.pathname + location.search === path) { stay(); return; }       // the tab already open: nothing to leave
+    leaveUnsaved().then(ok => { if (ok) navigate(path, { replace }); else stay(); });
+    return;
+  }
   // inApp marks pages reached from inside the app, so the installed app's Back arrow knows it can go back.
   // idx numbers each history entry; anchor is the entry of the page this one belongs under (the page it was opened from, or
   // that page's own anchor when it only sits beside it). Back goes to the anchor, not simply one step back.

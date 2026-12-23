@@ -813,6 +813,10 @@ html.app .loading { padding: 3rem 0; }
 html.app.has-tabs #toasts.over-modal[popover] { bottom: auto; top: calc(.75rem + env(safe-area-inset-top)); }
 html.app.has-tabs #toasts { left: .75rem; right: .75rem; bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + .6rem); max-width: none; }
 html.app #toasts .toast { border-radius: 12px; }
+/* Settings: one Save for the section, held at the bottom of the screen. */
+.savebar.settings-save { z-index: 5; justify-content: flex-end; flex-wrap: wrap; margin: 1rem 0 0; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 -4px 14px rgba(11,31,92,.08); }
+.settings-save .sync-status { margin: 0 auto 0 0; }
+@media (max-width: 640px) { .settings-save .save-note { display: none; } .settings-save .btn { width: 100%; } }
 html.app.has-tabs .savebar { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); }
 html.app.has-tabs .install-card.card { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + .5rem); }
 

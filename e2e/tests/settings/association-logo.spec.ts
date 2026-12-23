@@ -6,7 +6,7 @@ import { TEST_ORG } from '../../support/test-data';
 // As an admin I give my association a logo, and umpires see it beside the association's name.
 test('Scenario: the officer uploads a logo, an umpire sees it, and it is removed again', async ({ testOfficerPage: page, testUmpirePage: ump }) => {
   test.setTimeout(120_000);
-  const card = page.locator('.assoc-card'), save = card.getByRole('button', { name: /^Saved?$/ });
+  const card = page.locator('.assoc-card'), save = page.locator('.settings-save').getByRole('button', { name: /^Saved?$/ });
   const inSidebar = page.locator('.side-org-name .org-tile');
   const drawn = (img: import('@playwright/test').Locator) => img.evaluate((el: HTMLImageElement) => el.decode().then(() => el.naturalWidth));
   const openSettings = async () => { await page.goto('/settings/association'); await card.waitFor(); };

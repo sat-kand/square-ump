@@ -2,7 +2,8 @@
 // details (mobile, date of birth...) and the association's own questions are one list: moved up and down, edited, or
 // removed to the question bank and added back. Every change is saved as it is made.
 
-import { h, setChildren, toast, ask, popup, markFields } from './ui.js';
+import { h, setChildren, toast, ask, popup, markFields, copyText } from './ui.js';
+import { joinLink } from './sites.js';
 import { joinSettings, joinFieldsFor, joinBank, JOIN_FIELDS, DEFAULT_JOIN_FIELDS, QUESTION_TYPES, customQuestions } from './logic.js';
 import { applyOrg } from './org-setup.js';
 import { formQuestions, bankQuestions } from './views-reports.js';
@@ -10,7 +11,8 @@ import { formQuestions, bankQuestions } from './views-reports.js';
 const typeOf = f => !f.custom ? (f.type === 'date' ? 'Date' : f.key === 'accreditationProvider' ? 'Choose from a list' : 'Short answer') : QUESTION_TYPES.find(([k]) => k === f.type)[1];
 const subOf = f => [typeOf(f), f.type === 'choice' && `${f.options.length} choice${f.options.length === 1 ? '' : 's'}`, f.level === 'required' ? 'Required' : 'Optional'].filter(Boolean).join(' · ');
 
-export function viewJoinForm(ctx) {
+// `after`: the cards shown between who may join and what they are asked (membership types and year).
+export function viewJoinForm(ctx, after = []) {
   const { store } = ctx;
   const root = h('div', { class: 'rep-form-page' });
   let set = joinSettings(store.org);
@@ -48,14 +50,19 @@ export function viewJoinForm(ctx) {
       if (!await ask(`Delete "${f.label}" for good? Answers members have already given are no longer shown.`, { ok: 'Delete', danger: true })) return;
       save({ ...set, bank: set.bank.filter(q => q.key !== f.key) }, 'Question deleted');
     };
+    const url = joinLink(store.org);                     // what an association sends its umpires
+    const invite = h('div', { class: 'link-row' }, h('span', { class: 'link-label' }, 'Invitation link'), h('strong', {}, url.replace(/^https?:\/\//, '')),
+      h('button', { class: 'btn small', type: 'button', 'aria-label': 'Copy invitation link', onclick: async () => { const ok = await copyText(url); toast(ok ? 'Link copied' : 'Could not copy', ok ? 'ok' : 'err'); } }, 'Copy'));
     const sw = (checked, title, hint, onchange) => h('label', { class: 'rep-switch' }, h('input', { type: 'checkbox', checked, onchange }),
       h('span', {}, h('strong', {}, title), hint && h('span', { class: 'muted small' }, hint)));
     setChildren(root,
       h('section', { class: 'card join-switches' },
         h('h2', {}, 'Membership form'),
+        invite,
         sw(set.open, 'Open for new members', null, e => save({ ...set, open: e.target.checked }, e.target.checked ? 'Open for new members' : 'Closed to new members')),
         sw(!set.membershipRequired, 'Membership is not required to umpire', 'When ticked, umpires give their availability as soon as they join, and you can allocate them before you approve them. When not ticked, they wait for your approval first.',
           e => save({ ...set, membershipRequired: !e.target.checked }, 'Saved'))),
+      ...after,
       h('section', { class: 'card' },
         h('div', { class: 'row-between' }, h('h2', {}, `Questions on the form · ${qs.length}`),
           h('button', { class: 'btn primary', type: 'button', onclick: () => edit(null) }, 'Add your own question')),

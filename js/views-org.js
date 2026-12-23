@@ -1,7 +1,7 @@
 // Screens about associations: choosing one, creating one, and its settings.
 // Every association has its own umpires, officers, fixtures and allocations.
 
-import { h, toast, busy, copyText, setChildren, todayLocal, ask, popup, checkFields, pageHead, titleBar, sectionHead, emptyState, navigate } from './ui.js';
+import { h, toast, busy, setChildren, todayLocal, ask, popup, checkFields, pageHead, titleBar, sectionHead, emptyState, navigate, hasUnsaved } from './ui.js';
 import { openNewSeason, seasonIsOver } from './added-dates.js';
 import { syncFixtures } from './rounds.js';
 import { regroupStored } from './own-fixtures.js';
@@ -16,7 +16,7 @@ import { viewReportForm } from './views-reports.js';
 import { memberTypesCard } from './views-member-types.js';
 import { viewJoinForm } from './views-join-form.js';
 import { reportForm, TIME_ZONES, orgZone } from './reports.js';
-import { joinLink, siteOrigin } from './sites.js';
+import { siteOrigin } from './sites.js';
 import { PERMS, PERM_KEYS, permLabels, isFullAdmin, can } from './perms.js';
 
 // A PlayHQ page link or the bare id -> the organisation id.
@@ -38,74 +38,92 @@ export async function viewOrgSettings(ctx, section) {
   const { store, S } = ctx;
   const wrap = h('div');
   const draw = async () => setChildren(wrap, await build());
-  // Save buttons are greyed out until something changes, and read "Saved" after saving.
-  const saved = new Set();
   let bgSync = null;                                           // the background PlayHQ update, if one is running
-  const saveButton = (form, btn, key) => {
-    const label = btn.textContent;
-    btn.disabled = true;
-    if (saved.has(key)) btn.textContent = 'Saved';
-    const changed = () => { btn.disabled = false; btn.textContent = label; };
-    form.addEventListener('input', changed);
-    form.addEventListener('change', changed);
-    form.addEventListener('click', e => { if (e.target.closest('button[type=button]:not([data-copy])')) changed(); });   // Add / Remove
-    return form;
-  };
+  const saved = new Set();                                     // sections saved since Settings was opened: their button says so
+
+  // One Save for a section, however many cards it has, at the bottom of the screen. It is greyed out until something is
+  // different from what was loaded (putting it back greys it again), and leaving the page with changes asks first (ui.js).
+  // A part: { form, snap(): what it holds, valid(), label?(), hidden?(): nothing here to save }. `write` saves the changed ones.
+  function saveBar(key, parts, write) {
+    const was = new Map(parts.map(p => [p, p.snap()]));
+    const changed = () => parts.filter(p => p.snap() !== was.get(p));
+    const btn = h('button', { class: 'btn primary', type: 'button' });
+    const note = h('span', { class: 'muted small save-note' });
+    const bar = h('div', { class: 'savebar settings-save' }, note, btn);
+    let stored = false;                                        // written: what follows (a PlayHQ update) is not an unsaved change
+    const update = () => {
+      if (stored) return;
+      const list = changed(), dirty = !!list.length;
+      bar.hidden = parts.every(p => p.hidden && p.hidden());
+      bar.toggleAttribute('data-unsaved', dirty);
+      note.textContent = dirty ? 'Unsaved changes' : '';
+      btn.disabled = !dirty;
+      btn.textContent = dirty ? list.map(p => p.label && p.label()).find(Boolean) || 'Save' : saved.has(key) ? 'Saved' : 'Save';
+    };
+    const save = busy(btn, async () => {
+      const list = changed();
+      if (!list.length || !list.every(p => p.valid())) return;
+      await write(list, () => { stored = true; saved.add(key); bar.removeAttribute('data-unsaved'); note.textContent = ''; }, btn);
+      await draw();
+    });
+    btn.onclick = save;
+    for (const p of parts) {
+      for (const type of ['input', 'change', 'click']) p.form.addEventListener(type, () => setTimeout(update, 0));       // after the field's own handler
+      p.form.addEventListener('submit', e => e.preventDefault());
+      // Enter in a box saves (the form has no button of its own for the browser to press).
+      p.form.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input:not([type=checkbox]):not([type=file])')) { e.preventDefault(); save(); } });
+    }
+    update();
+    return bar;
+  }
 
   // Player umpires: whether members may choose their own games, in which groups, and the line they see about it.
-  // It shares its page with the groups: what is ticked or typed here is kept when they are saved, and saving here leaves them alone.
-  let puDraft = null;
-  function playerUmpireCard() {
+  function playerUmpirePart() {
     const org = store.org;
     if (!playerUmpireAllowed(org)) return null;           // switched on per association by the platform owner
-    const p = org.playerUmpire || {}, now = puDraft || p;
-    const on = h('input', { type: 'checkbox', checked: !!now.enabled });
-    const text = h('textarea', { rows: 2 }, now.description || '');
-    const chosen = Array.isArray(now.groups) ? now.groups : [];             // none until the officer ticks some
+    const p = org.playerUmpire || {};
+    const on = h('input', { type: 'checkbox', checked: !!p.enabled });
+    const text = h('textarea', { rows: 2 }, p.description || '');
+    const chosen = Array.isArray(p.groups) ? p.groups : [];             // none until the officer ticks some
     const groupBoxes = COMPS.map(c => [c.key, h('input', { type: 'checkbox', checked: chosen.includes(c.key) })]);
-    const title = h('input', { value: now.title || '', 'aria-label': 'Name for player umpiring' });
+    const title = h('input', { value: p.title || '', 'aria-label': 'Name for player umpiring' });
     const groupErr = h('p', { class: 'notice warn', hidden: true, role: 'alert' }, 'Choose at least one group, or switch player umpires off.');
     groupBoxes.forEach(([, bx]) => bx.addEventListener('change', () => { if (groupBoxes.some(([, x]) => x.checked)) groupErr.hidden = true; }));
     // Off clears and locks the groups; on lets them be ticked (at least one is needed to save).
     const syncBoxes = () => groupBoxes.forEach(([, bx]) => { if (!on.checked) bx.checked = false; bx.disabled = !on.checked; });
     on.addEventListener('change', () => { syncBoxes(); if (!on.checked) groupErr.hidden = true; });
     syncBoxes();
-    const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
-    const card = saveButton(h('form', { class: 'card player-card', onsubmit: busy(saveBtn, async e => {
-      e.preventDefault();
-      const groups = groupBoxes.filter(([, b]) => b.checked).map(([k]) => k);
-      if (on.checked && !groups.length) {                 // switched on with nowhere to choose games: nothing for members to see
-        groupErr.hidden = false; toast('Choose at least one group for player umpires', 'err');
-        return;
-      }
-      groupErr.hidden = true;
-      saved.add('playerUmpire');
-      // Switched on, or given a group it did not have: new to members who already answered.
-      const added = on.checked && groups.length && (!p.enabled || !(p.groups || []).length || groups.some(k => !(p.groups || []).includes(k)));
-      await store.saveOrg({ playerUmpire: { ...p, enabled: on.checked, groups, title: title.value.trim(), description: text.value.trim(),
-        ...(added ? { addedAt: new Date().toISOString() } : {}) }, updatedAt: new Date().toISOString() });
-      puDraft = null;
-      await ctx.refreshUser();
-      toast('Saved', 'ok');
-      card.replaceWith(playerUmpireCard());
-    }) },
+    const ticked = () => groupBoxes.filter(([, b]) => b.checked).map(([k]) => k);
+    const card = h('form', { class: 'card player-card' },
     h('h2', {}, 'Player umpires'),
     h('label', { class: 'inline' }, on, ' Let members choose their own games to umpire'),
     h('p', { class: 'muted small' }, 'In these groups:'),
     h('div', { class: 'row-gap' }, groupBoxes.map(([k, b]) => h('label', { class: 'inline' }, b, ' ', COMPS.find(c => c.key === k).label))),
     groupErr,
     h('label', {}, 'What it is called (leave empty for "Player umpire")', title),
-    h('label', {}, 'Note for umpires (leave empty to show nothing)', text),
-    saveBtn), saveBtn, 'playerUmpire');
-    if (puDraft) saveBtn.disabled = false;
-    const keep = () => { puDraft = { enabled: on.checked, groups: groupBoxes.filter(([, b]) => b.checked).map(([k]) => k), title: title.value, description: text.value }; };
-    card.addEventListener('input', keep); card.addEventListener('change', keep);
-    return card;
+    h('label', {}, 'Note for umpires (leave empty to show nothing)', text));
+    return {
+      form: card,
+      snap: () => JSON.stringify([on.checked, ticked(), title.value.trim(), text.value.trim()]),
+      valid: () => {                                        // switched on with nowhere to choose games: nothing for members to see
+        const none = on.checked && !ticked().length;
+        groupErr.hidden = !none;
+        if (none) toast('Choose at least one group for player umpires', 'err');
+        return !none;
+      },
+      patch: () => {
+        const groups = ticked();
+        // Switched on, or given a group it did not have: new to members who already answered.
+        const added = on.checked && groups.length && (!p.enabled || !(p.groups || []).length || groups.some(k => !(p.groups || []).includes(k)));
+        return { playerUmpire: { ...p, enabled: on.checked, groups, title: title.value.trim(), description: text.value.trim(),
+          ...(added ? { addedAt: new Date().toISOString() } : {}) } };
+      },
+    };
   }
 
   // Groups and grades: which grades are allocated together (Allocate tiles, availability, reports). Suggested
   // from the fixtures; the officer adjusts once.
-  async function groupsCard() {
+  async function groupsPart() {
     const org = store.org;
     // The grades and competitions from the last fixture sync, as PlayHQ lists them. Before the first sync, from the games held.
     const seen = new Map(Object.entries(org.gradeComps || {}));
@@ -209,9 +227,7 @@ export async function viewOrgSettings(ctx, section) {
     const moveNote = h('p', { class: 'muted small' }, 'Moving a grade to another group moves its upcoming games there. Members\' availability is kept per group, so check it after moving grades.');
     const draw2 = () => {
       moveNote.hidden = !ui.groups.length;
-      // No groups, and none saved either: nothing to save, so no button. After removing the last group it stays, to save that.
       const savedGroups = (store.org && store.org.groups) || [];
-      saveBtn.hidden = !ui.groups.length && !savedGroups.length;
       const used = k => grades.some(gr => groupOf(gr) === k);
       // The last group removed, not saved yet: it is only gone once Save is tapped, so say so rather than No Groups Yet.
       if (!ui.groups.length && savedGroups.length) {
@@ -250,30 +266,31 @@ export async function viewOrgSettings(ctx, section) {
         playhqOn(org) && h('p', { class: 'row-gap' },
           h('button', { class: 'link', type: 'button', onclick: useSuggestions }, 'Regroup by competition')));
     };
-    const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
     // From Add group on the Availabilities page: a new group, ready to name.
     if (!ui.groups.length && new URLSearchParams(location.search).has('add')) { ui.groups.push({ key: 'g' + Date.now().toString(36), name: '', own: true, addedAt: new Date().toISOString() }); }
     draw2();
     if (ui.groups.some(g => !g.name)) requestAnimationFrame(() => [...box.querySelectorAll('.group-row input:not([type=checkbox])')].find(i => !i.value)?.focus());
     // A group about to open (new, or ticked open again): Save tells members, so the button says so.
-    const syncSaveLabel = () => {
+    const openingNow = () => {
       const wasOpen = new Map(((store.org && store.org.groups) || []).map(g => [g.key, !g.closed]));
-      const opening = !saveBtn.disabled && ui.groups.some(g => !g.closed && wasOpen.get(g.key) !== true);
-      if (saveBtn.textContent !== 'Saved') saveBtn.textContent = opening ? 'Save and notify' : 'Save';
+      return ui.groups.filter(g => !g.closed && wasOpen.get(g.key) !== true);
     };
     const liveLine = h('p', { class: 'muted small playhq-check', role: 'status', 'aria-live': 'polite', hidden: true });
-    const card = saveButton(h('form', { class: 'card groups-card', onsubmit: busy(saveBtn, async e => {
-      e.preventDefault();
-      // Every group needs a name: nothing is saved until each has one.
-      for (const g of ui.groups) { if ((g.name || '').trim()) delete g.bad; else g.bad = true; }
-      if (ui.groups.some(g => g.bad)) { draw2(); box.querySelector('.grp-bad')?.focus(); return; }
+    const card = h('form', { class: 'card groups-card' },
+      h('h2', {}, 'Availability sheet'),
+      h('p', { class: 'muted' }, 'Group the grades. Umpires fill a separate availability sheet per group.'),
+      liveLine,
+      box,
+      moveNote);
+    let opened = [];
+    const patch = () => {
       const groups = ui.groups.map(g => ({ key: g.key, name: g.name.trim(), ...(g.addedAt ? { addedAt: g.addedAt } : {}), ...(g.closed ? { closed: true } : {}), ...(g.own ? { own: true } : {}) }));
       const gradeGroups = Object.fromEntries(grades.map(gr => [gr, groupOf(gr)]));
       // Groups members can now answer for: new and open, or closed before and open now. Members are told.
-      const wasOpen = new Map(((store.org && store.org.groups) || []).map(g => [g.key, !g.closed]));
-      const opened = groups.filter(g => !g.closed && wasOpen.get(g.key) !== true).map(g => g.key);
-      await store.saveOrg({ groups, gradeGroups, updatedAt: new Date().toISOString() });
-      saved.add('groups');
+      opened = openingNow().map(g => g.key);
+      return { groups, gradeGroups };
+    };
+    const after = async (saveBtn) => {
       applyOrg(store.org);
       // Rebuild the weeks and members' availability dates now, with games in their new groups.
       let season = await store.getSeason();
@@ -287,7 +304,7 @@ export async function viewOrgSettings(ctx, section) {
         const label = h('span', {}, 'Updating the availability dates from PlayHQ…');
         const status = h('p', { class: 'notice sync-status', role: 'status', 'aria-live': 'polite' }, h('span', { class: 'spin-dot', 'aria-hidden': 'true' }), label);
         saveBtn.textContent = 'Updating…';
-        saveBtn.after(status);
+        saveBtn.before(status);
         try {
           await syncFixtures(store, { today: todayLocal(), onProgress: (n, of) => { label.textContent = `Updating the availability dates from PlayHQ… ${n} of ${of} grades`; } });
           toast('Availability dates and Allocate are up to date.', 'ok');
@@ -304,24 +321,25 @@ export async function viewOrgSettings(ctx, section) {
         if (season) await store.saveSeason({ ...season, updatedAt: '1970-01-01T00:00:00.000Z' });
         toast('Saved. Allocate will regroup the fixtures next time it opens.', 'ok');
       }
-      await draw();
-    }) },
-    h('h2', {}, 'Availability sheet'),
-    h('p', { class: 'muted' }, 'Group the grades. Umpires fill a separate availability sheet per group.'),
-    liveLine,
-    box,
-    moveNote,
-    saveBtn), saveBtn, 'groups');
-    card.addEventListener('change', syncSaveLabel);
-    card.addEventListener('click', e => { if (e.target.closest('button[type=button]')) syncSaveLabel(); });
-    checkPlayhq(seen, liveLine, saveBtn, card);
-    return card;
+    };
+    return {
+      form: card, patch, after,
+      seen, line: liveLine,
+      snap: () => JSON.stringify([ui.groups.map(g => [g.key, (g.name || '').trim(), !!g.closed]), grades.length && ui.groups.length ? grades.map(groupOf) : []]),
+      valid: () => {                                        // every group needs a name: nothing is saved until each has one
+        for (const g of ui.groups) { if ((g.name || '').trim()) delete g.bad; else g.bad = true; }
+        if (!ui.groups.some(g => g.bad)) return true;
+        draw2(); box.querySelector('.grp-bad')?.focus(); return false;
+      },
+      label: () => (openingNow().length ? 'Save and notify' : null),
+      hidden: () => !ui.groups.length && !((store.org && store.org.groups) || []).length,
+    };
   }
 
   // The page shows the saved grades at once, then checks PlayHQ in the background: its grade list is two quick
   // requests. Only when the grades or competitions have changed, or the fixtures are more than a few minutes old,
   // are all the fixtures read again; the list is then redrawn (or, if something has been changed here, a line says so).
-  async function checkPlayhq(seen, line, saveBtn, card) {
+  async function checkPlayhq(seen, line, card) {
     if (!syncsFromPlayhq(store) || store.mode === 'demo') return;
     const say = (t, spin) => { line.hidden = !t; setChildren(line, spin && h('span', { class: 'spin-dot', 'aria-hidden': 'true' }), t || ''); };
     say('Checking PlayHQ for the latest grades…', true);
@@ -344,7 +362,7 @@ export async function viewOrgSettings(ctx, section) {
       try { sessionStorage.setItem(sigKey, sig); } catch (e) { /* private mode */ }
       if (!card.isConnected) return;
       if (same) { say(''); return; }
-      if (saveBtn.disabled) { await draw(); toast('Grades updated from PlayHQ', 'ok'); }
+      if (!hasUnsaved()) { await draw(); toast('Grades updated from PlayHQ', 'ok'); }
       else say('PlayHQ has new or changed grades. Save or reload this page to see them.');
     } catch (e) {
       console.error(e);
@@ -406,22 +424,111 @@ export async function viewOrgSettings(ctx, section) {
           toast('Saved', 'ok');
         }
       } catch (err) { toast(err.message || String(err), 'err'); return; }
-      p.close(); await draw();
+      p.close(); await redrawAdmins();
     });
     if (remove) remove.onclick = busy(remove, async () => {
       if (!o.perms && officers.filter(x => !x.perms).length < 2) { toast('An association needs at least one Full Admin', 'err'); return; }
       if (!await ask(`Remove ${o.email} as an admin?`, { ok: 'Remove', danger: true })) return;
       try { await store.removeAdmin(o.email); } catch (err) { toast(err.message || String(err), 'err'); return; }
-      p.close(); await draw();
+      p.close(); await redrawAdmins();
     });
+  }
+
+  const sortAdmins = list => list.sort((a, b) => (b.email === S.user.email) - (a.email === S.user.email) || a.email.localeCompare(b.email));
+  async function redrawAdmins() {
+    officers = sortAdmins(await store.listOfficers());
+    wrap.querySelector('.admins-card')?.replaceWith(adminsCard());
+  }
+  function adminsCard() {
+    const tags = perms => h('span', { class: 'perm-tags' }, permLabels(perms).map(l => h('span', { class: 'chip ' + (perms ? 'ok' : 'new') }, l)));
+    const rowOf = o => {
+      const me = o.email === S.user.email;
+      const inner = [h('span', { class: 'admin-email' }, o.email, me ? h('span', { class: 'muted small' }, ' · you') : null), tags(o.perms)];
+      return h('li', {}, me ? h('div', { class: 'admin-row' }, inner)
+        : h('button', { type: 'button', class: 'admin-row', 'aria-label': `Change ${o.email}`, onclick: () => adminPopup(o) }, inner, h('span', { class: 'chev-r', 'aria-hidden': 'true' }, '›')));
+    };
+    return h('div', { class: 'card admins-card' }, h('h2', {}, 'Admins'),
+      store.permsReady === false ? h('p', { class: 'notice warn' }, 'Admin permissions need a database update (migration 0013). Until then every admin is a Full Admin.') : null,
+      h('ul', { class: 'plain admins-list' }, officers.map(rowOf)),
+      h('button', { class: 'btn', type: 'button', onclick: () => adminPopup(null) }, '+ Add admin'));
+  }
+
+  function assocPart() {
+    const org = store.org;
+    const name = h('input', { required: true, value: org.name || '' });
+    const zone = orgZone(org);
+    const zones = TIME_ZONES.some(([k]) => k === zone) ? TIME_ZONES : [...TIME_ZONES, [zone, zone]];
+    const tz = h('select', { 'aria-label': 'Time zone' }, zones.map(([k, t]) => h('option', { value: k, selected: k === zone }, t)));
+    // The logo: shown as chosen straight away, saved with the rest of the page.
+    let shown = org.logo || '', chosen = null;                  // chosen: a new picture waiting for Save
+    const logoRow = h('div', { class: 'logo-row' });
+    const drawLogo = () => setChildren(logoRow, orgTile({ name: org.name, logo: shown }, 76), h('div', { class: 'logo-actions' },
+      h('label', { class: 'btn logo-pick' }, shown ? 'Change logo' : 'Upload logo', h('input', { type: 'file', class: 'sr-only', accept: 'image/png,image/jpeg,image/webp,image/svg+xml', onchange: pickLogo })),
+      shown && h('button', { type: 'button', class: 'btn', onclick: () => { shown = ''; chosen = null; drawLogo(); } }, 'Remove')));
+    const form = h('form', { class: 'card assoc-card' });
+    const pickLogo = async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try { chosen = await shrinkLogo(file); shown = await blobToDataUrl(chosen); drawLogo(); form.dispatchEvent(new Event('input')); }
+      catch (err) { toast(err.message || String(err), 'err'); e.target.value = ''; }
+    };
+    drawLogo();
+    form.append(h('h2', {}, 'Association'), h('label', {}, 'Name', name), h('label', {}, 'Time zone', tz), logoRow);
+    return {
+      form,
+      snap: () => JSON.stringify([name.value.trim(), tz.value, shown]),
+      valid: () => checkFields(form),
+      // The new picture is uploaded first; done(saved) tidies up whichever one is no longer shown.
+      patch: async () => {
+        const old = org.logo || '', logo = chosen ? await store.uploadLogo(chosen) : shown;
+        return { patch: { name: name.value.trim(), timezone: tz.value, logo }, done: async ok => {
+          if (!ok) { if (chosen) store.removeLogo(logo).catch(() => {}); return; }
+          if (old && old !== logo) store.removeLogo(old).catch(err => console.warn('old logo', err));      // nothing shows it any more
+          await ctx.refreshUser(); ctx.redrawHeader();
+        } };
+      },
+    };
+  }
+
+  // What the association's public page says. Only an association with an address of its own has one.
+  function publicPart() {
+    const org = store.org;
+    if (!siteOrigin(org.site)) return null;
+    const contact = org.contact || {};
+    const people = (org.bearers || []).map(b => ({ ...b }));
+    const who = h('input', { value: contact.name || '', maxlength: 80, autocomplete: 'off' });
+    const mail = h('input', { type: 'email', value: contact.email || '', maxlength: 120, autocomplete: 'off' });
+    const about = h('textarea', { rows: 5, maxlength: 1000, value: org.about || '' });
+    // Office bearers: a role and a name for each. A row with one filled in needs the other; an empty row is left out.
+    const list = h('ul', { class: 'plain bearer-list' });
+    const drawPeople = () => setChildren(list, people.map((b, i) => {
+      const both = () => { const need = !!(b.role.trim() || b.name.trim()); role.required = need; who2.required = need; };
+      const role = h('input', { value: b.role, maxlength: 40, placeholder: 'President', 'aria-label': `Office bearer ${i + 1} role`, autocomplete: 'off', oninput: e => { b.role = e.target.value; both(); } });
+      const who2 = h('input', { value: b.name, maxlength: 80, placeholder: 'Name', 'aria-label': `Office bearer ${i + 1} name`, autocomplete: 'off', oninput: e => { b.name = e.target.value; both(); } });
+      both();
+      return h('li', { class: 'bearer-row' }, role, who2, h('button', { class: 'link', type: 'button', onclick: () => { people.splice(i, 1); drawPeople(); } }, 'Remove'));
+    }));
+    drawPeople();
+    const addPerson = h('button', { class: 'btn small', type: 'button', onclick: () => { people.push({ role: '', name: '' }); drawPeople(); list.lastChild.querySelector('input').focus(); } }, 'Add office bearer');
+    const form = h('form', { class: 'card public-card' },
+      h('h2', {}, 'Public page'),
+      h('label', { class: 'about-label' }, 'About the association', h('span', { class: 'muted small' }, 'A few lines on your public page: who you are, the area you cover and how you look after your umpires.'), about),
+      h('div', { class: 'two-up' }, h('label', {}, 'Contact name', who), h('label', {}, 'Contact email', mail)),
+      h('h3', {}, 'Office bearers'), list, h('p', {}, addPerson));
+    const patch = () => ({ about: about.value.trim(), contact: { name: who.value.trim(), email: mail.value.trim().toLowerCase() },
+      bearers: people.map(b => ({ role: b.role.trim(), name: b.name.trim() })).filter(b => b.role && b.name) });
+    return {
+      form, patch,
+      snap: () => JSON.stringify([about.value.trim(), who.value.trim(), mail.value.trim(), people.map(b => [b.role.trim(), b.name.trim()]).filter(([r, n]) => r || n)]),
+      valid: () => checkFields(form),
+    };
   }
 
   async function build() {
     const org = store.org;
     // Admins and what each may do (perms null = Full Admin). Only a Full Admin sees Settings, except Match Reports.
     const [admins0] = await Promise.all([store.listOfficers(), section === 'groups' ? store.getSeason().catch(() => null) : null]);      // the season: the Availability Sheet asks for it next
-    officers = admins0
-      .sort((a, b) => (b.email === S.user.email) - (a.email === S.user.email) || a.email.localeCompare(b.email));
+    officers = sortAdmins(admins0);
     const admins = officers.map(o => o.email);
     const full = isFullAdmin(S);
     const list = SECTIONS.filter(x => (x.key !== 'fixtures' || playhqOn(org)) && (full || (x.key === 'match-reports' && can(S, 'reports'))));
@@ -437,100 +544,35 @@ export async function viewOrgSettings(ctx, section) {
     };
 
     const body = {
-      association: () => [body._assoc(), body._public(), body._admins()],                // the admins sit under the association
-      groups: async () => [await groupsCard(), playerUmpireCard()],         // player umpires choose from the same groups
+      association: () => {                                     // the admins sit under the association; they save in their own pop-up
+        const assoc = assocPart(), page = publicPart();
+        const bar = saveBar('association', [assoc, page].filter(Boolean), async (list, stored) => {
+          let patch = {}, done = async () => {};
+          if (list.includes(assoc)) ({ patch, done } = await assoc.patch());
+          if (page && list.includes(page)) Object.assign(patch, page.patch());
+          try { await store.saveOrg({ ...patch, updatedAt: new Date().toISOString() }); }
+          catch (err) { await done(false); throw err; }
+          stored();
+          await done(true);
+          toast('Saved', 'ok');
+        });
+        return [assoc.form, page && page.form, adminsCard(), bar];
+      },
+      groups: async () => {                                    // player umpires choose from the same groups
+        const groups = await groupsPart(), pu = playerUmpirePart();
+        const bar = saveBar('groups', [groups, pu].filter(Boolean), async (list, stored, btn) => {
+          const g = list.includes(groups), p = !!pu && list.includes(pu);
+          await store.saveOrg({ ...(g ? groups.patch() : {}), ...(p ? pu.patch() : {}), updatedAt: new Date().toISOString() });
+          stored();
+          if (p) await ctx.refreshUser();
+          if (g) await groups.after(btn);
+          else toast('Saved', 'ok');
+        });
+        checkPlayhq(groups.seen, groups.line, groups.form);
+        return [groups.form, pu && pu.form, bar];
+      },
       fixtures: () => fixturesSection(ctx, { redraw: () => { const el = document.querySelector('.settings-link.active .settings-text .muted, .su-tab.on'); if (el && el.matches('.muted')) el.textContent = fixturesSummary(store.org); } }),
-      _assoc: () => {
-        const name = h('input', { required: true, value: org.name || '' });
-        const zone = orgZone(org);
-        const zones = TIME_ZONES.some(([k]) => k === zone) ? TIME_ZONES : [...TIME_ZONES, [zone, zone]];
-        const tz = h('select', { 'aria-label': 'Time zone' }, zones.map(([k, t]) => h('option', { value: k, selected: k === zone }, t)));
-        const save = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
-        // The logo: shown as chosen straight away, saved with the rest of the card.
-        let shown = org.logo || '', chosen = null;                  // chosen: a new picture waiting for Save
-        const logoRow = h('div', { class: 'logo-row' });
-        const drawLogo = () => setChildren(logoRow, orgTile({ name: org.name, logo: shown }, 76), h('div', {}, h('span', { class: 'logo-label' }, 'Logo'),
-          h('div', { class: 'logo-actions' },
-            h('label', { class: 'btn logo-pick' }, shown ? 'Change logo' : 'Upload logo', h('input', { type: 'file', class: 'sr-only', accept: 'image/png,image/jpeg,image/webp,image/svg+xml', onchange: pickLogo })),
-            shown && h('button', { type: 'button', class: 'btn', onclick: () => { shown = ''; chosen = null; drawLogo(); } }, 'Remove'))));
-        const pickLogo = async e => {
-          const file = e.target.files[0];
-          if (!file) return;
-          try { chosen = await shrinkLogo(file); shown = await blobToDataUrl(chosen); drawLogo(); }
-          catch (err) { toast(err.message || String(err), 'err'); e.target.value = ''; }
-        };
-        drawLogo();
-        return saveButton(h('form', { class: 'card assoc-card', onsubmit: busy(save, async e => {
-          e.preventDefault();
-          const old = org.logo || '', logo = chosen ? await store.uploadLogo(chosen) : shown;
-          try { await store.saveOrg({ name: name.value.trim(), timezone: tz.value, logo, updatedAt: new Date().toISOString() }); }
-          catch (err) { if (chosen) store.removeLogo(logo).catch(() => {}); throw err; }
-          if (old && old !== logo) store.removeLogo(old).catch(err => console.warn('old logo', err));      // nothing shows it any more
-          saved.add('assoc');
-          await ctx.refreshUser(); ctx.redrawHeader();
-          toast('Saved', 'ok');
-          await draw();
-        }) },
-        h('h2', {}, 'Association'),
-        h('label', {}, 'Name', name),
-        h('label', {}, 'Time zone', tz),
-        logoRow,
-        save), save, 'assoc');
-      },
-      // The association's own address: its public page and who to contact there. Without an address, only the link to join with.
-      _public: () => {
-        const home = siteOrigin(org.site), contact = org.contact || {};
-        const people = (org.bearers || []).map(b => ({ ...b }));
-        const row = (label, url) => h('div', { class: 'link-row' }, h('span', { class: 'link-label' }, label), h('strong', {}, url.replace(/^https?:\/\//, '')),
-          h('button', { class: 'btn small', type: 'button', 'data-copy': '', 'aria-label': `Copy ${label.toLowerCase()}`, onclick: async () => { const ok = await copyText(url); toast(ok ? 'Link copied' : 'Could not copy', ok ? 'ok' : 'err'); } }, 'Copy'));
-        const invite = row('Invitation link', joinLink(org));
-        if (!home) return h('section', { class: 'card' }, h('h2', {}, 'Invitation link'), invite);
-        const who = h('input', { value: contact.name || '', maxlength: 80, autocomplete: 'off' });
-        const mail = h('input', { type: 'email', value: contact.email || '', maxlength: 120, autocomplete: 'off' });
-        const about = h('textarea', { rows: 5, maxlength: 1000, value: org.about || '' });
-        // Office bearers: a role and a name for each. A row with one filled in needs the other; an empty row is left out.
-        const list = h('ul', { class: 'plain bearer-list' });
-        const drawPeople = () => setChildren(list, people.map((b, i) => {
-          const both = () => { const need = !!(b.role.trim() || b.name.trim()); role.required = need; who2.required = need; };
-          const role = h('input', { value: b.role, maxlength: 40, placeholder: 'President', 'aria-label': `Office bearer ${i + 1} role`, autocomplete: 'off', oninput: e => { b.role = e.target.value; both(); } });
-          const who2 = h('input', { value: b.name, maxlength: 80, placeholder: 'Name', 'aria-label': `Office bearer ${i + 1} name`, autocomplete: 'off', oninput: e => { b.name = e.target.value; both(); } });
-          both();
-          return h('li', { class: 'bearer-row' }, role, who2, h('button', { class: 'link', type: 'button', onclick: () => { people.splice(i, 1); drawPeople(); } }, 'Remove'));
-        }));
-        drawPeople();
-        const addPerson = h('button', { class: 'btn small', type: 'button', onclick: () => { people.push({ role: '', name: '' }); drawPeople(); list.lastChild.querySelector('input').focus(); } }, 'Add office bearer');
-        const save = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
-        return saveButton(h('form', { class: 'card public-card', onsubmit: busy(save, async e => {
-          e.preventDefault();
-          await store.saveOrg({ about: about.value.trim(), contact: { name: who.value.trim(), email: mail.value.trim().toLowerCase() },
-            bearers: people.map(b => ({ role: b.role.trim(), name: b.name.trim() })).filter(b => b.role && b.name), updatedAt: new Date().toISOString() });
-          saved.add('public');
-          toast('Saved', 'ok');
-          await draw();
-        }) },
-        h('h2', {}, 'Public page'), row('Your page', home), invite,
-        h('label', { class: 'about-label' }, 'About the association', h('span', { class: 'muted small' }, 'A few lines on your public page: who you are, the area you cover and how you look after your umpires.'), about),
-        h('div', { class: 'two-up' }, h('label', {}, 'Contact name', who), h('label', {}, 'Contact email', mail)),
-        h('h3', {}, 'Office bearers'), list, h('p', {}, addPerson),
-        save), save, 'public');
-      },
-      _admins: () => {
-        const tags = perms => h('span', { class: 'perm-tags' }, permLabels(perms).map(l => h('span', { class: 'chip ' + (perms ? 'ok' : 'new') }, l)));
-        const rowOf = o => {
-          const me = o.email === S.user.email;
-          const inner = [h('span', { class: 'admin-email' }, o.email, me ? h('span', { class: 'muted small' }, ' · you') : null), tags(o.perms)];
-          return h('li', {}, me ? h('div', { class: 'admin-row' }, inner)
-            : h('button', { type: 'button', class: 'admin-row', 'aria-label': `Change ${o.email}`, onclick: () => adminPopup(o) }, inner, h('span', { class: 'chev-r', 'aria-hidden': 'true' }, '›')));
-        };
-        return h('div', { class: 'card admins-card' }, h('h2', {}, 'Admins'),
-          h('p', { class: 'muted small' }, 'Tap an admin to choose what they can do. Settings and admins are for Full Admins only.'),
-          store.permsReady === false ? h('p', { class: 'notice warn' }, 'Admin permissions need a database update (migration 0013). Until then every admin is a Full Admin.') : null,
-          h('ul', { class: 'plain admins-list' }, officers.map(rowOf)),
-          h('button', { class: 'btn', type: 'button', onclick: () => adminPopup(null) }, '+ Add admin'));
-      },
-      'membership-form': () => [
-        memberTypesCard(ctx),
-        viewJoinForm(ctx)],
+      'membership-form': () => viewJoinForm(ctx, memberTypesCard(ctx)),
       'match-reports': () => viewReportForm(ctx, { embedded: true }),
     };
 

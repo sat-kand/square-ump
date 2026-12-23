@@ -1130,7 +1130,6 @@ dialog.rep-pop { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem)
 .appt-org, .mt-org { margin-bottom: var(--su-space-2); }
 .mt-sheet .org-tile { margin-bottom: var(--su-space-2); }
 .logo-row { display: flex; align-items: center; gap: var(--su-space-4); margin: 0 0 var(--su-space-4); }
-.logo-label { display: block; }
 .logo-actions { display: flex; flex-wrap: wrap; gap: var(--su-space-2); margin-top: 6px; }
 .logo-pick { position: relative; margin: 0; cursor: pointer; }
 .logo-pick input { width: 1px; min-height: 0; padding: 0; }

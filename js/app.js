@@ -8,7 +8,7 @@ import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js'
 import { CONFIG, DEMO_ORG } from './config.js';
 import { logo } from './brand.js';
 import { orgTile, orgLabel } from './org-logo.js';
-import { h, setChildren, spinner, toast, navigate, setSameGroup, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal, keepBannerPhoto, watchFields } from './ui.js';
+import { h, setChildren, spinner, toast, navigate, setSameGroup, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal, keepBannerPhoto, watchFields, hasUnsaved, leaveUnsaved } from './ui.js';
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
 import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
@@ -151,6 +151,7 @@ async function checkNewDates() {    // the count on the tab and the notice on th
 }
 // Switching association keeps the page they are on, showing that association's content instead.
 function chooseOrg(id, opts = {}) {
+  if (hasUnsaved()) return leaveUnsaved().then(ok => (ok ? chooseOrg(id, opts) : undefined));
   if (SITE && id !== S.siteId) {                       // on an association's address, another association is at its own (or the main one)
     const o = (S.myOrgs || []).find(x => x.id === id), own = o && siteOrigin(o.site);
     location.assign(own ? own + '/' : `${mainOrigin()}/?org=${encodeURIComponent(id)}`);
@@ -717,7 +718,7 @@ function askConflict({ lines, by }) {
   });
 }
 // Saved, and someone else's other changes came in with it: the page is drawn again to show both.
-function showMerged() { if (S.user && !typed) { pages.clear(); render(true); } }
+function showMerged() { if (S.user && !typed && !hasUnsaved()) { pages.clear(); render(true); } }
 
 // The launch screen of the installed app: the sign-in photo with the app icon (in a circle, as a phone masks it), a ring spinning round it, until its pages are ready.
 let launching = false, launchCap = 0;
@@ -757,7 +758,13 @@ async function boot() {
     return;
   }
   window.addEventListener('route', () => render());
-  window.addEventListener('popstate', () => render());
+  window.addEventListener('popstate', () => {
+    const left = main.dataset.path;                      // Back or Forward off a page with unsaved changes: put it back and ask
+    if (!hasUnsaved() || !left || left === routePath()) { render(); return; }
+    history.pushState({ inApp: true, from: location.pathname, idx: ((history.state && history.state.idx) || 0) + 1, anchor: null }, '', left);
+    leaveUnsaved().then(ok => { if (ok) history.back(); });
+  });
+  window.addEventListener('beforeunload', e => { if (hasUnsaved()) { e.preventDefault(); e.returnValue = ''; } });      // closing or reloading the tab
   // Links inside the app change the page without reloading it.
   document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('a[href^="/"]');
@@ -772,7 +779,7 @@ async function boot() {
   // Something typed, pasted or chosen as a file since the page was drawn (drop-downs on the board save at once).
   main.addEventListener('input', e => { if (e.target.matches('textarea, input:not([type=checkbox]):not([type=radio]), input[type=file]')) typed = true; }, true);
   main.addEventListener('change', e => { if (e.target.matches('input[type=file]')) typed = true; }, true);
-  const busyHere = () => typed || !!document.querySelector('dialog[open]');
+  const busyHere = () => typed || hasUnsaved() || !!document.querySelector('dialog[open]');
   // Nothing is read again on its own, on the website or in the app (a save checks the latest first). The one
   // exception: an umpire coming back to the app after 15 minutes or more gets My Appointments brought up to date by
   // itself, so a new or changed appointment shows. (My Availability is theirs to change: never re-read.)

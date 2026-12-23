@@ -75,5 +75,5 @@ export function memberTypesCard(ctx) {
   }
 
   draw();
-  return [yearRoot, root];
+  return [root, yearRoot];
 }
