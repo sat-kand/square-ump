@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readHost, mainOrigin, siteOrigin, joinLink } from '../js/sites.js';
+import { readHost, mainOrigin, siteOrigin, joinLink, homeOrigin } from '../js/sites.js';
 import { sharedLogin } from '../js/shared-login.js';
 
 const at = u => new URL(u);
@@ -15,6 +15,14 @@ test('an address says which association and which environment it is', () => {
   assert.equal(s('pdcua-staging.squareump.com.au'), 'staging|pdcua');
   assert.equal(s('hills-district-staging.squareump.com.au'), 'staging|hills-district');
   for (const other of ['square-ump-staging.pages.dev', 'pdcua.squareump.com.au.evil.example', 'a.b.squareump.com.au']) assert.equal(readHost(other).ours, false, other);
+});
+
+test('the landing page has an address of its own, which is no association', () => {
+  assert.equal(readHost('home.squareump.com.au').site, '');
+  assert.equal(readHost('home-staging.squareump.com.au').env, 'staging');
+  assert.equal(homeOrigin(at('https://pdcua.squareump.com.au/')), 'https://home.squareump.com.au');
+  assert.equal(homeOrigin(at('https://pdcua-staging.squareump.com.au/')), 'https://home-staging.squareump.com.au');
+  assert.equal(mainOrigin(at('https://home-staging.squareump.com.au/')), 'https://staging.squareump.com.au');
 });
 
 test('each address leads to the main one of the same environment, and back', () => {
