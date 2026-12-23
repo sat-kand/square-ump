@@ -71,7 +71,7 @@ test.describe('Feature: a signed-out visitor gets nothing from the database', ()
     });
   });
 
-  test('Scenario: an association\'s public page gives its name, logo and contact, and nothing else', async ({ page }) => {
+  test('Scenario: an association\'s public page gives its name, logo, about and contact, and nothing else', async ({ page }) => {
     let found: any, none: any;
     await When('the public page of an association, and one that does not exist, are asked for', async () => {
       found = await ask(page, 'rest/v1/rpc/association_site', { p_site: 'pdcua' });
@@ -81,7 +81,10 @@ test.describe('Feature: a signed-out visitor gets nothing from the database', ()
     await Then('the one that does not exist gives nothing', () => expect(none.json).toBeNull());
     if (IS_PRODUCTION && !found.json) return;                                    // no association has an address there yet
     await And('the other gives only what the page shows', () => {
-      expect(Object.keys(found.json).sort()).toEqual(['bearers', 'contact', 'id', 'joining', 'logo', 'name']);
+      // 'about' arrived with migration 0032: production has it once that migration is run there.
+      const keys = Object.keys(found.json).sort();
+      expect(keys).toEqual(IS_PRODUCTION && !keys.includes('about') ? ['bearers', 'contact', 'id', 'joining', 'logo', 'name'] : ['about', 'bearers', 'contact', 'id', 'joining', 'logo', 'name']);
+      if ('about' in found.json) expect(typeof found.json.about).toBe('string');
       expect(Object.keys(found.json.contact).sort()).toEqual(['email', 'name']);
     });
   });

@@ -5,6 +5,7 @@
 //     Here nothing of the old app has run, so the new files are simply the ones that load. It never waits long; offline or slow, it starts as it is.
 // This file stays small and imports nothing of the app, so it is never part of a mix of old and new files.
 (async () => {
+  if (document.documentElement.hasAttribute('data-home')) return;      // the landing page's own address (js/pre.js): no app
   try {
     // Installed on a phone (or previewed as installed: ?app=1) — the same test as isAppMode() in app-shell.js.
     const ss = window.sessionStorage;

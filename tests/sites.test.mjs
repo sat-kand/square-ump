@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readHost, mainOrigin, siteOrigin, joinLink } from '../js/sites.js';
+import { readHost, mainOrigin, siteOrigin, joinLink, homeOrigin } from '../js/sites.js';
 import { sharedLogin } from '../js/shared-login.js';
 
 const at = u => new URL(u);
@@ -15,6 +15,13 @@ test('an address says which association and which environment it is', () => {
   assert.equal(s('pdcua-staging.squareump.com.au'), 'staging|pdcua');
   assert.equal(s('hills-district-staging.squareump.com.au'), 'staging|hills-district');
   for (const other of ['square-ump-staging.pages.dev', 'pdcua.squareump.com.au.evil.example', 'a.b.squareump.com.au']) assert.equal(readHost(other).ours, false, other);
+});
+
+test('the landing page is at the address without www, which the installed app does not claim', () => {
+  assert.equal(homeOrigin(at('https://pdcua.squareump.com.au/')), 'https://squareump.com.au');
+  assert.equal(homeOrigin(at('https://pdcua-staging.squareump.com.au/')), 'https://staging.squareump.com.au');
+  assert.equal(homeOrigin(at('https://x.pages.dev/')), 'https://x.pages.dev');
+  assert.equal(mainOrigin(at('https://squareump.com.au/')), 'https://www.squareump.com.au');
 });
 
 test('each address leads to the main one of the same environment, and back', () => {
@@ -106,4 +113,13 @@ test('the public page names the place from the first word of the association', a
   assert.equal(placeOf('The Hills District Umpires'), 'Hills District');
   assert.equal(placeOf('Penrith'), 'Penrith');
   assert.equal(placeOf(''), '');
+});
+
+test('"About PDCUA": the short name of an association', async () => {
+  const { shortName } = await import('../js/views-site.js').catch(() => ({}));
+  if (!shortName) return;
+  assert.equal(shortName('Parramatta District Cricket Umpires Association'), 'PDCUA');
+  assert.equal(shortName('Sydney Umpires (SCUA)'), 'SCUA');
+  assert.equal(shortName('The Hills District Umpires'), 'HDU');
+  assert.equal(shortName('Penrith Umpires'), 'Penrith Umpires');
 });

@@ -7,7 +7,7 @@
 // There is no shared key: an association that has not connected its own gets nothing from PlayHQ. Secret
 // (Dashboard -> Edge Functions -> Secrets), optional:
 //   PLAYHQ_TENANT    ca (Cricket Australia; the default)
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 import { makePhq, cachedPhq, run, PhqError, pickCreds, cleanLink, tryLink } from './phq.js';
 
 const cors = {

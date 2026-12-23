@@ -70,9 +70,13 @@ test.describe('Feature: an association has its own address', () => {
       await expect(page.locator('.site-page h1')).toHaveText('Parramatta Test Umpires');
       await expect(page.locator('body')).not.toContainText('Hills');
       await expect(page).toHaveTitle(/Parramatta Test Umpires/);
-      await expect(page.locator('.site-card h2')).toHaveText(['Want to umpire in Parramatta Test and nearby?', 'Become an accredited umpire', 'Office bearers', 'Contact the association']);
+      await expect(page.locator('.site-col h2')).toHaveText(['Office bearers', 'Contact the association']);
+      await expect(page.locator('.site-join h2')).toHaveText('Want to umpire in Parramatta Test and nearby?');
+      await expect(page.locator('.site-steps h3')).toHaveText(['Get accredited', 'Become a member', 'Get appointed']);
       await expect(page.getByRole('link', { name: 'Upcoming courses' })).toHaveAttribute('href', 'https://www.nswcusa.com.au/upcoming-courses');
-      await expect(page.locator('.site-bearers')).toHaveText(/President:\s*Monty Carlo\s*Secretary:\s*Ben Mitchell/);
+      await expect(page.getByRole('link', { name: 'Become a member' })).toHaveAttribute('href', '/join');
+      await expect(page.locator('.site-bearers')).toHaveText(/President\s*Monty Carlo\s*Secretary\s*Ben Mitchell/);
+      await expect(page.locator('.site-page a[href^="mailto:"]')).toHaveCount(0);           // the email is plain text
     });
     await When('they sign in', async () => { await page.locator('.site-btns').getByText('Sign in').click(); await signIn(page, 'umpire'); });
     await Then('they are on the main address, with this association first', async () => {
@@ -104,7 +108,7 @@ test.describe('Feature: an association has its own address', () => {
   test('Scenario: an admin stays on the association\'s address', async ({ page }) => {
     await When('an admin signs in there', async () => { await page.goto(OWN + '/signin'); await signIn(page, 'admin'); });
     await Then('they land on Allocate, on the same address', () => expect(page).toHaveURL(OWN + '/allocate'));
-    await And('Settings shows the address and the short link', async () => { await page.goto(OWN + '/settings'); await expect(page.locator('.public-card')).toContainText('pdcua-staging.squareump.com.au/join'); });
+    await And('Settings shows the address and the short link', async () => { await page.goto(OWN + '/settings/membership-form'); await expect(page.locator('.join-switches')).toContainText('pdcua-staging.squareump.com.au/join'); });
     await And('their own availability opens on the main address', async () => { await page.goto(OWN + '/my'); await expect(page).toHaveURL(MAIN + '/my'); });
     await And('switching to an association with no address of its own opens it on the main one', async () => {
       await page.goto(OWN + '/allocate');
@@ -133,14 +137,14 @@ test.describe('Feature: the public page\'s office bearers', () => {
     await When('they add a role without a name and save', async () => {
       await page.getByRole('button', { name: 'Add office bearer' }).click();
       await page.getByLabel('Office bearer 1 role').fill('President');
-      await page.locator('.public-card').getByRole('button', { name: 'Save' }).click();
+      await page.locator('.settings-save').getByRole('button', { name: 'Save' }).click();
     });
     await Then('the name is marked in red', () => expect(page.getByLabel('Office bearer 1 name')).toHaveAttribute('aria-invalid', 'true'));
     await When('they fill it in, add an empty row and save', async () => {
       await page.getByLabel('Office bearer 1 name').fill('Monty Carlo');
       await page.getByRole('button', { name: 'Add office bearer' }).click();
-      await page.locator('.public-card').getByRole('button', { name: 'Save' }).click();
-      await expect(page.locator('.public-card').getByRole('button', { name: 'Saved' })).toBeVisible();
+      await page.locator('.settings-save').getByRole('button', { name: 'Save' }).click();
+      await expect(page.locator('.settings-save').getByRole('button', { name: 'Saved' })).toBeVisible();
     });
     await Then('the public page gets it, and nothing for the empty row', async () => {
       expect(await page.evaluate(async () => (await (window as any).__pdca.S.store.getSite('pdca')).bearers)).toEqual([{ role: 'President', name: 'Monty Carlo' }]);

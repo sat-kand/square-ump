@@ -1,4 +1,4 @@
-import { viewLegal } from './legal.js';
+import { viewLegal, recordAccepted } from './legal.js';
 import { canOpen, adminHome } from './perms.js';
 const LEGAL_PATH = /^\/(terms|privacy)$/;
 import { registerServiceWorker, newVersionComing, installDrawerItem, clearOfflineData, canInstall, install as installApp } from './install.js';
@@ -8,7 +8,7 @@ import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js'
 import { CONFIG, DEMO_ORG } from './config.js';
 import { logo } from './brand.js';
 import { orgTile, orgLabel } from './org-logo.js';
-import { h, setChildren, spinner, toast, navigate, setSameGroup, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal, keepBannerPhoto, watchFields } from './ui.js';
+import { h, setChildren, spinner, toast, navigate, setSameGroup, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal, keepBannerPhoto, watchFields, hasUnsaved, leaveUnsaved } from './ui.js';
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
 import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
@@ -151,6 +151,7 @@ async function checkNewDates() {    // the count on the tab and the notice on th
 }
 // Switching association keeps the page they are on, showing that association's content instead.
 function chooseOrg(id, opts = {}) {
+  if (hasUnsaved()) return leaveUnsaved().then(ok => (ok ? chooseOrg(id, opts) : undefined));
   if (SITE && id !== S.siteId) {                       // on an association's address, another association is at its own (or the main one)
     const o = (S.myOrgs || []).find(x => x.id === id), own = o && siteOrigin(o.site);
     location.assign(own ? own + '/' : `${mainOrigin()}/?org=${encodeURIComponent(id)}`);
@@ -274,7 +275,7 @@ function siteStep(path) {
 // previous person (pages, data in memory) carries over, and the launch screen loads everything for the new one.
 let restarting = false;
 function freshStart(to = location.pathname + location.search) { if (restarting) return; restarting = true; location.replace(to); }
-const appSignOut = async () => { if (!await ask('Sign out of Square Ump?', { ok: 'Sign out', danger: true })) return; clearOfflineData(); await S.store.signOut(); freshStart('/'); };
+const appSignOut = async () => { if (!await ask('Sign out of Square Ump?', { ok: 'Sign out', danger: true })) return; await clearOfflineData(); await S.store.signOut(); freshStart('/'); };
 let homePath = null;                                 // where '/' took this person: the page they land on
 // Allocate's two tabs (Upcoming, Past Allocations) look alike in the installed app: the logo in the bar and the big title on the banner.
 const isLanding = path => !S.user || path === (S.isAdmin ? adminHome(S) : (homePath || '/appointments'))
@@ -369,7 +370,7 @@ function drawSide(on) {
         it.badge > 0 && h('span', { class: 'badge', 'aria-label': `${it.badge} waiting` }, it.badge));
     })),
     !folded && h('div', { class: 'side-foot' },
-      h('p', { class: 'side-legal' }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy'))));
+      h('p', { class: 'side-legal' }, h('a', { href: '/terms' }, 'Terms of use'), ' · ', h('a', { href: '/privacy' }, 'Privacy policy'))));
 }
 // The association at the top of the sidebar: its full name under a small label, and a Switch button for officers of
 // more than one. Folded to icons, it is the association's logo (or initials), which opens the same list.
@@ -429,7 +430,7 @@ function drawHeader() {
               h('button', { class: 'nav-link menu-plain', type: 'button', onclick: () => openFeedback(ctx) }, 'Report a bug or suggestion'),
               S.owner && h('a', { href: '/feedback', class: 'nav-link menu-n' }, 'Feedback', S.owner.waiting > 0 && h('span', { class: 'fb-n', 'aria-label': `${S.owner.waiting} new` }, String(S.owner.waiting))),
               h('hr'),
-              h('button', { class: 'nav-link menu-signout', type: 'button', onclick: async () => { clearOfflineData(); await S.store.signOut(); freshStart('/'); } }, 'Sign out'))));
+              h('button', { class: 'nav-link menu-signout', type: 'button', onclick: async () => { await clearOfflineData(); await S.store.signOut(); freshStart('/'); } }, 'Sign out'))));
       })()),
     S.org && S.org.plan === 'suspended' && h('div', { class: 'demo-banner' }, 'This association has been set to read-only, so changes cannot be saved.'));
   header.classList.toggle('inner', !!S.user && !isTopPage(routePath(), S.isAdmin));
@@ -593,7 +594,7 @@ async function renderPage(quiet) {
   // A check for changes (behind the scenes, or a live page redrawn) must see the database, not the copy in memory.
   const viaNet = (bg || quiet === true) && S.store.fromNetwork ? S.store.fromNetwork : f => f();
   try { await viaNet(async () => {
-    if (LEGAL_PATH.test(path)) view = viewLegal(path);                    // Terms of Use and Privacy Policy: open to everyone
+    if (LEGAL_PATH.test(path)) view = viewLegal(path);                    // Terms of use and Privacy policy: open to everyone
     else if (siteHome) { const o = await siteOrg(); if (o) document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + o.name; view = viewSite(o, { signedIn: !!S.user }); }
     else if (!S.user) view = viewLogin(ctx, SITE ? { org: await siteOrg(), joining: path === '/join' } : null);
     else if (SITE && path === '/join') view = await viewJoin(ctx, S.siteId);
@@ -717,7 +718,7 @@ function askConflict({ lines, by }) {
   });
 }
 // Saved, and someone else's other changes came in with it: the page is drawn again to show both.
-function showMerged() { if (S.user && !typed) { pages.clear(); render(true); } }
+function showMerged() { if (S.user && !typed && !hasUnsaved()) { pages.clear(); render(true); } }
 
 // The launch screen of the installed app: the sign-in photo with the app icon (in a circle, as a phone masks it), a ring spinning round it, until its pages are ready.
 let launching = false, launchCap = 0;
@@ -757,7 +758,13 @@ async function boot() {
     return;
   }
   window.addEventListener('route', () => render());
-  window.addEventListener('popstate', () => render());
+  window.addEventListener('popstate', () => {
+    const left = main.dataset.path;                      // Back or Forward off a page with unsaved changes: put it back and ask
+    if (!hasUnsaved() || !left || left === routePath()) { render(); return; }
+    history.pushState({ inApp: true, from: location.pathname, idx: ((history.state && history.state.idx) || 0) + 1, anchor: null }, '', left);
+    leaveUnsaved().then(ok => { if (ok) history.back(); });
+  });
+  window.addEventListener('beforeunload', e => { if (hasUnsaved()) { e.preventDefault(); e.returnValue = ''; } });      // closing or reloading the tab
   // Links inside the app change the page without reloading it.
   document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('a[href^="/"]');
@@ -772,7 +779,7 @@ async function boot() {
   // Something typed, pasted or chosen as a file since the page was drawn (drop-downs on the board save at once).
   main.addEventListener('input', e => { if (e.target.matches('textarea, input:not([type=checkbox]):not([type=radio]), input[type=file]')) typed = true; }, true);
   main.addEventListener('change', e => { if (e.target.matches('input[type=file]')) typed = true; }, true);
-  const busyHere = () => typed || !!document.querySelector('dialog[open]');
+  const busyHere = () => typed || hasUnsaved() || !!document.querySelector('dialog[open]');
   // Nothing is read again on its own, on the website or in the app (a save checks the latest first). The one
   // exception: an umpire coming back to the app after 15 minutes or more gets My Appointments brought up to date by
   // itself, so a new or changed appointment shows. (My Availability is theirs to change: never re-read.)
@@ -792,7 +799,7 @@ async function boot() {
     setChildren(main, h('div', { class: 'card narrow' }, h('h2', {}, 'This is taking longer than it should'),
       h('p', { class: 'muted' }, 'Check your connection, then try again. If it keeps happening, sign out and sign in again.'),
       h('p', {}, h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Try again'), ' ',
-        h('button', { class: 'btn', type: 'button', onclick: async () => { clearOfflineData(); try { await S.store.signOut(); } catch { /* signed out locally anyway */ } location.replace('/'); } }, 'Sign out'))));
+        h('button', { class: 'btn', type: 'button', onclick: async () => { await clearOfflineData(); try { await S.store.signOut(); } catch { /* signed out locally anyway */ } location.replace('/'); } }, 'Sign out'))));
   }, 20000);
   let loading = null, authSeen = false, lastWho = null, opened = false;
   S.store.onAuth(async user => {
@@ -807,6 +814,7 @@ async function boot() {
     if (S.store.endStart) S.store.endStart();
     if (mine !== loading) return;                     // a newer sign-in or sign-out has taken over
     started = true; clearTimeout(slow);
+    if (user) recordAccepted(S.store);               // the sign-in tick, written once they are in (no request if there is nothing to write)
     if (S.user && !opened) { opened = true; if (S.store.track) S.store.track('app_open', S.org ? S.org.id : null); }      // one count per start
     await render();                                   // always draw a page, even if part of the account failed to load
     if (launching) {

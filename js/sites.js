@@ -6,12 +6,14 @@ const BASE = 'squareump.com.au';
 const LOCAL = 'localhost';                                    // pdca.localhost:4173, for the demo and the tests
 const NOT_SITES = ['www', 'staging', 'dev'];
 
-/** What an address is: { env: ''|'staging'|'dev', site: the association's name in it or '', ours: one of the app's own addresses }. */
+/** What an address is: { env: ''|'staging'|'dev', site: the association's name in it or '', ours: one of the app's own addresses,
+ *  home: the landing page's own address (squareump.com.au, without www) }. */
 export function readHost(hostname) {
   const host = String(hostname || '').toLowerCase();
   if (host === LOCAL) return { env: '', site: '', ours: true, local: true };
+  if (host === 'home.' + LOCAL) return { env: '', site: '', ours: true, local: true, home: true };
   if (host.endsWith('.' + LOCAL)) return { env: '', site: host.slice(0, -LOCAL.length - 1), ours: true, local: true };
-  if (host === BASE) return { env: '', site: '', ours: true, local: false };
+  if (host === BASE) return { env: '', site: '', ours: true, local: false, home: true };
   const m = new RegExp(`^([a-z0-9-]+)\\.${BASE.replace(/\./g, '\\.')}$`).exec(host);
   if (!m) return { env: '', site: '', ours: false, local: false };                    // a preview build, say: no association addresses
   if (NOT_SITES.includes(m[1])) return { env: m[1] === 'www' ? '' : m[1], site: '', ours: true, local: false };
@@ -21,9 +23,17 @@ export function readHost(hostname) {
 
 /** The main address that goes with this one ('https://www.squareump.com.au'). */
 export function mainOrigin(loc = location) {
-  const { env, site, local } = readHost(loc.hostname);
-  if (!site) return loc.origin;
+  const { env, site, local, home } = readHost(loc.hostname);
+  if (!site && !home) return loc.origin;
   return local ? `${loc.protocol}//${LOCAL}${loc.port ? ':' + loc.port : ''}` : `https://${env || 'www'}.${BASE}`;
+}
+
+/** The landing page at an address the installed app does not claim, so it opens in the browser (js/pre.js). Staging and dev
+ *  have no such address: there it is the main one. */
+export function homeOrigin(loc = location) {
+  const { env, ours, local } = readHost(loc.hostname);
+  if (!ours || env) return mainOrigin(loc);
+  return local ? `${loc.protocol}//home.${LOCAL}${loc.port ? ':' + loc.port : ''}` : `https://${BASE}`;
 }
 
 /** An association's own address, or '' when it has none here. */

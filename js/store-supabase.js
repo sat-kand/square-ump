@@ -247,6 +247,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       if (!/@thirdumpire\.test$/.test(email)) throw new Error('Password sign-in is only for the test accounts.');
       fail(await sb.auth.signInWithPassword({ email, password }));
     },
+    // The person ticked the Terms of use and Privacy policy box at sign-in (js/legal.js): write down which version (migration 0031).
+    async acceptTerms(version) { await ok(sb.rpc('accept_terms', { v: version })); },
     async signInGoogle() { fail(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } })); },
     async signOut() {
       // Ending the session must work even when the auth library cannot reach the server. A phone just woken from sleep often

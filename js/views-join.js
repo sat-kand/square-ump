@@ -5,7 +5,6 @@
 // already on their profile is filled in), and the request waits for its officers to approve it. An association
 // can instead say membership is not needed to umpire: then they can give availability as soon as they ask.
 
-import { agreeLine } from './legal.js';
 import { orgLabel } from './org-logo.js';
 import { SITE, mainOrigin } from './sites.js';
 import { h, NAME_RULE, providerInput, toast, busy, routePath, ask , titleBar, sectionHead } from './ui.js';
@@ -124,8 +123,7 @@ export async function viewJoin(ctx, orgId) {
     : 'Send your details to the association. You can give your availability straight away.'),
   h('div', { class: 'two-up' }, h('label', {}, 'First name', first), h('label', {}, 'Last name', last)),
   inputs.map(({ f, el }) => h('label', {}, f.label + (f.level === 'optional' ? ' (optional)' : ''), el)),
-  h('p', {}, btn, ' ', h('a', { class: 'btn', href: SITE ? '/' : '/associations' }, 'Back')),
-  agreeLine('By joining you agree to the'));
+  h('p', {}, btn, ' ', h('a', { class: 'btn', href: SITE ? '/' : '/associations' }, 'Back')));
   return h('div', { class: 'narrow-page join-page su-redesign' }, ...titleBar({ title: `Join ${org.name}`, center: true }), form);
 }
 

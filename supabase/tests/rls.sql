@@ -257,18 +257,22 @@ select as_user('off@x.test');
 select denied('an admin cannot change their association''s address', $$update associations set site = 'other' where id = 'pdca'$$);
 update associations set config = config || '{"contact":{"name":"Jo","email":"jo@x.test"}}' where id = 'pdca';
 select expect('a Full Admin can change the contact', (select config #>> '{contact,name}' from associations where id = 'pdca') = 'Jo');
+update associations set config = config || jsonb_build_object('about', repeat('a', 1200)) where id = 'pdca';
+select expect('a Full Admin can write the About text', length(config ->> 'about') = 1200) from associations where id = 'pdca';
 reset role;
 select as_user('owner@x.test');
 create temp table seen (what text); grant insert, select on seen to anon;
 set role anon;
 insert into seen select association_site('PDCUA')::text;
+insert into seen select association_site('pdcua') ->> 'about';
 insert into seen select coalesce(association_site('nobody')::text, 'none');
 do $$ begin perform 1 from associations; insert into seen values ('READ'); exception when insufficient_privilege then insert into seen values ('refused'); end $$;
 reset role;
 select as_user('owner@x.test');
-select expect('a signed-out visitor reads the public page', (select what::jsonb = (select jsonb_build_object('id', id, 'name', name, 'logo', coalesce(config ->> 'logo', ''), 'contact', '{"name":"Jo","email":"jo@x.test"}'::jsonb, 'bearers', '[]'::jsonb, 'joining', '{"open":true}'::jsonb) from associations where id = 'pdca') from seen limit 1));
-select expect('an unknown address gives nothing', (select what = 'none' from seen offset 1 limit 1));
-select expect('the associations table stays closed to them', (select what = 'refused' from seen offset 2 limit 1));
+select expect('a signed-out visitor reads the public page', (select what::jsonb = (select jsonb_build_object('id', id, 'name', name, 'logo', coalesce(config ->> 'logo', ''), 'about', repeat('a', 1000), 'contact', '{"name":"Jo","email":"jo@x.test"}'::jsonb, 'bearers', '[]'::jsonb, 'joining', '{"open":true}'::jsonb) from associations where id = 'pdca') from seen limit 1));
+select expect('the About text on the public page is at most 1,000 characters', (select length(what) = 1000 from seen offset 1 limit 1));
+select expect('an unknown address gives nothing', (select what = 'none' from seen offset 2 limit 1));
+select expect('the associations table stays closed to them', (select what = 'refused' from seen offset 3 limit 1));
 set role authenticated;
 
 -- Past allocations lock a week after the round's last day (0030); a Full Admin can open one for 24 hours.
@@ -303,4 +307,20 @@ reset role;
 select as_user('owner@x.test');
 delete from games where id = 'g-lock';
 select expect('deleting a game still takes its appointments with it', not exists (select 1 from appointments where game_id = 'g-lock'));
+set role authenticated;
+-- the sign-in tick (0031): recorded once per person and version, and nobody reads or writes the record through the app
+select as_user('u1@x.test');
+select accept_terms('2026-12-23');
+select accept_terms('2026-12-23');
+select denied('a made-up version is refused', $$select accept_terms('latest')$$);
+do $$ declare n int; begin
+  begin select count(*) into n from terms_acceptances; exception when others then n := 0; end;       -- refused, or no rows: either way nothing is read
+  if n <> 0 then raise exception 'FAIL: the record can be read through the app'; end if;
+  raise notice 'PASS: the record cannot be read through the app';
+end $$;
+select denied('the record cannot be written directly', $$insert into terms_acceptances (email, version) values ('u1@x.test','2026-12-24')$$);
+select as_user('');
+select denied('someone not signed in cannot record a tick', $$select accept_terms('2026-12-23')$$);
+reset role;
+select expect('the tick is written once for the person and version', (select count(*) from terms_acceptances where email = 'u1@x.test' and version = '2026-12-23') = 1);
 set role authenticated;

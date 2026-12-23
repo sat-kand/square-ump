@@ -142,7 +142,7 @@ export async function viewMeeting(ctx, mid) {
   const side = h('div', { class: 'mt-side' },
     hasVenue(m) && h('section', { class: 'card' }, h('h2', {}, 'In person'),
       h('p', { class: 'muted small' }, `Print the check-in sheet and leave it at the entry desk. Members scan it with their phone camera between ${fmtTime(windowOf(m).opens.slice(11))} and ${fmtTime(windowOf(m).closes.slice(11))}.`),
-      token ? h('a', { class: 'btn primary block', href: `/meeting/${encodeURIComponent(mid)}/sheet`, target: '_blank', rel: 'noopener' }, 'Print check-in sheet') : h('p', { class: 'muted small' }, 'The check-in sheet is not ready. Reload the page.')),
+      token ? h('a', { class: 'btn primary block', href: `/meeting/${encodeURIComponent(mid)}/sheet` }, 'Print check-in sheet') : h('p', { class: 'muted small' }, 'The check-in sheet is not ready. Reload the page.')),
     hasOnline(m) && h('section', { class: 'card' }, h('h2', {}, 'Online'),
       h('p', { class: 'muted small' }, 'Members join through the Join online meeting button on My Appointments, which records that they joined.'),
       h('a', { class: 'mt-link', href: m.link, target: '_blank', rel: 'noopener' }, m.link)));
@@ -177,7 +177,6 @@ export async function viewMeetingSheet(ctx, mid) {
   if (!m || !token) return h('div', { class: 'narrow-page' }, h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
   const { qrSvg } = await import('./vendor-qr.js');
   const t = h('template'); t.innerHTML = qrSvg(checkinUrl(mainOrigin(), S.org.id, mid, token), { size: 300 });
-  const w = windowOf(m);
   return h('div', { class: 'mt-sheet-wrap' },
     h('div', { class: 'mt-sheet-tools no-print' }, h('button', { type: 'button', class: 'btn primary', onclick: () => print() }, 'Print check-in sheet'),
       h('a', { class: 'btn', href: `/meeting/${encodeURIComponent(mid)}` }, 'Back to the meeting')),
@@ -185,11 +184,10 @@ export async function viewMeetingSheet(ctx, mid) {
       logo('horizontal', { width: 200 }),
       S.org.logo ? orgTile(S.org, 84) : null,
       h('p', { class: 'mt-sheet-org' }, S.org.name),
-      h('h1', {}, m.title),
+      h('h1', { class: 'keep-h1' }, m.title),      // part of the printed sheet, so it stays on it on a phone too
       h('p', { class: 'mt-sheet-when' }, `${fmtDay(m.date)} · ${fmtTime(m.start)} · ${m.venue}`),
       h('div', { class: 'mt-sheet-qr' }, t.content.firstChild),
-      h('h2', {}, 'Scan to check in'),
-      h('p', { class: 'mt-sheet-how' }, 'Open your phone camera and point it at the code.', h('br'), `Works on the night, between ${fmtTime(w.opens.slice(11))} and ${fmtTime(w.closes.slice(11))}.`),
+      h('h2', {}, 'Scan to mark your attendance'),
       h('p', { class: 'mt-sheet-foot' }, 'Square Ump · www.squareump.com.au')));
 }
 

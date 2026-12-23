@@ -6,6 +6,10 @@
   // Android says once, early in each page load, that the app can be installed: kept here for js/install.js, which loads later.
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__installPrompt = e; });
   // An association's own address (js/sites.js): never the landing page; the app draws the association's public page.
+  // squareump.com.au, without www, is the landing page and nothing else, signed in or not: the installed app claims only www,
+  // so a link to it stays in the browser (the logo on an association's page). Its other links and pages go to www.
+  if (location.hostname === 'squareump.com.au') { onHome('https://www.squareump.com.au'); return; }
+  if (location.hostname === 'home.localhost') { onHome(location.origin.replace('home.', '')); return; }                       // the same, for the demo
   var site = /^(?!www\.|staging\.|dev\.)[a-z0-9-]+\.(squareump\.com\.au|localhost)$/.test(location.hostname);
   var off = site || location.pathname !== '/';
   try {
@@ -18,10 +22,24 @@
     if (demo && JSON.parse(demo).session) off = true;
   } catch (e) { /* no storage: the app sorts it out once it starts */ }
   if (off) { document.documentElement.classList.add('lp-off'); document.title = 'Square Ump'; }
+  // The app's own ground photo (sign-in and launch screens) is asked for early, as before; the landing page has photos of its own.
+  if (off) { var pl = document.createElement('link'); pl.rel = 'preload'; pl.as = 'image'; pl.href = '/img/landing-umpire.jpg'; document.head.appendChild(pl); }
   // Dev and staging builds (data-env, set by scripts/build.mjs) say so in the tab title too.
   var env = document.documentElement.getAttribute('data-env');
   if (env) document.title = env.toUpperCase() + ' · ' + document.title;
   // The address search engines should use for this page (only the public ones have one).
   var pub = { '/': '/', '/terms': '/terms', '/privacy': '/privacy' }[location.pathname];
-  if (pub) { var l = document.createElement('link'); l.rel = 'canonical'; l.href = (site && pub === '/' ? location.origin : 'https://www.squareump.com.au') + pub; document.head.appendChild(l); }
+  if (pub) canonical((site && pub === '/' ? location.origin : 'https://www.squareump.com.au') + pub);
+
+  function canonical(href) { var l = document.createElement('link'); l.rel = 'canonical'; l.href = href; document.head.appendChild(l); }
+
+  function onHome(main) {
+    if (location.pathname !== '/' || /[?&#](code|access_token|error_description|source)=/.test(location.search + location.hash)) { location.replace(main + location.pathname + location.search + location.hash); return; }
+    document.documentElement.setAttribute('data-home', '');                                  // js/boot.js: the app is not started
+    canonical('https://www.squareump.com.au/');
+    document.addEventListener('DOMContentLoaded', function () {
+      document.querySelectorAll('link[rel=manifest]').forEach(function (e) { e.remove(); });      // not a second app to install
+      document.querySelectorAll('a[href^="/"]').forEach(function (a) { var h = a.getAttribute('href'); if (h !== '/') a.href = main + h; });
+    });
+  }
 })();

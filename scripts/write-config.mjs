@@ -2,6 +2,7 @@
 //   SUPABASE_URL=https://xxxx.supabase.co SUPABASE_ANON_KEY=sb_publishable_... node scripts/write-config.mjs
 // Both values are public by design. Without them, config.js is left as it is.
 import { readFileSync, writeFileSync } from 'node:fs';
+import { isPublishableKey } from './config-check.mjs';
 
 // Staging only: PASSWORD_LOGIN=1 shows the test-account password sign-in.
 const passwordLogin = process.env.PASSWORD_LOGIN === '1';
@@ -15,7 +16,7 @@ if (!url || !key) {
   process.exit(0);
 }
 if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)) { console.error('write-config: SUPABASE_URL does not look like https://<project>.supabase.co'); process.exit(1); }
-if (!/^[A-Za-z0-9._-]+$/.test(key) || /service_role/i.test(key)) { console.error('write-config: SUPABASE_ANON_KEY must be the publishable (anon) key'); process.exit(1); }
+if (!isPublishableKey(key)) { console.error('write-config: SUPABASE_ANON_KEY must be the publishable key (sb_publishable_…) or the old anon key. A secret or service-role key must never go in the app.'); process.exit(1); }
 
 const src = readFileSync(file, 'utf8');
 const next = flag(src).replace(/supabase: \{[^}]*\}/, `supabase: { url: '${url}', anonKey: '${key}' }`);
