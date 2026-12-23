@@ -14,6 +14,10 @@ export const CONFIG = {
   // (dev, staging, prod) uses its own project.
   supabase: { url: 'https://vziphltqtkuzlpltudqy.supabase.co', anonKey: 'sb_publishable_IxGIQNMptZZFoZNwCcv8dw_pX-L4k9C' },
 
+  // Cloudflare Turnstile site key (public by design): the check on "Email me a code". The secret key lives only in Supabase.
+  // Leave blank to turn the check off (demo, local).
+  turnstileSiteKey: '0x4AAAAAAG9YNiAEoYYlHEVw',
+
   // Staging only: shows a password sign-in for the automated test accounts (addresses ending @thirdumpire.test).
   // Switched on by the build with PASSWORD_LOGIN=1 (see README, "Staging tests"). Never on in production.
   passwordLogin: false,

@@ -6,6 +6,7 @@
 import { mergeFlags } from './flags.js';
 import { merge3 } from './merge.js';
 import { SUPABASE_SDK } from './config.js';
+import { captchaToken } from './captcha.js';
 import { sharedLogin } from './shared-login.js';
 import { fixtureList } from './rounds.js';
 import { LOGO_BUCKET } from './org-logo.js';
@@ -208,9 +209,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       return { sent: true };
     },
     // Sign-in by a code typed in this tab: the email carries a code ({{ .Token }} in the Supabase email template).
-    async sendCode(email) {
+    // `box`: an empty element for the bot check (js/captcha.js); a tick box shows there only if the check needs one.
+    async sendCode(email, box) {
       try { localStorage.setItem('pdca-last-email', email); } catch { /* fine */ }
-      fail(await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } }));
+      const token = await captchaToken(box);
+      fail(await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, ...(token ? { captchaToken: token } : {}) } }));
     },
     async verifyCode(email, token) { fail(await sb.auth.verifyOtp({ email, token, type: 'email' })); },
     // Call once at start-up. Links from before the switch to codes still work. Returns true if opened from one (?code=...).

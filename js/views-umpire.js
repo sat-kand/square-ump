@@ -40,21 +40,23 @@ export function viewLogin(ctx, at) {
     if (/expired|invalid|otp/i.test(m)) return 'That code did not work. Use the code from the newest email, or send a new one.';
     const wait = /after (\d+) seconds?/i.exec(m);
     if (wait) return `Please wait ${wait[1]} seconds before asking for another code.`;
+    if (/captcha-(blocked|timeout|failed)|captcha verification/i.test(m)) return 'We could not check that you are a person. Turn off any ad blocker for this site, then try again, or use Continue with Google.';
     if (/rate limit/i.test(m)) return 'Too many codes asked for. Please wait a few minutes and try again.';
     return m;
   };
 
   // Step 1: the email address.
+  const box1 = h('div', { class: 'captcha-box' });
   const step1 = h('form', { class: 'email-signin', onsubmit: busy(btn, async e => {
     e.preventDefault();
     const addr = emailKey(email.value);
     if (!live) { await store.sendLink(addr); return; }
-    try { await store.sendCode(addr); } catch (err) { setChildren(msg, h('p', { class: 'notice warn', role: 'alert' }, friendly(err))); return; }
+    try { await store.sendCode(addr, box1); } catch (err) { setChildren(msg, h('p', { class: 'notice warn', role: 'alert' }, friendly(err))); return; }
     if (S) S.linkProblem = '';
     problem.remove();
     pending = { email: addr, at: Date.now() }; remember(pending);
     showCode();
-  }) }, h('label', {}, 'Email address', email), btn);
+  }) }, h('label', {}, 'Email address', email), box1, btn);
 
   // Step 2: the code from the email, typed in this same tab.
   const step2 = h('div', { class: 'code-step' });
@@ -65,6 +67,7 @@ export function viewLogin(ctx, at) {
     const code = h('input', { id: 'login-code', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]*', maxlength: 10, required: true, 'aria-label': 'Code from the email', class: 'code-input' });
     const verifyBtn = h('button', { class: 'btn primary wide', type: 'submit' }, 'Sign in');
     const err = h('div');
+    const box2 = h('div', { class: 'captcha-box' });
     const resend = h('button', { class: 'link', type: 'button' }, 'Send a new code');
     let tick = null;
     const cooldown = secs => {
@@ -84,14 +87,14 @@ export function viewLogin(ctx, at) {
     });
     code.oninput = () => { const d = code.value.replace(/\D/g, ''); if (d !== code.value) code.value = d; if (d.length === 6) verify(); };
     resend.onclick = busy(resend, async () => {
-      try { await store.sendCode(pending.email); pending.at = Date.now(); remember(pending); cooldown(60); setChildren(err, h('p', { class: 'notice ok' }, 'A new code is on its way. Use the newest one.')); }
+      try { await store.sendCode(pending.email, box2); pending.at = Date.now(); remember(pending); cooldown(60); setChildren(err, h('p', { class: 'notice ok' }, 'A new code is on its way. Use the newest one.')); }
       catch (e2) { setChildren(err, h('p', { class: 'notice warn', role: 'alert' }, friendly(e2))); }
     });
     const change = h('button', { class: 'link', type: 'button', onclick: () => { clearInterval(tick); pending = null; remember(null); step2.replaceWith(step1); googleBlock.hidden = false; setTimeout(() => email.focus(), 0); } }, 'Use a different email');
     setChildren(step2,
       h('p', {}, 'We emailed a 6-digit code to ', h('strong', {}, pending.email), '. Type it here to sign in.'),
       h('form', { onsubmit: verify }, h('label', {}, 'Code', code), verifyBtn),
-      err,
+      err, box2,
       h('p', { class: 'code-links small' }, resend, h('span', { class: 'muted' }, ' · '), change),
       h('p', { class: 'muted small' }, 'Not there? Check your spam folder. The code works for an hour.'));
     if (step1.parentNode) step1.replaceWith(step2);

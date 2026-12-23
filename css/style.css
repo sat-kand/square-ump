@@ -1814,3 +1814,4 @@ html.app #top.titled .env-tag-bar { display: inline-flex; order: 1; margin-left:
   .members-page.su-redesign .page-tools { flex-wrap: wrap; } .members-page .year-btn { flex: 1 0 100%; min-height: 44px; } .year-btn .year-caret { margin-left: auto; }
 }
 @media (max-width: 560px) { .member-profile .year-history .kv { grid-template-columns: 6rem 1fr; } }
+.captcha-box:empty { display: none; }
