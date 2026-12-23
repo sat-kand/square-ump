@@ -10,6 +10,7 @@ import { fmtDay } from './logic.js';
 import { nowIn, orgZone } from './reports.js';
 import { can } from './perms.js';
 import { logo } from './brand.js';
+import { isInstalled } from './install.js';
 import { orgTile, orgLabel } from './org-logo.js';
 import { MODES, STATUS, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl, attendanceCsv,
   record, invitedMembers, fmtTime, fmtSpan, meetingProblems, nameOf, statusOf } from './meetings.js';
@@ -142,7 +143,8 @@ export async function viewMeeting(ctx, mid) {
   const side = h('div', { class: 'mt-side' },
     hasVenue(m) && h('section', { class: 'card' }, h('h2', {}, 'In person'),
       h('p', { class: 'muted small' }, `Print the check-in sheet and leave it at the entry desk. Members scan it with their phone camera between ${fmtTime(windowOf(m).opens.slice(11))} and ${fmtTime(windowOf(m).closes.slice(11))}.`),
-      token ? h('a', { class: 'btn primary block', href: `/meeting/${encodeURIComponent(mid)}/sheet`, target: '_blank', rel: 'noopener' }, 'Print check-in sheet') : h('p', { class: 'muted small' }, 'The check-in sheet is not ready. Reload the page.')),
+      // In the installed app the sheet opens in the app itself: a new tab there is a browser window laid over it.
+      token ? h('a', { class: 'btn primary block', href: `/meeting/${encodeURIComponent(mid)}/sheet`, target: isInstalled() ? null : '_blank', rel: 'noopener' }, 'Print check-in sheet') : h('p', { class: 'muted small' }, 'The check-in sheet is not ready. Reload the page.')),
     hasOnline(m) && h('section', { class: 'card' }, h('h2', {}, 'Online'),
       h('p', { class: 'muted small' }, 'Members join through the Join online meeting button on My Appointments, which records that they joined.'),
       h('a', { class: 'mt-link', href: m.link, target: '_blank', rel: 'noopener' }, m.link)));

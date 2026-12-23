@@ -59,7 +59,7 @@ export function viewSite(org, { signedIn = false } = {}) {
           h('ul', { class: 'site-ticks' }, APP_POINTS.map(t => h('li', {}, svg(TICK), h('span', {}, t))))),
         h('img', { class: 'site-phone', src: '/img/association-phone-v1.webp', width: 390, height: 844, loading: 'lazy', decoding: 'async', alt: 'My Appointments in Square Ump on a phone: two upcoming games with the ground and start time, and a meeting' }))),
     h('footer', { class: 'site-end' }, h('div', { class: 'site-in' }, h('span', { class: 'site-by' }, 'Powered by ',
-      h('a', { href: mainOrigin() + '/', 'aria-label': 'Square Ump' }, logo('horizontal-dark', { height: 44 }))),
+      logo('horizontal-dark', { height: 44 })),        // not a link: on Android a tap on one to the main address opens the installed app
       h('span', { class: 'site-legal' }, h('a', { href: '/privacy' }, 'Privacy policy'), h('a', { href: '/terms' }, 'Terms of use')))));
 }
 
