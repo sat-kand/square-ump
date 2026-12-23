@@ -84,7 +84,9 @@ export function viewLogin(ctx, at) {
       if (e) e.preventDefault();
       const token = code.value.replace(/\D/g, '');
       if (token.length < 6) { setChildren(err, h('p', { class: 'notice warn', role: 'alert' }, 'Type the 6-digit code from the email.')); return; }
+      if (!terms.ok()) { terms.need(); return; }
       setChildren(err);
+      noteAccepted();
       try { await store.verifyCode(pending.email, token); remember(null); clearInterval(tick); }
       catch (e2) { setChildren(err, h('p', { class: 'notice warn', role: 'alert' }, friendly(e2))); code.select(); }
     });
