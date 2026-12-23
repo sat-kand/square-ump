@@ -7,18 +7,16 @@ const LOCAL = 'localhost';                                    // pdca.localhost:
 const NOT_SITES = ['www', 'staging', 'dev'];
 
 /** What an address is: { env: ''|'staging'|'dev', site: the association's name in it or '', ours: one of the app's own addresses,
- *  home: the landing page's own address (home.squareump.com.au), which is no association's }. */
+ *  home: the landing page's own address (squareump.com.au, without www) }. */
 export function readHost(hostname) {
   const host = String(hostname || '').toLowerCase();
   if (host === LOCAL) return { env: '', site: '', ours: true, local: true };
   if (host === 'home.' + LOCAL) return { env: '', site: '', ours: true, local: true, home: true };
   if (host.endsWith('.' + LOCAL)) return { env: '', site: host.slice(0, -LOCAL.length - 1), ours: true, local: true };
-  if (host === BASE) return { env: '', site: '', ours: true, local: false };
+  if (host === BASE) return { env: '', site: '', ours: true, local: false, home: true };
   const m = new RegExp(`^([a-z0-9-]+)\\.${BASE.replace(/\./g, '\\.')}$`).exec(host);
   if (!m) return { env: '', site: '', ours: false, local: false };                    // a preview build, say: no association addresses
   if (NOT_SITES.includes(m[1])) return { env: m[1] === 'www' ? '' : m[1], site: '', ours: true, local: false };
-  const home = /^home(?:-(staging|dev))?$/.exec(m[1]);
-  if (home) return { env: home[1] || '', site: '', ours: true, local: false, home: true };
   const [, site, env = ''] = /^(.+?)(?:-(staging|dev))?$/.exec(m[1]);
   return { env, site, ours: true, local: false };
 }
@@ -30,11 +28,12 @@ export function mainOrigin(loc = location) {
   return local ? `${loc.protocol}//${LOCAL}${loc.port ? ':' + loc.port : ''}` : `https://${env || 'www'}.${BASE}`;
 }
 
-/** The landing page at an address the installed app does not claim: it opens in the browser (js/pre.js). */
+/** The landing page at an address the installed app does not claim, so it opens in the browser (js/pre.js). Staging and dev
+ *  have no such address: there it is the main one. */
 export function homeOrigin(loc = location) {
   const { env, ours, local } = readHost(loc.hostname);
-  if (!ours) return loc.origin;                                // a preview build has no other addresses
-  return local ? `${loc.protocol}//home.${LOCAL}${loc.port ? ':' + loc.port : ''}` : `https://home${env ? '-' + env : ''}.${BASE}`;
+  if (!ours || env) return mainOrigin(loc);
+  return local ? `${loc.protocol}//home.${LOCAL}${loc.port ? ':' + loc.port : ''}` : `https://${BASE}`;
 }
 
 /** An association's own address, or '' when it has none here. */
