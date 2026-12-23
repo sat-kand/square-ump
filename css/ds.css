@@ -1228,7 +1228,7 @@ main#app:has(> .site-page) { max-width: none; min-height: 0; padding: 0; }
 @media (max-width: 640px) {
   .site-in { padding: 0 1.25rem; }
   .site-hero .site-in { min-height: 0; flex-direction: column; align-items: flex-start; gap: var(--su-space-3); padding-top: 1.75rem; padding-bottom: 4rem; }
-  .site-hero { background-image: linear-gradient(90deg, rgba(11, 42, 110, .93), rgba(11, 42, 110, .55)), url('/img/banners/cricket-club-800.webp'); background-position: 81% 40%; }
+  .site-hero { background-image: linear-gradient(90deg, rgba(11, 42, 110, .93), rgba(11, 42, 110, .55)), url('/img/banners/cricket-club-800.webp'); background-position: 76% 40%; }
   .site-hero .org-tile { --tile: 76px !important; border-radius: 16px; }
   .site-words h1 { font-size: 1.56rem; } .site-words p { font-size: .95rem; margin: .6rem 0 .8rem; }
   .site-words, .site-btns { width: 100%; } .site-btns .btn { flex: 1; }
@@ -1252,9 +1252,8 @@ main#app:has(> .site-page) { max-width: none; min-height: 0; padding: 0; }
 .drawer-install[hidden] { display: none; }
 .drawer-install img { flex: none; width: 40px; height: 40px; border-radius: 10px; }
 .drawer-install .su-btn { grid-column: 1 / -1; width: 100%; }
-.site-bearers { display: grid; grid-template-columns: auto 1fr; gap: .25rem .5rem; margin: 0; color: #475569; }
-.site-bearers dt { font-weight: var(--su-weight-semibold); color: var(--su-blue-deep); } .site-bearers dd { margin: 0; overflow-wrap: anywhere; }
 .public-card h3 { margin: 1.2rem 0 .3rem; font-size: var(--su-text-md, 1rem); }
 .bearer-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; padding: .35rem 0; }
 .bearer-row input { flex: 1 1 12rem; margin: 0; }
 .public-card p:has(> .btn.small) { margin: .3rem 0 1rem; }
+.about-label { display: flex; flex-direction: column; gap: .3rem; margin-top: .9rem; } .about-label textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
