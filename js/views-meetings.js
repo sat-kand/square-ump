@@ -186,7 +186,7 @@ export async function viewMeetingSheet(ctx, mid) {
       logo('horizontal', { width: 200 }),
       S.org.logo ? orgTile(S.org, 84) : null,
       h('p', { class: 'mt-sheet-org' }, S.org.name),
-      h('h1', {}, m.title),
+      h('h1', { class: 'keep-h1' }, m.title),      // part of the printed sheet, so it stays on it on a phone too
       h('p', { class: 'mt-sheet-when' }, `${fmtDay(m.date)} · ${fmtTime(m.start)} · ${m.venue}`),
       h('div', { class: 'mt-sheet-qr' }, t.content.firstChild),
       h('h2', {}, 'Scan to mark your attendance'),
