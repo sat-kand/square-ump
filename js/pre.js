@@ -17,6 +17,8 @@
     var demo = localStorage.getItem('pdca-umpires-demo-v2');
     if (demo && JSON.parse(demo).session) off = true;
   } catch (e) { /* no storage: the app sorts it out once it starts */ }
+  // Asked for by name (the logo on an association's page): the landing page, signed in or in the installed app too.
+  if (!site && location.pathname === '/' && /[?&]home=1/.test(location.search)) off = false;
   if (off) { document.documentElement.classList.add('lp-off'); document.title = 'Square Ump'; }
   // The app's own ground photo (sign-in and launch screens) is asked for early, as before; the landing page has photos of its own.
   if (off) { var pl = document.createElement('link'); pl.rel = 'preload'; pl.as = 'image'; pl.href = '/img/landing-umpire.jpg'; document.head.appendChild(pl); }

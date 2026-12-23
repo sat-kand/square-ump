@@ -547,12 +547,14 @@ async function renderPage(quiet) {
   const back = S.user && (() => { try { return localStorage.getItem(CHECKIN_KEY); } catch { return null; } })();
   if (back) { try { localStorage.removeItem(CHECKIN_KEY); } catch { /* fine */ } if (back !== path) { go(back, { replace: true }); return; } }
   // The public landing page (static, in index.html) is only for / when signed out in a browser; everyone else sees the app.
-  const lp = !SITE && path === '/' && !S.user && !isInstalled();
+  const askedHome = !SITE && path === '/' && /[?&]home=1/.test(location.search);      // the landing page by name (js/pre.js)
+  const lp = askedHome || (!SITE && path === '/' && !S.user && !isInstalled());
   document.documentElement.classList.toggle('lp-off', !lp);
   document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + (lp ? 'Square Ump: Umpire allocation for cricket associations' : 'Square Ump');
   const canon = !siteHome && document.querySelector('link[rel=canonical]'), pub = ['/', '/terms', '/privacy'].includes(path) && (lp || path !== '/');
   if (canon && !pub) canon.remove(); else if (canon) canon.href = 'https://www.squareump.com.au' + path;       // (an association's public page has its own: js/pre.js)
   if (S.user && path === '/signin') { go('/', { replace: true }); return; }
+  if (askedHome && S.user) return;                    // signed in and asked for the landing page: nothing of the app is drawn
   const next = S.user && localStorage.getItem(NEXT_KEY);
   if (next && !join && !LEGAL_PATH.test(path)) { localStorage.removeItem(NEXT_KEY); go('/join/' + encodeURIComponent(next)); return; }
   if (joinId && (S.myOrgs || []).some(o => o.id === joinId)) {   // already in it (or waiting): just open it
