@@ -352,8 +352,7 @@ export async function viewPastAllocations(ctx) {
         h('span', { class: 'past-date' }, dayOf(r.start)),
         h('span', { class: 'past-tag' }, roundOf(r) || '\u2014'),
         h('span', { class: 'past-what' }, h('span', { class: 'past-group' }, r.comp ? compLabel(r.comp) : '\u2014'),
-          roundPastWindow(r, [], zoneToday) && (roundLocked(r, [], zoneToday, openUntil[r.id])
-            ? h('span', { class: 'past-lock' }, 'Locked') : h('span', { class: 'past-lock open' }, 'Open for editing')),
+          roundPastWindow(r, [], zoneToday) && !roundLocked(r, [], zoneToday, openUntil[r.id]) && h('span', { class: 'past-lock' }, 'Open for editing'),
           (alsoOf(r).length || !r.published) ? h('span', { class: 'past-note' }, [...alsoOf(r), ...(r.published ? [] : ['Not published'])].join(' \u00b7 ')) : null),
         h('span', { class: 'past-n' }, `${st.filled || 0}/${st.needed || 0}`, h('span', { class: 'past-slots' }, ' slots')),
         h('span', { class: 'past-go', 'aria-hidden': 'true' }, ICONS.chevron()))); };

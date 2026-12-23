@@ -15,7 +15,7 @@ test.describe('Feature: played rounds in the test association', () => {
     const rows = await Then('it lists three rounds, each published with 5/5 slots filled', async () => {
       const rows = await past.rowTexts();
       expect(rows).toHaveLength(3);
-      for (const r of rows) { expect(r).toContain('5/5'); expect(r).not.toContain('Not published'); expect(r, 'played over a week ago, so locked').toContain('Locked'); }
+      for (const r of rows) { expect(r).toContain('5/5'); expect(r).not.toContain('Not published'); expect(r, 'locked rounds carry no label').not.toContain('Open for editing'); }
       return rows;
     });
     await And('each row names its round', () =>
