@@ -70,9 +70,14 @@ test.describe('Feature: an association has its own address', () => {
       await expect(page.locator('.site-page h1')).toHaveText('Parramatta Test Umpires');
       await expect(page.locator('body')).not.toContainText('Hills');
       await expect(page).toHaveTitle(/Parramatta Test Umpires/);
-      await expect(page.locator('.site-card h2')).toHaveText(['Want to umpire in Parramatta Test and nearby?', 'Become an accredited umpire', 'Office bearers', 'Contact the association']);
+      await expect(page.locator('.site-col h2')).toHaveText(['Office bearers', 'Contact the association']);
+      await expect(page.locator('.site-join h2')).toHaveText('Start your umpiring journey');
+      await expect(page.locator('.site-join .site-sub')).toHaveText('Want to umpire in Parramatta Test and nearby?');
+      await expect(page.locator('.site-steps h3')).toHaveText(['Get accredited', 'Become a member', 'Get appointed']);
       await expect(page.getByRole('link', { name: 'Upcoming courses' })).toHaveAttribute('href', 'https://www.nswcusa.com.au/upcoming-courses');
-      await expect(page.locator('.site-bearers')).toHaveText(/President:\s*Monty Carlo\s*Secretary:\s*Ben Mitchell/);
+      await expect(page.getByRole('link', { name: 'Become a member' })).toHaveAttribute('href', '/join');
+      await expect(page.locator('.site-bearers')).toHaveText(/President\s*Monty Carlo\s*Secretary\s*Ben Mitchell/);
+      await expect(page.locator('.site-page a[href^="mailto:"]')).toHaveCount(0);           // the email is plain text
     });
     await When('they sign in', async () => { await page.locator('.site-btns').getByText('Sign in').click(); await signIn(page, 'umpire'); });
     await Then('they are on the main address, with this association first', async () => {
