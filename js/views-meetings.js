@@ -179,7 +179,6 @@ export async function viewMeetingSheet(ctx, mid) {
   if (!m || !token) return h('div', { class: 'narrow-page' }, h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
   const { qrSvg } = await import('./vendor-qr.js');
   const t = h('template'); t.innerHTML = qrSvg(checkinUrl(mainOrigin(), S.org.id, mid, token), { size: 300 });
-  const w = windowOf(m);
   return h('div', { class: 'mt-sheet-wrap' },
     h('div', { class: 'mt-sheet-tools no-print' }, h('button', { type: 'button', class: 'btn primary', onclick: () => print() }, 'Print check-in sheet'),
       h('a', { class: 'btn', href: `/meeting/${encodeURIComponent(mid)}` }, 'Back to the meeting')),
@@ -190,8 +189,7 @@ export async function viewMeetingSheet(ctx, mid) {
       h('h1', {}, m.title),
       h('p', { class: 'mt-sheet-when' }, `${fmtDay(m.date)} · ${fmtTime(m.start)} · ${m.venue}`),
       h('div', { class: 'mt-sheet-qr' }, t.content.firstChild),
-      h('h2', {}, 'Scan to check in'),
-      h('p', { class: 'mt-sheet-how' }, 'Open your phone camera and point it at the code.', h('br'), `Works on the night, between ${fmtTime(w.opens.slice(11))} and ${fmtTime(w.closes.slice(11))}.`),
+      h('h2', {}, 'Scan to mark your attendance'),
       h('p', { class: 'mt-sheet-foot' }, 'Square Ump · www.squareump.com.au')));
 }
 
