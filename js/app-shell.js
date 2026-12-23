@@ -221,7 +221,7 @@ export function viewMore({ S, org, report, others, switchTo, signOut, install, a
     others.length > 0 && group('Switch association', others.map(o => row(null, o.name, { org: o, onclick: () => switchTo(o.id) }))),
     group('Help', [row(ICONS.feedback, 'Report a bug or suggestion', { onclick: report }), S.owner && row(ICONS.sheet, 'Feedback', { href: '/feedback', tint: 'blue', badge: S.owner.waiting })]),
     group('', [install && row(ICONS.allocate, 'Install App', { onclick: install }), row(ICONS.signout, 'Sign out', { tint: 'red', danger: true, onclick: signOut })]),
-    group('About', [row(ICONS.history, 'Terms of Use', { href: '/terms', tint: 'grey' }), row(ICONS.profile, 'Privacy Policy', { href: '/privacy', tint: 'grey' })]));
+    group('About', [row(ICONS.history, 'Terms of use', { href: '/terms', tint: 'grey' }), row(ICONS.profile, 'Privacy policy', { href: '/privacy', tint: 'grey' })]));
 }
 
 // Umpires in the app: their account (sign out) sits at the foot of the Profile tab, as in most apps, so there is
@@ -234,7 +234,7 @@ export function accountList({ email, report, owner, signOut, switchTo = [] }) {
       h('li', {}, h('button', { type: 'button', class: 'list-row', onclick: report }, h('span', { class: 'list-icon green' }, ICONS.feedback()), h('span', { class: 'list-label' }, 'Report a bug or suggestion'))),
       owner && h('li', {}, h('a', { class: 'list-row', href: '/feedback' }, h('span', { class: 'list-icon blue' }, ICONS.sheet()), h('span', { class: 'list-label' }, 'Feedback'), owner.waiting > 0 && h('span', { class: 'list-badge' }, String(owner.waiting)))),
       h('li', {}, h('button', { type: 'button', class: 'list-row danger', onclick: signOut }, h('span', { class: 'list-icon red' }, ICONS.signout()), h('span', { class: 'list-label' }, 'Sign out')))),
-    h('p', { class: 'app-legal' }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy')));
+    h('p', { class: 'app-legal' }, h('a', { href: '/terms' }, 'Terms of use'), ' · ', h('a', { href: '/privacy' }, 'Privacy policy')));
 }
 
 // In a browser (not the installed app), the page links live in a drawer that slides in from the left, opened by the
@@ -257,7 +257,7 @@ export function navDrawer({ path, groups, go, foot }) {
     h('nav', { class: 'drawer-body', 'aria-label': 'Main' }, groups.filter(g => g && g.items.length).map((g, i) => h('div', { class: 'drawer-group' },
       i > 0 && h('hr', { class: 'drawer-rule' }), g.head && h('div', { class: 'drawer-head' + (g.top ? ' drawer-org' : '') }, g.org ? orgLabel(g.org, 36) : g.head), g.items.map(row)))),
     foot && foot(close),
-    h('p', { class: 'drawer-legal', onclick: e => { if (e.target.closest('a')) close(); } }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy')));
+    h('p', { class: 'drawer-legal', onclick: e => { if (e.target.closest('a')) close(); } }, h('a', { href: '/terms' }, 'Terms of use'), ' · ', h('a', { href: '/privacy' }, 'Privacy policy')));
   dlg.addEventListener('click', e => { if (e.target === dlg) close(); });            // a tap on the dimmed page closes it
   dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });              // Escape
   const shown = waiting > 9 ? '9+' : String(waiting);

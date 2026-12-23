@@ -36,7 +36,7 @@ export function viewSite(org, { signedIn = false } = {}) {
       h('img', { class: 'site-phone', src: '/img/association-phone-v1.webp', width: 390, height: 844, loading: 'lazy', alt: 'My Appointments in Square Ump on a phone: two upcoming games with the ground and start time, and a meeting' }))),
     h('footer', { class: 'site-end' }, h('div', { class: 'site-in' }, h('span', { class: 'site-by' }, 'Powered by ',
       h('a', { href: mainOrigin() + '/', 'aria-label': 'Square Ump' }, logo('horizontal-dark', { height: 48 }))),
-      h('span', {}, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy')))));
+      h('span', {}, h('a', { href: '/terms' }, 'Terms of use'), ' · ', h('a', { href: '/privacy' }, 'Privacy policy')))));
 }
 
 /** On the sign-in page: whose address this is, and that joining starts here. */

@@ -1542,7 +1542,6 @@ dialog.add-dates-pop { width: min(46rem, calc(100vw - 2rem)); }
 
 /* Terms of Use and Privacy Policy */
 .legal-page { max-width: 760px; }
-.legal-draft { background: #FAEEDA; color: #633806; border: 1px solid #EF9F27; border-radius: 8px; padding: .55rem .8rem; font-weight: 600; }
 .legal-body h2 { font-size: 1.1rem; margin: 1.6rem 0 .4rem; color: var(--royal-d); }
 .legal-body p, .legal-body li { line-height: 1.6; }
 .legal-body ol, .legal-body ul { padding-left: 1.3rem; }
@@ -1552,8 +1551,7 @@ dialog.add-dates-pop { width: min(46rem, calc(100vw - 2rem)); }
 .legal-table th, .legal-table td { text-align: left; vertical-align: top; padding: .45rem .55rem; border-bottom: 1px solid var(--line); }
 .legal-table th { background: #f1f5f9; }
 .legal-other { margin-top: 2rem; }
-.legal-agree { margin: .8rem 0 0; }
-.legal-agree a, .site-foot a, .drawer-legal a, .app-legal a { color: inherit; text-decoration: underline; }
+.site-foot a, .drawer-legal a, .app-legal a { color: inherit; text-decoration: underline; }
 .site-foot { color: var(--muted); font-size: .8rem; text-align: center; padding: 1.5rem 1rem 2rem; }
 html.app .site-foot { display: none; }
 .drawer-legal { margin: auto 0 0; padding: 1rem 1.25rem; font-size: .8rem; color: var(--muted); }
@@ -1635,8 +1633,8 @@ html.app .stats-filter-btn, .stats-filter-btn.btn { border-radius: 999px; min-he
 .tl-panel .link:disabled { color: #B8C5E6; }
 .tl-panel form { margin: 0; display: flex; flex-direction: column; gap: .65rem; }
 .tl-panel .email-signin label { margin: 0; }
-.tl-trust, .tl-landing .legal-agree { margin: 0; text-align: center; font-size: .8rem; color: #DDE6FF; }
-.tl-trust a, .tl-landing .legal-agree a { color: #fff; font-weight: 600; }
+.tl-trust { margin: 0; text-align: center; font-size: .8rem; color: #DDE6FF; }
+.tl-trust a { color: #fff; font-weight: 600; }
 .tl-test { margin-top: 1rem; color: var(--ink); }
 
 /* The umpire list on a phone: a sheet over the lower part of the screen (closable, searchable) instead of the phone's full-screen list. */
@@ -1815,3 +1813,24 @@ html.app #top.titled .env-tag-bar { display: inline-flex; order: 1; margin-left:
 }
 @media (max-width: 560px) { .member-profile .year-history .kv { grid-template-columns: 6rem 1fr; } }
 .captcha-box:empty { display: none; }
+
+/* The tick box under the sign-in buttons (js/legal.js). The message line always has its space, so nothing moves when it appears. */
+.terms-tick { margin: .7rem 0 0; }
+.terms-row { display: flex; gap: .75rem; align-items: flex-start; padding: .6rem; border: 2px solid transparent; border-radius: 12px; }
+.terms-row label { display: block; margin: 0; font-size: .9rem; line-height: 1.5; font-weight: 400; }
+.terms-row a { color: inherit; text-decoration: underline; }
+.terms-box { appearance: none; -webkit-appearance: none; width: 22px; height: 22px; margin: 1px 0 0; flex: none; position: relative; cursor: pointer; border: 2px solid #64748B; border-radius: 6px; background: #fff; }
+.terms-box:checked { background: #1638A8; border-color: #1638A8; }
+.terms-box:checked::after { content: ""; position: absolute; left: 6px; top: 2px; width: 5px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.terms-box:focus-visible { outline: 3px solid #A9BAEB; outline-offset: 2px; }
+.terms-msg { margin: 4px 0 0; min-height: 1.3rem; font-size: .8rem; font-weight: 600; color: #B42318; }
+.terms-tick.bad .terms-row { border-color: #B42318; background: #FEF3F2; }
+.terms-tick.bad .terms-box { border-color: #B42318; }
+.tl-landing .terms-tick { margin: 0; }
+.tl-landing .terms-row label, .tl-landing .terms-row a { color: #fff; }
+.tl-landing .terms-box { background: transparent; border-color: #fff; }
+.tl-landing .terms-box:checked { background: #3EE6B0; border-color: #3EE6B0; }
+.tl-landing .terms-box:checked::after { border-color: #0F172A; left: 7px; }
+.tl-landing .terms-msg { color: #FFD3CD; }
+.tl-landing .terms-tick.bad .terms-row { border-color: #FFB4AB; background: rgba(180, 35, 24, .35); }
+.tl-landing .terms-tick.bad .terms-box { border-color: #FFB4AB; }

@@ -304,3 +304,19 @@ select as_user('owner@x.test');
 delete from games where id = 'g-lock';
 select expect('deleting a game still takes its appointments with it', not exists (select 1 from appointments where game_id = 'g-lock'));
 set role authenticated;
+-- the sign-in tick (0031): recorded once per person and version, and nobody reads or writes the record through the app
+select as_user('u1@x.test');
+select accept_terms('2026-12-23');
+select accept_terms('2026-12-23');
+select denied('a made-up version is refused', $$select accept_terms('latest')$$);
+do $$ declare n int; begin
+  begin select count(*) into n from terms_acceptances; exception when others then n := 0; end;       -- refused, or no rows: either way nothing is read
+  if n <> 0 then raise exception 'FAIL: the record can be read through the app'; end if;
+  raise notice 'PASS: the record cannot be read through the app';
+end $$;
+select denied('the record cannot be written directly', $$insert into terms_acceptances (email, version) values ('u1@x.test','2026-12-24')$$);
+select as_user('');
+select denied('someone not signed in cannot record a tick', $$select accept_terms('2026-12-23')$$);
+reset role;
+select expect('the tick is written once for the person and version', (select count(*) from terms_acceptances where email = 'u1@x.test' and version = '2026-12-23') = 1);
+set role authenticated;

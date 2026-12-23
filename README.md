@@ -150,6 +150,8 @@ A Full Admin adds one in **Settings → Association**. The app trims the blank e
 
 ## Bug reports and suggestions
 
+- **The sign-in tick** (`termsTick` in `js/legal.js`, migration `0031_terms_acceptance.sql`): the email and Google sign-in both need the "I agree to the Terms of use and Privacy policy" box ticked; pressed without it, the box turns red and nothing is sent. The tick is kept on the device until the person is in (Google leaves the page and comes back), then written once by `accept_terms(version)` into `terms_acceptances` (person, version of the text, time). Nobody reads that table through the app; the platform owner reads it in the SQL editor. When the Terms or Privacy policy change in a way that matters, change `LEGAL_VERSION` and `LEGAL_DATE` in `js/legal.js`.
+
 Anyone signed in can use **Report a Bug or Suggestion** (account menu; Profile or More in the installed app). It goes to the `feedback` table (migration `0025_feedback.sql`) with the page, association, device and app version, at most 10 a day per person. Only the platform owner (an email in `platform_admins`) can read them, on `/feedback`, and set a status and private notes. Whether someone is the owner, and how many new reports wait, comes with the start-up answer, so it costs no extra request.
 
 **The daily email** (migration `0026_feedback_email.sql`) is sent by the database itself at 7 am Sydney time, only when there is something new, through Resend. It needs three Vault secrets: `resend_api_key`, `feedback_from` and `feedback_site`. To try it: `select send_feedback_email(true);`, then a minute later `select check_feedback_email();`. Reports Resend did not take go into the next day's email.

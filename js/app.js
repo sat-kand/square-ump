@@ -1,4 +1,4 @@
-import { viewLegal } from './legal.js';
+import { viewLegal, recordAccepted } from './legal.js';
 import { canOpen, adminHome } from './perms.js';
 const LEGAL_PATH = /^\/(terms|privacy)$/;
 import { registerServiceWorker, newVersionComing, installDrawerItem, clearOfflineData, canInstall, install as installApp } from './install.js';
@@ -369,7 +369,7 @@ function drawSide(on) {
         it.badge > 0 && h('span', { class: 'badge', 'aria-label': `${it.badge} waiting` }, it.badge));
     })),
     !folded && h('div', { class: 'side-foot' },
-      h('p', { class: 'side-legal' }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy'))));
+      h('p', { class: 'side-legal' }, h('a', { href: '/terms' }, 'Terms of use'), ' · ', h('a', { href: '/privacy' }, 'Privacy policy'))));
 }
 // The association at the top of the sidebar: its full name under a small label, and a Switch button for officers of
 // more than one. Folded to icons, it is the association's logo (or initials), which opens the same list.
@@ -593,7 +593,7 @@ async function renderPage(quiet) {
   // A check for changes (behind the scenes, or a live page redrawn) must see the database, not the copy in memory.
   const viaNet = (bg || quiet === true) && S.store.fromNetwork ? S.store.fromNetwork : f => f();
   try { await viaNet(async () => {
-    if (LEGAL_PATH.test(path)) view = viewLegal(path);                    // Terms of Use and Privacy Policy: open to everyone
+    if (LEGAL_PATH.test(path)) view = viewLegal(path);                    // Terms of use and Privacy policy: open to everyone
     else if (siteHome) { const o = await siteOrg(); if (o) document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + o.name; view = viewSite(o, { signedIn: !!S.user }); }
     else if (!S.user) view = viewLogin(ctx, SITE ? { org: await siteOrg(), joining: path === '/join' } : null);
     else if (SITE && path === '/join') view = await viewJoin(ctx, S.siteId);
@@ -807,6 +807,7 @@ async function boot() {
     if (S.store.endStart) S.store.endStart();
     if (mine !== loading) return;                     // a newer sign-in or sign-out has taken over
     started = true; clearTimeout(slow);
+    if (user) recordAccepted(S.store);               // the sign-in tick, written once they are in (no request if there is nothing to write)
     if (S.user && !opened) { opened = true; if (S.store.track) S.store.track('app_open', S.org ? S.org.id : null); }      // one count per start
     await render();                                   // always draw a page, even if part of the account failed to load
     if (launching) {

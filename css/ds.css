@@ -751,7 +751,6 @@ dialog.pick-sheet { box-shadow: 0 -12px 40px rgba(11, 31, 92, .22); }
 .legal-card { padding: var(--su-space-6) var(--su-space-8); }
 .legal-card .legal-body h2 { color: var(--su-blue-deep); font-size: var(--su-text-lg); font-weight: var(--su-weight-bold); }
 .legal-card .legal-body p, .legal-card .legal-body li { color: var(--su-ink); }
-.legal-card .legal-draft { border-radius: var(--su-radius); background: var(--su-warn-50); color: var(--su-warn); border-color: #F5D9A8; }
 @media (max-width: 639px) { .legal-card { padding: var(--su-space-4); } }
 /* The installed app's More tab: the same card corners and colours as the rest */
 .more-page .list { border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm); }
