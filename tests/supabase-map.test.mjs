@@ -79,3 +79,11 @@ test('round and withdrawal round-trip', () => {
   const w = { id: 'w1', email: 'a@b.c', pid: 'p1', handled: false, gameId: 'g1', date: '2026-10-24' };
   assert.deepEqual(rowToWithdrawal(withdrawalToRow('pdca', w)), w);
 });
+
+test('someone added while already using Square Ump is marked until they share their details, and the mark is never written back', () => {
+  const m = { association_id: 'a', email: 'x@x.test', pid: 'p1', active: true, people: { email: 'x@x.test', name: 'X' } };
+  const u = rowToUmpire({ ...m, details_shared: false });
+  assert.equal(u.detailsHidden, true);
+  assert.ok(!('details_shared' in membershipRow('a', u)) && !('details_hidden' in membershipRow('a', u)));
+  assert.equal(rowToUmpire({ ...m, details_shared: true }).detailsHidden, undefined);
+});

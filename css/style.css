@@ -1547,6 +1547,7 @@ html.app .site-foot { display: none; }
 .app-legal { text-align: center; font-size: .8rem; color: var(--muted); margin: 1rem 0; }
 .terms-notice { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 .terms-notice strong { flex-basis: 100%; }
+.share-details { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; }
 .terms-check { display: flex; gap: .5rem; align-items: flex-start; flex: 1 1 18rem; font-weight: 400; }
 .terms-check input { margin-top: .25rem; width: 1.1rem; height: 1.1rem; flex: none; }
 

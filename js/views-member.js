@@ -7,7 +7,7 @@
 import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask, popup, titleBar, sectionHead } from './ui.js';
 import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, renewalPending, suspendedBefore, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
 import { membershipYear, yearName, yearRange } from './membership-year.js';
-import { myAssociationsList } from './views-join.js';
+import { myAssociationsList, shareNotices } from './views-join.js';
 import { phoneFrom } from './import-members.js';
 import { can } from './perms.js';
 import { memberMeetingsCard } from './views-meetings.js';
@@ -23,7 +23,8 @@ const ymd = iso => (iso || '').slice(0, 10);
 export async function viewMember(ctx, pid, { self = false } = {}) {
   const { store } = ctx;
   const today = todayLocal();
-  // An admin without Members (Allocate or Availabilities only) sees the profile, contact details included, but changes nothing.
+  // An admin without Members (Allocate or Availabilities only) sees the profile and the mobile number, but not the date of
+  // birth or address, and changes nothing. The database gives them no more (member_card, migration 0033).
   const manage = self || can(ctx.S, 'members');
   const editAvail = !self && (manage || can(ctx.S, 'availability'));
   const [u, season] = await Promise.all([self ? ctx.S.umpire : store.getUmpireByPid(pid), store.getSeason()]);
@@ -215,9 +216,11 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       stat(rate === null ? '—' : pct(rate), 'Fulfilment Rate')),
 
     h('section', { class: 'card' }, h('h2', {}, 'Membership'),
-      row('First name', n.firstName), row('Last name', n.lastName), row('Email', u.email), row('Mobile', phoneFrom(u.phone)),
-      row('Date of birth', fmtLong(u.dob)), row('Address', u.address),
-      row('Accreditation no.', u.accreditation), row('Accreditation provider', u.accreditationProvider),
+      row('First name', n.firstName), row('Last name', n.lastName), row('Email', u.email),
+      !self && u.detailsHidden
+        ? h('p', { class: 'notice' }, 'They already used Square Ump when you added them. Their mobile and other details show here once they share them with you.')
+        : [row('Mobile', phoneFrom(u.phone)), manage && [row('Date of birth', fmtLong(u.dob)), row('Address', u.address)],
+           row('Accreditation no.', u.accreditation), row('Accreditation provider', u.accreditationProvider)],
       joinSettings(store.org).custom.map(q => row(q.label, (u.answers || {})[q.key])),
       self
         ? [h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership type'), h('span', {}, chip())),
@@ -293,9 +296,9 @@ export async function viewMyProfile(ctx) {
   const n = nameParts(me);
   const row = (label, value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, value || '—'));
 
-  const assocList = await myAssociationsList(ctx).catch(e => { console.warn('associations', e); return null; });
+  const [assocList, share] = await Promise.all([myAssociationsList(ctx).catch(e => { console.warn('associations', e); return null; }), shareNotices(ctx).catch(() => null)]);
   return h('div', { class: 'member-profile' },
-    ...titleBar({ center: true, title: me.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') }),
+    ...titleBar({ center: true, title: me.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') }), share,
     h('section', { class: 'card' }, h('h2', {}, 'My details'),
       row('First name', n.firstName), row('Last name', n.lastName), row('Email', me.email), row('Mobile', phoneFrom(me.phone)),
       row('Date of birth', fmtLong(me.dob)), row('Address', me.address),

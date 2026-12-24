@@ -67,6 +67,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
   // Games with their days and appointments. Nothing reads every game of an association with everyone on them: that is
   // thousands of rows. Ask for a round's (or some rounds'), one person's, or only the games that have an umpire.
   const GAME = '*, game_days(*)';
+  const MEMBER = '*, people:member_card(*)';                    // the person's details, as much of them as the one asking may see (migration 0033)
   const inBatches = async (ids, read) => {                      // a long list in one request is too long for the address
     const batches = [];
     for (let i = 0; i < ids.length; i += 80) batches.push(ids.slice(i, i + 80));
@@ -118,7 +119,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async getUmpire(email) {
       const d = live(email);
       if (d) return rowToUmpire(d.memberships.find(m => m.association_id === id) || null);
-      return rowToUmpire(await one(sb.from('memberships').select('*, people(*)').eq('association_id', id).eq('email', email)));
+      return rowToUmpire(await one(sb.from('memberships').select(MEMBER).eq('association_id', id).eq('email', email)));
     },
     async saveUmpire(u) { await saveUmpire(id, u); },
     async getSeason() { return seasonOf(id); },
@@ -323,7 +324,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async listStandings(email) {
       const d = live(email);
       const [m, o] = d ? [d.memberships, d.officers] : await Promise.all([
-        ok(sb.from('memberships').select('association_id, pid, email, active, approved, rejected, suspended, deactivated, non_member, membership, renewed_year, created_at').eq('email', email)),
+        ok(sb.from('memberships').select('association_id, pid, email, active, approved, rejected, suspended, deactivated, non_member, membership, renewed_year, created_at, details_shared').eq('email', email)),
         ok(sb.from('officers').select('association_id').eq('email', email)),
       ]);
       const officer = new Set(o.map(r => r.association_id));
@@ -357,8 +358,10 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       if (back && back.length) return;
       await ok(sb.from('memberships').delete().eq('association_id', orgId).eq('email', email));
     },
+    // Let an association that added them see their mobile, date of birth, address and accreditation (migration 0033).
+    async shareDetails(orgId) { await ok(sb.from('memberships').update({ details_shared: true }).eq('association_id', orgId).eq('email', me)); },
     // The people in this association who might be waiting for approval (not active); the app picks out who is.
-    async listJoinRequests() { return (await all(() => sb.from('memberships').select('*, people(*)').eq('association_id', A()).eq('active', false).order('created_at'))).map(rowToUmpire); },
+    async listJoinRequests() { return (await all(() => sb.from('memberships').select(MEMBER).eq('association_id', A()).eq('active', false).order('created_at'))).map(rowToUmpire); },
     async rememberOrg() {},                                    // membership and officer rows are the list; nothing to remember
     async createOrg(o, email) {
       const row = orgToRow({ ...o, createdBy: email });
@@ -414,12 +417,12 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async getUmpire(email) { return view(A()).getUmpire(email); },
     async saveUmpire(u) { return saveUmpire(A(), u); },
     async deleteUmpire(email) { await ok(sb.from('memberships').delete().eq('association_id', A()).eq('email', email)); },
-    async getUmpireByPid(pid) { return rowToUmpire(await one(sb.from('memberships').select('*, people(*)').eq('association_id', A()).eq('pid', pid))); },
+    async getUmpireByPid(pid) { return rowToUmpire(await one(sb.from('memberships').select(MEMBER).eq('association_id', A()).eq('pid', pid))); },
     // Past years' members lists (written by the database only): how many each year has, one year's list, one person's years.
     async membershipYearCounts() { return await ok(sb.rpc('membership_year_counts', { aid: A() })); },
     async listMembershipYear(year) { return (await all(() => sb.from('membership_years').select('*').eq('association_id', A()).eq('year', year).order('pid'))).map(rowToYear); },
     async listYearsOf(email) { return (await ok(sb.from('membership_years').select('*').eq('association_id', A()).eq('email', String(email).toLowerCase()).order('year', { ascending: false }))).map(rowToYear); },
-    async listUmpires() { return (await all(() => sb.from('memberships').select('*, people(*)').eq('association_id', A()).order('pid'))).map(rowToUmpire); },
+    async listUmpires() { return (await all(() => sb.from('memberships').select(MEMBER).eq('association_id', A()).order('pid'))).map(rowToUmpire); },
 
     // ----- rounds & games -----
     async listRounds() { return (await all(() => sb.from('rounds').select('*').eq('association_id', A()).order('start_date', { ascending: false }))).map(rowToRound); },
@@ -519,7 +522,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async saveFixtureList() {},
     // from: only the rounds that end on or after that date. No appointments: a fixture list never shows them.
     async listFixtureLists(from) {
-      const rounds = (await all(() => { const q = sb.from('rounds').select('*').eq('association_id', A()); return from ? q.gte('end_date', from) : q; })).map(rowToRound);
+      const rounds = (await ok(sb.rpc('fixture_rounds', { aid: A(), since: from || null }))).map(rowToRound);
       if (!rounds.length) return [];
       const gs = await all(() => sb.from('games').select(GAME).eq('association_id', A()).in('round_id', rounds.map(x => x.id)).order('id'));
       const by = byRound(assemble(gs, []));

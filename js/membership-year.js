@@ -28,7 +28,5 @@ export function yearRange(year, org) {
   return `1 ${MONTHS[s - 1]} ${year} to ${end.getUTCDate()} ${MONTHS[end.getUTCMonth()]} ${end.getUTCFullYear()}`;
 }
 
-// The members list as a spreadsheet: [{ firstName, lastName, email, type }]. Members type their own names, so one that
-// starts like a formula is marked as text.
-const plain = v => (/^[=+@-]/.test(v || '') ? `'${v}` : v || '');
-export const membersCsv = rows => csvOf([['First name', 'Last name', 'Email', 'Membership type'], ...rows.map(r => [r.firstName, r.lastName, r.email, r.type].map(plain))]);
+// The members list as a spreadsheet: [{ firstName, lastName, email, type }].
+export const membersCsv = rows => csvOf([['First name', 'Last name', 'Email', 'Membership type'], ...rows.map(r => [r.firstName, r.lastName, r.email, r.type])]);
