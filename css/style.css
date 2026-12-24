@@ -900,9 +900,9 @@ details.value-map[open] > summary { margin-bottom: .5rem; }
    Every page is at least the full screen (a touch more), so short pages sit like long ones. */
 html.app body { box-sizing: border-box; min-height: calc(100vh + 1px); }
 
-/* Installed app: the launch screen (the sign-in photo as it lies on that page, the badge logo with its outer ring spinning) while every page is made ready. */
+/* Installed app: the launch screen (the sign-in photo down nearly the whole screen, both faces in view, the badge logo with its outer ring spinning) while every page is made ready. */
 #launch { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; transition: opacity .22s ease;
-  background: linear-gradient(135deg, #021942a8, transparent 30%), linear-gradient(180deg, transparent 16%, #041b4233 30%, #021941cf 50%, #03183ae6 72%, #04142F min(100%, 145vw)), url('/img/signin-umpires.webp') 86% 0 / auto min(100%, 145vw) no-repeat, #04142F; }
+  background: linear-gradient(135deg, #021942a8, transparent 30%), linear-gradient(180deg, transparent 58%, #04142f66 min(78%, 144vw), #04142F min(100%, 185vw)), url('/img/signin-umpires.webp') 81% 0 / auto min(100%, 185vw) no-repeat, #04142F; }
 @media (orientation: landscape) { #launch { background-size: auto, auto, cover; } }
 #launch.gone { opacity: 0; pointer-events: none; }
 #launch .launch-logo { position: relative; width: 104px; height: 104px; display: flex; align-items: center; justify-content: center; }
@@ -1568,6 +1568,8 @@ div.admin-row { cursor: default; }
 
 /* The footer stays below the screen while a page loads, so it never shows up top and then jumps down */
 main#app { min-height: 100vh; min-height: 100dvh; }
+/* In the installed app there is no footer, and a full screen on top of the header and the tab bar made a short page scroll into nothing. */
+html.app main#app { min-height: 0; }
 
 /* Statistics (umpire): Season, Matches and Career tabs, a filter, rows of numbers and bars by grade or season. */
 .stats-page { max-width: 640px; margin: 0 auto; }
