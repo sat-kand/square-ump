@@ -1,6 +1,12 @@
 import { viewLegal, recordAccepted } from './legal.js';
 import { canOpen, adminHome } from './perms.js';
 const LEGAL_PATH = /^\/(terms|privacy)$/;
+// Their own title and description, or search engines take one for a copy of the other.
+const LEGAL_PAGES = {
+  '/terms': ['Terms of use | Square Ump', 'The terms for using Square Ump, the umpire allocation app for cricket associations.'],
+  '/privacy': ['Privacy policy | Square Ump', 'What Square Ump collects about you, who can see it and how to ask for a copy or have it deleted.'],
+};
+const ABOUT = document.querySelector('meta[name=description]')?.content;
 import { registerServiceWorker, newVersionComing, installDrawerItem, clearOfflineData, canInstall, install as installApp } from './install.js';
 import { applyOrg } from './org-setup.js';
 import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled, BANNER_PATH } from './app-shell.js';
@@ -554,7 +560,9 @@ async function renderPage(quiet) {
   // The public landing page (static, in index.html) is only for / when signed out in a browser; everyone else sees the app.
   const lp = !SITE && path === '/' && !S.user && !isInstalled();
   document.documentElement.classList.toggle('lp-off', !lp);
-  document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + (lp ? 'Square Ump: Umpire allocation for cricket associations' : 'Square Ump');
+  const [title, about] = LEGAL_PAGES[path] || [lp ? 'Square Ump: Umpire allocation for cricket associations' : 'Square Ump', ABOUT];
+  document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + title;
+  if (!siteHome && about) document.querySelector('meta[name=description]')?.setAttribute('content', about);
   const canon = !siteHome && document.querySelector('link[rel=canonical]'), pub = ['/', '/terms', '/privacy'].includes(path) && (lp || path !== '/');
   if (canon && !pub) canon.remove(); else if (canon) canon.href = 'https://www.squareump.com.au' + path;       // (an association's public page has its own: js/pre.js)
   if (S.user && path === '/signin') { go('/', { replace: true }); return; }

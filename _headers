@@ -7,11 +7,16 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains
 
-# Static files that never change under the same name stay in the browser for a year; the app's own code is always checked.
+# Signing in is the same page as the landing page to a search engine, so it is not listed.
+/signin
+  X-Robots-Tag: noindex
+
+# Static files stay in the browser: for a year. A changed picture needs a new file name, or people
+# keep seeing the old one. The app's own code is always checked.
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable
 /img/*
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+  Cache-Control: public, max-age=31536000
 # The app's code: asked about every time (a short "not changed" answer), so old and new files never mix. "private" matters: without
 # it Cloudflare tells browsers to keep these for 4 hours whatever is asked for here.
 /js/*
