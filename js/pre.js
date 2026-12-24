@@ -23,15 +23,20 @@
     if (demo && JSON.parse(demo).session) off = true;
   } catch (e) { /* no storage: the app sorts it out once it starts */ }
   if (off) { document.documentElement.classList.add('lp-off'); document.title = 'Square Ump'; }
-  if (site && location.pathname === '/') document.documentElement.classList.add('no-bar');           // its public page has no top bar (js/app.js, noBar)
+  if (site && location.pathname === '/') {
+    document.documentElement.classList.add('no-bar');           // its public page has no top bar (js/app.js, noBar)
+    early('/img/banners/cricket-club-' + (matchMedia('(max-width: 640px)').matches ? 800 : 1400) + '.webp');      // its banner photo (.site-hero in css/ds.css)
+  }
   // The photo behind signing in, joining and the installed app's launch screen (js/auth-page.js) is asked for early, only where it shows.
-  if (off && (/^\/(signin|join)(\/|$)/.test(location.pathname) || installed)) { var pl = document.createElement('link'); pl.rel = 'preload'; pl.as = 'image'; pl.href = '/img/signin-umpires.webp'; document.head.appendChild(pl); }
+  if (off && (/^\/(signin|join)(\/|$)/.test(location.pathname) || installed)) early('/img/signin-umpires.webp');
   // Dev and staging builds (data-env, set by scripts/build.mjs) say so in the tab title too.
   var env = document.documentElement.getAttribute('data-env');
   if (env) document.title = env.toUpperCase() + ' · ' + document.title;
   // The address search engines should use for this page (only the public ones have one).
   var pub = { '/': '/', '/terms': '/terms', '/privacy': '/privacy' }[location.pathname];
   if (pub) canonical((site && pub === '/' ? location.origin : 'https://www.squareump.com.au') + pub);
+
+  function early(photo) { var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = photo; l.setAttribute('fetchpriority', 'high'); document.head.appendChild(l); }
 
   function canonical(href) { var l = document.createElement('link'); l.rel = 'canonical'; l.href = href; document.head.appendChild(l); }
 
