@@ -148,6 +148,12 @@ An association can have an address of its own, such as `pdcua.squareump.com.au`.
 
 The admin then adds the contact under **Settings → Association → Public Page**.
 
+## Signing in and joining
+
+- **One page** (`js/auth-page.js`, styles under "Signing in and becoming a member" in `css/ds.css`): the umpires' photo beside the form on a computer, and behind it on a phone and in the installed app. `viewLogin` (`js/views-umpire.js`) and the join form (`viewJoin`, `js/views-join.js`) both use it, on every address.
+- **The photo** is `img/signin-umpires.webp`, one file for every size and for the installed app's launch screen. `js/pre.js` asks for it early only where it shows. To change it, save the new one under a new name (saved copies never expire).
+- **Tests:** `e2e/visual/sign-in.spec.ts` goes through the code steps with a stand-in sign-in service, and checks that both umpires and the button show on nine screen sizes.
+
 ## Association logos
 
 A Full Admin adds one in **Settings → Association**. The app trims the blank edges and makes it at most 192 px on the admin's own device (about 5 to 20 KB), and saves it in the `association-logos` file storage bucket (migration `0024_association_logos.sql`) under a new name each time, kept on the association as `config.logo`. The name comes with the association at start-up, so showing logos asks the database nothing extra, and each phone downloads a picture once. Without one, the association's initials show (`js/org-logo.js`).

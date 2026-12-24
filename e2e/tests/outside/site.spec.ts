@@ -73,12 +73,9 @@ test.describe('Feature: the site protects its pages', () => {
       });
     });
 
-    test('Scenario: the bare address goes to www, keeping the page', async ({ request }) => {
-      const r = await When('squareump.com.au/terms?x=1 is opened', () => request.get('https://squareump.com.au/terms?x=1', { maxRedirects: 0 }));
-      await Then('it moves permanently to the same page on www', () => {
-        expect(r.status()).toBe(301);
-        expect(r.headers()['location']).toBe(`https://${PRODUCTION_HOST}/terms?x=1`);
-      });
+    test('Scenario: the address without www shows the landing page itself', async ({ request }) => {
+      const r = await When('squareump.com.au is opened', () => request.get('https://squareump.com.au/', { maxRedirects: 0 }));
+      await Then('it answers there, with nothing sending it to www (the installed app would open instead of the browser)', () => expect(r.status()).toBe(200));
     });
   } else {
     test('Scenario: staging is hidden from search engines', async ({ request }) => {

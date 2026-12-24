@@ -7,6 +7,8 @@
 
 import { orgLabel } from './org-logo.js';
 import { SITE, mainOrigin } from './sites.js';
+import { authPage } from './auth-page.js';
+import { siteTile } from './views-site.js';
 import { h, NAME_RULE, providerInput, toast, busy, routePath, ask , titleBar, sectionHead } from './ui.js';
 import { membershipOf, standingOf, joinSettings, joinFieldsFor, missingJoinDetails, nameParts, fullName, JOIN_STATUS_LABEL, JOIN_STATUS_CHIP } from './logic.js';
 
@@ -98,8 +100,10 @@ export async function viewJoin(ctx, orgId) {
     : h('select', { 'data-field': f.key, ...req(f) }, h('option', { value: '' }, 'Choose…'),
       (f.type === 'yesno' ? ['Yes', 'No'] : f.options).map(o => h('option', { value: o, selected: had[f.key] === o }, o))) }));
 
-  const btn = h('button', { class: 'btn primary', type: 'submit' }, set.membershipRequired ? 'Request to join' : `Join ${org.name}`);
-  const form = h('form', { class: 'card narrow join-form', onsubmit: busy(btn, async e => {
+  const btn = h('button', { class: 'btn primary wide', type: 'submit' }, set.membershipRequired ? 'Request to join' : `Join ${org.name}`);
+  // Mobile and date of birth are short: side by side when one follows the other (one under the other on a phone).
+  const short = i => fields[i] && (fields[i].key === 'phone' || fields[i].key === 'dob');
+  const form = h('form', { class: 'join-form', onsubmit: busy(btn, async e => {
     e.preventDefault();
     const details = { email: S.user.email, firstName: first.value.trim(), lastName: last.value.trim() };
     details.name = fullName(details.firstName, details.lastName);
@@ -117,14 +121,14 @@ export async function viewJoin(ctx, orgId) {
     await ctx.chooseOrg(orgId);                      // their first association
     ctx.go('/my');                                   // where they see it: waiting for approval, or availability to give straight away
   }) },
-  h('h2', {}, orgLabel(org, 48)),
-  h('p', { class: 'muted' }, set.membershipRequired
-    ? 'Send your details to the association. The association will approve your request.'
-    : 'Send your details to the association. You can give your availability straight away.'),
-  h('div', { class: 'two-up' }, h('label', {}, 'First name', first), h('label', {}, 'Last name', last)),
-  inputs.map(({ f, el }) => h('label', {}, f.label + (f.level === 'optional' ? ' (optional)' : ''), el)),
-  h('p', {}, btn, ' ', h('a', { class: 'btn', href: SITE ? '/' : '/associations' }, 'Back')));
-  return h('div', { class: 'narrow-page join-page su-redesign' }, ...titleBar({ title: `Join ${org.name}`, center: true }), form);
+  h('label', { class: 'half' }, 'First name', first), h('label', { class: 'half' }, 'Last name', last),
+  inputs.map(({ f, el }, i) => h('label', { class: short(i) && (short(i - 1) || short(i + 1)) ? 'half' : '' }, h('span', {}, f.label, f.level === 'optional' && h('span', { class: 'join-opt' }, ' (optional)')), el)),
+  h('div', { class: 'join-btns' }, btn, h('a', { class: 'btn', href: SITE ? '/' : '/associations' }, 'Back')));
+  return authPage({ association: true, long: true }, siteTile(org),
+    h('div', { class: 'auth-head' }, h('h1', {}, 'Become a member'), h('p', {}, set.membershipRequired
+      ? 'Send your details to the association. The association will approve your request.'
+      : 'Send your details to the association. You can give your availability straight away.')),
+    form, h('p', { class: 'auth-who' }, `Signed in as ${S.user.email}. `, h('button', { class: 'link', type: 'button', onclick: ctx.signOut }, 'Sign out')));
 }
 
 // ---------- on My availability: the other associations ----------

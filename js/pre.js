@@ -11,19 +11,20 @@
   if (location.hostname === 'squareump.com.au') { onHome('https://www.squareump.com.au'); return; }
   if (location.hostname === 'home.localhost') { onHome(location.origin.replace('home.', '')); return; }                       // the same, for the demo
   var site = /^(?!www\.|staging\.|dev\.)[a-z0-9-]+\.(squareump\.com\.au|localhost)$/.test(location.hostname);
-  var off = site || location.pathname !== '/';
+  var off = site || location.pathname !== '/', installed = false;
   try {
     var q = location.search + location.hash;
     if (/[?&#](code|access_token|error_description|source)=/.test(q)) off = true;          // a sign-in coming back, or opened as the app
-    if (matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || sessionStorage.getItem('tu-app-preview') === '1' || /[?&]app=1/.test(location.search)) off = true;
+    installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || sessionStorage.getItem('tu-app-preview') === '1' || /[?&]app=1/.test(location.search);
+    if (installed) off = true;
     for (var i = 0; i < localStorage.length && !off; i++) if (/^sb-.+-auth-token$/.test(localStorage.key(i))) off = true;     // a saved session
     if (/(^|; )su-login(-staging|-dev)?\.0=/.test(document.cookie)) off = true;             // signed in on an association's address
     var demo = localStorage.getItem('pdca-umpires-demo-v2');
     if (demo && JSON.parse(demo).session) off = true;
   } catch (e) { /* no storage: the app sorts it out once it starts */ }
   if (off) { document.documentElement.classList.add('lp-off'); document.title = 'Square Ump'; }
-  // The app's own ground photo (sign-in and launch screens) is asked for early, as before; the landing page has photos of its own.
-  if (off) { var pl = document.createElement('link'); pl.rel = 'preload'; pl.as = 'image'; pl.href = '/img/landing-umpire.jpg'; document.head.appendChild(pl); }
+  // The photo behind signing in, joining and the installed app's launch screen (js/auth-page.js) is asked for early, only where it shows.
+  if (off && (/^\/(signin|join)(\/|$)/.test(location.pathname) || installed)) { var pl = document.createElement('link'); pl.rel = 'preload'; pl.as = 'image'; pl.href = '/img/signin-umpires.webp'; document.head.appendChild(pl); }
   // Dev and staging builds (data-env, set by scripts/build.mjs) say so in the tab title too.
   var env = document.documentElement.getAttribute('data-env');
   if (env) document.title = env.toUpperCase() + ' · ' + document.title;

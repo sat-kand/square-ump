@@ -498,24 +498,8 @@ main.enter > * { animation: page-in .18s ease-out; }
   .value-map .map-from::before { content: 'In your sheet: '; color: var(--muted, #6b7a70); font-size: .85em; }
 }
 
-/* Sign in: Google first, then a line, then the email box and its own button. */
 /* Google Sans (SIL Open Font License, see /fonts/GoogleSans-OFL.txt), the Medium weight, Latin letters only, served from this site. */
 @font-face { font-family: 'Google Sans'; font-weight: 500; font-style: normal; font-display: swap; src: url('/fonts/GoogleSans-Medium.woff') format('woff'); }
-/* Google's "neutral" button (developers.google.com/identity/branding-guidelines): fill #F2F2F2, no border, text #1F1F1F 14/20 medium,
-   40px high, padding 12 | G (20px) | 10 | text | 12. Only the width is stretched. Hover and focus add Google's 8% / 12% state layer. */
-/* Sign-in (and sign-up): the stacked logo above the form. */
-.si-panel .google-btn { display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; width: 100%; height: 40px; padding: 0 12px;
-  background: #f2f2f2; color: #1f1f1f; border: 0; border-radius: 8px; font: 500 14px/20px "Google Sans", Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .1px; }
-.si-panel .google-btn:hover { background: linear-gradient(rgba(31, 31, 31, .08), rgba(31, 31, 31, .08)), #f2f2f2; color: #1f1f1f; }
-.si-panel .google-btn:focus-visible { outline: 2px solid #1f1f1f; outline-offset: 2px; background: linear-gradient(rgba(31, 31, 31, .12), rgba(31, 31, 31, .12)), #f2f2f2; }
-.si-panel .google-btn:disabled { opacity: .6; }
-.g-logo { width: 20px; height: 20px; flex: none; display: block; }
-.si-panel .google-btn[hidden] { display: none; }
-.or-line { display: flex; align-items: center; gap: .7rem; margin: 1.1rem 0 .4rem; color: var(--muted); font-size: .85rem; }
-.or-line::before, .or-line::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
-.email-signin label { margin-bottom: .6rem; }
-.code-input { font-size: 1.6rem; letter-spacing: .35em; text-align: center; font-variant-numeric: tabular-nums; padding: .5rem; }
-.code-step form { margin: .4rem 0; } .code-links { margin-top: .8rem; } .code-links .link:disabled { color: var(--muted); cursor: default; text-decoration: none; }
 
 /* Settings: sections listed on the left, the chosen one on the right. On a phone the list is its own page. */
 .settings-layout { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1.2rem; align-items: start; }
@@ -916,9 +900,10 @@ details.value-map[open] > summary { margin-bottom: .5rem; }
    Every page is at least the full screen (a touch more), so short pages sit like long ones. */
 html.app body { box-sizing: border-box; min-height: calc(100vh + 1px); }
 
-/* Installed app: the launch screen (the sign-in photo, the badge logo with its outer ring spinning) while every page is made ready. */
+/* Installed app: the launch screen (the sign-in photo as it lies on that page, the badge logo with its outer ring spinning) while every page is made ready. */
 #launch { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; transition: opacity .22s ease;
-  background: linear-gradient(180deg, rgba(8,30,80,.62) 0, rgba(8,30,80,.2) 38%, rgba(8,30,80,0) 50%, rgba(5,20,55,.45) 72%, rgba(5,20,55,.82) 100%), url('/img/landing-umpire.jpg') 78% 50% / cover no-repeat, #2E6E3E; }
+  background: linear-gradient(135deg, #021942a8, transparent 30%), linear-gradient(180deg, transparent 16%, #041b4233 30%, #021941cf 50%, #03183ae6 72%, #04142F min(100%, 145vw)), url('/img/signin-umpires.webp') 86% 0 / auto min(100%, 145vw) no-repeat, #04142F; }
+@media (orientation: landscape) { #launch { background-size: auto, auto, cover; } }
 #launch.gone { opacity: 0; pointer-events: none; }
 #launch .launch-logo { position: relative; width: 104px; height: 104px; display: flex; align-items: center; justify-content: center; }
 #launch .launch-logo img { width: 84px; height: 84px; border-radius: 50%; box-shadow: 0 4px 18px rgba(0,0,0,.3); }
@@ -1605,42 +1590,6 @@ main#app { min-height: 100vh; min-height: 100dvh; }
 .filter-foot { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1.2rem; }
 html.app .stats-filter-btn, .stats-filter-btn.btn { border-radius: 999px; min-height: 0; padding: .35rem .9rem; }
 
-/* ---- Sign-in on a phone (installed app and mobile browser): one screen over the ground photo ---- */
-.tl-landing { position: fixed; inset: 0; z-index: 48; overflow-y: auto; color: #fff; display: flex; flex-direction: column; justify-content: space-between;
-  min-height: 100%; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 2rem) 1rem calc(env(safe-area-inset-bottom) + 1.2rem);
-  background: linear-gradient(180deg, rgba(8,30,80,.62) 0, rgba(8,30,80,.2) 38%, rgba(8,30,80,0) 50%, rgba(5,20,55,.45) 72%, rgba(5,20,55,.82) 100%), url('/img/landing-umpire.jpg') 78% 50% / cover no-repeat, #2E6E3E; }
-.tl-top { display: flex; flex-direction: column; gap: .85rem; } .tl-top h1, .tl-top p { padding: 0 .5rem; }
-/* The dark-background logo straight on the photo, where its darkened sky sits behind it. */
-.tl-brand { display: flex; align-items: center; padding: 0 .5rem; }
-.tl-brand .logo { width: 220px; filter: drop-shadow(0 1px 10px rgba(0,0,0,.25)); }
-.tl-top h1, .tl-top p { text-shadow: 0 1px 12px rgba(0,0,0,.4); }
-.tl-top h1 { margin: .3rem 0 0; font-size: 2.1rem; line-height: 1.12; letter-spacing: -0.01em; max-width: 13ch; color: #fff; }
-.tl-top p { margin: 0; font-size: 1rem; line-height: 1.45; color: #EAF0FF; max-width: 19rem; }
-.tl-bottom { margin-top: 2rem; display: flex; flex-direction: column; gap: .6rem; }
-.tl-bottom > .notice { margin: 0; }
-.tl-panel { padding: 1.1rem; border-radius: 22px; background: rgba(10,28,70,.45); border: 1px solid rgba(255,255,255,.18);
-  -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); }
-.tl-step { display: flex; flex-direction: column; gap: .65rem; }
-.tl-in, .tl-landing .code-step, .tl-landing .email-signin { animation: tl-in .22s ease-out; }
-@keyframes tl-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .tl-in, .tl-landing .code-step, .tl-landing .email-signin { animation: none; } }
-.tl-panel .btn, .tl-panel .google-btn { min-height: 50px; border-radius: 14px; font-size: 1rem; font-weight: 600; margin: 0; }
-.tl-panel .google-btn { width: 100%; background: #fff; color: #0F172A; border: 0; display: flex; align-items: center; justify-content: center; gap: 10px; }
-.tl-panel .btn.primary { background: #3EE6B0; border-color: #3EE6B0; color: #0B2A6E; font-weight: 700; }
-.tl-ghost { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.45); color: #fff; }
-.tl-back { align-self: flex-start; min-height: 36px; margin: -.4rem 0 -.1rem -.4rem; padding: 0 .5rem; border: 0; background: none; color: #DDE6FF; font: inherit; font-size: .9rem; font-weight: 600; }
-.tl-panel label { color: #fff; font-weight: 600; font-size: .9rem; }
-.tl-panel input { min-height: 50px; border: 0; border-radius: 14px; font-size: 16px; color: #0F172A; background: #fff; }
-.tl-panel .code-input { font-size: 1.5rem; letter-spacing: .3em; text-align: center; }
-.tl-panel p, .tl-panel .muted, .tl-demo { color: #EAF0FF; }
-.tl-panel .link, .tl-panel a { color: #fff; }
-.tl-panel .link:disabled { color: #B8C5E6; }
-.tl-panel form { margin: 0; display: flex; flex-direction: column; gap: .65rem; }
-.tl-panel .email-signin label { margin: 0; }
-.tl-trust { margin: 0; text-align: center; font-size: .8rem; color: #DDE6FF; }
-.tl-trust a { color: #fff; font-weight: 600; }
-.tl-test { margin-top: 1rem; color: var(--ink); }
-
 /* The umpire list on a phone: a sheet over the lower part of the screen (closable, searchable) instead of the phone's full-screen list. */
 .assign-board .slot-face.sheet select.slot { pointer-events: none; }
 .slot-hit { position: absolute; inset: 0; width: 100%; border: 0; background: transparent; padding: 0; cursor: pointer; }
@@ -1880,10 +1829,3 @@ html.app #top.titled .env-tag-bar { display: inline-flex; order: 1; margin-left:
 .terms-msg { margin: 4px 0 0; min-height: 1.3rem; font-size: .8rem; font-weight: 600; color: #B42318; }
 .terms-tick.bad .terms-row { border-color: #B42318; background: #FEF3F2; }
 .terms-tick.bad .terms-box { border-color: #B42318; }
-.tl-landing .terms-tick { margin: 0; }
-.tl-landing .terms-tick .terms-row label, .tl-landing .terms-tick .terms-row a { color: #fff; }
-.tl-landing .terms-box { background: transparent; border-color: #fff; }
-.tl-landing .terms-box:checked { background: #3EE6B0 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%230F172A' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px 14px no-repeat; border-color: #3EE6B0; }
-.tl-landing .terms-msg { color: #FFD3CD; }
-.tl-landing .terms-tick.bad .terms-row { border-color: #FFB4AB; background: rgba(180, 35, 24, .35); }
-.tl-landing .terms-tick.bad .terms-box { border-color: #FFB4AB; }
