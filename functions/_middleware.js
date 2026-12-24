@@ -2,7 +2,8 @@
 // The page is the same app as everywhere else, so without this its title, description and preview would be Square Ump's,
 // and its canonical link would point at www, so Google would never list it. Here the page that is sent out carries the
 // association's own name, description, address, preview and details (schema.org), and the address gets its own
-// robots.txt and sitemap. The main addresses are not touched.
+// robots.txt and sitemap. The main addresses' landing page only gets its canonical link, so search engines see it
+// without running the page's code.
 //
 // Speed and cost: only the page itself, /join, robots.txt and sitemap.xml come through here (dist/_routes.json; every
 // other file is served straight from the cache). The association's details are one small read, kept by Cloudflare for a
@@ -18,6 +19,7 @@ export async function onRequest(context) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return next();
   const url = new URL(request.url);
   const { site, ours, env: siteEnv } = readHost(url.hostname);
+  if (url.pathname === '/' && MAIN.includes(url.hostname)) return withCanonical(await next());
   if (!site || !ours) return next();                                     // www, staging, dev and previews: as they are
   const live = !siteEnv;                                                 // only production addresses are listed
   const page = url.pathname === '/' || url.pathname === '/join';
@@ -43,6 +45,14 @@ export async function onRequest(context) {
     .on('head', { element: el => el.append(`<link rel="canonical" href="${seo.url}">`, { html: true }) })
     .on('script[type="application/ld+json"]', { element: el => el.setInnerContent(JSON.stringify(seo.data).replace(/</g, '\\u003c'), { html: true }) })
     .transform(res);
+}
+
+// squareump.com.au shows the same landing page as www, which is the address to list. First in the head, so js/pre.js
+// finds it and adds no second one.
+const MAIN = ['www.squareump.com.au', 'squareump.com.au'];
+function withCanonical(res) {
+  if (!(res.headers.get('content-type') || '').includes('text/html')) return res;
+  return new HTMLRewriter().on('head', { element: el => el.prepend('<link rel="canonical" href="https://www.squareump.com.au/">', { html: true }) }).transform(res);
 }
 
 const text = (body, type) => new Response(body, { headers: { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'public, max-age=3600' } });

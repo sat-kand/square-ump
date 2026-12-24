@@ -30,6 +30,14 @@ test('details are read once, then sent from the saved copy; an old copy is refre
   assert.ok(Date.now() - JSON.parse([...store.values()][0]).at < 5000);
 });
 
+test('the main landing page is sent with its canonical link; other pages and addresses are as they were', async () => {
+  globalThis.HTMLRewriter = class { on(tag, h) { this.h = h; return this; } transform() { let added = ''; this.h.element({ prepend: s => { added = s; } }); return new Response(added); } };
+  const page = async (host, path) => (await onRequest({ request: new Request(`https://${host}${path}`), env: {}, next: async () => new Response('plain', { headers: { 'content-type': 'text/html' } }) })).text();
+  for (const host of ['www.squareump.com.au', 'squareump.com.au']) assert.equal(await page(host, '/'), '<link rel="canonical" href="https://www.squareump.com.au/">');
+  assert.equal(await page('www.squareump.com.au', '/join'), 'plain');
+  assert.equal(await page('staging.squareump.com.au', '/'), 'plain');
+});
+
 test('staging and production never share a saved copy, and the page still goes out when the database does not answer', async () => {
   const store = new Map(), reads = { n: 0 };
   for (const host of ['pdcua.squareump.com.au', 'pdcua-staging.squareump.com.au']) { const v = visit(store, { host, path: '/', reads }); await v.res; await Promise.all(v.waiting); }

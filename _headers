@@ -7,6 +7,10 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains
 
+# Signing in is the same page as the landing page to a search engine, so it is not listed.
+/signin
+  X-Robots-Tag: noindex
+
 # Static files stay in the browser: for a year. A changed picture needs a new file name, or people
 # keep seeing the old one. The app's own code is always checked.
 /fonts/*

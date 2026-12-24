@@ -38,7 +38,8 @@
 
   function early(photo) { var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = photo; l.setAttribute('fetchpriority', 'high'); document.head.appendChild(l); }
 
-  function canonical(href) { var l = document.createElement('link'); l.rel = 'canonical'; l.href = href; document.head.appendChild(l); }
+  // The landing page may arrive with one already (functions/_middleware.js): it is pointed at this page, not doubled.
+  function canonical(href) { var l = document.querySelector('link[rel=canonical]') || document.createElement('link'); l.rel = 'canonical'; l.href = href; document.head.appendChild(l); }
 
   function onHome(main) {
     if (location.pathname !== '/' || /[?&#](code|access_token|error_description|source)=/.test(location.search + location.hash)) { location.replace(main + location.pathname + location.search + location.hash); return; }
