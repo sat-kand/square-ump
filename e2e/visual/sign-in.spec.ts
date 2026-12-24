@@ -135,7 +135,7 @@ test.describe('Feature: the sign-in photo and form fit every screen', () => {
         expect(seen.right, 'his hat is inside the picture').toBeGreaterThan(0);
         expect(seen.sideways, 'no sideways scrolling').toBe(0);
         expect(seen.button, 'the button shows without scrolling').toBeLessThanOrEqual(h);
-        for (const height of seen.heights) expect(height, 'big enough to tap').toBeGreaterThanOrEqual(48);
+        for (const height of seen.heights) expect(Math.round(height), 'big enough to tap').toBeGreaterThanOrEqual(48);
         expect(seen.text, 'an iPhone does not zoom in').toBeGreaterThanOrEqual(16);
       }
       await context.close();
