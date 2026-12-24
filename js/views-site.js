@@ -72,6 +72,5 @@ export const shortName = name => {
   return words.length >= 3 ? words.map(w => w[0].toUpperCase()).join('') : n;
 };
 
-/** On the sign-in page: whose address this is, and that joining starts here. */
-export const siteTile = (org, joining) => org && h('div', { class: 'site-tile' }, orgTile(org, 52),
-  h('div', {}, h('strong', {}, joining ? `Join ${org.name}` : org.name), joining && h('span', {}, 'Sign in first. New here? This makes your account.')));
+/** On the sign-in and join pages: whose address this is. */
+export const siteTile = org => org && h('div', { class: 'site-tile' }, orgTile(org, 52), h('strong', {}, org.name));

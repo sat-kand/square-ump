@@ -4,11 +4,11 @@ import { reportsDueSection, readers } from './views-reports.js';
 import { myMeetingsSection } from './views-meetings.js';
 import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
-import { logo } from './brand.js';
+import { authPage } from './auth-page.js';
 import { orgLabel } from './org-logo.js';
 import { siteTile } from './views-site.js';
 import { termsTick, noteAccepted } from './legal.js';
-import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead, emptyState, popup } from './ui.js';
+import { h, isNetworkError, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead, emptyState, popup } from './ui.js';
 import { recordWithdrawal } from './withdrawals.js';
 import { roundName } from './own-fixtures.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
@@ -20,13 +20,14 @@ import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn
 export function viewLogin(ctx, at) {
   const { store, S } = ctx;
   const live = store.mode !== 'demo' || store.demoCodes;            // demo mode signs straight in, unless testing the code screen
+  const org = at && at.org, joining = !!(org && at.joining);
   let pending = null;                                                 // { email, at }: a code was sent; kept over a reload
   try { pending = JSON.parse(sessionStorage.getItem('tu-code') || 'null'); } catch { /* no storage */ }
   if (pending && Date.now() - pending.at > 60 * 60 * 1000) pending = null;
   let last = '';
   try { last = (S && S.linkProblem && localStorage.getItem('pdca-last-email')) || ''; } catch { /* no storage */ }
-  const email = h('input', { type: 'email', required: true, autocomplete: 'email', id: 'login-email', value: (pending && pending.email) || last });
-  const msg = h('div');
+  const email = h('input', { type: 'email', required: true, autocomplete: 'email', id: 'login-email', placeholder: 'Your email', value: (pending && pending.email) || last });
+  const msg = h('div', { class: 'auth-msg' });
   // An old emailed link that did not work: say why; the way out is the form below.
   const problem = S && S.linkProblem ? h('p', { class: 'notice warn', role: 'alert' }, S.linkProblem) : h('span');
   const btn = h('button', { class: 'btn primary wide', type: 'submit' }, live ? 'Email me a code' : 'Sign in (demo)');
@@ -39,6 +40,7 @@ export function viewLogin(ctx, at) {
   const remember = v => { try { v ? sessionStorage.setItem('tu-code', JSON.stringify(v)) : sessionStorage.removeItem('tu-code'); } catch { /* fine */ } };
   const friendly = e => {
     const m = (e && e.message) || String(e);
+    if (isNetworkError(e)) return 'No connection. Check your internet, then try again.';
     if (/expired|invalid|otp/i.test(m)) return 'That code did not work. Use the code from the newest email, or send a new one.';
     const wait = /after (\d+) seconds?/i.exec(m);
     if (wait) return `Please wait ${wait[1]} seconds before asking for another code.`;
@@ -46,121 +48,101 @@ export function viewLogin(ctx, at) {
     if (/rate limit/i.test(m)) return 'Too many codes asked for. Please wait a few minutes and try again.';
     return m;
   };
+  const warn = text => h('p', { class: 'notice warn', role: 'alert' }, text);
 
-  // Step 1: the email address.
+  // The heading changes with the step (start, code) and is read out when it does.
+  const head = h('div', { class: 'auth-head', 'aria-live': 'polite' });
+  const setHead = (title, ...sub) => setChildren(head, h('h1', {}, title), h('p', {}, ...sub));
+  const startHead = () => {
+    const title = joining ? 'Become a member' : org ? 'Member sign in' : 'Sign in';
+    if (!live) setHead(title, 'Demo mode: no email is sent. Type any address to continue. Use admin@demo.test for the appointments officer view, or umpire1@demo.test … umpire10@demo.test for sample umpires.');
+    else setHead(title, joining ? 'Sign in first. New here? This makes your account.' : google ? 'Use Google or get a code by email.' : 'Enter your email address and we will email you a code to sign in.');
+    head.classList.toggle('is-plain', live && !joining);              // a phone leaves this line out: the buttons say it
+  };
+
+  // Step 1: Google, or the email address.
   const box1 = h('div', { class: 'captcha-box' });
   const step1 = h('form', { class: 'email-signin', onsubmit: busy(btn, async e => {
     e.preventDefault();
     const addr = emailKey(email.value);
     if (!live) { await store.sendLink(addr); return; }
     if (!terms.ok()) { terms.need(); return; }
-    try { await store.sendCode(addr, box1); } catch (err) { setChildren(msg, h('p', { class: 'notice warn', role: 'alert' }, friendly(err))); return; }
+    setChildren(msg);
+    try { await store.sendCode(addr, box1); } catch (err) { setChildren(msg, warn(friendly(err))); return; }
     if (S) S.linkProblem = '';
     problem.remove(); noteAccepted();
     pending = { email: addr, at: Date.now() }; remember(pending);
     showCode();
-  }) }, h('label', {}, 'Email address', email), box1, btn);
+  }) }, h('label', { for: 'login-email' }, 'Email address'), h('div', { class: 'mail-field' }, email), box1, btn);
 
-  // Step 2: the code from the email, typed in this same tab.
+  // Step 2: the code from the email, typed in this same tab. Six boxes are drawn, with one real field lying over them, so pasting
+  // a code and the phone's own offer to fill it in work as in any field.
   const step2 = h('div', { class: 'code-step' });
   // While typing the code, Google is out of the way: the only button is the one that uses the code.
   const googleBlock = h('div', { class: 'google-block' }, google ? [google, h('div', { class: 'or-line' }, h('span', {}, 'or sign in with your email'))] : null);
   const showCode = () => {
     setChildren(msg);
-    const code = h('input', { id: 'login-code', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]*', maxlength: 10, required: true, 'aria-label': 'Code from the email', class: 'code-input' });
+    setHead('Check your email', 'We emailed a 6-digit code to ', h('strong', {}, pending.email), '.');
+    head.classList.remove('is-plain');
+    const code = h('input', { id: 'login-code', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]*', maxlength: 10, required: true, 'aria-label': 'Code from the email', 'aria-describedby': 'code-note', class: 'code-input' });
+    const cells = Array.from({ length: 6 }, () => h('span', {}));
+    const boxes = h('div', { class: 'code-boxes' }, h('div', { class: 'code-cells', 'aria-hidden': 'true' }, cells), code);
+    const draw = () => cells.forEach((c, i) => { c.textContent = code.value[i] || ''; c.classList.toggle('next', i === Math.min(code.value.length, 5)); });
     const verifyBtn = h('button', { class: 'btn primary wide', type: 'submit' }, 'Sign in');
-    const err = h('div');
+    // What to do if no code came, or what went wrong with it: in the same place, so nothing moves.
+    const note = h('div', { class: 'code-note', id: 'code-note' });
+    const hint = () => { boxes.classList.remove('bad'); setChildren(note, h('p', {}, 'Not there? Check your spam folder. The code works for an hour.')); };
+    const wrong = text => { boxes.classList.add('bad'); setChildren(note, warn(text)); };
     const box2 = h('div', { class: 'captcha-box' });
     const resend = h('button', { class: 'link', type: 'button' }, 'Send a new code');
     let tick = null;
     const cooldown = secs => {
       clearInterval(tick); resend.disabled = true;
       const end = Date.now() + secs * 1000;
-      const draw = () => { const left = Math.ceil((end - Date.now()) / 1000); if (left <= 0) { clearInterval(tick); resend.disabled = false; resend.textContent = 'Send a new code'; } else resend.textContent = `Send a new code (${left}s)`; };
-      draw(); tick = setInterval(draw, 1000);
+      const count = () => { const left = Math.ceil((end - Date.now()) / 1000); if (left <= 0) { clearInterval(tick); resend.disabled = false; resend.textContent = 'Send a new code'; } else resend.textContent = `Send a new code (${left}s)`; };
+      count(); tick = setInterval(count, 1000);
     };
     cooldown(Math.max(0, 60 - Math.round((Date.now() - pending.at) / 1000)));
     const verify = busy(verifyBtn, async e => {
       if (e) e.preventDefault();
-      const token = code.value.replace(/\D/g, '');
-      if (token.length < 6) { setChildren(err, h('p', { class: 'notice warn', role: 'alert' }, 'Type the 6-digit code from the email.')); return; }
+      const token = code.value;
+      if (token.length < 6) { wrong('Type the 6-digit code from the email.'); return; }
       if (!terms.ok()) { terms.need(); return; }
-      setChildren(err);
+      hint();
       noteAccepted();
       try { await store.verifyCode(pending.email, token); remember(null); clearInterval(tick); }
-      catch (e2) { setChildren(err, h('p', { class: 'notice warn', role: 'alert' }, friendly(e2))); code.select(); }
+      catch (e2) { wrong(friendly(e2)); code.select(); }
     });
-    code.oninput = () => { const d = code.value.replace(/\D/g, ''); if (d !== code.value) code.value = d; if (d.length === 6) verify(); };
-    resend.onclick = busy(resend, async () => {
-      try { await store.sendCode(pending.email, box2); pending.at = Date.now(); remember(pending); cooldown(60); setChildren(err, h('p', { class: 'notice ok' }, 'A new code is on its way. Use the newest one.')); }
-      catch (e2) { setChildren(err, h('p', { class: 'notice warn', role: 'alert' }, friendly(e2))); }
+    code.oninput = () => { const d = code.value.replace(/\D/g, '').slice(0, 6); if (d !== code.value) code.value = d; draw(); if (boxes.classList.contains('bad')) hint(); if (d.length === 6) verify(); };
+    const again = busy(resend, async () => {
+      try { await store.sendCode(pending.email, box2); } catch (e2) { wrong(friendly(e2)); return; }
+      pending.at = Date.now(); remember(pending); code.value = ''; draw(); hint();
+      setChildren(note, h('p', { class: 'notice ok', role: 'status' }, 'A new code is on its way. Use the newest one.'));
     });
-    const change = h('button', { class: 'link', type: 'button', onclick: () => { clearInterval(tick); pending = null; remember(null); step2.replaceWith(step1); googleBlock.hidden = false; setTimeout(() => email.focus(), 0); } }, 'Use a different email');
-    setChildren(step2,
-      h('p', {}, 'We emailed a 6-digit code to ', h('strong', {}, pending.email), '. Type it here to sign in.'),
-      h('form', { onsubmit: verify }, h('label', {}, 'Code', code), verifyBtn),
-      err, box2,
-      h('p', { class: 'code-links small' }, resend, h('span', { class: 'muted' }, ' · '), change),
-      h('p', { class: 'muted small' }, 'Not there? Check your spam folder. The code works for an hour.'));
+    resend.onclick = async () => { const was = pending.at; await again(); if (pending && pending.at !== was) cooldown(60); };     // after busy() has switched the button back on
+    const change = h('button', { class: 'link', type: 'button', onclick: () => { clearInterval(tick); pending = null; remember(null); step2.replaceWith(step1); googleBlock.hidden = false; startHead(); setTimeout(() => email.focus(), 0); } }, 'Use a different email');
+    draw(); hint();
+    setChildren(step2, h('form', { onsubmit: verify, novalidate: true }, boxes, note, verifyBtn), box2, h('div', { class: 'code-links' }, resend, change));
     if (step1.parentNode) step1.replaceWith(step2);
     googleBlock.hidden = true;
     setTimeout(() => code.focus(), 0);
   };
 
-  // A phone (installed app or mobile browser): one screen over the ground photo, where only the frosted panel changes
-  // (start → email → code), so signing in never feels like moving to another page. Wider screens keep the card.
-  const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
-  let card;
-  if (phone) {
-    const panel = h('div', { class: 'tl-panel' });
-    const show = step => { setChildren(panel, step); step.classList.remove('tl-in'); void step.offsetWidth; step.classList.add('tl-in'); };
-    const back = h('button', { class: 'tl-back', type: 'button' }, '\u2039 Back');
-    const emailStep = h('div', { class: 'tl-step' }, back, step1, msg);
-    const start = h('div', { class: 'tl-step' },
-      google,
-      live && h('button', { class: 'btn wide tl-ghost', type: 'button', onclick: () => { show(emailStep); setTimeout(() => email.focus(), 250); } }, 'Sign in with my email'),
-      !live && step1);
-    back.onclick = () => { const change = step2.isConnected && step2.querySelector('.code-links .link:last-child'); if (change) change.click(); else show(start); };
-    // While the code is being typed, Back goes back to the email (the code screen's own "use a different email").
-    card = h('div', { class: 'tl-landing' },
-      h('div', { class: 'tl-top' },
-        h('div', { class: 'tl-brand' }, logo('horizontal-dark', { width: 220, eager: true })),
-        h('h1', {}, 'Your umpiring, in one place'),
-        h('p', {}, 'Availability, appointments and match reports for your association.')),
-      h('div', { class: 'tl-bottom' }, at && siteTile(at.org, at.joining), problem, panel,
-        h('p', { class: 'tl-trust' }, 'No password stored · Never sold · ', h('a', { href: '/privacy' }, 'How we keep it safe')),
-        live ? terms.el : null));
-    show(pending && live ? emailStep : start);
-    if (!live) panel.prepend(h('p', { class: 'tl-demo' }, 'Demo mode: no email is sent. Use admin@demo.test, or umpire1@demo.test … umpire10@demo.test.'));
-  } else {
-    // Wider screens: the same ground photo and words as the phone, on the left; the sign-in on a white panel on the right.
-    card = h('div', { class: 'si-split' },
-      h('div', { class: 'si-photo' },
-        h('div', { class: 'si-brand' }, logo('horizontal-dark', { width: 240, eager: true })),
-        h('div', { class: 'si-words' }, h('h2', {}, 'Your umpiring, in one place'), h('p', {}, 'Availability, appointments and match reports for your association.')),
-        h('p', { class: 'si-trust' }, 'No password stored · Never sold · ', h('a', { href: '/privacy' }, 'How we keep it safe'))),
-      h('div', { class: 'si-panel' }, h('div', { class: 'si-form' },
-        at && siteTile(at.org, at.joining),
-        h('h1', {}, 'Sign in'),
-        problem,
-        !live && h('p', { class: 'muted' }, 'Demo mode: no email is sent. Type any address to continue. Use admin@demo.test for the appointments officer view, or umpire1@demo.test … umpire10@demo.test for sample umpires.'),
-        google ? googleBlock : live && h('p', { class: 'muted' }, 'Enter your email address and we will email you a code to sign in.'),
-        step1, msg, live ? terms.el : null)));
-  }
-  if (pending && live) showCode();
-  const formOut = card;
-  if (!(CONFIG.passwordLogin && store.signInPassword)) return formOut;
+  startHead();
   // Staging only: the test accounts used by the automated tests.
-  const pwEmail = h('input', { type: 'email', id: 'pw-email', autocomplete: 'username', required: true });
-  const pwPass = h('input', { type: 'password', id: 'pw-password', autocomplete: 'current-password', required: true });
-  const pwBtn = h('button', { class: 'btn', type: 'submit', id: 'pw-submit' }, 'Sign in with password');
-  const pwForm = h('form', { class: 'card narrow test-login', onsubmit: busy(pwBtn, async e => { e.preventDefault(); await store.signInPassword(emailKey(pwEmail.value), pwPass.value); }) },
-    h('h2', {}, 'Test Accounts (staging only)'),
-    h('p', { class: 'muted small' }, 'For the automated tests. Real sign-in is by email link or Google, above.'),
-    h('label', {}, 'Email', pwEmail), h('label', {}, 'Password', pwPass), pwBtn);
-  if (phone) { card.append(h('div', { class: 'tl-test' }, pwForm)); return card; }      // inside the landing, below the fold
-  card.querySelector('.si-form').append(pwForm);                                          // under the sign-in, on its panel
-  return card;
+  const testLogin = () => {
+    const pwEmail = h('input', { type: 'email', id: 'pw-email', autocomplete: 'username', required: true });
+    const pwPass = h('input', { type: 'password', id: 'pw-password', autocomplete: 'current-password', required: true });
+    const pwBtn = h('button', { class: 'btn', type: 'submit', id: 'pw-submit' }, 'Sign in with password');
+    return h('form', { class: 'card narrow test-login', onsubmit: busy(pwBtn, async e => { e.preventDefault(); await store.signInPassword(emailKey(pwEmail.value), pwPass.value); }) },
+      h('h2', {}, 'Test Accounts (staging only)'),
+      h('p', { class: 'muted small' }, 'For the automated tests. Real sign-in is by email link or Google, above.'),
+      h('label', {}, 'Email', pwEmail), h('label', {}, 'Password', pwPass), pwBtn);
+  };
+  const page = authPage({ association: !!org, below: CONFIG.passwordLogin && store.signInPassword ? testLogin() : null },
+    org && siteTile(org), head, problem, googleBlock, step1, msg, live ? terms.el : null);
+  if (pending && live) showCode();
+  return page;
 }
 
 export async function viewProfile(ctx) {

@@ -8,7 +8,7 @@
 const BUILD = '__BUILD__';
 const APP = `tu-app-${BUILD}`, STATIC = 'tu-static-v1', DATA = 'tu-data-v2';
 const SUMS = __SUMS__;                                        // this build's code and styles, with the fingerprint of each
-const CORE = ['/', '/index.html', '/manifest.webmanifest', '/img/brand/logo-horizontal-dark-v2-400.png', '/img/brand/logo-horizontal-v2-400.png', '/img/brand/app-icon-maskable-192.png', '/img/landing-umpire.jpg', '/fonts/GoogleSans-Medium.woff', '/fonts/Inter-Variable-latin.woff2'];
+const CORE = ['/', '/index.html', '/manifest.webmanifest', '/img/brand/logo-horizontal-dark-v2-400.png', '/img/brand/logo-horizontal-v2-400.png', '/img/brand/app-icon-maskable-192.png', '/img/signin-umpires.webp', '/fonts/GoogleSans-Medium.woff', '/fonts/Inter-Variable-latin.woff2'];
 
 // For a moment after a deploy the network can still hand out the file from before it: look at what came, and ask again.
 const ownFile = async (cache, u) => {

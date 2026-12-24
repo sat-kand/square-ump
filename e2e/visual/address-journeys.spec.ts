@@ -89,7 +89,7 @@ test.describe('Feature: an association has its own address', () => {
   });
 
   test('Scenario: someone new joins from the short invitation link', async ({ page }) => {
-    await Given('the invitation link, opened signed out', async () => { await page.goto(OWN + '/join'); await expect(page.locator('.site-tile')).toContainText('Join Parramatta Test Umpires'); });
+    await Given('the invitation link, opened signed out', async () => { await page.goto(OWN + '/join'); await expect(page.locator('.site-tile')).toContainText('Parramatta Test Umpires'); await expect(page.getByRole('heading', { name: 'Become a member' })).toBeVisible(); });
     await When('they sign in and send the form', async () => {
       await signIn(page, 'nobody');
       await expect(page).toHaveURL(OWN + '/join');
