@@ -81,6 +81,7 @@ export function createDemoStore() {
       if (own) for (const k of Object.keys(own)) if (own[k] && !out[k]) out[k] = own[k];
       return Object.keys(out).length ? { email, ...out } : null;
     },
+    async shareDetails() {},
     async listStandings(email) {
       fresh();
       const out = [];

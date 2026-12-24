@@ -109,6 +109,7 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
         tries['give themselves every permission'] = await api(limited, 'PATCH', `officers?association_id=eq.${A}&email=eq.${APPLICANT}`, { perms: null });
         tries['add another admin'] = await api(limited, 'POST', 'officers', { association_id: A, email: 'e2e-probe@thirdumpire.test' });
         tries['call a meeting'] = await api(limited, 'POST', 'meetings', { association_id: A, title: 'Probe', meeting_date: sydneyToday(), start_time: '19:00', end_time: '20:00' });
+        for (const t of ['rounds', 'games', 'appointments']) tries[`change ${t}`] = await api(limited, 'PATCH', `${t}?association_id=eq.${A}`, { association_id: A });
         tries['add a logo'] = { status: await storage(limited, 'POST', `${A}/e2e-probe.png`, true), body: null };
       });
       let reports: any[] = [], keys: any[] = [];

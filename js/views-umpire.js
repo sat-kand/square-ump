@@ -14,7 +14,7 @@ import { roundName } from './own-fixtures.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
 import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, publishedAllocFor, gamesOfMember, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings } from './logic.js';
-import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn } from './views-join.js';
+import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn, shareNotices } from './views-join.js';
 
 // at: on an association's own address, { org, joining }: whose it is shows above the form.
 export function viewLogin(ctx, at) {
@@ -1040,6 +1040,6 @@ async function appointmentsPage(ctx, host) {
   try { [reports, meetings] = await Promise.all([reportsDueSection(ctx, started), myMeetingsSection(ctx, await readers(ctx))]); } catch (e) { console.warn('match reports or meetings', e); }
   host.hidden = started; host.render();
   if (reports || meetings) empty.hidden = true;
-  return h('div', { class: 'narrow-page appts-page su-redesign' }, ...titleBar({ title: 'My appointments', center: true }), installBanner(), reports, (reports || meetings) && host.list.children.length ? sectionHead('Upcoming appointments') : null, host.list, empty,
+  return h('div', { class: 'narrow-page appts-page su-redesign' }, ...titleBar({ title: 'My appointments', center: true }), await shareNotices(ctx).catch(e => { console.warn('share details', e); return null; }), installBanner(), reports, (reports || meetings) && host.list.children.length ? sectionHead('Upcoming appointments') : null, host.list, empty,
     meetings);                                                   // meetings come after the games
 }

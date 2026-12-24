@@ -43,6 +43,21 @@ export function cancelButton(ctx, org) {
 
 export const joinBtn = org => h('a', { class: 'btn small primary', href: `/join/${encodeURIComponent(org.id)}`, 'aria-label': `Join ${org.name}` }, 'Join');
 
+// Added by an association while already using Square Ump: it sees their name and email, and the rest once they share it.
+// One notice for each such association, on My appointments (the page they land on) and on their profile.
+export async function shareNotices(ctx) {
+  const { store, S } = ctx;
+  const waiting = (await store.listStandings(S.user.email)).filter(st => st.u && st.u.detailsHidden && membershipOf(st.u) === 'member');
+  return waiting.map(st => {
+    const name = ((S.myOrgs || []).find(o => o.id === st.orgId) || {}).name || st.orgId;
+    const btn = h('button', { class: 'btn small primary', type: 'button' }, 'Share my details');
+    const el = h('div', { class: 'notice share-details', 'data-org': st.orgId },
+      h('span', {}, h('strong', {}, `${name} added you as a member.`), ' Share your mobile, date of birth, address and accreditation with them?'), btn);
+    btn.onclick = busy(btn, async () => { await store.shareDetails(st.orgId); toast(`Details shared with ${name}`, 'ok'); el.remove(); });
+    return el;
+  });
+}
+
 // ---------- the associations someone is in ----------
 // One row each: the name, where they stand (Admin, Member, Waiting for approval...) and Cancel for a request still waiting.
 // Shown on their profile. Null when they are in none.

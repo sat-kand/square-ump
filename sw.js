@@ -8,7 +8,9 @@
 const BUILD = '__BUILD__';
 const APP = `tu-app-${BUILD}`, STATIC = 'tu-static-v1', DATA = 'tu-data-v2';
 const SUMS = __SUMS__;                                        // this build's code and styles, with the fingerprint of each
-const CORE = ['/', '/index.html', '/manifest.webmanifest', '/img/brand/logo-horizontal-dark-v2-400.png', '/img/brand/logo-horizontal-v2-400.png', '/img/brand/app-icon-maskable-192.png', '/img/signin-umpires.webp', '/fonts/GoogleSans-Medium.woff', '/fonts/Inter-Variable-latin.woff2'];
+const CORE = ['/', '/index.html', '/manifest.webmanifest'];
+// Pictures and fonts never change under the same name, so they are saved once for each device, not again with every build.
+const LASTING = ['/img/brand/logo-horizontal-dark-v2-400.png', '/img/brand/logo-horizontal-v2-400.png', '/img/brand/app-icon-maskable-192.png', '/img/signin-umpires.webp', '/fonts/GoogleSans-Medium.woff', '/fonts/Inter-Variable-latin.woff2'];
 
 // For a moment after a deploy the network can still hand out the file from before it: look at what came, and ask again.
 const ownFile = async (cache, u) => {
@@ -28,7 +30,9 @@ self.addEventListener('install', e => {
   // Code and styles: this build's and no other's, or this version does not take over (the one before keeps working, and it is
   // tried again at the next opening). Pictures and fonts: what can be saved; a missing one must not stop the app installing.
   e.waitUntil(caches.open(APP).then(c => Promise.all([...Object.keys(SUMS).map(u => ownFile(c, u)),
-    ...CORE.map(u => c.add(new Request(u, { cache: 'reload' })).catch(() => {}))])).then(() => self.skipWaiting()));
+    ...CORE.map(u => c.add(new Request(u, { cache: 'reload' })).catch(() => {}))]))
+    .then(() => caches.open(STATIC)).then(c => Promise.all(LASTING.map(async u => { if (!(await c.match(u))) await c.add(u).catch(() => {}); })))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {

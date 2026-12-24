@@ -391,6 +391,7 @@ function orgSwitch(folded) {
     others.length > 0 && h('details', { class: 'menu org-swap' }, h('summary', { 'aria-label': 'Switch association' }, ICONS.swap(), 'Switch'), list()));
 }
 
+const noBar = on => document.documentElement.classList.toggle('no-bar', on && !isAppMode());
 function drawHeader() {
   const demo = S.store.mode === 'demo';
   const sideOn = !!S.user && !!(S.isAdmin || S.org) && !isAppMode();
@@ -541,6 +542,8 @@ async function renderPage(quiet) {
   if (!bg && (!isAppMode() || !header.firstChild)) drawHeader();       // the installed app's bar changes together with the page (paintBar), not before it
   const path = routePath();
   const siteHome = SITE && path === '/' && !S.isAdmin;
+  // The association's public page, signing in and joining have no top bar: left out from the start, or the page moves down and up again.
+  if (!bg) noBar((siteHome || (SITE && path === '/join') || path.startsWith('/join/') || (!S.user && !LEGAL_PATH.test(path))) && !!main.querySelector(':scope > .loading, :scope > .site-page, :scope > .auth'));
   const join = /^\/join\/([^/]+)$/.exec(path);          // the link an association sends its umpires
   const joinId = join && decodeURIComponent(join[1]);
   if (joinId && !S.user) { localStorage.setItem(NEXT_KEY, joinId); go('/signin'); return; }          // sign in first, then come back to it
@@ -597,6 +600,7 @@ async function renderPage(quiet) {
   try { await viaNet(async () => {
     if (LEGAL_PATH.test(path)) view = viewLegal(path);                    // Terms of use and Privacy policy: open to everyone
     else if (siteHome) { const o = await siteOrg(); if (o) document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + o.name; view = viewSite(o, { signedIn: !!S.user }); }
+    else if (lp) view = h('div');                                         // the landing page is on screen: nothing behind it
     else if (!S.user) view = viewLogin(ctx, SITE ? { org: await siteOrg(), joining: path === '/join' } : null);
     else if (SITE && path === '/join') view = await viewJoin(ctx, S.siteId);
     else if (joinId) view = await viewJoin(ctx, joinId);                 // the details that association asks for
@@ -653,6 +657,7 @@ async function renderPage(quiet) {
   if (sibling && view instanceof Node) keepBannerPhoto(main, view);
   if (sibling) main.classList.remove('enter');         // the old page's fade-in would play again on the new content
   setChildren(main, view);
+  noBar(!!main.querySelector(':scope > .site-page, :scope > .auth'));
   main.dataset.path = path;
   shownNow();
   if (fresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }

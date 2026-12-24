@@ -23,6 +23,7 @@
     if (demo && JSON.parse(demo).session) off = true;
   } catch (e) { /* no storage: the app sorts it out once it starts */ }
   if (off) { document.documentElement.classList.add('lp-off'); document.title = 'Square Ump'; }
+  if (site && location.pathname === '/') document.documentElement.classList.add('no-bar');           // its public page has no top bar (js/app.js, noBar)
   // The photo behind signing in, joining and the installed app's launch screen (js/auth-page.js) is asked for early, only where it shows.
   if (off && (/^\/(signin|join)(\/|$)/.test(location.pathname) || installed)) { var pl = document.createElement('link'); pl.rel = 'preload'; pl.as = 'image'; pl.href = '/img/signin-umpires.webp'; document.head.appendChild(pl); }
   // Dev and staging builds (data-env, set by scripts/build.mjs) say so in the tab title too.

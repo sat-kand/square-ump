@@ -100,6 +100,7 @@ test('the detail table keeps columns for questions only older reports have, and 
   const old = { questions: [{ id: 'pitch', label: 'Pitch condition', type: 'rating' }] };
   assert.equal(detailColumns(form, [old]).at(-1).label, 'Pitch condition');
   assert.equal(csvOf([['a', 'b,c'], ['say "hi"', 'two\nlines']]), 'a,"b,c"\r\n"say ""hi""","two\nlines"');
+  assert.equal(csvOf([['=1+1', '@x', '-2', 'plain', 0, null]]), "'=1+1,'@x,'-2,plain,0,");      // never run as a formula
 });
 
 test('a choice can depend on the kind of game: Outright and First innings wins only for two-day games, Win only for one-day', () => {

@@ -355,7 +355,8 @@ export function detailColumns(form, reports) {
   for (const r of reports) for (const q of r.questions || []) if (!qs.some(x => x.id === q.id)) qs.push(q);
   return qs;
 }
+// A cell that starts like a formula is kept as plain text, so a spreadsheet never runs it.
 export function csvOf(rows) {
-  const cell = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const cell = v => { const s = String(v ?? '').replace(/^(?=[=+@\t\r-])/, "'"); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   return rows.map(r => r.map(cell).join(',')).join('\r\n');
 }
