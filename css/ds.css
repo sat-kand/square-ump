@@ -1254,8 +1254,9 @@ dialog.rep-pop { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem)
 @media (max-width: 639px) { .fb-card .rep-row { padding: 14px 16px; } }
 
 /* ---------- An association's own address: its public page (views-site.js) ---------- */
-html:has(.site-page) .site-foot, html:has(.site-page) #top, html:has(.site-page) #side { display: none; }
+html:has(.site-page) .site-foot, html:has(.site-page) #top, html:has(.site-page) #side, html.no-bar #top { display: none; }
 main#app:has(> .site-page) { max-width: none; min-height: 0; padding: 0; }
+html.no-bar #app:has(> .loading) { max-width: none; padding: 0; }          /* the same box while it loads, so it does not move */
 .site-page { display: flex; flex-direction: column; min-height: 100dvh; background: #fff; color: #0F172A; overflow-x: clip; }
 .site-in { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 2rem; box-sizing: border-box; }
 .site-page h2 { margin: 0; color: #0F172A; font-weight: 800; letter-spacing: -.02em; }
