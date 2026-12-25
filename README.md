@@ -254,6 +254,8 @@ The approved artwork is in `brand/`, exactly as supplied (see `brand/README.md`)
 
 One Pages project per environment, each watching one branch: `square-ump-dev` (`dev`, dev.squareump.com.au: unfinished work, shares the staging database, no variables needed since `js/config.js` already points at staging), `square-ump-staging` (`staging`) and `square-ump` (`main`). Work goes to `dev` first, then `staging` (where the tests run), then `main`. The build command is `npm run build` and the output folder is `dist`. The build points the site at that environment's Supabase project from two environment variables (both public values): `SUPABASE_URL` and `SUPABASE_ANON_KEY`. Each deployed address must also be added to that Supabase project's Authentication → URL Configuration. Secrets (the PlayHQ key) never go in Pages; they stay in Supabase.
 
+**No preview sites.** In each project, Settings → Preview → Branch control has **Preview branch: None**, so a push builds only the site of its own branch. In `square-ump`, General → Preview access is **restricted**: its older previews use the production database, so only people on the Cloudflare account can open them. A new Pages project needs both.
+
 ## Staging tests (real data, after every deploy)
 
 Every push to `staging` runs `.github/workflows/staging-e2e.yml`: it waits until Cloudflare Pages is serving that commit
