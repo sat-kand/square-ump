@@ -1,44 +1,44 @@
-table appointments: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
-table association_flags: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
-table association_settings: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
-table associations: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
-table audit_log: rls forced; signed out: nothing; signed in: truncate references trigger
-table availability: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
-table events: rls on; signed out: truncate references trigger; signed in: select insert(association_id,device,name) truncate references trigger
-table feature_flags: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
-table feedback: rls on; signed out: nothing; signed in: select insert(association_id,device,kind,message,name,page,version) update(notes,status)
-table game_days: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
-table game_notes: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
-table games: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
-table grades: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
-table groups: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
-table invite_details: rls forced; signed out: truncate references trigger; signed in: select insert update truncate references trigger
-table mail_queue: rls forced; signed out: nothing; signed in: insert truncate references trigger
-table match_reports: rls on; signed out: truncate references trigger; signed in: select insert update delete truncate references trigger
-table meeting_attendance: rls forced; signed out: truncate references trigger; signed in: select insert update delete truncate references trigger
-table meeting_keys: rls forced; signed out: truncate references trigger; signed in: select truncate references trigger
-table meeting_links: rls on; signed out: nothing; signed in: select
-table meetings: rls forced; signed out: truncate references trigger; signed in: select insert update delete truncate references trigger
-table member_answers: rls on; signed out: nothing; signed in: select
-table membership_years: rls forced; signed out: truncate references trigger; signed in: select truncate references trigger
-table memberships: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
-table officers: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
-table people: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
-table platform_admins: rls forced; signed out: nothing; signed in: select truncate references trigger
-table playhq_links: rls on; signed out: nothing; signed in: nothing
-table report_locked: rls on; signed out: nothing; signed in: nothing
-table report_reopens: rls on; signed out: truncate references trigger; signed in: select insert update delete truncate references trigger
-table round_locked: rls on; signed out: nothing; signed in: nothing
-table round_reopens: rls on; signed out: truncate references trigger; signed in: select insert update delete truncate references trigger
-table rounds: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
-table seasons: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
-table sync_runs: rls forced; signed out: nothing; signed in: select truncate references trigger
-table terms_acceptances: rls on; signed out: nothing; signed in: nothing
-table terms_versions: rls on; signed out: nothing; signed in: nothing
-view usage_actions: as the caller; signed out: truncate references trigger; signed in: select truncate references trigger
-view usage_daily: as the caller; signed out: truncate references trigger; signed in: select truncate references trigger
-view usage_devices: as the caller; signed out: truncate references trigger; signed in: select truncate references trigger
-table withdrawals: rls forced; signed out: nothing; signed in: select insert update delete truncate references trigger
+table appointments: rls forced; signed out: nothing; signed in: select insert update delete
+table association_flags: rls forced; signed out: nothing; signed in: select insert update delete
+table association_settings: rls forced; signed out: nothing; signed in: select insert update delete
+table associations: rls forced; signed out: nothing; signed in: select insert update delete
+table audit_log: rls forced; signed out: nothing; signed in: nothing
+table availability: rls forced; signed out: nothing; signed in: select insert update delete
+table events: rls forced; signed out: nothing; signed in: select insert(association_id,device,name)
+table feature_flags: rls forced; signed out: nothing; signed in: select insert update delete
+table feedback: rls forced; signed out: nothing; signed in: select insert(association_id,device,kind,message,name,page,version) update(notes,status)
+table game_days: rls forced; signed out: nothing; signed in: select insert update delete
+table game_notes: rls forced; signed out: nothing; signed in: select insert update delete
+table games: rls forced; signed out: nothing; signed in: select insert update delete
+table grades: rls forced; signed out: nothing; signed in: select insert update delete
+table groups: rls forced; signed out: nothing; signed in: select insert update delete
+table invite_details: rls forced; signed out: nothing; signed in: select insert update
+table mail_queue: rls forced; signed out: nothing; signed in: insert
+table match_reports: rls forced; signed out: nothing; signed in: select insert update delete
+table meeting_attendance: rls forced; signed out: nothing; signed in: select insert update delete
+table meeting_keys: rls forced; signed out: nothing; signed in: select
+table meeting_links: rls forced; signed out: nothing; signed in: select
+table meetings: rls forced; signed out: nothing; signed in: select insert update delete
+table member_answers: rls forced; signed out: nothing; signed in: select
+table membership_years: rls forced; signed out: nothing; signed in: select
+table memberships: rls forced; signed out: nothing; signed in: select insert update delete
+table officers: rls forced; signed out: nothing; signed in: select insert update delete
+table people: rls forced; signed out: nothing; signed in: select insert update delete
+table platform_admins: rls forced; signed out: nothing; signed in: select
+table playhq_links: rls forced; signed out: nothing; signed in: nothing
+table report_locked: rls forced; signed out: nothing; signed in: nothing
+table report_reopens: rls forced; signed out: nothing; signed in: select insert update delete
+table round_locked: rls forced; signed out: nothing; signed in: nothing
+table round_reopens: rls forced; signed out: nothing; signed in: select insert update delete
+table rounds: rls forced; signed out: nothing; signed in: select insert update delete
+table seasons: rls forced; signed out: nothing; signed in: select insert update delete
+table sync_runs: rls forced; signed out: nothing; signed in: select
+table terms_acceptances: rls forced; signed out: nothing; signed in: nothing
+table terms_versions: rls forced; signed out: nothing; signed in: nothing
+view usage_actions: as the caller; signed out: nothing; signed in: select
+view usage_daily: as the caller; signed out: nothing; signed in: select
+view usage_devices: as the caller; signed out: nothing; signed in: select
+table withdrawals: rls forced; signed out: nothing; signed in: select insert update delete
 function accept_terms(v text): definer; for signed in
 function answer_invitation(aid text, accept boolean, details jsonb): definer; for signed in
 function appointed_to(aid text, gid text, p text): definer; for signed in

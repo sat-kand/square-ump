@@ -11,8 +11,8 @@ What is known to be missing, why it matters and what would close it. Rules are i
 | 1 | Database security tests are not automatic | High | Done |
 | 2 | Imports have no size limit | Medium | Open |
 | 3 | Admins have no second sign-in step | High | Open, owner to decide |
-| 4 | 12 tables do not force row-level security | Low | Open |
-| 5 | Unused table rights given by Supabase's defaults | Medium | Open |
+| 4 | 12 tables do not force row-level security | Low | Built (0048). Waits for production |
+| 5 | Unused table rights given by Supabase's defaults | Medium | Built (0048). Waits for production |
 | 6 | Real databases are not compared with the agreed rights | Medium | Open. Staging matched by hand |
 | 7 | Older functions fix their path to `public` | Low | Open |
 | 8 | Workflows use movable version tags | Medium | Open. New workflow is pinned |
@@ -50,26 +50,26 @@ What is known to be missing, why it matters and what would close it. Rules are i
 
 ## 4. 12 tables do not force row-level security
 
-- **Description.** Row-level security is **on** for all 38 tables. 26 also have `force row level security`. The difference:
+- **Description.** Before 0048, row-level security was **on** for all 38 tables and 26 also had `force row level security`. The difference:
   - *On* applies the rules to everyone **except the table's owner**. The app's users (`anon`, `authenticated`) are never the owner, so the rules always apply to them.
   - *Forced* applies them to the owner too. The owner here is `postgres`, which runs migrations and the `security definer` functions.
 - **Affected.** `events`, `feedback`, `match_reports`, `meeting_links`, `member_answers`, `playhq_links`, `report_locked`, `report_reopens`, `round_locked`, `round_reopens`, `terms_acceptances`, `terms_versions`.
 - **Mandatory or extra?** Row-level security being *on* is mandatory. *Forcing* it is defence in depth. Supabase gives `postgres` the right to bypass row-level security altogether (`rolbypassrls`, checked on staging 26 December 2026), and that wins over `force`. So today `force` changes nothing, on these 12 or on the other 26.
 - **Business impact.** None today. It would matter if a table were ever owned by a role without that right, or Supabase took the right away: then a faulty owner function would meet the rules on 26 tables and not on these.
-- **Remediation.** One migration with `alter table … force row level security` for the 12, and take them off the list in `supabase/tests/access.sql`. Check a restored backup still passes.
+- **Remediation.** `supabase/migrations/0048_unused_rights.sql` forces it on the 12.
 - **Priority.** Low, on the evidence above rather than by assumption.
-- **Implementation.** Not started. A new table without it already fails the tests.
-- **Verification.** The tests confirm row-level security is on for all 38. They also run with full table rights and no other protection, so the 12 hold on row-level security alone, for strangers and for another association's admin.
+- **Implementation.** Built. The owner runs 0048 on production.
+- **Verification.** The tests now fail for any table without it. They also run with full table rights and no other protection, so the 12 hold on row-level security alone, for strangers and for another association's admin.
 
 ## 5. Unused table rights given by Supabase's defaults
 
-- **Description.** Supabase gives its app roles `truncate`, `references` and `trigger` on every new table. 30 tables still have them for signed-in people and 9 for signed-out visitors. Row-level security does **not** cover `truncate` (emptying a table).
-- **Affected.** The lines with `truncate` in `supabase/tests/access.txt`.
+- **Description.** Supabase gives its app roles `truncate`, `references`, `trigger` and (from Postgres 17) `maintain` on every new table. Before 0048, 30 tables still had them for signed-in people and 9 for signed-out visitors. Row-level security does **not** cover `truncate` (emptying a table).
+- **Affected.** 30 tables and the 3 usage views.
 - **Business impact.** If a way to run such a command were ever found, a whole table could be emptied for every association. No way is known: Supabase's data API has no such request, those roles cannot sign in to the database directly, and no function of the app runs it.
-- **Remediation.** One migration: `revoke truncate, references, trigger on all tables in schema public from anon, authenticated`, and the same for future tables with `alter default privileges`.
+- **Remediation.** `supabase/migrations/0048_unused_rights.sql` takes them away, and new tables start with no rights at all.
 - **Priority.** Medium: not reachable today, but the harm would be large and the fix is small. Do it with item 4.
-- **Implementation.** Not started. Found while building item 1.
-- **Verification.** Listed on staging and matched to `access.txt`. "Not reachable" rests on reading the code and Supabase's documented API, not on an attack test.
+- **Implementation.** Built. Found while building item 1. The owner runs 0048 on production.
+- **Verification.** The tests now fail if either app role holds one, or if a new table starts open. "Not reachable" rests on reading the code and Supabase's documented API, not on an attack test.
 
 ## 6. Real databases are not compared with the agreed rights
 

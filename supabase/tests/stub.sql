@@ -8,8 +8,10 @@ create function auth.jwt() returns jsonb language sql stable
 as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
 grant usage on schema auth to authenticated, anon;
 grant usage on schema public to authenticated, anon;
--- What Supabase itself gives on every new table in public (checked on staging, December 2026): not reading or writing, but these three.
+-- What Supabase itself gives on every new table in public (checked on staging, December 2026): not reading or writing, but these.
 alter default privileges in schema public grant truncate, references, trigger on tables to anon, authenticated, service_role;
+do $$ begin if current_setting('server_version_num')::int >= 170000 then
+  alter default privileges in schema public grant maintain on tables to anon, authenticated, service_role; end if; end $$;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(auth.jwt() ->> 'sub', '')::uuid $$;
 -- The scheduler, the vault, outgoing requests and file storage: only enough for the migrations to run. (run-rls.sh leaves
 -- out their "create extension" lines.)

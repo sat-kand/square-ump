@@ -27,6 +27,9 @@ drop policy if exists association_logos_remove on storage.objects;
 create policy association_logos_remove on storage.objects for delete to authenticated using (
   bucket_id = 'association-logos' and public.is_full_officer((storage.foldername(name))[1]) and public.assoc_open((storage.foldername(name))[1]));
 
+-- New tables start closed to the app (0048): a new project has Supabase's own defaults again.
+alter default privileges in schema public revoke all on tables from anon, authenticated;
+
 -- The account the nightly backup reads with (0027). Its password is set by the owner, never kept here.
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'backup_reader') then create role backup_reader; end if;

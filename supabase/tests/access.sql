@@ -15,10 +15,7 @@ do $$ declare t record; f record; r text; begin
 
   for t in select * from app_tables order by name loop
     perform expect(t.name || ': row-level security is on', t.rls);
-    -- Backlog item 4 names the 12 left out. The list only gets shorter: a new table is forced from the start.
-    perform expect(t.name || ': row-level security is forced, or it is a known exception', t.forced or t.name in ('events', 'feedback',
-      'match_reports', 'meeting_links', 'member_answers', 'playhq_links', 'report_locked', 'report_reopens', 'round_locked',
-      'round_reopens', 'terms_acceptances', 'terms_versions'));
+    perform expect(t.name || ': row-level security is forced', t.forced);
     perform expect(t.name || ': closed to signed-out visitors', not has_table_privilege('anon', t.oid, 'delete')
       and not has_any_column_privilege('anon', t.oid, 'select') and not has_any_column_privilege('anon', t.oid, 'insert') and not has_any_column_privilege('anon', t.oid, 'update'));
     -- Logs and reports may be about no association; anything else belongs to one.
@@ -27,6 +24,16 @@ do $$ declare t record; f record; r text; begin
       or exists (select 1 from pg_attribute a join pg_index i on i.indrelid = a.attrelid and i.indisprimary and a.attnum = any(i.indkey)
                   where a.attrelid = t.oid and a.attname = 'association_id' and a.attnotnull));
   end loop;
+
+  -- Emptying a table (truncate) is not covered by row-level security, so nobody using the app may hold it (0048).
+  for t in select c.relname::text as name, c.relacl from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v') order by 1 loop
+    perform expect(t.name || ': nothing beyond read, add, change and delete', not exists (select 1 from aclexplode(t.relacl) a
+      where a.grantee in (0, 'anon'::regrole, 'authenticated'::regrole) and a.privilege_type not in ('SELECT', 'INSERT', 'UPDATE', 'DELETE')));
+  end loop;
+  create table made_later (id int);
+  perform expect('a table made later starts closed to the app', not exists (select 1 from pg_class c, aclexplode(c.relacl) a
+    where c.oid = 'made_later'::regclass and a.grantee in (0, 'anon'::regrole, 'authenticated'::regrole)));
+  drop table made_later;
 
   for f in select * from app_functions where definer order by name loop
     perform expect(f.name || ': runs with the owner''s rights, so its search path is fixed', exists (select 1 from unnest(f.config) c where c like 'search_path=%'));
