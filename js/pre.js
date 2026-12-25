@@ -18,7 +18,7 @@
     installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || sessionStorage.getItem('tu-app-preview') === '1' || /[?&]app=1/.test(location.search);
     if (installed) off = true;
     for (var i = 0; i < localStorage.length && !off; i++) if (/^sb-.+-auth-token$/.test(localStorage.key(i))) off = true;     // a saved session
-    if (/(^|; )su-login(-staging|-dev)?\.0=/.test(document.cookie)) off = true;             // signed in on an association's address
+    if (/(^|; )__Secure-su-login(-staging|-dev)?\.0=/.test(document.cookie)) off = true;             // signed in on an association's address
     var demo = localStorage.getItem('pdca-umpires-demo-v2');
     if (demo && JSON.parse(demo).session) off = true;
   } catch (e) { /* no storage: the app sorts it out once it starts */ }

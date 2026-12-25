@@ -1,7 +1,7 @@
 // The PlayHQ Edge Function's logic (supabase/functions/playhq/phq.js), against PlayHQ-shaped data.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupSeasons, legacySeasons, legacyCompetitions, legacyMatches, localStamp, matchTypeOf, run, makePhq, cachedPhq, PhqError, isUuid, pickCreds, cleanLink, tryLink } from '../supabase/functions/playhq/phq.js';
+import { groupSeasons, legacySeasons, legacyCompetitions, legacyMatches, localStamp, matchTypeOf, run, makePhq, cachedPhq, PhqError, isUuid, pickCreds, cleanLink, tryLink, refused } from '../supabase/functions/playhq/phq.js';
 import { normaliseMatch, makePlayhqApi, fixtureApi, loadFixtures } from '../js/fixtures.js';
 
 const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -179,4 +179,12 @@ test('a link PlayHQ refuses is not accepted', async () => {
   const r = await tryLink(fine, ORG);
   assert.equal(r.ok, true);
   assert.equal(r.name, 'Parramatta District Cricket Association');
+});
+
+test('PlayHQ is refused when the feature is off or the association is suspended', () => {
+  assert.equal(refused({ plan: 'active', on: true }), '');
+  assert.equal(refused({ plan: 'trial', on: true }), '');
+  assert.match(refused({ plan: 'suspended', on: true }), /read-only/);
+  assert.match(refused({ plan: 'active', on: false }), /switched on/);
+  assert.match(refused({ plan: 'active', on: undefined }), /switched on/);
 });

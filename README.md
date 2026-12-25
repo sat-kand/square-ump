@@ -187,7 +187,7 @@ GitHub holds only the key that locks. The key that opens is the owner's alone: *
 
 **Getting something back** (needs `age` 1.3 or newer and Docker Desktop; the live database is not touched):
 1. Cloudflare, R2, the bucket: download the night you want.
-2. `scripts/backup/open.sh <the file> <your key file>` opens it as a temporary database on your computer.
+2. `scripts/backup/open.sh <the file> <your key file>` opens it as a temporary database on your computer and prints its address, with a password made for that opening.
 3. Copy the missing rows across. As in `scripts/backup/test.sh`, the table's own guards must be off while rows go back (`alter table appointments disable trigger user`, then `enable`).
 4. `scripts/backup/open.sh --close` removes the database and the unlocked files.
 
