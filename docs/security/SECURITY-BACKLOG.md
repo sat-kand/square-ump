@@ -8,7 +8,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 
 | # | Item | Priority | Status |
 |---|---|---|---|
-| 1 | Database security tests are not automatic | High | Built. Blocking waits for the owner's branch rules |
+| 1 | Database security tests are not automatic | High | Done |
 | 2 | Imports have no size limit | Medium | Open |
 | 3 | Admins have no second sign-in step | High | Open, owner to decide |
 | 4 | 12 tables do not force row-level security | Low | Open |
@@ -23,10 +23,10 @@ What is known to be missing, why it matters and what would close it. Rules are i
 - **Description.** `supabase/tests/rls.sql` ran only when someone remembered to run it. Two of its tests had also gone out of date without anyone noticing: they compared with an empty value, which counted as a pass.
 - **Affected.** Every table, policy and function; `supabase/tests/`.
 - **Business impact.** A migration could let one association see or change another's data, or a limited admin do more than they may, and reach production unseen. Most of the 79 earlier findings were rules missing in the database.
-- **Remediation.** `.github/workflows/database-security.yml` runs everything on each push to dev, staging and main. An empty result now fails. Then make "Database security" a required check on `staging` and `main` (standards, section 19).
+- **Remediation.** `.github/workflows/database-security.yml` runs everything on each push to dev, staging and main. An empty result now fails. "Database security" is a required check on `staging` and `main` (standards, section 19).
 - **Priority.** High.
-- **Implementation.** Workflow and tests done (26 December 2026). Branch rules: **owner to switch on**. Until then a failure is shown but stops nothing.
-- **Verification.** Twelve faults were planted in a copy (a table without row security, an open policy, a dropped guard, a lost permission check, tests cut short and others). Every one failed the run. Blocking is not verified until the rules are on.
+- **Implementation.** Done 26 December 2026: workflow, tests and the `Database security` ruleset, with nobody allowed past it. Rulesets need a public repository or a paid GitHub plan, so making the repository private on the free plan would switch the blocking off.
+- **Verification.** Twelve faults were planted in a copy (a table without row security, an open policy, a dropped guard, a lost permission check, tests cut short and others). Every one failed the run. An untested commit pushed to `staging` was refused, and accepted once it had passed on `dev`. `main` has the same rule; a refusal there was not tried.
 
 ## 2. Imports have no size limit
 
