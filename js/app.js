@@ -7,7 +7,7 @@ const LEGAL_PAGES = {
   '/privacy': ['Privacy policy | Square Ump', 'What Square Ump collects about you, who can see it and how to ask for a copy or have it deleted.'],
 };
 const ABOUT = document.querySelector('meta[name=description]')?.content;
-import { registerServiceWorker, newVersionComing, installDrawerItem, clearOfflineData, canInstall, install as installApp } from './install.js';
+import { registerServiceWorker, newVersionComing, installDrawerItem, clearOfflineData, canInstall, install as installApp, keepOfflineFor } from './install.js';
 import { applyOrg } from './org-setup.js';
 import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled, BANNER_PATH } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
@@ -233,7 +233,8 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage('network?')).catch(() => {});
 }
 for (const ev of ['pointerover', 'touchstart']) document.addEventListener(ev, warm, { passive: true });
-const signOut = async () => { await clearOfflineData(); await S.store.signOut(); freshStart('/'); };
+// Cleared again once the session has ended: a read that was on its way may have been saved meanwhile.
+const signOut = async () => { await clearOfflineData(); await S.store.signOut(); await clearOfflineData(); freshStart('/'); };
 const ctx = { get store() { return S.store; }, S, go, signOut, refreshUser: () => loadUser(S.user), refreshPending: () => refreshPending(), chooseOrg, redrawHeader: () => drawHeader(),
   newDatesChanged: () => checkNewDates(true), newDatesAll, answerNow, newDatesViewed,
   newDatesForNotice: async () => { await newDatesAll(); return S.newDatesAllList || []; } };   // the notice stays until answered or closed, seen or not
@@ -814,7 +815,7 @@ async function boot() {
     setChildren(main, h('div', { class: 'card narrow' }, h('h2', {}, 'This is taking longer than it should'),
       h('p', { class: 'muted' }, 'Check your connection, then try again. If it keeps happening, sign out and sign in again.'),
       h('p', {}, h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Try again'), ' ',
-        h('button', { class: 'btn', type: 'button', onclick: async () => { await clearOfflineData(); try { await S.store.signOut(); } catch { /* signed out locally anyway */ } location.replace('/'); } }, 'Sign out'))));
+        h('button', { class: 'btn', type: 'button', onclick: async () => { await clearOfflineData(); try { await S.store.signOut(); } catch { /* signed out locally anyway */ } await clearOfflineData(); location.replace('/'); } }, 'Sign out'))));
   }, 20000);
   let loading = null, authSeen = false, lastWho = null, opened = false;
   S.store.onAuth(async user => {
@@ -822,9 +823,10 @@ async function boot() {
     if (user && S.user && S.user.email === user.email && (S.org || S.isAdmin || S.umpire)) return;
     // Someone signed in, or out, after the app had started: start afresh. (The same person announced again is not a change.)
     const who = user ? user.email : null;
-    if (authSeen && who !== lastWho) { freshStart(user ? undefined : '/'); return; }
+    const cleared = keepOfflineFor(user, !user && !!(S.store.storedSession && S.store.storedSession()));
+    if (authSeen && who !== lastWho) { await cleared; freshStart(user ? undefined : '/'); return; }
     authSeen = true; lastWho = who;
-    const mine = loading = (async () => { try { await loadUser(user); } catch (e) { console.error('loading the account failed', e); } })();
+    const mine = loading = (async () => { await cleared; try { await loadUser(user); } catch (e) { console.error('loading the account failed', e); } })();
     await mine;
     if (S.store.endStart) S.store.endStart();
     if (mine !== loading) return;                     // a newer sign-in or sign-out has taken over

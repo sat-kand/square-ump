@@ -262,6 +262,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     // The person ticked the Terms of use and Privacy policy box at sign-in (js/legal.js): write down which version (migration 0031).
     async acceptTerms(version) { await ok(sb.rpc('accept_terms', { v: version })); },
     async signInGoogle() { fail(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } })); },
+    // Is a sign-in still kept in this browser? (It can be while the library reports nobody: an old one it cannot renew offline.)
+    storedSession() {
+      const key = `sb-${new URL(cfg.url).hostname.split('.')[0]}-auth-token`;
+      try { return !!(login || localStorage).getItem(key); } catch { return false; }
+    },
     async signOut() {
       // Ending the session must work even when the auth library cannot reach the server. A phone just woken from sleep often
       // cannot: the library then fails to refresh its old token, refuses to sign out, and leaves the session stored, so the
@@ -625,7 +630,7 @@ export function withReadCache(store, who = () => '') {
   const writes = {};
   for (const name of Object.keys(store)) {
     const fn = store[name];
-    if (typeof fn !== 'function' || ['onAuth', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
+    if (typeof fn !== 'function' || ['onAuth', 'storedSession', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
     if (CACHED.includes(name)) {
       raw[name] = fn;
       store[name] = (...args) => {

@@ -40,7 +40,7 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('message', e => {
-  if (e.data === 'clear-data') e.waitUntil(caches.delete(DATA));
+  if (e.data === 'clear-data') { clears++; e.waitUntil(caches.delete(DATA)); }
   if (e.data === 'network?' && e.source) e.source.postMessage({ type: 'network', online: lastOnline });
 });
 
@@ -55,11 +55,14 @@ const person = req => {
   catch { return 'none'; }
 };
 const dataKey = req => { const u = new URL(req.url); u.searchParams.set('su-person', person(req)); return u.href; };
+// Raised by each sign-out: an answer to a read sent before it is not saved, or the cleared store would come back.
+let clears = 0;
 const fresh = async (req, cacheName, key = req) => {
+  const at = clears;
   try {
     const res = await fetch(req);
     tell(true);
-    if (res && res.ok) { const c = await caches.open(cacheName); c.put(key, res.clone()); }
+    if (res && res.ok && (cacheName !== DATA || at === clears)) { const copy = res.clone(), c = await caches.open(cacheName); if (cacheName !== DATA || at === clears) c.put(key, copy); }
     return res;
   } catch (err) {
     tell(false);
