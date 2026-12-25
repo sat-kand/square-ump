@@ -173,6 +173,8 @@ Adding someone invites them (migration 0035). Added by hand, they show as Invite
 
 An emailed code or Google is the only way in (migration 0036): the database treats a session made with a password as nobody, except the `@thirdumpire.test` test accounts. What only admins see about a game (who last saved it, who added it, its change note) is kept in `game_notes`, not on the game row members read. Run 0036 before the app that reads `game_notes`.
 
+One person cannot fill the shared database (migration 0037): single entries have a size limit, a non-admin makes at most 100 changes a day to each thing kept in the change history, 50 queued emails a day, and availability only for a stored season. There is no cap on an association's total.
+
 ## Backups
 
 Every night at about 2 am Sydney time `.github/workflows/backup.yml` copies the production database (`scripts/backup/backup.sh`): every table, rule and function, the sign-in accounts and the association logos. It restores the copy into a temporary database there and compares every row, rule and permission with the live one, locks it with [age](https://age-encryption.org), stores it in a private Cloudflare R2 bucket (`production/2026-12-22-0223.tar.age`), checks what was stored, and only then removes copies older than 30 days (the Privacy Policy promises 35). If it fails, GitHub emails the owner. The runs are public, so the scripts never print anything from inside the database.

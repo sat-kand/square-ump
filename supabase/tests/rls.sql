@@ -18,6 +18,7 @@ insert into platform_admins values ('owner@x.test');
 insert into people (email, name) values ('off@x.test','Officer'),('u1@x.test','U One'),('u2@x.test','U Two'),('o2@x.test','Other officer');
 insert into officers values ('pdca','off@x.test'), ('other','o2@x.test');
 insert into memberships (association_id,email,pid,active) values ('pdca','u1@x.test','p1',true),('pdca','u2@x.test','p2',true),('other','u1@x.test','q1',true);
+insert into seasons (association_id,id) values ('pdca','s');
 insert into rounds (association_id,id,published) values ('pdca','r-pub',true),('pdca','r-draft',false);
 insert into games (association_id,id,round_id) values ('pdca','g-pub','r-pub'),('pdca','g-draft','r-draft');
 -- the published round's games are still to come, so its allocations can be changed (0030 locks a round a week after its last day)
@@ -542,4 +543,28 @@ select set_config('request.jwt.claims', '{"email":"n-off@x.test","amr":[{"method
 select expect('an emailed code is the person', jwt_email() = 'n-off@x.test' and is_officer('nt'));
 select set_config('request.jwt.claims', '{"email":"test-officer@thirdumpire.test","amr":[{"method":"password"}]}', false);
 select expect('the test accounts still sign in with a password', jwt_email() = 'test-officer@thirdumpire.test');
+reset role; select as_user('');
+
+-- ----- 0037: what one person can write is limited (F19, F22, F25) -----
+reset role; select as_user('owner@x.test');
+insert into associations (id, name, notify_email) values ('lm','Limits','box@x.test');
+insert into people (email, name) values ('l-off@x.test','Off'),('l-mem@x.test','Mem');
+insert into officers values ('lm','l-off@x.test');
+insert into memberships (association_id,email,pid,active,approved) values ('lm','l-mem@x.test','lm1',true,true);
+insert into seasons (association_id,id) values ('lm','s1');
+set role authenticated; select as_user('l-mem@x.test');
+insert into availability (association_id,season_id,email,data) values ('lm','s1','l-mem@x.test','{"a":1}');
+select expect('a member saves availability for the season', rows_visible($$select 1 from availability where association_id='lm'$$) = 1);
+select denied('not for a made-up season', $$insert into availability (association_id,season_id,email) values ('lm','made-up','l-mem@x.test')$$);
+select denied('nor a huge row', $$update availability set data = jsonb_build_object('a', repeat('x', 100001)) where association_id='lm'$$);
+select denied('join answers have a size', $$update memberships set answers = jsonb_build_object('q', repeat('x', 50001)) where association_id='lm' and email='l-mem@x.test'$$);
+select denied('a profile has a size', $$update people set phone = repeat('1', 20001) where email='l-mem@x.test'$$);
+do $$ begin for i in 1..100 loop update memberships set answers = jsonb_build_object('q', i) where association_id='lm' and email='l-mem@x.test'; end loop; end $$;
+select denied('a person''s changes in a day are counted', $$update memberships set answers = '{}' where association_id='lm' and email='l-mem@x.test'$$);
+select denied('a mail message has a size', $$insert into mail_queue (association_id,to_email,message) values ('lm','box@x.test', jsonb_build_object('t', repeat('x', 20001)))$$);
+do $$ begin for i in 1..50 loop insert into mail_queue (association_id,to_email,message,created_at) values ('lm','box@x.test','{}', '2000-01-01'); end loop; end $$;
+select denied('and fifty a day is the most', $$insert into mail_queue (association_id,to_email,message) values ('lm','box@x.test','{}')$$);
+select as_user('l-off@x.test');
+update memberships set membership = 'full' where association_id='lm' and email='l-mem@x.test';
+select expect('an admin is not counted', (select membership = 'full' from memberships where association_id='lm' and email='l-mem@x.test'));
 reset role; select as_user('');
