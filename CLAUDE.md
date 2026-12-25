@@ -18,11 +18,33 @@ The goal for every page, old or new: it opens as fast as it can, shows the lates
 
 `tests/read-less.test.mjs` fails when a page breaks rule 1.
 
-## Security
+## Security (mandatory)
 
-The goal for every change: someone signed in who skips the app and calls the database directly can do no more than the app lets them.
+Security is designed in before coding, not checked afterwards. Assume a signed-in person skips the app and calls the database directly: they must be able to do no more than the app lets them.
 
-1. **The database enforces every rule.** Who can see, add, change or delete something, and until when, is checked by row-level security, a trigger or a function in `supabase/migrations`. Hiding a button or checking in js/ is only for the person's convenience. An Edge Function checks the caller's rights itself.
-2. **Test what must not be possible.** Every new table, column, function or permission gets tests in `supabase/tests/rls.sql` for signed out, a member, a member or admin of another association, and an admin without that permission. Run `supabase/tests/run-rls.sh`; nothing runs it automatically. When a new role, status or lock is added, check the older rules it touches too.
-3. **Limit every input.** Each new text, list or JSON column has a size limit in the database, and whatever people can add many of has a limit on how many. Set them well above real use, and show the person a clear message.
-4. **Scan before a big release.** Run a security scan of the changes and deal with its findings before staging is merged into main. Tell the owner about anything left open.
+1. **The database enforces every rule** (grants, row-level security, triggers, functions). Hiding a button or checking in js/ is only for convenience. An Edge Function checks the caller itself.
+2. **Deny by default.** Name the exact permission (`officer_can(aid, 'members')`), not just "an admin". Unknown, null or failed means refused.
+3. **Associations never mix.** An id sent by the app proves nothing. Check the old row and the new row, and match `association_id` in every join.
+4. **Never trust the browser** for who, when, whose or what state: the database sets those.
+5. **Close every route:** insert, update, delete, moving to another parent, and the dates or settings a lock depends on. A suspended association is read-only everywhere.
+6. **Limit and check every input:** shape, size and how many. One bad entry never breaks a page or a job for others.
+7. **Least data.** Private values sit in a table of their own, not on a row others read. Nothing private stays on the device after sign-out.
+8. **Test what must be refused**, in `supabase/tests/rls.sql`. Run `supabase/tests/run-rls.sh` by hand before pushing a migration; nothing runs it automatically.
+9. **No secrets, real people's data or unfixed weaknesses** in this public repo, its commits or its logs. Tell the owner directly.
+
+**Before writing code**, read the sections of `docs/security/SECURITY-STANDARDS.md` that match the change (only those: find them with `grep -n '^## '`), and section 20 before saying it is done:
+
+| Change | Sections |
+|---|---|
+| Table, column, policy, function, migration | 3, 4, 6, 7, 12, 16, 19 |
+| Role, permission, status, lock, publishing | 2, 5, 6, 19 |
+| Form, setting, stored JSON, list or board | 6, 7, 8 |
+| Sign-in, sign-out, links, cookies, `sw.js`, `_headers`, browser storage | 9, 11 |
+| Personal details, or who sees them | 5, 10 |
+| Import, export, upload | 7, 12, 13 |
+| Edge Function, PlayHQ, email, another service | 12, 14, 15 |
+| Library, workflow, build, config | 15, 18 |
+| Backup or restore | 15, 17 |
+| New feature | 1, then the rows above that apply |
+
+Wording or styling alone needs none of them. If a rule cannot be met, stop and ask the owner; an agreed exception goes in that document. Scan before a big release and tell the owner what is left open.
