@@ -608,4 +608,35 @@ select as_user('s-full@x.test');
 select expect('suspended: settings stay', changed($$update associations set config = config || '{"about":"x"}' where id='sec'$$) = 0);
 select denied('...and no new admin', $$insert into officers (association_id,email) values ('sec','s-new@x.test')$$);
 reset role; select as_user(''); update associations set plan = 'trial' where id = 'sec';
+-- 0040: a lock cannot be moved by changing what it was worked out from
+reset role; select as_user('s-full@x.test');
+insert into rounds (association_id,id,published,start_date,end_date) values ('sec','old-r',true,'2020-01-01','2020-01-01'), ('sec','new-r',false,'2099-05-01','2099-05-01');
+insert into games (association_id,id,round_id) values ('sec','og','old-r'), ('sec','ng','new-r');
+insert into game_days (association_id,game_id,day_no,date) values ('sec','og',1,'2020-01-01'), ('sec','ng',1,'2099-05-01');
+insert into appointments (association_id,game_id,date,slot_index,pid) values ('sec','og','2020-01-01',0,'su'), ('sec','ng','2099-05-01',0,'su');
+set role authenticated; select as_user('s-alloc@x.test');
+select denied('nobody moves an umpire out of a locked round', $$update appointments set game_id='ng', date='2099-05-01', slot_index=1 where association_id='sec' and game_id='og'$$);
+update game_days set date = current_date where association_id='sec' and game_id='og';
+select expect('a new date does not open a locked round', not round_editable('sec','old-r'));
+select expect('...or its match reports', not report_editable('sec','og','su'));
+delete from game_days where association_id='sec' and game_id='og';
+select expect('...nor does removing the date', not round_editable('sec','old-r'));
+update games set round_id='new-r' where association_id='sec' and id='og';
+select expect('a game stays in its locked round', (select round_id = 'old-r' from games where association_id='sec' and id='og'));
+select expect('and Allocate alone does not delete it', changed($$delete from games where association_id='sec' and id='og'$$) = 0);
+select as_user('s-full@x.test');
+select denied('nor a Full Admin while it is locked', $$delete from games where association_id='sec' and id='og'$$);
+-- a save rewrites the days (old ones out, new ones in): a postponed game in a round with a played one is not locked by that
+reset role; select as_user('s-full@x.test');
+insert into rounds (association_id,id,published,start_date,end_date) values ('sec','mix-r',false,'2020-01-01','2020-01-01');
+insert into games (association_id,id,round_id) values ('sec','mg1','mix-r'), ('sec','mg2','mix-r');
+insert into game_days (association_id,game_id,day_no,date) values ('sec','mg1',1,'2020-01-01'), ('sec','mg2',1,'2099-05-01');
+set role authenticated; select as_user('s-alloc@x.test');
+begin;
+delete from game_days where association_id='sec' and game_id='mg2';
+insert into game_days (association_id,game_id,day_no,date) values ('sec','mg2',1,'2099-06-01');
+commit;
+select expect('rewriting a future date locks nothing', round_editable('sec','mix-r'));
+select expect('an open round still changes', changed($$update game_days set date='2099-05-02' where association_id='sec' and game_id='ng'$$) = 1 and round_editable('sec','new-r'));
+reset role; select as_user('');
 
