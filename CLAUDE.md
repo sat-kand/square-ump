@@ -17,3 +17,12 @@ The goal for every page, old or new: it opens as fast as it can, shows the lates
 6. **Measure.** Before saying a page is fast, time it on staging with real data and count its database requests, before and after, and check that it shows the same content.
 
 `tests/read-less.test.mjs` fails when a page breaks rule 1.
+
+## Security
+
+The goal for every change: someone signed in who skips the app and calls the database directly can do no more than the app lets them.
+
+1. **The database enforces every rule.** Who can see, add, change or delete something, and until when, is checked by row-level security, a trigger or a function in `supabase/migrations`. Hiding a button or checking in js/ is only for the person's convenience. An Edge Function checks the caller's rights itself.
+2. **Test what must not be possible.** Every new table, column, function or permission gets tests in `supabase/tests/rls.sql` for signed out, a member, a member or admin of another association, and an admin without that permission. Run `supabase/tests/run-rls.sh`; nothing runs it automatically. When a new role, status or lock is added, check the older rules it touches too.
+3. **Limit every input.** Each new text, list or JSON column has a size limit in the database, and whatever people can add many of has a limit on how many. Set them well above real use, and show the person a clear message.
+4. **Scan before a big release.** Run a security scan of the changes and deal with its findings before staging is merged into main. Tell the owner about anything left open.
