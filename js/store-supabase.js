@@ -302,7 +302,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     // The association whose own address this is, as its public page shows it (null when there is none). Anyone may ask.
     async getSite(site) { return ok(sb.rpc('association_site', { p_site: site })); },
-    async getOrg(id) { return rowToOrg(await one(sb.from('associations').select('*').eq('id', id))); },
+    // Someone not in the association yet reads only its card (what it takes to list it and join).
+    async getOrg(id) { return rowToOrg(await one(sb.from('associations').select('*').eq('id', id)) || (await ok(sb.rpc('association_cards', { ids: [id] })))[0]); },
     async listMyOrgs(email) {
       const d = live(email);
       if (d) return d.associations.map(rowToOrg);
@@ -317,7 +318,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     // ----- joining: the associations on Square Ump, and a person's place in each -----
     // Every association that is open to the platform (not suspended). Each decides for itself whether it is listed for new umpires.
     async listJoinableOrgs() {
-      return (await ok(sb.from('associations').select('id, name, plan, config').in('plan', ['trial', 'active']).order('name'))).map(rowToOrg);
+      return (await ok(sb.rpc('association_cards'))).map(rowToOrg);
     },
     // The details already on someone's profile (kept once, whatever association they join).
     async getProfile(email) {

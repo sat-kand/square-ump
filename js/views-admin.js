@@ -20,7 +20,7 @@ import { mapAddedGame, followGameEdits, matchScore } from './pu-games.js';
 import { saveGameEdits } from './game-edits.js';
 const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.playerUmpire && store.org.playerUmpire.enabled);
 const profileLink = (u, text) => h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, title: 'Open profile' }, text === undefined ? u.name : text);
-import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey, calendarFor, choiceDates, roundOptions, AVAIL_FIELDS, ANSWER_CHOICES } from './import-availability.js';
+import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey, answerPrint, calendarFor, choiceDates, roundOptions, AVAIL_FIELDS, ANSWER_CHOICES } from './import-availability.js';
 import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, notKept, providerGuess, headKey } from './import-members.js';
 import { readXlsx } from './xlsx-read.js';
 import { parseTable } from './import-availability.js';
@@ -1522,7 +1522,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
     let answerCard = null;
     if (distinct.length && distinct.length <= 30) {
       const sv = saved().answers || {};
-      for (const v of distinct) { const k = answerKey(v); if (!(k in answers)) answers[k] = k in sv ? sv[k] : (answerCode(v) ?? ''); }
+      for (const v of distinct) { const k = answerKey(v); if (!(k in answers)) answers[k] = sv[answerPrint(k)] ?? (answerCode(v) ?? ''); }
       const unsure = distinct.filter(v => answerCode(v) === null);
       const chipFor = (v, code) => !code ? h('span', { class: 'chip muted-chip' }, 'Left blank')
         : answerCode(v) === code ? h('span', { class: 'chip ok' }, 'Understood') : h('span', { class: 'chip new' }, 'Your choice');
@@ -1635,7 +1635,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
       const sv = saved();
       const columns = { ...(sv.columns || {}) };
       head.forEach((hd, i) => { if (hd) columns[answerKey(hd)] = choice[i] || ''; });
-      const availImport = { columns, answers: { ...(sv.answers || {}), ...answers } };
+      const availImport = { columns, answers: { ...(sv.answers || {}), ...Object.fromEntries(Object.entries(answers).map(([k, v]) => [answerPrint(k), v])) } };
       await store.saveOrg({ availImport }).catch(e => console.error('import settings', e));
       if (store.org) try { store.org.availImport = availImport; } catch (e) { /* a copy in some stores */ }
       toast(`${res.saved} imported${res.added ? `, ${res.added} added as non-members` : ''}${res.unchanged ? `, ${res.unchanged} already up to date` : ''}${res.skipped ? `, ${res.skipped} skipped` : ''}`, res.skipped ? 'warn' : 'ok');

@@ -646,4 +646,20 @@ reset role; select expect('no record is left behind', not exists (select 1 from 
 set role authenticated; select as_user('s-alloc@x.test');
 select expect('an open round still changes', changed($$update game_days set date='2099-05-02' where association_id='sec' and game_id='ng'$$) = 1 and round_editable('sec','new-r'));
 reset role; select as_user('');
+-- 0041, 0042: the published copy only, and only a card for outsiders
+reset role; select as_user('s-full@x.test');
+insert into rounds (association_id,id,published,start_date,end_date,data) values ('sec','pc-r',true,'2099-07-01','2099-07-01','{"publishedAlloc":{}}'), ('sec','nc-r',true,'2099-07-01','2099-07-01','{}');
+insert into games (association_id,id,round_id) values ('sec','pcg','pc-r'), ('sec','ncg','nc-r');
+insert into appointments (association_id,game_id,date,slot_index,pid) values ('sec','pcg','2099-07-01',0,'su'), ('sec','ncg','2099-07-01',0,'su');
+update associations set notify_email = 'alerts@x.test', config = config || '{"availImport":{"answers":{"away for surgery":"no","#abc":"yes"}}}' where id = 'sec';
+set role authenticated; select as_user('s-u@x.test');
+select expect('a member does not read the working board of a published round', not exists (select 1 from appointments where game_id='pcg'));
+select expect('a round with no published copy still shows', exists (select 1 from appointments where game_id='ncg'));
+select expect('a member reads their association', exists (select 1 from associations where id='sec'));
+select as_user('nobody@x.test');
+select expect('an outsider reads no association row', not exists (select 1 from associations));
+select expect('but gets its card, without addresses or answers', (select c ->> 'name' = 'Sec' and c::text !~ 'alerts@x|surgery' from association_cards(array['sec']) c));
+reset role; select as_user('');
+\i migrations/0042_after_merge.sql
+select expect('old answers are removed, fingerprints kept', (select config #> '{availImport,answers}' = '{"#abc":"yes"}' from associations where id='sec'));
 
