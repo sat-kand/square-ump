@@ -331,12 +331,12 @@ document.addEventListener('click', e => { for (const m of document.querySelector
 document.addEventListener('keydown', e => { if (e.key === 'Escape') for (const m of document.querySelectorAll('details.menu[open]')) m.open = false; });
 
 // The drawer's contents. Officers: the weekly pages, then their association's pages and any other association to switch to.
-// Umpires: their two pages.
+// Umpires: their own pages, with no association named (those pages cover every one they are in).
 function drawerGroups() {
   const others = switchable();
   const switchGroup = others.length && (S.isAdmin || (S.officerIn || []).length)
     ? { head: 'Switch association', items: others.map(o => ({ label: o.name, icon: () => orgTile(o, 26), onclick: () => chooseOrg(o.id) })) } : null;
-  if (!S.isAdmin) return [{ head: S.org && S.org.name, org: S.org, top: true, items: [{ href: '/appointments', label: 'My appointments', icon: ICONS.allocate }, { href: '/my', label: 'My availability', icon: ICONS.availability, badge: S.newDates }, { href: '/stats', label: 'My statistics', icon: ICONS.stats }] }, switchGroup];
+  if (!S.isAdmin) return [{ items: [{ href: '/appointments', label: 'My appointments', icon: ICONS.allocate }, { href: '/my', label: 'My availability', icon: ICONS.availability, badge: S.newDates }, { href: '/stats', label: 'My statistics', icon: ICONS.stats }] }, switchGroup];
   return [
     { head: S.org ? S.org.name : 'My organisation', org: S.org, top: true, items: [{ href: '/allocate', label: 'Allocate', icon: ICONS.allocate }, { href: '/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/reports', label: 'Reports', icon: ICONS.sheet }, { href: '/meetings', label: 'Meetings', icon: ICONS.meetings },
       { href: '/members', label: 'Members', icon: ICONS.members, badge: S.pending },
@@ -370,7 +370,7 @@ function drawSide(on) {
       h('a', { class: 'side-home', href: '/', 'aria-label': `${CONFIG.appName} home` }, folded
         ? h('img', { class: 'side-mark', src: '/img/brand/logo-symbol-128.png', alt: '', width: 36, height: 36, decoding: 'async' })
         : logo('horizontal-dark', { height: 40, eager: true }))),
-    S.org && orgSwitch(folded),
+    S.org && (S.isAdmin || (S.officerIn || []).length > 0) && orgSwitch(folded),
     h('nav', { class: 'side-nav', 'aria-label': 'Main' }, items.map(it => {
       const cur = onPage(it.href, path);
       return h('a', { href: it.href, class: 'side-item' + (cur ? ' on' : ''), 'aria-current': cur ? 'page' : null, title: folded ? it.label : null },

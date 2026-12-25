@@ -64,7 +64,6 @@ function invitationCard(ctx, st) {
   return h('section', { class: 'card invite-card', 'data-org': st.orgId },
     h('span', { class: 'chip invited-chip' }, 'Invitation'),
     h('h2', {}, membershipOf(st.u) === 'member' ? `${name} added you as a member, confirm your details` : `${name} invited you to join`),
-    h('p', { class: 'muted' }, 'They can\u2019t see your Square Ump details until you accept.'),
     h('div', { class: 'invite-btns' }, h('a', { class: 'btn invite-yes', href: `/join/${encodeURIComponent(st.orgId)}` }, 'Accept'), no));
 }
 export async function shareNotices(ctx, { invites = false } = {}) {
@@ -114,6 +113,10 @@ export async function viewAssociations(ctx) {
         : h('p', { class: 'muted' }, 'No association has joined Square Ump yet. If yours should be here, ask your association to get in touch.')));
 }
 
+// The accept form is opened from My appointments, or from My availability (which says so in the link): Back returns there.
+const invitedFrom = () => (new URLSearchParams(location.search).get('from') === 'my' ? '/my' : '/appointments');
+export const invitedBtn = org => h('a', { class: 'btn small invite-yes', href: `/join/${encodeURIComponent(org.id)}?from=my`, 'aria-label': `Invitation from ${org.name}` }, 'Invited');
+
 // ---------- the join form ----------
 export async function viewJoin(ctx, orgId) {
   const { store, S } = ctx;
@@ -144,7 +147,7 @@ export async function viewJoin(ctx, orgId) {
     : h('select', { 'data-field': f.key, ...req(f) }, h('option', { value: '' }, 'Choose…'),
       (f.type === 'yesno' ? ['Yes', 'No'] : f.options).map(o => h('option', { value: o, selected: had[f.key] === o }, o))) }));
 
-  const btn = h('button', { class: 'btn primary wide' + (invite ? ' invite-yes' : ''), type: 'submit' }, invite ? 'Share and join' : set.membershipRequired ? 'Request to join' : `Join ${org.name}`);
+  const btn = h('button', { class: 'btn primary wide' + (invite ? ' invite-yes' : ''), type: 'submit' }, invite ? 'Accept and join' : set.membershipRequired ? 'Request to join' : `Join ${org.name}`);
   // Mobile and date of birth are short: side by side when one follows the other (one under the other on a phone).
   const short = i => fields[i] && (fields[i].key === 'phone' || fields[i].key === 'dob');
   const form = h('form', { class: 'join-form', onsubmit: busy(btn, async e => {
@@ -175,13 +178,9 @@ export async function viewJoin(ctx, orgId) {
   }) },
   h('label', { class: 'half' }, 'First name', first), h('label', { class: 'half' }, 'Last name', last),
   inputs.map(({ f, el }, i) => h('label', { class: short(i) && (short(i - 1) || short(i + 1)) ? 'half' : '' }, h('span', {}, f.label, f.level === 'optional' && h('span', { class: 'join-opt' }, ' (optional)')), el)),
-  h('div', { class: 'join-btns' }, btn, h('a', { class: 'btn', href: SITE ? '/' : invite ? '/my' : '/associations' }, 'Back')));
+  h('div', { class: 'join-btns' }, btn, h('a', { class: 'btn', href: SITE ? '/' : invite ? invitedFrom() : '/associations' }, 'Back')));
   return authPage({ association: true, long: true }, siteTile(org),
-    h('div', { class: 'auth-head' }, h('h1', {}, invite ? `Join ${org.name}` : 'Become a member'), h('p', {}, invite
-      ? (hasOwn ? `These are your latest Square Ump details. Check them and fill anything missing. ${org.name} sees them once you accept.`
-        : Object.keys(uploaded).length ? `${org.name} already had these details. Check them and change anything that is out of date.`
-        : `Fill in your details. ${org.name} sees them once you accept.`)
-      : set.membershipRequired
+    h('div', { class: 'auth-head' }, h('h1', {}, invite ? `Join ${org.name}` : 'Become a member'), !invite && h('p', {}, set.membershipRequired
       ? 'Send your details to the association. The association will approve your request.'
       : 'Send your details to the association. You can give your availability straight away.')),
     form, h('p', { class: 'auth-who' }, `Signed in as ${S.user.email}. `, h('button', { class: 'link', type: 'button', onclick: ctx.signOut }, 'Sign out')));
@@ -194,10 +193,13 @@ export async function otherAssociationsCard(ctx, skipId) {
   const [orgs, standings] = await Promise.all([store.listJoinableOrgs(), store.listStandings(S.user.email)]);
   const have = new Set(standings.filter(x => x.u).map(x => x.orgId));       // admins who have not joined still get a Join button
   const toJoin = orgs.filter(o => !have.has(o.id) && o.id !== skipId && joinSettings(o).open).sort(byName);
-  if (!toJoin.length) return null;
+  // The ones that have invited them come first, open to answer even where joining is closed.
+  const known = new Map([...(S.myOrgs || []), ...orgs].map(o => [o.id, o]));
+  const invited = standings.filter(x => invitedBy(x) && x.orgId !== skipId).map(x => known.get(x.orgId)).filter(Boolean).sort(byName);
+  if (!toJoin.length && !invited.length) return null;
+  const row = (o, button) => h('li', { class: 'org-row', 'data-org': o.id }, h('strong', { class: 'assoc-name' }, orgLabel(o, 40)), button(o));
   return h('section', { class: 'card other-associations' }, h('h2', {}, 'Other associations'),
-    h('ul', { class: 'plain org-list' },
-      toJoin.map(o => h('li', { class: 'org-row', 'data-org': o.id }, h('strong', { class: 'assoc-name' }, orgLabel(o, 40)), joinBtn(o)))));
+    h('ul', { class: 'plain org-list' }, invited.map(o => row(o, invitedBtn)), toJoin.map(o => row(o, joinBtn))));
 }
 
 // The wait itself, shown in place of the availability form on a pending request.
