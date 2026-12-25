@@ -280,3 +280,21 @@ test('the likely match for a game a player umpire added comes first', () => {
   assert.ok(matchScore(added, same) > 4, 'enough to be called a likely match');
   assert.equal(matchScore(added, other), 4, 'the same grade alone is not');
 });
+
+import { addedToPlace } from '../js/player-umpire.js';
+
+test('a game a player umpire added never takes another game\'s place or moves a grade', () => {
+  const u = { email: 'sk@x.test', name: 'S Renshaw' };
+  const add = (gameId, grade, comp = 'senior') => ({ u, p: { gameId, comp, custom: { grade } } });
+  const stored = [{ id: 'pu-taken', grade: 'Senior B2', comp: 'PDCA Senior Competition', roundId: 'r1' },
+    { id: 'pu-mine', grade: 'Senior B2', comp: 'PDCA Senior Competition', roundId: 'r2', addedBy: { email: u.email } }];
+  const org = { gradeGroups: { U14: 'junior' } };
+  const run = (list, open = ['senior', 'junior']) => addedToPlace(list, stored, org, open);
+  assert.deepEqual(run([add('pu-taken', 'Senior B2')]), { place: [], known: {} }, 'another game\'s id is refused');
+  assert.deepEqual(run([add('pu-mine', 'Senior B2')]).known, { 'pu-mine': 'r2' }, 'their own, already there, is only noted');
+  assert.equal(run([add('pu-1', 'U14')]).place[0].group, 'junior', 'a grade keeps the group it is in');
+  assert.equal(run([add('pu-2', 'Senior B2', 'junior')]).place[0].group, 'senior', 'also one known only from its games');
+  assert.equal(run([add('pu-2', 'Senior B2', 'junior')]).place[0].comp, 'PDCA Senior Competition');
+  assert.deepEqual(run([add('pu-3', 'U14')], ['senior']).place, [], 'not into a group closed to player umpires');
+  assert.deepEqual(run([add('pu-4', 'New grade', 'junior'), add('pu-5', 'New grade', 'senior')]).place.map(x => x.group), ['junior', 'junior'], 'a new grade goes into one group');
+});

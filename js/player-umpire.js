@@ -8,7 +8,7 @@
 // settings (`puApplied`), so a choice is added once, a withdrawn choice is taken off again, and if the
 // officer swaps the player umpire for someone else, that change stands.
 
-import { fmtDay, gradeShort, summarise } from './logic.js';
+import { fmtDay, gradeShort, summarise, compKeyOf, COMPS } from './logic.js';
 import { gamesFromSections, saveHandGames, seasonGames } from './own-fixtures.js';
 
 // The groups whose games player umpires may choose: the association's choice (org.playerUmpire.groups);
@@ -50,6 +50,28 @@ export function wantedKeys(avail, today, settings = null) {
     .flatMap(p => (p.dates || []).filter(d => d >= today).map(d => pickKey(p.roundId, p.gameId, d)));
 }
 
+// The member's own app writes an added game, and the officer's app saves it with the officer's rights, so it is only
+// taken as a new game of its own: an id of the kind that app gives (never one a stored game has), and in a grade that
+// is already in a group, that group (a choice never moves a grade), which has to be open to player umpires.
+// `fresh`: [{ p, u }] not yet on a board; `stored`: the season's games. Returns what to add (`place`), and `known`:
+// ids already on a board for that member, whose note of it was lost.
+export function addedToPlace(fresh, stored, org, open = PLAYER_UMPIRE_COMPS) {
+  const byId = new Map(stored.map(g => [g.id, g]));
+  const groups = new Map(), place = [], known = {};
+  for (const { p, u } of fresh) {
+    const old = byId.get(p.gameId);
+    if (old) { if (old.addedBy && old.addedBy.email === u.email) known[p.gameId] = old.roundId; continue; }
+    const grade = p.custom.grade;
+    const have = stored.find(g => g.grade === grade && !g.removed);
+    const set = Object.hasOwn((org && org.gradeGroups) || {}, grade) ? org.gradeGroups[grade] : '';
+    const group = groups.get(grade) || (COMPS.some(c => c.key === set) ? set : have ? compKeyOf(have) : p.comp);
+    if (!open.includes(group)) continue;
+    groups.set(grade, group);
+    place.push({ p, u, group, comp: have && have.comp });
+  }
+  return { place, known };
+}
+
 // Officer side: games player umpires added themselves go on the boards as games added manually, each once.
 // Returns the settings with puGames brought up to date (saved here when something was added).
 async function addPlayerUmpireGames(store, { season, availList, umpires, settings, today }) {
@@ -61,16 +83,25 @@ async function addPlayerUmpireGames(store, { season, availList, umpires, setting
     if (!u) continue;
     for (const p of cleanPicks(a.picks)) {
       if (!isAddedGame(p) || done[p.gameId] || mapped[p.gameId] || !PLAYER_UMPIRE_COMPS.includes(p.comp)) continue;
-      if (!p.custom.days.some(d => d.date >= today) || fresh.some(f => f.p.gameId === p.gameId)) continue;
+      const { grade, days } = p.custom;
+      if (!/^pu-[a-z0-9]+$/i.test(p.gameId) || typeof grade !== 'string' || !grade || !Array.isArray(days)) continue;      // not one the app made
+      if (!days.some(d => d && validDay(d.date) && d.date >= today) || fresh.some(f => f.p.gameId === p.gameId)) continue;
       fresh.push({ p, u });
     }
   }
   if (!fresh.length) return settings;
-  const sections = fresh.map(({ p }) => ({ group: p.comp, grade: p.custom.grade, round: p.custom.round || '', twoDay: p.custom.days.length > 1,
+  const { place, known } = addedToPlace(fresh, await seasonGames(store, season.id), store.org);
+  Object.assign(done, known);
+  if (!place.length) {
+    if (!Object.keys(known).length) return settings;
+    await store.saveSettings({ puGames: done });
+    return { ...(settings || {}), puGames: done };
+  }
+  const sections = place.map(({ p, group }) => ({ group, grade: p.custom.grade, round: p.custom.round || '', twoDay: p.custom.days.length > 1,
     day1: p.custom.days[0].date, day2: (p.custom.days[1] || {}).date, time: p.custom.days[0].time, games: [{ home: p.custom.home, away: p.custom.away, ground: p.custom.ground }] }));
   const games = gamesFromSections(sections, store.org).map((g, i) => {
-    const { p, u } = fresh[i];
-    return { ...g, id: p.gameId, matchType: p.custom.matchType || g.matchType, addedBy: { name: u.name, email: u.email, at: p.at || new Date().toISOString() } };
+    const { p, u, comp } = place[i];
+    return { ...g, ...(comp && !((store.org || {}).gradeComps || {})[g.grade] ? { comp } : {}), id: p.gameId, matchType: p.custom.matchType || g.matchType, addedBy: { name: u.name, email: u.email, at: p.at || new Date().toISOString() } };
   });
   await saveHandGames(store, games, sections, { season: { id: season.id, name: season.name, ...(season.playhqId ? { playhqId: season.playhqId } : {}), same: true }, today });
   const rounds = new Map((await seasonGames(store, season.id)).map(g => [g.id, g.roundId]));
