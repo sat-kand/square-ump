@@ -9,10 +9,19 @@ const A = TEST_ORG.id;
 /** Remove everything an earlier run left in the test association (its dates are in the past now). The officer does it. */
 export async function wipeTestAssociation(officer: Page): Promise<void> {
   // Games before their appointments: a played round is locked (migration 0030), so its umpires go with the games they are on.
-  for (const t of ['match_reports', 'report_reopens', 'round_reopens', 'withdrawals', 'games', 'appointments', 'game_days', 'rounds', 'seasons']) {
+  const clear = async (t: string) => {
     const r = await api(officer, 'DELETE', `${t}?association_id=eq.${A}`);
     expect(r.status, `cleared ${t}`).toBeLessThan(300);
+  };
+  for (const t of ['match_reports', 'report_reopens', 'round_reopens', 'withdrawals']) await clear(t);
+  // A played round stays locked with its games (migration 0040): the Full Admin opens each one before it is cleared.
+  const rounds = (await api<{ id: string }[]>(officer, 'GET', `rounds?select=id&association_id=eq.${A}`)).body || [];
+  if (rounds.length) {
+    const until = new Date(Date.now() + 3600e3).toISOString();
+    const open = await api(officer, 'POST', 'round_reopens', rounds.map(x => ({ association_id: A, round_id: x.id, until })));
+    expect(open.status, 'opened the old rounds').toBeLessThan(300);
   }
+  for (const t of ['games', 'appointments', 'game_days', 'rounds', 'seasons', 'round_reopens']) await clear(t);
   await api(officer, 'PATCH', `availability?association_id=eq.${A}`, { data: {} });   // availability has no delete rule: emptied instead
   // Fixtures come from (fake) PlayHQ, whatever someone trying Settings › Fixtures left it on.
   const cfg = (await api<{ config: Record<string, unknown> }[]>(officer, 'GET', `associations?select=config&id=eq.${A}`)).body?.[0]?.config || {};

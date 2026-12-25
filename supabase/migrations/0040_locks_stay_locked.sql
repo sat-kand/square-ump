@@ -16,6 +16,13 @@ create table if not exists report_locked (
   day            date not null,
   primary key (association_id, game_id)
 );
+-- A record goes when its round or game is really deleted, so a later one with the same id starts clean.
+delete from round_locked l where not exists (select 1 from rounds r where r.association_id = l.association_id and r.id = l.round_id);
+delete from report_locked l where not exists (select 1 from games g where g.association_id = l.association_id and g.id = l.game_id);
+alter table round_locked drop constraint if exists round_locked_round;
+alter table round_locked add constraint round_locked_round foreign key (association_id, round_id) references rounds (association_id, id) on delete cascade;
+alter table report_locked drop constraint if exists report_locked_game;
+alter table report_locked add constraint report_locked_game foreign key (association_id, game_id) references games (association_id, id) on delete cascade;
 alter table round_locked enable row level security;
 alter table report_locked enable row level security;
 revoke all on round_locked, report_locked from anon, authenticated;

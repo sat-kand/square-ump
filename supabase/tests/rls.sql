@@ -637,6 +637,13 @@ delete from game_days where association_id='sec' and game_id='mg2';
 insert into game_days (association_id,game_id,day_no,date) values ('sec','mg2',1,'2099-06-01');
 commit;
 select expect('rewriting a future date locks nothing', round_editable('sec','mix-r'));
+-- opened again by a Full Admin, it can be cleared away, and its record goes with it
+select as_user('s-full@x.test');
+insert into round_reopens (association_id,round_id,until) values ('sec','old-r',now() + interval '1 hour');
+select expect('a reopened round''s games are deleted', changed($$delete from games where association_id='sec' and id='og'$$) = 1);
+select expect('...and the round', changed($$delete from rounds where association_id='sec' and id='old-r'$$) = 1);
+reset role; select expect('no record is left behind', not exists (select 1 from round_locked where round_id='old-r') and not exists (select 1 from report_locked where game_id='og'));
+set role authenticated; select as_user('s-alloc@x.test');
 select expect('an open round still changes', changed($$update game_days set date='2099-05-02' where association_id='sec' and game_id='ng'$$) = 1 and round_editable('sec','new-r'));
 reset role; select as_user('');
 
