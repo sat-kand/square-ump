@@ -336,14 +336,28 @@ The nightly copy, how to get rows back and how to rebuild are in the README unde
 
 | Tests | Where | Runs |
 |---|---|---|
-| Database rules | `supabase/tests/rls.sql` with `run-rls.sh` | **by hand**: before pushing any migration |
+| Database rules and rights | `supabase/tests/run-rls.sh` | **Database security**: every push to dev, staging and main. By hand before pushing a migration |
 | Signed in as a member, straight to the database | `e2e/tests/security/` | after a push to staging |
 | Signed out: every table and function in the migrations | `e2e/tests/security/`, `e2e/tests/outside/` | after a push to staging |
 | App logic, offline copy, sign-out, bad entries | `tests/*.test.mjs` (`npm test`) | after a push to staging; run by hand first |
 | Secrets and libraries | `security-scan.yml` | every push, weekly |
 | Backup and restore | `backup-test.yml` | when the backup or a migration changes |
 
-A push marked `[text only]`, or that changes only `.md` files, skips staging tests. Never use it for a change to code or SQL.
+A push marked `[text only]`, or that changes only `.md` files, skips staging tests, never Database security. Never use it for a change to code or SQL.
+
+**Database security** (`.github/workflows/database-security.yml`) builds a blank Postgres inside the GitHub machine, with no secrets and no way to a real database:
+
+1. every migration, in order;
+2. `access.sql`: row-level security on every table, fixed paths, nothing open to signed-out visitors but the public page;
+3. `access.txt`: the agreed list of who can reach each table, view and function. Any difference fails;
+4. `rls.sql`: what each person can and cannot do, run as `authenticated` and `anon`. Fewer checks than `AT_LEAST` in `run-rls.sh` fails;
+5. `isolation.sql`: every table against a visitor, someone in no association and another association's admin. New tables are included by themselves; one with no made-up row fails.
+
+Steps 4 and 5 run twice: with the rights the app really has, and with every table opened, so row-level security has to hold alone.
+
+**On your own computer:** `supabase/tests/run-rls.sh` (needs Docker), or point `PGHOST`, `PGPORT` and `PGUSER` at a local Postgres. It takes seconds and refuses any address that is not this computer. After a change of rights that was meant: `supabase/tests/run-rls.sh --access > supabase/tests/access.txt`, and say why in the commit.
+
+**The gate.** Push to dev, wait for Database security to pass (about a minute), then push the same commit to staging. With the owner's branch rules on, GitHub refuses a commit on staging, or a merge into main, that has not passed. Cloudflare publishes whatever reaches a branch, so the branch rule is the only thing that stops a release. SQL pasted into the Supabase dashboard passes no gate: run only files that passed.
 
 **For every new or changed table, function or permission**, test each verb as:
 
@@ -362,9 +376,9 @@ A push marked `[text only]`, or that changes only `.md` files, skips staging tes
 And where they apply: move the row to another association or parent; change the date a lock depends on; insert many rows in one statement; an oversized value; nonsense JSON; a made-up email, time or id.
 
 - **RT-1** Every fixed security fault gets a test that fails without the fix.
-- **RT-2** `denied()` in `rls.sql` passes on *any* error, a typing mistake included. Read the reason printed after `PASS`, and pair it with the same statement succeeding for someone allowed.
+- **RT-2** `denied()` accepts only a refusal by a right, a rule or a constraint; a typing mistake fails. It can still be refused for a different reason than you meant, so pair it with the same statement succeeding for someone allowed.
 - **RT-3** An update or delete that row-level security filters out raises no error: it changes nothing. Check the row afterwards with `expect()`, not `denied()`.
-- **RT-4** `run-rls.sh` grants every table to `authenticated` after the migrations, so it cannot show that a grant was taken away. Rely on policies as well as grants, and check grants on staging.
+- **RT-4** `stub.sql` stands in for Supabase: sign-in, storage, the scheduler and the default rights. When Supabase changes one of those, change it there. Storage and Edge Function rules are tested on staging, not here.
 - **RT-5** Tests use made-up accounts and clean up after themselves. Tests against production only read, signed out.
 - **RT-6** Never delete, skip or loosen a security test to make a push pass. If a rule was meant to change, say so in the commit.
 
@@ -387,7 +401,7 @@ A change is finished when every line that applies is true. Say in the summary to
 - [ ] No column is readable by someone who should not see it.
 - [ ] Size and daily limits are set, and the shape is checked.
 - [ ] Changes by admins are logged.
-- [ ] `run-rls.sh` passes with new tests for allowed *and* refused.
+- [ ] New tests for allowed *and* refused are in `rls.sql`, and `AT_LEAST` went up with them. Database security passed on dev before staging.
 
 **The page changed**
 - [ ] It still opens with one bad row, and with no signal.
@@ -400,15 +414,11 @@ A change is finished when every line that applies is true. Say in the summary to
 
 ## Exceptions and gaps
 
-Known differences from the rules above. Each is agreed or waiting for a decision. Remove a line when it is dealt with. Anything exploitable goes to the owner, not here.
+Missing safeguards, with their impact and priority, are in [SECURITY-BACKLOG.md](SECURITY-BACKLOG.md). A new one goes there; one that could be used today goes to the owner directly.
 
-| Difference | Why, or what would close it |
+Decisions to differ from a rule above:
+
+| Difference | Why |
 |---|---|
-| Admins have no second sign-in step (ASVS V6.3 asks for one at Level 2) | The owner decided not for now (November 2026). Reconsider before many associations join |
 | The sign-in cookie is readable by JavaScript | Needed for one login on every address without a server of our own. Covered by AU-4 and PW-8 |
-| Row-level security is on for every table, but not *forced* on 12 newer ones | Affects only the table owner's own access, not the app's users. Add `force` in a later migration, after checking the definer functions still work |
-| Older definer functions pin `public`, and helpers live in the exposed schema | Supabase prefers an empty path and a private schema. New ones follow DB-5; move the rest only when changed |
-| Database rule tests are not run by GitHub | A workflow on migration changes would close it |
-| The Excel import has no size limit before reading (FI-3) | Affects only the browser of the admin who chose the file |
-| `style-src 'unsafe-inline'` in the policy header | Inline styles are used throughout. Scripts are not affected |
-| Existing GitHub Actions are pinned to a version tag, not a commit | Pin when next changed |
+| Admins have no second sign-in step (ASVS V6.3) | The owner's decision in November 2026. Backlog item 3 asks for it to be looked at again |

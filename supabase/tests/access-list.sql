@@ -1,6 +1,6 @@
 -- Who can reach what in the public schema: one line for each table, view and callable function. run-rls.sh compares it with
 -- access.txt, so no right is given or taken without showing in the commit. Reads the catalogue only, so the owner can also
--- run it on a real project (README, "Database security tests"). Row-level security then decides which rows.
+-- run it on a real project (docs/security/SECURITY-BACKLOG.md, item 6). Row-level security then decides which rows.
 with roles(r) as (values ('anon'), ('authenticated')),
 rels as (
   select c.oid, c.relname::text as name, c.relkind, c.relrowsecurity as rls, c.relforcerowsecurity as forced,

@@ -29,7 +29,7 @@ Security is designed in before coding, not checked afterwards. Assume a signed-i
 5. **Close every route:** insert, update, delete, moving to another parent, and the dates or settings a lock depends on. A suspended association is read-only everywhere.
 6. **Limit and check every input:** shape, size and how many. One bad entry never breaks a page or a job for others.
 7. **Least data.** Private values sit in a table of their own, not on a row others read. Nothing private stays on the device after sign-out.
-8. **Test what must be refused**, in `supabase/tests/rls.sql`. Run `supabase/tests/run-rls.sh` by hand before pushing a migration; nothing runs it automatically.
+8. **Test what must be refused**, in `supabase/tests/rls.sql`. Run `supabase/tests/run-rls.sh` before pushing a migration. GitHub runs it on every push (Database security): push to dev, wait for it to pass, then push the same commit to staging. Never loosen a test to make it pass.
 9. **No secrets, real people's data or unfixed weaknesses** in this public repo, its commits or its logs. Tell the owner directly.
 
 **Before writing code**, read the sections of `docs/security/SECURITY-STANDARDS.md` that match the change (only those: find them with `grep -n '^## '`), and section 20 before saying it is done:
@@ -47,4 +47,4 @@ Security is designed in before coding, not checked afterwards. Assume a signed-i
 | Backup or restore | 15, 17 |
 | New feature | 1, then the rows above that apply |
 
-Wording or styling alone needs none of them. If a rule cannot be met, stop and ask the owner; an agreed exception goes in that document. Scan before a big release and tell the owner what is left open.
+Wording or styling alone needs none of them. If a rule cannot be met, stop and ask the owner; an agreed exception goes in that document, a known gap in `docs/security/SECURITY-BACKLOG.md`. Scan before a big release and tell the owner what is left open.

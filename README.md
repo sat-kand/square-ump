@@ -210,7 +210,7 @@ GitHub holds only the key that locks. The key that opens is the owner's alone: *
 ```
 npm test                   # unit tests for the allocation logic, fixture import, PlayHQ function and Supabase mapping (Node 20+, no dependencies)
 python3 tests/mobile_check.py   # every page at phone size (390px): saves screenshots and reports anything cut off or off screen
-supabase/tests/run-rls.sh  # the row-level security rules, against a local Postgres
+supabase/tests/run-rls.sh  # database security tests, in a throwaway Postgres (needs Docker; docs/security/SECURITY-STANDARDS.md, section 19)
 ```
 
 `js/logic.js` holds all the allocation rules, `js/fixtures.js` the import, `js/store-*.js` the two back-ends (Supabase and demo), `js/views-*.js` the screens.
