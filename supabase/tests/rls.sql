@@ -1,15 +1,4 @@
--- Each check prints PASS or raises. `as(email)` switches to a signed-in user.
-create function as_user(e text) returns void language plpgsql as $$
-begin perform set_config('request.jwt.claims', json_build_object('email', e)::text, false); end $$;
-create function expect(label text, ok boolean) returns void language plpgsql as $$
-begin if not ok then raise exception 'FAIL: %', label; end if; raise notice 'PASS: %', label; end $$;
-create function denied(label text, sql text) returns void language plpgsql as $$
-begin
-  begin execute sql; exception when others then raise notice 'PASS: % (%)', label, sqlerrm; return; end;
-  raise exception 'FAIL (was allowed): %', label;
-end $$;
-create function rows_visible(sql text) returns int language plpgsql as $$
-declare n int; begin execute 'select count(*) from (' || sql || ') q' into n; return n; end $$;
+-- What each person can and cannot do, one rule at a time. The checks (expect, denied, rows_visible) are in helpers.sql.
 
 -- seed as the platform owner (bypasses RLS; the triggers that check permissions let them through)
 select as_user('owner@x.test');
@@ -364,7 +353,7 @@ select as_user('s-full@x.test');
 select expect('once they share, their association sees them', (select phone = '0400' and dob is not null from card('s-far@x.test')));
 select officer_add_person('sec', '{"email":"s-brand@x.test","name":"Brand","phone":"0411"}');
 insert into memberships (association_id,email,pid,active,approved) values ('sec','s-brand@x.test','sb',true,true);
-select expect('a new person an admin adds shows as before', (select phone = '0411' from card('s-brand@x.test')));
+select expect('a new person an admin adds shows by name, and what the admin typed is not put on the person (0035)', (select name = 'Brand' and phone is null from card('s-brand@x.test')));
 
 -- 2: asking to join
 select as_user('s-new@x.test');
@@ -492,7 +481,8 @@ update memberships set invite = null where association_id='inv-a' and email='i-o
 select expect('their own row cannot just drop the invitation', (select invite = 'pending' from memberships where association_id='inv-a' and email='i-old@x.test'));
 select denied('nor approve themselves', $$update memberships set approved = true where association_id='inv-a' and email='i-old@x.test'$$);
 select answer_invitation('inv-a', true, '{"phone":"0400 NOW","answers":{"q1":"yes"}}');
-select expect('accepting makes them a member who shares', (select invite is null and details_shared and approved and active and not non_member and renewed_year is not null and joined_year is not null and answers->>'q1' = 'yes' from memberships where association_id='inv-a' and email='i-old@x.test'));
+select expect('accepting makes them a member who shares', (select invite is null and details_shared and approved and active and not non_member and renewed_year is not null and joined_year is not null from memberships where association_id='inv-a' and email='i-old@x.test'));
+select expect('...and their join answers are put away in member_answers (0044)', (select data->>'q1' = 'yes' from member_answers where association_id='inv-a' and email='i-old@x.test'));
 select denied('an answered invitation cannot be answered again', $$select answer_invitation('inv-a', false)$$);
 select as_user('i-off@x.test');
 select expect('the association then sees their latest details', (select c.phone = '0400 NOW' and c.address = '1 Own St' from memberships m, member_card(m) c where m.association_id='inv-a' and m.email='i-old@x.test'));

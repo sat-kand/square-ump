@@ -1,0 +1,57 @@
+# The database security tests (supabase/tests/run-rls.sh): every migration on a blank, throwaway Postgres inside this
+# machine, then who can reach what, then what each person can and cannot do. It has no secrets and reaches no real database.
+#
+# It has no path filter and no [text only] exception on purpose: "Database security" is meant to be a required check on
+# staging and main (docs/security/SECURITY-STANDARDS.md, section 19), and GitHub never lets in a commit whose required
+# check did not run. A whole run takes under a minute, and a commit that already passed is not tested again.
+name: Database security
+
+on:
+  push:
+    branches: [dev, staging, main]
+  workflow_dispatch:                # by hand: always the full run
+
+permissions:
+  contents: read
+  actions: read                     # only to see whether these same files already passed
+
+concurrency:                        # the same commit pushed to two branches: the second waits, then reuses the first's result
+  group: database-security-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  database-security:
+    name: Database security         # the name the branch rules ask for: do not change it on its own
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
+        with: { fetch-depth: 2, persist-credentials: false }
+
+      - name: Have exactly these files passed already?
+        id: before
+        if: github.event_name == 'push'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          # This commit, or the one it was merged from, when every file in it is the same. If GitHub cannot say, the tests run.
+          for c in HEAD HEAD^1 HEAD^2; do
+            sha=$(git rev-parse -q --verify "$c^{commit}") || continue
+            [ "$(git rev-parse "$sha^{tree}")" = "$(git rev-parse 'HEAD^{tree}')" ] || continue
+            url=$(gh run list -R "$GITHUB_REPOSITORY" -w database-security.yml -c "$sha" -s success -L 1 --json url -q '.[0].url' || true)
+            [ -n "$url" ] || continue
+            echo "passed=yes" >> "$GITHUB_OUTPUT"
+            printf '## Database security: passed\n\nExactly these files already passed every check: %s\n' "$url" | tee -a "$GITHUB_STEP_SUMMARY"
+            break
+          done
+
+      - name: Test the database rules
+        if: steps.before.outputs.passed != 'yes'
+        run: |
+          set -o pipefail
+          supabase/tests/run-rls.sh | tee "$RUNNER_TEMP/summary.md"
+
+      - name: Show the result on the run's page
+        if: always() && steps.before.outputs.passed != 'yes'
+        run: |
+          if grep -q '^## Database security' "$RUNNER_TEMP/summary.md" 2>/dev/null; then cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          else echo '## Database security: FAILED. The tests could not run; see the log.' >> "$GITHUB_STEP_SUMMARY"; exit 1; fi
