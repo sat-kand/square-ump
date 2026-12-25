@@ -171,6 +171,8 @@ Anyone signed in can use **Report a Bug or Suggestion** (account menu; Profile o
 
 Adding someone invites them (migration 0035). Added by hand, they show as Invited and join when they accept; from a file they are members at once and are asked to confirm. The invitation shows on their My appointments, with an Invited button under Other associations on My availability. Until they accept, admins see only what the association entered. A new name shows everywhere it was copied.
 
+An emailed code or Google is the only way in (migration 0036): the database and the PlayHQ function treat a session made with a password as nobody, except the `@thirdumpire.test` test accounts. What only admins see about a game (who last saved it, who added it, its change note) is kept in `game_notes`, not on the game row members read. Run 0036 before the app that reads `game_notes`, and redeploy the `playhq` function.
+
 ## Backups
 
 Every night at about 2 am Sydney time `.github/workflows/backup.yml` copies the production database (`scripts/backup/backup.sh`): every table, rule and function, the sign-in accounts and the association logos. It restores the copy into a temporary database there and compares every row, rule and permission with the live one, locks it with [age](https://age-encryption.org), stores it in a private Cloudflare R2 bucket (`production/2026-12-22-0223.tar.age`), checks what was stored, and only then removes copies older than 30 days (the Privacy Policy promises 35). If it fails, GitHub emails the owner. The runs are public, so the scripts never print anything from inside the database.

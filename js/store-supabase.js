@@ -66,7 +66,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 
   // Games with their days and appointments. Nothing reads every game of an association with everyone on them: that is
   // thousands of rows. Ask for a round's (or some rounds'), one person's, or only the games that have an umpire.
-  const GAME = '*, game_days(*)';
+  const FIXTURE = '*, game_days(*)';
+  const GAME = `${FIXTURE}, game_notes(*)`;         // the notes come back empty for anyone but an admin
   const MEMBER = '*, people:member_card(*)';                    // the person's details, as much of them as the one asking may see (migration 0033)
   const inBatches = async (ids, read) => {                      // a long list in one request is too long for the address
     const batches = [];
@@ -554,7 +555,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async listFixtureLists(from) {
       const rounds = (await ok(sb.rpc('fixture_rounds', { aid: A(), since: from || null }))).map(rowToRound);
       if (!rounds.length) return [];
-      const gs = await all(() => sb.from('games').select(GAME).eq('association_id', A()).in('round_id', rounds.map(x => x.id)).order('id'));
+      const gs = await all(() => sb.from('games').select(FIXTURE).eq('association_id', A()).in('round_id', rounds.map(x => x.id)).order('id'));
       const by = byRound(assemble(gs, []));
       return rounds.map(x => fixtureList(x, by.get(x.id) || []));
     },

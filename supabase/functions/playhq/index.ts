@@ -28,6 +28,16 @@ const phqFor = (key: string) => {
   return clients.get(key)!;
 };
 
+// As the database does (jwt_email, migration 0036): a session made with a password is nobody, as the app has no
+// passwords. Only the automated test accounts (.test addresses get no mail) use one.
+function byPassword(auth: string, email: string) {
+  if (email.endsWith('@thirdumpire.test')) return false;
+  try {
+    const amr = JSON.parse(atob(auth.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).amr || [];
+    return amr.some((m: { method?: string } | string) => (typeof m === 'string' ? m : m.method) === 'password');
+  } catch { return true; }
+}
+
 async function linkStatus(aid: string) {
   const { data } = await admin.from('playhq_links').select('org_end, key_end, added_by, added_at').eq('association_id', aid).maybeSingle();
   return data
@@ -44,7 +54,7 @@ Deno.serve(async (req: Request) => {
       global: { headers: { Authorization: auth } }, auth: { persistSession: false },
     });
     const { data: { user } } = await sb.auth.getUser();
-    if (!user || !user.email) return reply({ error: 'Sign in first.' }, 401);
+    if (!user || !user.email || byPassword(auth, user.email.toLowerCase())) return reply({ error: 'Sign in first.' }, 401);
 
     const aid = String(body.associationId || '');
     const action = String(body.action || '');

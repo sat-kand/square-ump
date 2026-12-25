@@ -510,3 +510,36 @@ update people set name = 'Oliver Old', first_name = 'Oliver' where email = 'i-ol
 reset role; select as_user('');
 select expect('a new name reaches appointments in every association', (select count(*) = 2 from appointments where name = 'Oliver Old'));
 select expect('...and what was published', (select data #>> '{publishedAlloc,g1,2020-01-04,0,n}' = 'Oliver Old' and data #>> '{publishedAlloc,g1,2020-01-04,2,n}' = 'Zed' and jsonb_typeof(data #> '{publishedAlloc,g1,2020-01-04,1}') = 'null' from rounds where association_id='inv-a' and id='r1'));
+
+-- ----- 0036: password sessions, and the notes members must not read (F26, F10, F12) -----
+reset role; select as_user('owner@x.test');
+insert into associations (id, name) values ('nt','Notes');
+insert into people (email, name) values ('n-off@x.test','Off'),('n-mem@x.test','Mem');
+insert into officers values ('nt','n-off@x.test');
+insert into memberships (association_id,email,pid,active) values ('nt','n-mem@x.test','nm1',true);
+insert into rounds (association_id,id,published) values ('nt','r1',false);
+set role authenticated; select as_user('n-off@x.test');
+select save_games('nt','r1','[{"game":{"id":"ng","extra":{"allocBy":{"email":"n-off@x.test"},"addedBy":{"email":"n-mem@x.test"},"changeNote":"Mem pulled out","homeOrg":"H"}}}]');
+select expect('the notes are not kept on the game', (select extra = '{"homeOrg":"H"}'::jsonb from games where association_id='nt' and id='ng'));
+select expect('an admin reads them beside it', (select change_note = 'Mem pulled out' and added_by->>'email' = 'n-mem@x.test' and alloc_by->>'email' = 'n-off@x.test' from game_notes where association_id='nt' and game_id='ng'));
+select save_games('nt','r1','[{"game":{"id":"ng","extra":{"changeNote":""}}}]');
+select expect('a note can be cleared, and what is not sent stays', (select change_note = '' and added_by is not null and alloc_by is not null from game_notes where association_id='nt' and game_id='ng'));
+select as_user('n-mem@x.test');
+select expect('a member still reads the game', rows_visible($$select 1 from games where association_id='nt'$$) = 1);
+select expect('but none of its notes', rows_visible($$select 1 from game_notes$$) = 0);
+select denied('nor writes one', $$insert into game_notes (association_id, game_id) values ('nt','ng')$$);
+reset role; select as_user('owner@x.test');
+delete from games where association_id='nt' and id='ng';
+select expect('the notes go with the game', not exists (select 1 from game_notes where association_id='nt'));
+
+select set_config('request.jwt.claims', '{"email":"n-off@x.test","amr":[{"method":"password","timestamp":1}]}', false);
+set role authenticated;
+select expect('a password session is nobody', jwt_email() = '' and not is_officer('nt'));
+select expect('and reads nothing of the person''s', rows_visible($$select 1 from people where email='n-off@x.test'$$) = 0);
+select set_config('request.jwt.claims', '{"email":"n-off@x.test","amr":["password"]}', false);
+select expect('however the method is written', jwt_email() = '');
+select set_config('request.jwt.claims', '{"email":"n-off@x.test","amr":[{"method":"otp","timestamp":1}]}', false);
+select expect('an emailed code is the person', jwt_email() = 'n-off@x.test' and is_officer('nt'));
+select set_config('request.jwt.claims', '{"email":"test-officer@thirdumpire.test","amr":[{"method":"password"}]}', false);
+select expect('the test accounts still sign in with a password', jwt_email() = 'test-officer@thirdumpire.test');
+reset role; select as_user('');

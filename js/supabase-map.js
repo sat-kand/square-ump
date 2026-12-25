@@ -78,7 +78,7 @@ export function gameToItem(g) {
     days, appts,
   };
 }
-// g: games row; days: its game_days rows; appts: its appointments rows
+// g: games row (with its game_notes, for an admin); days: its game_days rows; appts: its appointments rows
 export function itemToGame(g, days = [], appts = []) {
   const { homeOrg, awayOrg, ...extra } = g.extra || {};
   const ds = [...days].sort((a, b) => a.day_no - b.day_no);
@@ -91,6 +91,10 @@ export function itemToGame(g, days = [], appts = []) {
     days: ds.map(d => ({ day: d.day_no, date: d.date, time: d.start_time || '', ...(d.ground && d.ground !== first.ground ? { ground: d.ground } : {}) })),
     slots: g.slots || 0, alloc: {},
   };
+  const note = [].concat(g.game_notes || [])[0] || {};                    // admins only (table game_notes)
+  if (note.alloc_by) out.allocBy = note.alloc_by;
+  if (note.added_by) out.addedBy = note.added_by;
+  if (note.change_note != null) out.changeNote = note.change_note;
   if (g.removed) out.removed = true;
   if (g.playhq_game_id) out.playhqId = g.playhq_game_id;
   const by = {};
