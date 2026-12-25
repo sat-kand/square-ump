@@ -74,7 +74,7 @@ Deno.serve(async (req: Request) => {
         return reply(await linkStatus(aid));
       }
       const no = await allowed(aid);                                  // removing a key stays possible
-      if (no) return reply({ error: no }, 403);
+      if (no) return reply({ error: no });
       const link = cleanLink(body.orgId, body.key);
       if (link.error) return reply({ error: link.error });
       const test = await tryLink(makePhq({ key: link.key, tenant: TENANT }), link.org);   // nothing is saved unless PlayHQ accepts it
@@ -86,7 +86,7 @@ Deno.serve(async (req: Request) => {
 
     // ----- fixtures, with the association's own key -----
     const no = await allowed(aid);
-    if (no) return reply({ error: no }, 403);
+    if (no) return reply({ error: no });
     const { data: own } = await admin.rpc('playhq_link_get', { p_aid: aid }).maybeSingle();
     const creds = pickCreds({ own, tenant: TENANT });
     if (!creds) return reply({ error: 'This association isn’t connected to PlayHQ. A Full Admin can connect it in Settings › Fixtures, or upload fixtures on Allocate.' });
