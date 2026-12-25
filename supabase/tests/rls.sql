@@ -568,3 +568,18 @@ select as_user('l-off@x.test');
 update memberships set membership = 'full' where association_id='lm' and email='l-mem@x.test';
 select expect('an admin is not counted', (select membership = 'full' from memberships where association_id='lm' and email='l-mem@x.test'));
 reset role; select as_user('');
+-- 0038: who may change the groups
+set role authenticated;
+select as_user('s-rep@x.test');
+select denied('a Match reports admin cannot change the groups', $$update associations set config = config || '{"groups":[]}' where id='sec'$$);
+select denied('...or how grades are grouped', $$update associations set config = config || '{"gradeGroups":{}}' where id='sec'$$);
+select denied('...or an unlisted setting', $$update associations set config = config || '{"anythingNew":1}' where id='sec'$$);
+select expect('...but still the report questions', changed($$update associations set config = config || '{"reportForm":{"enabled":true},"updatedAt":"x"}' where id='sec'$$) = 1);
+select as_user('s-mem@x.test');
+select denied('a Members admin cannot change the groups', $$update associations set config = config || '{"groups":[]}' where id='sec'$$);
+select expect('...but still how people join', changed($$update associations set config = config || '{"joining":{},"memberImport":{}}' where id='sec'$$) = 1);
+select as_user('s-alloc@x.test');
+select expect('an Allocate admin changes the groups', changed($$update associations set config = config || '{"groups":[],"gradeGroups":{},"gradeComps":{},"groupChoices":[]}' where id='sec'$$) = 1);
+select as_user('s-av@x.test');
+select expect('...and so does an Availabilities admin', changed($$update associations set config = config || '{"groups":[{"key":"a"}],"availImport":{}}' where id='sec'$$) = 1);
+reset role; select as_user('');

@@ -75,6 +75,15 @@ test('saving the association never sends the plan, the flags or the PlayHQ organ
   assert.equal((u.payload.config || {}).flags, undefined);
 });
 
+test('saving one setting keeps what someone else has changed since', async () => {
+  const tables = { associations: [{ id: 'pdca', name: 'P', plan: 'trial', config: { groups: [1], about: 'old' } }] };
+  const { c, s } = await mk(tables);
+  await s.useOrg('pdca');
+  tables.associations[0].config = { groups: [2], about: 'old' };
+  await s.saveOrg({ about: 'new' });
+  assert.deepEqual(c.calls.find(x => x.op === 'update').payload.config, { groups: [2], about: 'new' });
+});
+
 test('useOrg reads the association\'s feature flags: defaults first, then its own', async () => {
   const { s } = await mk({ associations: [{ id: 'pdca', name: 'P', plan: 'trial', config: {} }],
     feature_flags: [{ key: 'player_umpire', enabled_by_default: false }, { key: 'playhq', enabled_by_default: true }],

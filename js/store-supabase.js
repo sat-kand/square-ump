@@ -405,6 +405,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       const next = { ...org, ...patch };
       const { id, site, createdBy, plan, flags, playhqOrgId, playhqLinked, ...rest } = next;   // the address, plan, flags and PlayHQ link are not the admins' to write here
       const row = orgToRow(rest); delete row.created_by;
+      // Only the settings being saved are changed: the rest are as they are now, not as they were when the app opened.
+      const now = await ok(sb.from('associations').select('config').eq('id', org.id));
+      row.config = { ...((now && now[0] && now[0].config) || {}), ...orgToRow(patch).config };
+      for (const k of Object.keys(patch)) if (patch[k] === undefined) delete row.config[k];
+      for (const k of ['id', 'site', 'createdBy', 'plan', 'flags', 'playhqOrgId', 'playhqLinked']) delete row.config[k];
       await ok(sb.from('associations').update(row).eq('id', org.id));
       org = next;
     },
