@@ -171,7 +171,7 @@ Anyone signed in can use **Report a Bug or Suggestion** (account menu; Profile o
 
 Adding someone invites them (migration 0035). Added by hand, they show as Invited and join when they accept; from a file they are members at once and are asked to confirm. The invitation shows on their My appointments, with an Invited button under Other associations on My availability. Until they accept, admins see only what the association entered. A new name shows everywhere it was copied.
 
-An emailed code or Google is the only way in (migration 0036): the database and the PlayHQ function treat a session made with a password as nobody, except the `@thirdumpire.test` test accounts. What only admins see about a game (who last saved it, who added it, its change note) is kept in `game_notes`, not on the game row members read. Run 0036 before the app that reads `game_notes`, and redeploy the `playhq` function.
+An emailed code or Google is the only way in (migration 0036): the database treats a session made with a password as nobody, except the `@thirdumpire.test` test accounts. What only admins see about a game (who last saved it, who added it, its change note) is kept in `game_notes`, not on the game row members read. Run 0036 before the app that reads `game_notes`.
 
 ## Backups
 
