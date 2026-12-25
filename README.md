@@ -194,7 +194,7 @@ GitHub holds only the key that locks. The key that opens is the owner's alone: *
 **Everything is lost:**
 1. Make a new Supabase project, and open the backup as above.
 2. `TARGET_URL="postgresql://postgres.<ref>:<password>@<session pooler host>:5432/postgres" scripts/backup/restore.sh opened-backup` (refused unless the project is empty, and unless the server proves it is Supabase's, against `scripts/backup/supabase-ca.crt`; if Supabase changes its certificate, download the new one from Database settings).
-3. Run migrations 0020, 0024, 0026, 0027 and 0028 again in the SQL editor (nightly jobs, logo storage, backup account).
+3. Run `supabase/after-restore.sql` in the SQL editor (nightly jobs, logo storage, backup account). Do not run old migrations again: they would bring old rules back.
 4. Upload the folders in `opened-backup/logos` to the `association-logos` bucket.
 5. Set again: the Vault secrets, sign-in settings (Google, email through Resend, addresses), the `playhq` function, `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Cloudflare Pages, and the new project's reference in `backup.yml`. Everyone signs in again.
 

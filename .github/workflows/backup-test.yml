@@ -5,7 +5,7 @@ name: Backup test
 on:
   push:
     branches: [dev, staging]
-    paths: ['scripts/backup/**', 'supabase/migrations/**', '.github/workflows/backup-test.yml']
+    paths: ['scripts/backup/**', 'supabase/migrations/**', 'supabase/after-restore.sql', '.github/workflows/backup-test.yml']
   workflow_dispatch:
 
 concurrency:
