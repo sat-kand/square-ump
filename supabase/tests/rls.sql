@@ -710,3 +710,22 @@ select expect('a stored unknown zone reads as Sydney', safe_zone('Mars/Base') = 
 select expect('the new helpers cannot be called from the app', not has_function_privilege('anon','safe_zone(text)','execute')
   and not has_function_privilege('authenticated','safe_zone(text)','execute') and not has_function_privilege('anon','joining_ok(jsonb)','execute'));
 
+-- 0047: meeting changes are logged, a round cannot be moved, feedback shows the sender's address
+reset role; select as_user('s-full@x.test'); delete from audit_log;
+insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode,created_by) values ('sec','mt7','Seven','2099-01-02','19:00','20:00','in_person',null);
+set role authenticated; select as_user('s-mem@x.test');
+insert into meeting_attendance (association_id,meeting_id,email,reply) values ('sec','mt7','s-mem@x.test','apology');
+reset role;
+select expect('a member''s own reply is not logged', not exists (select 1 from audit_log where table_name='meeting_attendance'));
+set role authenticated; select as_user('s-full@x.test');
+update meeting_attendance set officer_status='absent' where meeting_id='mt7' and email='s-mem@x.test';
+delete from meetings where id='mt7';
+reset role;
+select expect('an admin''s correction and removal are logged', exists (select 1 from audit_log where table_name='meeting_attendance' and action='UPDATE' and actor='s-full@x.test' and new_row->>'officer_status'='absent')
+  and exists (select 1 from audit_log where table_name='meeting_attendance' and action='DELETE') and exists (select 1 from audit_log where table_name='meetings' and action='DELETE'));
+set role authenticated; select as_user('s-full@x.test');
+select denied('a round cannot be moved to another association', $$update rounds set association_id='other' where association_id='sec' and id='f-r'$$);
+select denied('...or renamed', $$update rounds set id='f-r2' where association_id='sec' and id='f-r'$$);
+reset role; select as_user('');
+insert into feedback (email,name,kind,message) values ('real@x.test','Someone Official','bug','hello');
+select expect('the feedback email shows the address beside a typed name', feedback_email(array[(select max(id) from feedback)], 'https://x') ->> 'html' like '%Someone Official · real@x.test%');

@@ -244,6 +244,7 @@ function meetingCard(ctx, { x, m, ph, row }, email) {
   };
   const join = btn => busy(btn, async () => {
     const win = window.open('', '_blank');                  // opened now, while the tap counts, so it is not blocked
+    if (win) win.opener = null;                              // the meeting's site gets no hold on this tab
     try {
       const link = await x.sv.joinMeetingOnline(m.id);
       if (win) win.location = link; else location.href = link;
