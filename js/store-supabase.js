@@ -175,6 +175,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       else fail(r);
     }
     const m = membershipRow(aid, { ...u, email });
+    if (u.sendInvite) m.invite = 'pending';                       // the database also invites anyone an admin makes a member
     if (email === me) {
       // Their own record: change the membership that is there (an "insert or update" is checked against the rule for
       // new members, which only allows a membership still waiting for approval, so it fails for an approved member).
@@ -187,6 +188,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       return;
     }
     await ok(sb.from('memberships').upsert(m));
+    // What the association itself uploaded about someone invited: shown to its admins until they accept (migration 0035).
+    if (u.invitedInfo && Object.keys(u.invitedInfo).length) {
+      const { email: _e, updated_at: _at, ...data } = personRow({ ...u.invitedInfo, email });
+      await ok(sb.from('invite_details').upsert({ association_id: aid, email, data }));
+    }
   }
 
   const store = {
@@ -324,11 +330,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async listStandings(email) {
       const d = live(email);
       const [m, o] = d ? [d.memberships, d.officers] : await Promise.all([
-        ok(sb.from('memberships').select('association_id, pid, email, active, approved, rejected, suspended, deactivated, non_member, membership, renewed_year, created_at, details_shared').eq('email', email)),
+        ok(sb.from('memberships').select('association_id, pid, email, active, approved, rejected, suspended, deactivated, non_member, membership, renewed_year, created_at, details_shared, invite').eq('email', email)),
         ok(sb.from('officers').select('association_id').eq('email', email)),
       ]);
       const officer = new Set(o.map(r => r.association_id));
-      const out = m.map(r => ({ ...rowToStanding(r), officer: officer.has(r.association_id) })).filter(x => !hasLapsed(x.u));
+      const out = m.map(r => ({ ...rowToStanding(r), officer: officer.has(r.association_id) })).filter(x => !hasLapsed(x.u) && x.u.invite !== 'declined');
       for (const id of officer) if (!out.some(x => x.orgId === id)) out.push({ orgId: id, u: null, officer: true });
       return out;
     },
@@ -337,6 +343,10 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async joinOrg(orgId, details) {
       const email = (details.email || me).toLowerCase();
       const had = await one(sb.from('memberships').select('*').eq('association_id', orgId).eq('email', email));
+      if (had && ['pending', 'declined'].includes(had.invite)) {   // asking to join an association that invited them is accepting
+        await this.answerInvitation(orgId, true, details);
+        return had.pid;
+      }
       await ok(sb.from('people').upsert(personRow({ ...details, email })));
       // The association's own questions are answered on the membership (needs the answers column, migration 0008).
       const answers = details.answers && Object.keys(details.answers).length ? { answers: details.answers } : {};
@@ -359,6 +369,26 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       await ok(sb.from('memberships').delete().eq('association_id', orgId).eq('email', email));
     },
     // Let an association that added them see their mobile, date of birth, address and accreditation (migration 0033).
+    // Their invitation from one association: where it stands, their answers there, and what it uploaded about them.
+    async getInvite(orgId, email) {
+      const who = String(email || me).toLowerCase();
+      const [m, d] = await Promise.all([
+        one(sb.from('memberships').select('invite, answers, approved, non_member, rejected, suspended').eq('association_id', orgId).eq('email', who)),
+        one(sb.from('invite_details').select('data').eq('association_id', orgId).eq('email', who))]);
+      if (!m || m.invite !== 'pending' || m.rejected || m.suspended) return null;
+      const up = (d && d.data) || {};
+      return { member: !!m.approved, answers: m.answers || {},
+        details: { phone: up.phone, dob: up.dob, address: up.address, accreditation: up.accreditation, accreditationProvider: up.accreditation_provider } };
+    },
+    async answerInvitation(orgId, accept, details) {
+      let d = {};
+      if (details) {
+        const { email: _e, updated_at: _at, ...row } = personRow({ ...details, email: me });
+        d = { ...row, ...(details.answers ? { answers: details.answers } : {}) };
+      }
+      await ok(sb.rpc('answer_invitation', { aid: orgId, accept, details: d }));
+      track(accept ? 'invite_accepted' : 'invite_declined', orgId);
+    },
     async shareDetails(orgId) { await ok(sb.from('memberships').update({ details_shared: true }).eq('association_id', orgId).eq('email', me)); },
     // The people in this association who might be waiting for approval (not active); the app picks out who is.
     async listJoinRequests() { return (await all(() => sb.from('memberships').select(MEMBER).eq('association_id', A()).eq('active', false).order('created_at'))).map(rowToUmpire); },

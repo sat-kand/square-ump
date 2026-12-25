@@ -45,17 +45,44 @@ export const joinBtn = org => h('a', { class: 'btn small primary', href: `/join/
 
 // Added by an association while already using Square Ump: it sees their name and email, and the rest once they share it.
 // One notice for each such association, on My appointments (the page they land on) and on their profile.
+const assocName = (S, id) => ((S.myOrgs || []).find(o => o.id === id) || {}).name || id;
+const invitedBy = st => st.u && st.u.invite === 'pending' && !['rejected', 'suspended'].includes(membershipOf(st.u));
+
+// An invitation waiting for an answer: added by hand they are invited to join, from a file they are a member already and
+// are asked to check their details. Accept opens the details they are about to share.
+function invitationCard(ctx, st) {
+  const { store, S } = ctx;
+  const name = assocName(S, st.orgId);
+  const no = h('button', { class: 'btn', type: 'button' }, 'Decline');
+  no.onclick = busy(no, async () => {
+    if (!await ask(`Decline the invitation from ${name}?`, { ok: 'Decline', danger: true })) return;
+    await store.answerInvitation(st.orgId, false);
+    toast('Invitation declined', 'ok');
+    await ctx.refreshUser();
+    ctx.go(routePath());
+  });
+  return h('section', { class: 'card invite-card', 'data-org': st.orgId },
+    h('span', { class: 'chip invited-chip' }, 'Invitation'),
+    h('h2', {}, membershipOf(st.u) === 'member' ? `${name} added you as a member, confirm your details` : `${name} invited you to join`),
+    h('p', { class: 'muted' }, 'They can\u2019t see your Square Ump details until you accept.'),
+    h('div', { class: 'invite-btns' }, h('a', { class: 'btn invite-yes', href: `/join/${encodeURIComponent(st.orgId)}` }, 'Accept'), no));
+}
+export async function invitationNotices(ctx) {
+  return (await ctx.store.listStandings(ctx.S.user.email)).filter(invitedBy).map(st => invitationCard(ctx, st));
+}
+
 export async function shareNotices(ctx) {
   const { store, S } = ctx;
-  const waiting = (await store.listStandings(S.user.email)).filter(st => st.u && st.u.detailsHidden && membershipOf(st.u) === 'member');
-  return waiting.map(st => {
-    const name = ((S.myOrgs || []).find(o => o.id === st.orgId) || {}).name || st.orgId;
+  const standings = await store.listStandings(S.user.email);
+  const waiting = standings.filter(st => st.u && st.u.detailsHidden && st.u.invite !== 'pending' && membershipOf(st.u) === 'member');
+  return standings.filter(invitedBy).map(st => invitationCard(ctx, st)).concat(waiting.map(st => {
+    const name = assocName(S, st.orgId);
     const btn = h('button', { class: 'btn small primary', type: 'button' }, 'Share my details');
     const el = h('div', { class: 'notice share-details', 'data-org': st.orgId },
       h('span', {}, h('strong', {}, `${name} added you as a member.`), ' Share your mobile, date of birth, address and accreditation with them?'), btn);
     btn.onclick = busy(btn, async () => { await store.shareDetails(st.orgId); toast(`Details shared with ${name}`, 'ok'); el.remove(); });
     return el;
-  });
+  }));
 }
 
 // ---------- the associations someone is in ----------
@@ -98,14 +125,20 @@ export async function viewJoin(ctx, orgId) {
   const org = await store.getOrg(orgId);
   if (!org || org.plan === 'suspended') return h('p', { class: 'notice warn' }, 'We could not find that association. ', back);
   const set = joinSettings(org);
-  if (!set.open) return h('p', { class: 'notice warn' }, `${org.name} is not taking new umpires through Square Ump right now. `, back);
+  // Invited by this association: the same form, to accept with. An invitation stands even when joining is closed.
+  const invite = await store.getInvite(orgId, S.user.email);
+  if (!invite && !set.open) return h('p', { class: 'notice warn' }, `${org.name} is not taking new umpires through Square Ump right now. `, back);
 
-  const profile = (await store.getProfile(S.user.email)) || {};
+  let profile = (await store.getProfile(S.user.email)) || {};
+  // Their own latest details; someone new to Square Ump, with none yet, gets what the association uploaded to check.
+  const hasOwn = ['phone', 'dob', 'address', 'accreditation', 'accreditationProvider'].some(k => profile[k]);
+  const uploaded = Object.fromEntries(Object.entries((invite && invite.details) || {}).filter(([, v]) => v));
+  if (invite && !hasOwn) profile = { ...uploaded, ...profile };
   const nm = nameParts(profile);
   const first = h('input', { required: true, ...NAME_RULE, value: nm.firstName || '', autocomplete: 'given-name' });
   const last = h('input', { required: true, ...NAME_RULE, value: nm.lastName || '', autocomplete: 'family-name' });
   const fields = joinFieldsFor(org);
-  const had = profile.answers || {};
+  const had = (invite && invite.answers) || profile.answers || {};
   const req = f => (f.level === 'required' ? { required: true } : {});
   const inputs = fields.map(f => ({ f, el: !f.custom
     ? (f.list ? providerInput(profile[f.key] || '', { 'data-field': f.key, required: f.level === 'required' })
@@ -115,7 +148,7 @@ export async function viewJoin(ctx, orgId) {
     : h('select', { 'data-field': f.key, ...req(f) }, h('option', { value: '' }, 'Choose…'),
       (f.type === 'yesno' ? ['Yes', 'No'] : f.options).map(o => h('option', { value: o, selected: had[f.key] === o }, o))) }));
 
-  const btn = h('button', { class: 'btn primary wide', type: 'submit' }, set.membershipRequired ? 'Request to join' : `Join ${org.name}`);
+  const btn = h('button', { class: 'btn primary wide' + (invite ? ' invite-yes' : ''), type: 'submit' }, invite ? 'Share and join' : set.membershipRequired ? 'Request to join' : `Join ${org.name}`);
   // Mobile and date of birth are short: side by side when one follows the other (one under the other on a phone).
   const short = i => fields[i] && (fields[i].key === 'phone' || fields[i].key === 'dob');
   const form = h('form', { class: 'join-form', onsubmit: busy(btn, async e => {
@@ -127,6 +160,14 @@ export async function viewJoin(ctx, orgId) {
     if (Object.keys(answers).length) details.answers = answers;
     const missing = missingJoinDetails(org, details);
     if (missing.length) { toast(`Please fill in: ${missing.join(', ')}`, 'err'); return; }
+    if (invite) {
+      await store.answerInvitation(orgId, true, details);
+      toast(`You have joined ${org.name}`, 'ok');
+      if (SITE) { location.assign(`${mainOrigin()}/my?org=${encodeURIComponent(orgId)}`); return; }
+      await ctx.refreshUser();
+      ctx.go('/my');
+      return;
+    }
     await store.joinOrg(orgId, details);
     toast(set.membershipRequired ? `Request sent to ${org.name}` : `You have joined ${org.name}`, 'ok');
     // On the association's own address: their pages are on the main one, where it now shows as waiting (or open to answer).
@@ -138,9 +179,13 @@ export async function viewJoin(ctx, orgId) {
   }) },
   h('label', { class: 'half' }, 'First name', first), h('label', { class: 'half' }, 'Last name', last),
   inputs.map(({ f, el }, i) => h('label', { class: short(i) && (short(i - 1) || short(i + 1)) ? 'half' : '' }, h('span', {}, f.label, f.level === 'optional' && h('span', { class: 'join-opt' }, ' (optional)')), el)),
-  h('div', { class: 'join-btns' }, btn, h('a', { class: 'btn', href: SITE ? '/' : '/associations' }, 'Back')));
+  h('div', { class: 'join-btns' }, btn, h('a', { class: 'btn', href: SITE ? '/' : invite ? '/my' : '/associations' }, 'Back')));
   return authPage({ association: true, long: true }, siteTile(org),
-    h('div', { class: 'auth-head' }, h('h1', {}, 'Become a member'), h('p', {}, set.membershipRequired
+    h('div', { class: 'auth-head' }, h('h1', {}, invite ? `Join ${org.name}` : 'Become a member'), h('p', {}, invite
+      ? (hasOwn ? `These are your latest Square Ump details. Check them and fill anything missing. ${org.name} sees them once you accept.`
+        : Object.keys(uploaded).length ? `${org.name} already had these details. Check them and change anything that is out of date.`
+        : `Fill in your details. ${org.name} sees them once you accept.`)
+      : set.membershipRequired
       ? 'Send your details to the association. The association will approve your request.'
       : 'Send your details to the association. You can give your availability straight away.')),
     form, h('p', { class: 'auth-who' }, `Signed in as ${S.user.email}. `, h('button', { class: 'link', type: 'button', onclick: ctx.signOut }, 'Sign out')));

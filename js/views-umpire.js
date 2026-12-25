@@ -14,7 +14,7 @@ import { roundName } from './own-fixtures.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
 import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, publishedAllocFor, gamesOfMember, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings } from './logic.js';
-import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn, shareNotices } from './views-join.js';
+import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn, shareNotices, invitationNotices } from './views-join.js';
 
 // at: on an association's own address, { org, joining }: whose it is shows above the form.
 export function viewLogin(ctx, at) {
@@ -216,6 +216,13 @@ function apptHost() {
 }
 const apptOrgLine = org => h('div', { class: 'appt-org' }, orgLabel(org, 28));
 export async function viewMy(ctx, mode = 'availability') {
+  if (mode === 'appointments') return myPage(ctx, mode);       // its notices are part of the page
+  const [page, invites] = await Promise.all([myPage(ctx, mode), invitationNotices(ctx).catch(e => { console.warn('invitations', e); return []; })]);
+  const first = page.querySelector('.card');
+  if (invites.length) first ? first.before(...invites) : page.append(...invites);
+  return page;
+}
+async function myPage(ctx, mode) {
   const { store, S } = ctx;
   ctxOrgId = () => (store.org && store.org.id) || '';
   const u = S.umpire;
@@ -234,6 +241,15 @@ export async function viewMy(ctx, mode = 'availability') {
   // Everyone who is (or is asking to be) a member gives availability; that is what makes them an
   // Active umpire. Suspended and rejected people are not asked.
   const status = membershipOf(u);
+  if (status === 'invited') {
+    // Not a member until they accept (the card above): nothing to answer for this association yet.
+    if (mode === 'appointments') return appointmentsPage(ctx, apptHost());
+    const page = h('div', { class: 'narrow-page avail-page' }, availTitle(), h('section', { class: 'card avail-card' },
+      h('div', { class: 'avail-head head-status' }, h('h2', {}, orgLabel(store.org, 40)), standingChip({ u }, store.org)),
+      h('p', { class: 'muted' }, 'Accept the invitation to give your availability here.')));
+    await placeOtherOrgs(ctx, page, page.lastChild, S.user.email, store.org && store.org.id, null);
+    return page;
+  }
   if (status === 'suspended' || status === 'rejected') {
     root.append(h('section', { class: 'card' }, h('h2', {}, orgLabel(store.org, 40)),
       h('p', {}, status === 'suspended' ? 'Your membership is suspended at the moment. Contact the association if that is not right.' : 'Your application was not approved. Contact the association if you have questions.')));

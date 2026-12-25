@@ -108,7 +108,7 @@ set role authenticated;
 select as_user('off@x.test');
 insert into people (email, name) values ('new@x.test', 'New Member');
 insert into memberships (association_id,email,pid,active) values ('pdca','new@x.test','p9',true);
-select expect('officer can create a person record', rows_visible($$select 1 from people where email='new@x.test'$$) = 1);
+select expect('officer can create a person record, and sees them on their list', rows_visible($$select 1 from memberships m, member_card(m) c where m.email='new@x.test' and c.name = 'New Member'$$) = 1);
 select expect('save_games saves a two-day game with an appointment', save_games('pdca','r-draft', $j$[
   {"game":{"id":"g-new","grade":"Senior A Grade","format":"twoDay","slots":1,"home_name":"A","away_name":"B","extra":{}},
    "days":[{"day_no":1,"date":"2099-12-05","start_time":"13:30","ground":"Park"},{"day_no":2,"date":"2099-12-06","start_time":"13:30","ground":"Park"}],
@@ -153,7 +153,7 @@ select expect('a waiting request can be taken back', rows_visible($$select 1 fro
 select as_user('off@x.test');
 select officer_add_person('pdca', '{"email":"Brand.New@x.test","first_name":"Brand","dob":"1990-01-02"}');
 insert into memberships (association_id,email,pid,active) values ('pdca','brand.new@x.test','p77',true);
-select expect('admin adds a new person, then sees them as a member', rows_visible($$select 1 from people where email='brand.new@x.test' and first_name='Brand'$$) = 1);
+select expect('admin adds a new person, then sees them as a member', rows_visible($$select 1 from memberships m, member_card(m) c where m.email='brand.new@x.test' and c.first_name='Brand'$$) = 1);
 select officer_add_person('pdca', '{"email":"u1@x.test","first_name":"Changed"}');
 reset role; select expect('adding never changes an existing person', (select name from people where email='u1@x.test') = 'U One'); set role authenticated;
 select as_user('u1@x.test');
@@ -451,3 +451,62 @@ select denied('one bulk insert cannot pass the feedback limit', $$insert into fe
 insert into feedback (kind, message) select 'bug', 'fine' from generate_series(1, 10);
 select denied('nor an eleventh report', $$insert into feedback (kind, message) values ('bug', 'more')$$);
 reset role;
+
+-- ----- invitations (0035) -----
+reset role; select as_user('');
+insert into associations (id, name, config) values ('inv-a','Inv A','{}'), ('inv-b','Inv B','{}');
+insert into people (email, first_name, last_name, name, phone, address) values
+  ('i-off@x.test','Iris','Officer','Iris Officer',null,null),
+  ('i-old@x.test','Olly','Old','Olly Old','0400 OWN','1 Own St'),
+  ('i-b@x.test','Bo','Officer','Bo Officer',null,null),
+  ('i-sheet@x.test','Sid','Sheet','Sid Sheet',null,null);
+insert into officers values ('inv-a','i-off@x.test'), ('inv-b','i-b@x.test');
+insert into memberships (association_id,email,pid,active,approved) values ('inv-b','i-old@x.test','ib1',true,true);
+set role authenticated; select as_user('i-off@x.test');
+-- one added by hand (not a member yet), one from a bulk upload (a member straight away), one found in an availability sheet
+select officer_add_person('inv-a', '{"email":"i-old@x.test","name":"Wrong Name","phone":"0499"}');
+insert into memberships (association_id,email,pid,active,non_member,invite) values ('inv-a','i-old@x.test','ia1',false,true,'pending');
+select officer_add_person('inv-a', '{"email":"i-new@x.test","first_name":"Nia","last_name":"New","name":"Nia New","phone":"0422"}');
+insert into memberships (association_id,email,pid,active,approved) values ('inv-a','i-new@x.test','ia2',true,true);
+insert into invite_details values ('inv-a','i-new@x.test','{"phone":"0422 UP","dob":"1990-02-03","address":"2 Sheet St"}');
+insert into memberships (association_id,email,pid,active,non_member) values ('inv-a','i-sheet@x.test','ia3',false,true) on conflict do nothing;
+select expect('an added person is invited', (select invite = 'pending' and not details_shared from memberships where association_id='inv-a' and email='i-old@x.test'));
+select expect('a bulk member is invited and on the list', (select invite = 'pending' and approved from memberships where association_id='inv-a' and email='i-new@x.test'));
+select expect('nothing of their own shows while invited', (select c.phone is null and c.address is null and c.name = 'Olly Old' from memberships m, member_card(m) c where m.association_id='inv-a' and m.email='i-old@x.test'));
+select expect('what was uploaded shows while invited', (select c.phone = '0422 UP' and c.address = '2 Sheet St' from memberships m, member_card(m) c where m.association_id='inv-a' and m.email='i-new@x.test'));
+update memberships set invite = null, details_shared = true where association_id='inv-a' and email='i-old@x.test';
+select expect('an admin cannot answer for them', (select invite = 'pending' and not details_shared from memberships where association_id='inv-a' and email='i-old@x.test'));
+select denied('nor call the answer for someone else', $$select answer_invitation('inv-a', true, '{}')$$);
+select as_user('i-old@x.test');
+update memberships set invite = null where association_id='inv-a' and email='i-old@x.test';
+select expect('their own row cannot just drop the invitation', (select invite = 'pending' from memberships where association_id='inv-a' and email='i-old@x.test'));
+select denied('nor approve themselves', $$update memberships set approved = true where association_id='inv-a' and email='i-old@x.test'$$);
+select answer_invitation('inv-a', true, '{"phone":"0400 NOW","answers":{"q1":"yes"}}');
+select expect('accepting makes them a member who shares', (select invite is null and details_shared and approved and active and not non_member and renewed_year is not null and joined_year is not null and answers->>'q1' = 'yes' from memberships where association_id='inv-a' and email='i-old@x.test'));
+select denied('an answered invitation cannot be answered again', $$select answer_invitation('inv-a', false)$$);
+select as_user('i-off@x.test');
+select expect('the association then sees their latest details', (select c.phone = '0400 NOW' and c.address = '1 Own St' from memberships m, member_card(m) c where m.association_id='inv-a' and m.email='i-old@x.test'));
+select as_user('i-new@x.test');
+select expect('they can read what was uploaded about them', (select data->>'address' = '2 Sheet St' from invite_details where association_id='inv-a'));
+select answer_invitation('inv-a', false);
+select expect('declining ends the membership', (select invite = 'declined' and rejected and non_member and not approved and not active from memberships where association_id='inv-a' and email='i-new@x.test'));
+select expect('and gives no access', not 'inv-a' = any (reader_assocs()));
+select as_user('i-off@x.test');
+update memberships set non_member = true, rejected = false, invite = 'pending' where association_id='inv-a' and email='i-new@x.test';
+select expect('adding them again invites them again', (select invite = 'pending' from memberships where association_id='inv-a' and email='i-new@x.test'));
+reset role; select as_user('');
+update memberships set invite = 'unsent' where association_id='inv-a' and email='i-sheet@x.test';
+set role authenticated; select as_user('i-off@x.test');
+update memberships set non_member = false, approved = true, active = true where association_id='inv-a' and email='i-sheet@x.test';
+select expect('making a sheet non-member a member invites them', (select invite = 'pending' from memberships where association_id='inv-a' and email='i-sheet@x.test'));
+-- a new name shows wherever it was copied, locked rounds included
+reset role; select as_user('owner@x.test');
+insert into rounds (association_id,id,published,data) values ('inv-a','r1',true,'{"publishedAlloc":{"g1":{"2020-01-04":[{"p":"ia1","n":"Olly Old"},null,{"p":"zz","n":"Zed"}]}}}'), ('inv-b','r1',false,'{}');
+insert into games (association_id,id,round_id) values ('inv-a','g1','r1'), ('inv-b','g1','r1');
+insert into game_days values ('inv-a','g1',1,'2020-01-04','13:00','Oval',null,null,null);
+insert into appointments (association_id,game_id,date,slot_index,pid,name) values ('inv-a','g1','2020-01-04',0,'ia1','Olly Old'), ('inv-b','g1','2020-01-04',0,'ib1','Olly Old');
+set role authenticated; select as_user('i-old@x.test');
+update people set name = 'Oliver Old', first_name = 'Oliver' where email = 'i-old@x.test';
+reset role; select as_user('');
+select expect('a new name reaches appointments in every association', (select count(*) = 2 from appointments where name = 'Oliver Old'));
+select expect('...and what was published', (select data #>> '{publishedAlloc,g1,2020-01-04,0,n}' = 'Oliver Old' and data #>> '{publishedAlloc,g1,2020-01-04,2,n}' = 'Zed' and jsonb_typeof(data #> '{publishedAlloc,g1,2020-01-04,1}') = 'null' from rounds where association_id='inv-a' and id='r1'));

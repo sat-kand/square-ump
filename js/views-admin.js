@@ -1,6 +1,6 @@
 // Screens for the appointments officer.
 
-import { downloadCsv, markFields, h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, sectionHead, emptyState } from './ui.js';
+import { downloadCsv, markFields, h, NAME_RULE, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, sectionHead, emptyState } from './ui.js';
 import { mainOrigin } from './sites.js';
 import { ICONS, isAppMode } from './app-shell.js';
 import {
@@ -20,6 +20,7 @@ import { mapAddedGame, followGameEdits, matchScore } from './pu-games.js';
 import { saveGameEdits } from './game-edits.js';
 const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.playerUmpire && store.org.playerUmpire.enabled);
 const profileLink = (u, text) => h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, title: 'Open profile' }, text === undefined ? u.name : text);
+import { invitationNotices } from './views-join.js';
 import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey, calendarFor, choiceDates, roundOptions, AVAIL_FIELDS, ANSWER_CHOICES } from './import-availability.js';
 import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, notKept, providerGuess, headKey } from './import-members.js';
 import { readXlsx } from './xlsx-read.js';
@@ -30,7 +31,7 @@ import { syncsFromPlayhq } from './fixtures.js';
 import { openUploadFixtures, openAddGames, FX_ICONS } from './views-fixtures.js';
 
 // Suspended or rejected: not offered for games and left off availability sheets.
-const barred = u => ['suspended', 'rejected'].includes(membershipOf(u));
+const barred = u => ['suspended', 'rejected', 'declined'].includes(membershipOf(u));
 const homeMembers = { mship: [], openFilter: '', panel: false, draft: null, q: '', sort: null, year: null, yearShip: [], importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
 
 
@@ -127,6 +128,7 @@ export async function viewAdminHome(ctx) {
   const { store, S } = ctx;
   const today = todayLocal();
   const wrap = h('div', { class: 'alloc-home su-redesign' });
+  const invites = await invitationNotices(ctx).catch(e => { console.warn('invitations', e); return []; });   // to this admin, from another association
   // Weeks loaded with "Load next week" stay loaded until the page is refreshed or the browser closed.
   const state = { rounds: [], season: null, avail: [], syncing: false, error: '', more: homeWeeks.more, dropouts: [] };
 
@@ -228,7 +230,7 @@ export async function viewAdminHome(ctx) {
   function draw() {
     const shown = visibleRounds(state.rounds, today, state.more, startDay);
     setChildren(wrap,
-      ...allocHead('upcoming'),
+      ...allocHead('upcoming'), ...invites,
       h('div', { class: 'su-toolbar home-head' }, h('span', { class: 'su-toolbar-sub' }, state.season && state.season.name),
         h('span', { class: 'home-sync su-toolbar-note' }, state.syncing ? 'Updating fixtures…' : fixtureNote(state.season)),
         fixtureButtons()),
@@ -1824,6 +1826,8 @@ export async function viewUmpires(ctx) {
     const check = () => {
       plan = planMembers({ rows, cols: headless ? undefined : cols(), values, members, memberTypes: memberTypes(store.org), custom: headless ? [] : customCols() });
       importBtn.disabled = !!plan.error;
+      const added = plan.error ? 0 : plan.added.length;
+      importBtn.textContent = added ? `Add ${added} member${added === 1 ? '' : 's'} and invite` : 'Import';
       if (plan.error) { setChildren(out, h('p', { class: 'notice warn' }, plan.error)); return; }
       drawPlan();
     };
@@ -1838,6 +1842,7 @@ export async function viewUmpires(ctx) {
       const count = (n, label, cls) => h('span', { class: `import-count ${cls}` }, h('strong', {}, String(n)), ` ${label}`);
       setChildren(out,
         h('p', { class: 'import-counts' }, count(plan.added.length, 'new', 'is-new'), count(plan.updated.length, 'updated', 'is-upd'), count(plan.unchanged.length, 'existing, no change', 'is-old')),
+        plan.added.length > 0 && h('p', { class: 'muted small' }, `${plan.added.length === 1 ? '1 person will be added as a member' : `${plan.added.length} people will be added as members`} and sent an invitation to confirm their details.`),
         plan.updated.length > 0 && h('p', { class: 'muted small' }, 'Updated: the file fills in details these members have left blank, or changes their membership type. Details they already have stay as they keep them.'),
         plan.unknownTypes.length > 0 && h('p', { class: 'notice' }, `Not one of your membership types, so ignored: ${plan.unknownTypes.join(', ')}. New members come in as ${memberTypes(store.org).default}. To use one, add it in Settings › Membership Form first.`),
         plan.bad.length > 0 && h('p', { class: 'notice warn' }, `${plan.bad.length} row(s) skipped: they need an email address and a name. First: ${plan.bad[0]}`),
@@ -1864,6 +1869,7 @@ export async function viewUmpires(ctx) {
       checkBtn.disabled = true;
       await new Promise(r => requestAnimationFrame(() => setTimeout(r)));   // show it before the work starts
       check();
+      importBtn.textContent = 'Importing…';
       if (!plan || plan.error) { importBtn.textContent = label; checkBtn.disabled = false; return; }
       importBtn.textContent = `Importing… 0 of ${plan.people.length}`;
       const res = await applyMembers(store, plan, { newPid, onProgress: (n, of) => { importBtn.textContent = `Importing… ${n} of ${of}`; } });
@@ -1885,6 +1891,7 @@ export async function viewUmpires(ctx) {
       await store.saveOrg({ memberImport }).catch(e => console.error('import settings', e));
       if (store.org) try { store.org.memberImport = memberImport; } catch (e) { /* a copy in some stores */ }
       toast(`${res.added} added, ${res.updated} updated, ${res.unchanged} already up to date`, 'ok');
+      importBtn.textContent = 'Import';
       file.value = ''; rows = null; plan = null; setChildren(out); setChildren(mapOut); checkBtn.disabled = true;
       await reload();
     }));
@@ -1893,44 +1900,38 @@ export async function viewUmpires(ctx) {
       h('p', {}, checkBtn, ' ', importBtn), out);
   }
 
-  // Adding one person by hand, in a pop-up: name and email, then the details this association asks people who join
-  // for (Settings → Membership Form), all optional here. They become a member straight away.
+  // Adding one person by hand, in a pop-up: name and email. They are invited: they join, and share their own details,
+  // when they accept.
   function addMemberModal() {
-    const fields = joinFieldsFor(store.org);
     const inp = (attrs) => h('input', { autocomplete: 'off', ...attrs });
     const first = inp({ required: true, ...NAME_RULE }), last = inp({ required: true, ...NAME_RULE }), email = inp({ type: 'email', required: true });
-    const extra = fields.map(f => ({ f, el: !f.custom ? (f.list ? providerInput('', { 'data-field': f.key }) : inp({ type: f.type, 'data-field': f.key }))
-      : f.type === 'text' ? inp({ 'data-field': f.key })
-      : h('select', { 'data-field': f.key }, h('option', { value: '' }, '—'), (f.type === 'yesno' ? ['Yes', 'No'] : f.options).map(o => h('option', { value: o }, o))) }));
     const dlg = h('dialog', { class: 'modal add-member-modal', 'aria-label': 'Add a member' });
     const close = () => { dlg.close(); dlg.remove(); };
-    const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Add member');
+    const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Send invitation');
     const form = h('form', { class: 'add-member', onsubmit: busy(btn, guard(async e => {
       e.preventDefault();
       const key = emailKey(email.value);
       const had = members.find(u => u.email === key) || null;
       if (had && suspendedBefore(store.org, had)) { toast(`${had.name || key} was suspended in ${yearName(had.renewedYear, store.org)}. Open them from that year\u2019s list to lift it.`, 'warn'); return; }
       if (had && ['member', 'suspended'].includes(membershipOf(had))) { toast(`${had.name || key} is already a member.`, 'warn'); return; }
+      if (had && membershipOf(had) === 'invited') { toast(`${had.name || key} is already invited.`, 'warn'); return; }
       const given = { firstName: first.value.trim(), lastName: last.value.trim() };
-      const answers = {};
-      for (const { f, el } of extra) { const v = el.value.trim(); if (!v) continue; if (f.custom) answers[f.key] = v; else given[f.key] = v; }
       const p = { email: key, ...given, name: had ? had.name : fullName(given.firstName, given.lastName), existing: had,
-        ...(Object.keys(answers).length ? { answers } : {}), ...(had && had.renewedYear ? {} : { joinedYear: thisYear }) };
+        ...(had && had.renewedYear ? {} : { joinedYear: thisYear }) };
       if (had) {
         p.status = 'updated';
         p.fills = Object.fromEntries(FILLABLE.filter(([k]) => given[k] && !String(had[k] || '').trim()).map(([k]) => [k, given[k]]));
-        if (p.answers) p.fills.answers = { ...(had.answers || {}), ...p.answers };
       } else p.status = 'new';
-      await applyMembers(store, { people: [p] }, { newPid });
-      toast(`${p.name} added as a member`, 'ok');
+      await applyMembers(store, { people: [p] }, { newPid, byHand: true });
+      // Someone already known here (asked to join, or a member before) is a member straight away.
+      toast(!had || ['unsent', 'declined'].includes(had.invite) ? `Invitation sent to ${p.name}` : `${p.name} added as a member`, 'ok');
       close();
       await reload();
     })) },
       h('h2', {}, 'Add a member'),
       h('div', { class: 'two-up' }, h('label', {}, 'First name', first), h('label', {}, 'Last name', last)),
       h('label', {}, 'Email', email),
-      extra.map(({ f, el }) => h('label', {}, f.label + ' (optional)', el)),
-      h('p', { class: 'muted small' }, 'They can sign in with this email to see their games, give their availability and fill in the rest of their details.'),
+      h('p', { class: 'muted small' }, 'They choose whether to join, and share their own details when they accept.'),
       h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), btn));
     dlg.append(form);
     dlg.addEventListener('cancel', () => dlg.remove());
@@ -2109,7 +2110,7 @@ export async function viewUmpires(ctx) {
           h('thead', {}, h('tr', {}, COLS.map(sortHead), h('th', { class: 'm-go', 'aria-hidden': 'true' }))),
           // The whole row opens the profile: one link (on the first name, read out as the full name), the row lights up
           // as one on hover, and a chevron at the end says it goes somewhere.
-          h('tbody', {}, shown.map(u => { const st = past ? 'member' : membershipOf(u), here = !past || members.some(m => m.pid === u.pid); return h('tr', { class: (here ? 'm-row ' : '') + (st === 'applied' ? 'needs' : ['suspended', 'rejected', 'nonmember'].includes(st) ? 'inactive' : ''), 'data-pid': u.pid,
+          h('tbody', {}, shown.map(u => { const st = past ? 'member' : membershipOf(u), here = !past || members.some(m => m.pid === u.pid); return h('tr', { class: (here ? 'm-row ' : '') + (st === 'applied' ? 'needs' : ['suspended', 'rejected', 'nonmember', 'invited', 'declined'].includes(st) ? 'inactive' : ''), 'data-pid': u.pid,
               onclick: e => { if (!e.target.closest('a, button, select, input')) { const a = e.currentTarget.querySelector('a.member-link'); if (a) a.click(); } } },
             h('td', { class: 'm-first' }, here ? h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, 'aria-label': `${nameOf(u)}, open profile` }, nameParts(u).firstName || u.name) : h('span', { class: 'm-name' }, u.firstName)),
             h('td', { class: 'm-last' }, nameParts(u).lastName ? h('span', { class: 'm-name' }, nameParts(u).lastName) : ''),
@@ -2118,7 +2119,7 @@ export async function viewUmpires(ctx) {
           : h('p', { class: 'muted' }, list.length ? 'No one matches.' : 'No members yet. Add them one by one, bulk upload your membership list below, or send people the link from Settings so they can apply.')),
       !past && h('details', { class: 'card import-card', open: ui.importOpen || !members.length, ontoggle: e => { ui.importOpen = e.currentTarget.open; } },
         h('summary', {}, 'Bulk upload your membership list'),
-        h('p', { class: 'muted' }, 'Add many members at once. Each person in the file becomes a member and can sign in with their email; anyone already on your list is updated, not added twice.'),
+        h('p', { class: 'muted' }, 'Add many members at once. Each person in the file becomes a member and is invited to confirm their details; anyone already on your list is updated, not added twice.'),
         membershipImport()));
   };
   draw();

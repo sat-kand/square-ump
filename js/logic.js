@@ -248,14 +248,15 @@ export function compareGames(a, b) {
 // rejected, and nonmember for someone whose availability came in with a spreadsheet only. Set by the officer.
 export function membershipOf(u) {
   if (!u) return 'applied';
+  if (u.invite === 'declined') return 'declined';
   if (u.rejected) return 'rejected';
   if (u.suspended) return 'suspended';
-  if (u.nonMember && !u.approved) return 'nonmember';
+  if (u.nonMember && !u.approved) return u.invite === 'pending' ? 'invited' : 'nonmember';
   if (u.approved || u.active || u.deactivated) return 'member';
   return 'applied';
 }
-export const MEMBERSHIP_LABEL = { applied: 'Waiting for approval', member: 'Member', suspended: 'Suspended', rejected: 'Rejected', nonmember: 'Not a member', pending: 'Renewal pending' };
-export const MEMBERSHIP_CHIP = { applied: 'warn', pending: 'warn', member: 'ok', suspended: 'no', rejected: 'muted-chip', nonmember: 'muted-chip' };
+export const MEMBERSHIP_LABEL = { applied: 'Waiting for approval', member: 'Member', suspended: 'Suspended', rejected: 'Rejected', nonmember: 'Not a member', pending: 'Renewal pending', invited: 'Invited', declined: 'Declined' };
+export const MEMBERSHIP_CHIP = { applied: 'warn', pending: 'warn', member: 'ok', suspended: 'no', rejected: 'muted-chip', nonmember: 'muted-chip', invited: 'invited-chip', declined: 'muted-chip' };
 // Membership types: the association's own names for its members (Life Member, Principal Member...), kept in its config as
 // { default, types: [{ key, name, auto }], yearStart }. auto: renews by itself each year (membership-year.js). A member's row holds the key, so renaming a type renames it for everyone, and a member
 // whose type is gone (or who never had one) is on the default. Types from before they had keys are left out.
@@ -291,12 +292,14 @@ export const hasLapsed = u => !!u && membershipOf(u) === 'nonmember' && !!u.rene
 // Joined for the first time in the year in progress (joinedYear is set when they are approved or added by hand, not by a bulk upload).
 export const isNewMember = (org, u) => membershipOf(u) === 'member' && !!u.joinedYear && u.joinedYear === membershipYear(org);
 // Every standing there is, in order: the types, then the rest.
-export const standings = org => { const set = memberTypes(org); return [['member', set.default], ...set.types.map(t => [t.key, t.name]), ...['pending', 'applied', 'suspended', 'rejected', 'nonmember'].map(k => [k, MEMBERSHIP_LABEL[k]])]; };
+export const standings = org => { const set = memberTypes(org); return [['member', set.default], ...set.types.map(t => [t.key, t.name]), ...['pending', 'applied', 'invited', 'declined', 'suspended', 'rejected', 'nonmember'].map(k => [k, MEMBERSHIP_LABEL[k]])]; };
 // Why someone cannot be appointed, in words the officer can act on.
 export const notAppointableReason = u => ({
   applied: 'Membership is waiting for approval',
   suspended: 'Membership is suspended',
   rejected: 'Membership request was not approved',
+  invited: 'Has not accepted the invitation yet',
+  declined: 'Declined the invitation',
 }[membershipOf(u)] || 'Not a member of this association');
 // Whether someone can be appointed: a member (approved, and not suspended).
 export const canUmpire = u => { const m = membershipOf(u); return m === 'member' || (openUmpiring && m === 'applied'); };
@@ -361,8 +364,8 @@ export function missingJoinDetails(org, d) {
   return out;
 }
 // Where someone stands with an association they asked to join, in words for them.
-export const JOIN_STATUS_LABEL = { officer: 'Admin', member: 'Member', applied: 'Waiting for approval', suspended: 'Suspended', rejected: 'Not approved', nonmember: 'Waiting for approval' };
-export const JOIN_STATUS_CHIP = { officer: 'ok', member: 'ok', applied: 'warn', suspended: 'no', rejected: 'muted-chip', nonmember: 'warn' };
+export const JOIN_STATUS_LABEL = { officer: 'Admin', member: 'Member', applied: 'Waiting for approval', suspended: 'Suspended', rejected: 'Not approved', nonmember: 'Waiting for approval', invited: 'Invited', declined: 'Declined' };
+export const JOIN_STATUS_CHIP = { officer: 'ok', member: 'ok', applied: 'warn', suspended: 'no', rejected: 'muted-chip', nonmember: 'warn', invited: 'invited-chip', declined: 'muted-chip' };
 // What each membership change sets. `active` is kept as "a member in good standing" for older data;
 // suspending or rejecting clears it.
 export const MEMBER_CHANGE = {
