@@ -109,10 +109,24 @@ export const rowToWithdrawal = r => ({ ...(r.data || {}), id: r.id, email: r.ema
 // ----- membership across associations -----
 // One line per association: the membership and what is needed to tell whether it is current there (its membership types and year).
 export const rowToMembershipLine = m => {
-  const a = m.associations || {}, u = { orgId: m.association_id, orgName: a.name || m.association_id, active: !!m.active,
-    org: { membership: a.membership || {}, ...(a.timezone ? { timezone: a.timezone } : {}) } };
+  const u = { orgId: m.association_id, orgName: m.name || m.association_id, active: !!m.active,
+    org: { membership: m.types || {}, ...(m.timezone ? { timezone: m.timezone } : {}) } };
   for (const k of ['approved', 'deactivated', 'nonMember', 'rejected', 'suspended', 'membership', 'renewedYear']) if (m[snake(k)] != null) u[k] = m[snake(k)];
   return u;
+};
+
+// ----- availability -----
+// The umpire writes `data` themselves, so whose it is comes from the row, and a part with the wrong shape is emptied:
+// one odd record must not stop an admin's pages.
+const record = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const records = v => (Array.isArray(v) ? v.filter(record) : []);
+export const rowToAvailability = r => {
+  const a = { ...(record(r.data) ? r.data : {}), email: r.email, seasonId: r.season_id };
+  if ('days' in a && !record(a.days)) a.days = {};
+  if ('picks' in a) a.picks = records(a.picks).map(p => ('dates' in p && !Array.isArray(p.dates) ? { ...p, dates: [] } : p));
+  if ('declined' in a) a.declined = records(a.declined);
+  if ('name' in a && typeof a.name !== 'string') delete a.name;
+  return a;
 };
 
 // ----- one member in one year's list -----

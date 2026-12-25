@@ -443,6 +443,9 @@ export function allocFor(game, date) {
   return Array.from({ length: n }, (_, i) => cur[i] || null);
 }
 
+// A list keyed by member id starts empty: an id such as 'constructor' must not find what every JavaScript object has.
+const byId = () => Object.create(null);
+
 // Who is already umpiring in each competition on each date: { 'senior:date': { pid: [gameId, ...] } }
 // Games in different competitions never clash: an umpire may do a Senior and a Junior game on one day.
 export function buildBusyMap(games) {
@@ -453,7 +456,7 @@ export function buildBusyMap(games) {
     for (const d of g.days) {
       for (const a of allocFor(g, d.date)) {
         if (!a) continue;
-        ((busy[availKey(comp, d.date)] ||= {})[a.p] ||= []).push(g.id);
+        ((busy[availKey(comp, d.date)] ||= byId())[a.p] ||= []).push(g.id);
       }
     }
   }
@@ -541,7 +544,7 @@ export function slotOptions({ game, date, slotIndex, umpires, availByEmail, busy
       : !member ? (st === 'yes' ? 'nonmember' : 'unavailable')
       : st === 'yes' && pending(u) ? 'nonmember'
       : st === 'yes' ? (days.length > 1 ? (bothDays ? 'both' : 'ok') : 'ok') : 'none';
-    rows.push({ umpire: u, status: st, busy: others.length > 0, dup, chosen, elsewhere, group, bothDays, okDays, member, load: (loads && loads[u.pid]) || 0 });
+    rows.push({ umpire: u, status: st, busy: others.length > 0, dup, chosen, elsewhere, group, bothDays, okDays, member, load: (loads && Object.hasOwn(loads, u.pid) && loads[u.pid]) || 0 });
   }
   // By first name; in the "Already allocated" group: those already on a game that day come before player umpires
   // who chose another game.
@@ -553,7 +556,7 @@ export function slotOptions({ game, date, slotIndex, umpires, availByEmail, busy
 export function recount(games) {
   let needed = 0, filled = 0, gamesNeeding = 0, gamesFilled = 0;   // games: a two-day game counts once, and is
                                                                     // filled only when every place on every day is
-  const byUmpire = {};                 // games per umpire: a two-day game counts once
+  const byUmpire = byId();             // games per umpire: a two-day game counts once
   const seenGame = new Set();
   for (const g of games) {
     const n = slotCount(g);
@@ -571,7 +574,7 @@ export function recount(games) {
     }
     if (full) gamesFilled++;
   }
-  return { games: gamesNeeding, gamesFilled, needed, filled, byUmpire };
+  return { games: gamesNeeding, gamesFilled, needed, filled, byUmpire: { ...byUmpire } };
 }
 
 // What a round tile shows: slots filled / needed, and how many grades were picked.
@@ -628,7 +631,7 @@ export function reliabilityOf({ kept = {}, dropped = {} }) {
 export function autoAllocate({ games, umpires, availByEmail, baseLoads = {}, claimOf, reliability = {} }) {
   const active = umpires.filter(canUmpire);
   const busy = buildBusyMap(games);
-  const loads = { ...baseLoads };
+  const loads = Object.assign(byId(), baseLoads);
   for (const [p, n] of Object.entries(recount(games).byUmpire)) loads[p] = (loads[p] || 0) + n;
   const working = new Map(games.map(g => [g.id, { ...g, alloc: structuredClone(g.alloc || {}) }]));
   const changes = [];
@@ -637,7 +640,7 @@ export function autoAllocate({ games, umpires, availByEmail, baseLoads = {}, cla
 
   // First, the two-day games: someone free on every day of one goes on that game for all its days, so a pair of days is not
   // split over different games while a two-day place is still open. (A game a player umpire chose is left to the pass below.)
-  const rel = u => (u.pid in reliability ? reliability[u.pid] : 1);
+  const rel = u => (Object.hasOwn(reliability, u.pid) ? reliability[u.pid] : 1);
   for (const orig of ordered) {
     const g = working.get(orig.id);
     if (g.days.length < 2) continue;
@@ -658,7 +661,7 @@ export function autoAllocate({ games, umpires, availByEmail, baseLoads = {}, cla
         const arr = (g.alloc[d.date] ||= []);
         while (arr.length <= i) arr.push(null);
         arr[i] = entry;
-        ((busy[availKey(comp, d.date)] ||= {})[pick.pid] ||= []).push(g.id);
+        ((busy[availKey(comp, d.date)] ||= byId())[pick.pid] ||= []).push(g.id);
         loads[pick.pid] = (loads[pick.pid] || 0) + 1;
         changes.push({ gameId: g.id, date: d.date, slot: i, entry });
       }

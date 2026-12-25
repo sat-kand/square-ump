@@ -131,7 +131,8 @@ export async function viewAdminHome(ctx) {
   const state = { rounds: [], season: null, avail: [], syncing: false, error: '', more: homeWeeks.more, dropouts: [] };
 
   async function load() {
-    state.dropouts = await applyWithdrawals(store);         // umpires who pulled out of a published round, until the officer says 'Got it'
+    // Umpires who pulled out of a published round, until the officer says 'Got it'.
+    try { state.dropouts = await applyWithdrawals(store); } catch (e) { console.error('pull-outs', e); }
     try { state.pu = await applyPlayerUmpires(store, { today, enabled: puEnabled(store) }); } catch (e) { console.error('player umpires', e); }
     [state.rounds, state.season] = await Promise.all([store.listRounds(), store.getSeason()]);
     state.avail = state.season ? await store.listAvailability(state.season.id) : [];

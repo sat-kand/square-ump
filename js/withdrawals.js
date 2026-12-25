@@ -86,17 +86,20 @@ async function queueEmail(store, w) {
 // or choose the game again. The officer decides, and nothing reaches umpires until they publish.
 export async function applyWithdrawals(store) {
   const all = await store.listWithdrawals();
+  // The umpire's own app writes these, so anything that is not a list of games is left out.
+  for (const w of all) w.games = (Array.isArray(w.games) ? w.games : []).filter(g => g && typeof g.roundId === 'string' && typeof g.gameId === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(g.date));
   // Older records only kept a count of what was freed: treat each of their games as freed.
-  for (const w of all) if (w.handled && (w.freed || 0) > 0 && !(w.games || []).some(g => 'freed' in g)) (w.games || []).forEach(g => { g.freed = true; });
-  const open = all.filter(w => !w.handled || (w.games || []).some(g => g.freed && !g.restored && !g.refilled));
+  for (const w of all) if (w.handled && (w.freed || 0) > 0 && !w.games.some(g => 'freed' in g)) w.games.forEach(g => { g.freed = true; });
+  const open = all.filter(w => !w.handled || w.games.some(g => g.freed && !g.restored && !g.refilled));
   if (!open.length) return active(all);
   for (const w of open) {
+    let failed = false;                        // a round that could not be changed (locked, say) is tried again next time
     const byRound = new Map();
-    for (const ref of w.games || []) {
+    for (const ref of w.games) {
       if (!byRound.has(ref.roundId)) byRound.set(ref.roundId, []);
       byRound.get(ref.roundId).push(ref);
     }
-    for (const [roundId, refs] of byRound) {
+    for (const [roundId, refs] of byRound) try {
       const games = await store.listGames(roundId);
       let touched = false, freedNow = false;
       for (const ref of refs) {
@@ -130,10 +133,14 @@ export async function applyWithdrawals(store) {
         const wasSaved = !!(rd && (rd.savedAt || rd.draftSavedAt || rd.publishedAt));
         await store.saveRound({ id: roundId, ...summarise(games), changedAt: new Date().toISOString(), ...(wasSaved ? { needsSave: true } : {}) });
       }
+    } catch (e) {
+      console.error('could not free a place', e);
+      failed = true;
+      if (!w.handled) for (const ref of refs) delete ref.freed;
     }
-    if (!w.handled) { w.handled = true; w.handledAt = new Date().toISOString(); }
-    w.freed = (w.games || []).filter(g => g.freed && !g.restored && !g.refilled).length;
-    await store.saveWithdrawal(w);
+    if (!w.handled && !failed) { w.handled = true; w.handledAt = new Date().toISOString(); }
+    w.freed = w.games.filter(g => g.freed && !g.restored && !g.refilled).length;
+    try { await store.saveWithdrawal(w); } catch (e) { console.error('could not save the pull-out', e); }
   }
   return active(all);
 }
@@ -142,7 +149,7 @@ export async function applyWithdrawals(store) {
 const active = all => all
   .filter(w => !w.dismissed && (w.games || []).some(g => g.freed && !g.restored && !g.refilled))
   .map(w => ({ ...w, shown: w.games.filter(g => g.freed && !g.restored && !g.refilled) }))
-  .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 
 // The officer has read the banner.
 export async function dismissWithdrawals(store, list) {

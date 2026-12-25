@@ -29,9 +29,9 @@ test('past the week it is locked unless a Full Admin has opened it and the 24 ho
 
 test('another association line carries what tells whether they are a member there now', () => {
   const line = rowToMembershipLine({ association_id: 'b', active: true, approved: true, renewed_year: 2025, membership: '',
-    associations: { name: 'Bay Umpires', membership: { yearStart: 7 }, timezone: 'Australia/Sydney' } });
+    name: 'Bay Umpires', types: { yearStart: 7 }, timezone: 'Australia/Sydney' });
   assert.equal(line.orgName, 'Bay Umpires');
   assert.equal(membershipOf(line), 'member');
   assert.equal(typeof renewalPending(line.org, line), 'boolean');
-  assert.equal(membershipOf(rowToMembershipLine({ association_id: 'c', active: false, suspended: true, associations: { name: 'C' } })), 'suspended');
+  assert.equal(membershipOf(rowToMembershipLine({ association_id: 'c', active: false, suspended: true, name: 'C' })), 'suspended');
 });

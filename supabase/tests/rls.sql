@@ -55,7 +55,7 @@ select denied('umpire cannot write availability for someone else', $$insert into
 insert into availability (association_id,season_id,email) values ('pdca','s','u1@x.test');
 select expect('own availability saved', rows_visible($$select 1 from availability$$) = 1);
 select denied('cannot withdraw as someone else', $$insert into withdrawals (association_id,id,email,pid) values ('pdca','w1','u1@x.test','p2')$$);
-insert into withdrawals (association_id,id,email,pid) values ('pdca','w1','u1@x.test','p1');
+insert into withdrawals (association_id,id,email,pid,data) values ('pdca','w1','u1@x.test','p1','{"games":[]}');
 select expect('umpire cannot read withdrawals', rows_visible($$select 1 from withdrawals$$) = 0);
 
 -- umpire u1 has no access to an association they have not joined
@@ -73,7 +73,8 @@ select expect('officer can deactivate a member', not (select active from members
 select denied('officer cannot change plan', $$update associations set plan='suspended' where id='pdca'$$);
 select denied('officer cannot set the PlayHQ org id (platform owner only, 0006)', $$update associations set playhq_org_id='abc' where id='pdca'$$);
 select denied('officer cannot write another association', $$insert into rounds (association_id,id) values ('other','x')$$);
-select expect('officer sees other-association memberships of own member (membership only)', rows_visible($$select 1 from memberships where email='u1@x.test'$$) = 2);
+select expect('officer reads no other association''s membership row', rows_visible($$select 1 from memberships where email='u1@x.test'$$) = 1);
+select expect('officer sees which other associations a member belongs to', rows_visible($$select 1 from membership_lines('u1@x.test')$$) = 2);
 delete from officers where email='off@x.test';   -- matches no row
 select expect('officer still present', rows_visible($$select 1 from officers where association_id='pdca'$$) = 1);
 insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-pub','2026-11-29',0,'p1');
@@ -417,4 +418,36 @@ set role authenticated;
 select set_config('request.jwt.claims', '{"email":"s-u@x.test","sub":"00000000-0000-4000-8000-000000000001"}', false);
 insert into events (name, association_id) values ('app_open', 'sec');
 select denied('at most 2,000 usage counts a day', $$insert into events (name) values ('app_open')$$);
+reset role;
+
+-- 0034: the security scan of 25 December
+reset role; select as_user('');
+insert into associations (id, name, config) values ('fix-a','Fix A','{}'), ('fix-b','Fix B','{"joining":{"open":false,"membershipRequired":"x"}}');
+insert into people (email, name) values ('f-off@x.test','F Off'), ('f-u@x.test','F User'), ('f-s@x.test','F Stranger');
+insert into officers values ('fix-a','f-off@x.test');
+insert into memberships (association_id,email,pid,active,approved,answers) values
+  ('fix-a','f-u@x.test','fa1',true,true,'{}'), ('fix-b','f-u@x.test','fb1',true,true,'{"q":"private"}');
+set role authenticated;
+select as_user('f-u@x.test');
+select denied('a member cannot move their membership', $$update memberships set association_id='other' where association_id='fix-a'$$);
+select as_user('f-off@x.test');
+select denied('an admin cannot move one either', $$update memberships set association_id='other' where association_id='fix-a' and email='f-u@x.test'$$);
+select expect('another association''s answers are not readable', rows_visible($$select 1 from memberships where association_id='fix-b'$$) = 0);
+select as_user('f-s@x.test');
+select expect('nobody else learns where someone belongs', rows_visible($$select 1 from membership_lines('f-u@x.test')$$) = 0);
+insert into memberships (association_id,email,pid,active) values ('fix-a','f-s@x.test','fs1',false);
+select denied('someone only waiting cannot file a pull-out', $$insert into withdrawals (association_id,id,email,pid,data) values ('fix-a','x1','f-s@x.test','fs1','{"games":[]}')$$);
+select as_user('f-u@x.test');
+select denied('a pull-out must have games as a list', $$insert into withdrawals (association_id,id,email,pid,data) values ('fix-a','x2','f-u@x.test','fa1','{"games":5}')$$);
+select denied('...of games', $$insert into withdrawals (association_id,id,email,pid,data) values ('fix-a','x3','f-u@x.test','fa1','{"games":[null]}')$$);
+insert into withdrawals (association_id,id,email,pid,data) values ('fix-a','x4','f-u@x.test','fa1','{"games":[{"roundId":"r","gameId":"g","date":"2027-01-09"}]}');
+reset role; select as_user('');
+select expect('a genuine pull-out is kept', (select count(*) = 1 from withdrawals where association_id='fix-a'));
+select denied('a member id cannot be a reserved word', $$insert into memberships (association_id,email,pid) values ('fix-b','f-s@x.test','constructor')$$);
+insert into memberships (association_id,email,pid,active) values ('fix-b','f-s@x.test','fs2',false);
+set role authenticated; select as_user('f-s@x.test');
+select expect('a bad joining setting breaks no read', rows_visible($$select 1 from games where association_id='fix-a'$$) = 0 and can_give_availability('fix-b') = false and cardinality(reader_assocs()) = 0);
+select denied('one bulk insert cannot pass the feedback limit', $$insert into feedback (kind, message) select 'bug', 'spam' from generate_series(1, 11)$$);
+insert into feedback (kind, message) select 'bug', 'fine' from generate_series(1, 10);
+select denied('nor an eleventh report', $$insert into feedback (kind, message) values ('bug', 'more')$$);
 reset role;

@@ -35,7 +35,7 @@ const ORG_KEY = 'pdca-org';            // the association this browser last used
 const PICK_KEY = 'pdca-org-picked';   // the one they chose themselves (an automatic choice is not remembered over an association they officiate)
 const pickedOrg = () => { try { const id = localStorage.getItem(ORG_KEY); return id && localStorage.getItem(PICK_KEY) === id ? id : null; } catch (e) { return null; } };
 // Links shared before pages had real paths (/#/join/bcdca) still work.
-if (/^#\/./.test(location.hash)) history.replaceState(null, '', location.hash.slice(1));
+if (/^#\/(?![/\\])./.test(location.hash)) history.replaceState(null, '', location.hash.slice(1));
 const CHECKIN_KEY = 'su-checkin-next';  // a meeting check-in opened before signing in
 const NEXT_KEY = 'pdca-join-next';      // an association's join link opened before signing in: where to go once they have
 const main = document.getElementById('app');
@@ -281,7 +281,8 @@ function siteStep(path) {
 // Signing in or out starts the app afresh, as if it had been closed and opened again: nothing from the
 // previous person (pages, data in memory) carries over, and the launch screen loads everything for the new one.
 let restarting = false;
-function freshStart(to = location.pathname + location.search) { if (restarting) return; restarting = true; location.replace(to); }
+// The address is always this site's: a path starting '//' would otherwise be read as another site's name.
+function freshStart(to = location.pathname + location.search) { if (restarting) return; restarting = true; location.replace(location.origin + to); }
 const appSignOut = async () => { if (!await ask('Sign out of Square Ump?', { ok: 'Sign out', danger: true })) return; await signOut(); };
 let homePath = null;                                 // where '/' took this person: the page they land on
 // Allocate's two tabs (Upcoming, Past Allocations) look alike in the installed app: the logo in the bar and the big title on the banner.

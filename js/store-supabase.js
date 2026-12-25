@@ -12,7 +12,7 @@ import { fixtureList } from './rounds.js';
 import { LOGO_BUCKET } from './org-logo.js';
 import {
   orgToRow, rowToOrg, personRow, membershipRow, rowToUmpire, roundToRow, rowToRound,
-  gameToItem, itemToGame, withdrawalToRow, rowToWithdrawal, rowToMembershipLine, rowToStanding, rowToYear,
+  gameToItem, itemToGame, withdrawalToRow, rowToWithdrawal, rowToMembershipLine, rowToAvailability, rowToStanding, rowToYear,
 } from './supabase-map.js';
 import { newPid, hasLapsed } from './logic.js';
 
@@ -127,7 +127,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async listRounds() { return (await all(() => sb.from('rounds').select('*').eq('association_id', id).eq('published', true))).map(rowToRound); },
     async listGames(rid) { return gamesOf(id, rid); },
     async gamesOfPerson(pid, also) { return gamesOfPerson(id, pid, also); },
-    async getAvailability(seasonId, email) { const r = await one(sb.from('availability').select('data').eq('association_id', id).eq('season_id', seasonId).eq('email', email)); return r ? r.data : null; },
+    async getAvailability(seasonId, email) { const r = await one(sb.from('availability').select('season_id, email, data').eq('association_id', id).eq('season_id', seasonId).eq('email', email)); return r ? rowToAvailability(r) : null; },
     // Answering from another association's card on My availability, without opening that association.
     async saveAvailability(a) { await ok(sb.from('availability').upsert({ association_id: id, season_id: a.seasonId, email: a.email, data: a, updated_at: new Date().toISOString() })); track('availability_saved', id); },
     async saveWithdrawal(w) { await ok(sb.from('withdrawals').insert(withdrawalToRow(id, w))); track('pulled_out', id); },
@@ -462,7 +462,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       await ok(sb.from('availability').upsert({ association_id: A(), season_id: a.seasonId, email: a.email, data: a, updated_at: new Date().toISOString() }));
       track('availability_saved', A());
     },
-    async listAvailability(seasonId) { return (await all(() => sb.from('availability').select('data').eq('association_id', A()).eq('season_id', seasonId))).map(r => r.data); },
+    async listAvailability(seasonId) { return (await all(() => sb.from('availability').select('season_id, email, data').eq('association_id', A()).eq('season_id', seasonId))).map(rowToAvailability); },
 
     // ----- withdrawals, mail, settings -----
     async listWithdrawals() { return (await all(() => sb.from('withdrawals').select('*').eq('association_id', A()))).map(rowToWithdrawal); },
@@ -531,7 +531,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 
     // ----- memberships across associations: membership only (association, active) -----
     async listMemberships(email) {
-      const rows = await ok(sb.from('memberships').select('association_id, active, approved, deactivated, non_member, rejected, suspended, membership, renewed_year, associations(name, membership:config->membership, timezone:config->>timezone)').eq('email', email));
+      const rows = await ok(sb.rpc('membership_lines', { p: email }));      // never another association's join answers
       return rows.map(rowToMembershipLine);
     },
   };
