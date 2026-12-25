@@ -93,7 +93,7 @@ test('importing writes availability and can add the people it does not know', as
   const plan = planImport({ text: SHEET, comp: 'senior', season, members, availability: [...store.avail.values()] });
 
   const res = await applyImport(store, plan, { comp: 'senior', season, addStrangers: false, newPid: () => 'new1' });
-  assert.deepEqual(res, { saved: 2, added: 0, skipped: 1, noEmail: 0, unchanged: 0 });
+  assert.deepEqual(res, { saved: 2, added: 0, skipped: 1, noEmail: 0, unchanged: 0, held: 0 });
   assert.equal(store.avail.get('gerry@x.test').days['junior:2026-09-20'], 'yes', 'another competition is left alone');
   assert.equal(store.avail.get('gerry@x.test').days['senior:2026-09-20'], 'yes', 'the sheet wins for its own dates');
   assert.equal(store.umpires.size, 2, 'nobody is added unless asked');
@@ -103,7 +103,7 @@ test('importing writes availability and can add the people it does not know', as
     comp: 'senior', season, members, availability: [],
   });
   const res2 = await applyImport(store, withEmail, { comp: 'senior', season, addStrangers: true, newPid: () => 'new1' });
-  assert.deepEqual(res2, { saved: 1, added: 1, skipped: 1, noEmail: 1, unchanged: 0 }, 'someone with no email address cannot be added');
+  assert.deepEqual(res2, { saved: 1, added: 1, skipped: 1, noEmail: 1, unchanged: 0, held: 0 }, 'someone with no email address cannot be added');
   const pat = store.umpires.get('pat@x.test');
   assert.equal(pat.active, false, 'people added this way are not members');
   assert.deepEqual([pat.firstName, pat.lastName], ['Pat', 'Stranger']);
@@ -199,7 +199,30 @@ test('a person in the sheet more than once: only their last row is used', () => 
   assert.equal(g.length, 1, 'one entry for Gerry');
   assert.deepEqual(g[0].days, { 'senior:2026-09-19': 'no', 'senior:2026-09-26': 'yes', 'senior:2026-10-10': 'yes' }, 'the last row, not a mix of rows');
   assert.equal(plan.people.length, 2);
-  assert.deepEqual(plan.repeated, ['Gerry Smith'], 'the repeat is reported by name');
-  // A sheet with nobody repeated reports nothing.
-  assert.deepEqual(planAvailability({ rows: rows.slice(0, 3), choice, comp: 'senior', season, members, availability: [] }).repeated, []);
+  assert.deepEqual(g[0].check, ['email', 'repeat'], 'rows that disagree, the last from an address nobody has: the admin decides');
+  assert.equal(g[0].accepted, false);
+});
+
+test('doubtful answers are held back until the admin accepts them', async () => {
+  const season = { id: 's9', calendar: [{ comp: 'senior', dates: ['2026-09-19'] }] };
+  const c = calendarFor(season, 'senior');
+  const members = [{ pid: 'a', email: 'ann@x.test', name: 'Ann Lee' }, { pid: 's1', email: 'sam1@x.test', name: 'Sam Roe' }, { pid: 's2', email: 'sam2@x.test', name: 'Sam Roe' }, { pid: 'b', email: 'bo@x.test', name: 'Bo Day' }];
+  const head = ['Email Address', 'Name', 'Round 1 - 19th Sep'];
+  const choice = guessAvailColumns(head, c);
+  const rows = [head, ['ann@x.test', 'Ann Lee', 'No'], ['', 'Sam Roe', 'Yes'], ['bo@x.test', 'Bo Day', 'No']];
+  const days = { 'senior:2026-09-19': 'yes' };
+  const availability = [{ email: 'ann@x.test', days, officerAt: '1', updatedAt: '2' },           // Ann saved hers since
+    { email: 'bo@x.test', days, officerAt: '1', updatedAt: '1' }];                              // Bo's came from an officer
+  const saved = [];
+  const store = { getAvailability: async () => null, saveAvailability: async a => saved.push(a.email), saveUmpire: async () => assert.fail('nobody is added') };
+  const plan = opts => planAvailability({ rows, choice, comp: 'senior', season, members, availability, ...opts });
+  const first = plan();
+  assert.deepEqual(first.check.map(p => p.check), [['app'], ['namesake']]);
+  assert.equal(first.updated.length, 1);
+  const res = await applyImport(store, first, { comp: 'senior', season, addStrangers: true, newPid: () => 'n' });
+  assert.deepEqual([res.held, saved], [2, ['bo@x.test']]);
+  saved.length = 0;
+  const [ann, sam] = first.check;
+  await applyImport(store, plan({ ticked: new Set([ann.id]), picks: { [sam.id]: 'sam2@x.test' } }), { comp: 'senior', season, newPid: () => 'n' });
+  assert.deepEqual(saved, ['ann@x.test', 'sam2@x.test', 'bo@x.test']);
 });

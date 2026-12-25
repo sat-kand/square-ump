@@ -207,7 +207,11 @@ const answersOf = (code, dates) => Object.fromEntries(dates.map((d, i) =>
 // guessAvailColumns, changed by the admin); `answers` turns each answer (by answerKey) into a code.
 // Each person is new (first answers for these dates), updated (some answers change), existing (nothing changes),
 // a stranger (not on the Members list) or blank (nothing to bring in).
-export function planAvailability({ rows, choice, answers = {}, comp, season, members = [], availability = [] }) {
+// A sheet is filled in by whoever has the form, so a doubtful answer is only brought in when the admin accepts it.
+// `check` says why it is doubtful: 'app' (replaces what the member saved in the app), 'email' (matched by name, the
+// sheet's email is nobody's), 'repeat' (rows for them disagree), 'namesake' (more than one member has the name:
+// the admin picks, in `picks`). `ticked` holds the ids the admin accepts.
+export function planAvailability({ rows, choice, answers = {}, comp, season, members = [], availability = [], picks = {}, ticked = new Set() }) {
   if (!rows || rows.length < 2) return { error: 'The sheet needs a heading row and at least one umpire.', columns: [], used: [], people: [] };
   const cal = calendarFor(season, comp);
   if (!cal.dates.length) return { error: 'This competition has no dates in the season calendar yet.', columns: [], used: [], people: [] };
@@ -220,7 +224,8 @@ export function planAvailability({ rows, choice, answers = {}, comp, season, mem
   if (nameI < 0 && firstI < 0 && lastI < 0 && emailI < 0) return { error: 'Choose which column has the name or the email address.', columns, used, people: [] };
   if (!used.length) return { error: `Choose at least one column with answers for a ${comp ? 'round' : 'date'}.`, columns, used, people: [] };
 
-  const byName = new Map(members.map(u => [keyOf(u), u]));
+  const byName = new Map();
+  for (const u of members) byName.set(keyOf(u), [...(byName.get(keyOf(u)) || []), u]);
   const byEmail = new Map(members.map(u => [norm(u.email), u]));
   const existing = new Map(availability.map(a => [norm(a.email), a]));
   const cell = (row, i) => i < 0 ? '' : String(row[i] == null ? '' : row[i]).trim();
@@ -231,7 +236,11 @@ export function planAvailability({ rows, choice, answers = {}, comp, season, mem
     let email = cell(row, emailI);
     if (!email) email = (EMAIL_RE.exec(name) || [''])[0];
     if (!name && !email) continue;
-    const member = (email && byEmail.get(norm(email))) || byName.get(norm(name.replace(EMAIL_RE, ''))) || null;
+    const own = (email && byEmail.get(norm(email))) || null;
+    const named = own ? [] : byName.get(norm(name.replace(EMAIL_RE, ''))) || [];
+    const namesakes = named.length > 1 ? named : null;
+    const id = namesakes ? 'x:' + norm(email || name) : '';
+    const member = own || (namesakes ? namesakes.find(u => norm(u.email) === norm(picks[id])) : named[0]) || null;
     const days = {};
     let yes = 0, no = 0, unknown = 0;
     for (const c of used) {
@@ -243,25 +252,39 @@ export function planAvailability({ rows, choice, answers = {}, comp, season, mem
       if (code === '') continue;
       for (const [d, a] of Object.entries(answersOf(code, c.dates))) { days[availKey(comp, d)] = a; if (a === 'yes') yes++; else no++; }
     }
+    // One person can be in the sheet more than once (a form that was filled in again): the last row is their latest answer.
+    const who = member ? 'm:' + norm(member.email) : id || (email ? 'e:' + norm(email) : 'n:' + norm(name));
+    entries.push({ who, id: id || who, name, email, member, namesakes, byNameOnly: !own && !!email && !!member && !namesakes, days, yes, no, unknown });
+  }
+  const groups = new Map();
+  for (const e of entries) groups.set(e.who, [...(groups.get(e.who) || []), e]);
+  const same = (a, b) => Object.keys({ ...a, ...b }).every(k => a[k] === b[k]);
+  const people = entries.filter(e => groups.get(e.who).at(-1) === e).map(e => {
+    const { member, days } = e;
     const had = member && existing.get(norm(member.email));
     const before = (had && had.days) || {};
     const keys = Object.keys(days);
-    const changed = keys.filter(k => before[k] !== days[k]);
-    const status = !keys.length ? 'blank' : !member ? 'stranger'
-      : keys.every(k => !before[k]) ? 'new' : changed.length ? 'updated' : 'existing';
-    // One person can be in the sheet more than once (a form that was filled in again): the last row is their latest answer.
-    const who = member ? 'm:' + norm(member.email) : email ? 'e:' + norm(email) : 'n:' + norm(name);
-    entries.push({ who, person: { name: name.replace(EMAIL_RE, '').trim() || email, email: (email || (member && member.email) || '').toLowerCase(), member, days,
-      yes, no, unknown, status, changes: changed.length, had: !!had } });
-  }
-  const lastOf = new Map(entries.map((e, i) => [e.who, i]));
-  const people = entries.filter((e, i) => lastOf.get(e.who) === i).map(e => e.person);
-  const repeated = [...new Set(entries.filter((e, i) => lastOf.get(e.who) !== i).map(e => e.person.name))];
-  const of = st => people.filter(p => p.status === st);
+    const changes = keys.filter(k => before[k] !== days[k]).map(k => ({ key: k, date: k.slice(k.indexOf(':') + 1), was: before[k] || '', now: days[k] }));
+    const status = !keys.length ? 'blank' : !member ? (e.namesakes ? 'choose' : 'stranger')
+      : keys.every(k => !before[k]) ? 'new' : changes.length ? 'updated' : 'existing';
+    // Saved by the member since an officer or an import last wrote it.
+    const theirs = !!had && !!had.updatedAt && had.updatedAt !== had.officerAt && had.updatedAt !== had.importedAt;
+    const writes = status === 'new' || status === 'updated';
+    const check = [
+      writes && theirs && changes.some(c => c.was) && 'app',
+      writes && e.byNameOnly && 'email',
+      writes && groups.get(e.who).some(o => !same(o.days, days)) && 'repeat',
+      e.namesakes && keys.length && 'namesake',
+    ].filter(Boolean);
+    const accepted = !check.length || (e.namesakes ? !!member && (check.length === 1 || ticked.has(e.id)) : ticked.has(e.id));
+    return { id: e.id, name: e.name.replace(EMAIL_RE, '').trim() || e.email, email: (e.email || (member && member.email) || '').toLowerCase(), sheetEmail: e.email.toLowerCase(),
+      member, namesakes: e.namesakes, days, yes: e.yes, no: e.no, unknown: e.unknown, status, changes: changes.length, changed: changes, check, accepted, had: !!had };
+  });
+  const of = st => people.filter(p => p.status === st && !p.check.length);
   return {
     error: '', columns, used, dates: cal.dates,
     unmatchedColumns: columns.filter(c => !choice[c.i] && c.heading).map(c => c.heading),
-    people, repeated,
+    people, check: people.filter(p => p.check.length),
     matched: people.filter(p => p.member).length,
     strangers: people.filter(p => !p.member),
     added: of('new'), updated: of('updated'), unchanged: of('existing'), notMembers: of('stranger'), blank: of('blank'),
@@ -281,10 +304,11 @@ export function planImport({ text, comp, season, members = [], availability = []
 // so their answers are kept and they show up as "Available Non-Member" when allocating. People whose answers
 // would not change are left as they are.
 export async function applyImport(store, plan, { comp, season, addStrangers = false, newPid, onProgress = () => {} }) {
-  let saved = 0, added = 0, skipped = 0, noEmail = 0, unchanged = 0, n = 0;
+  let saved = 0, added = 0, skipped = 0, noEmail = 0, unchanged = 0, held = 0, n = 0;
   for (const p of plan.people) {
     onProgress(n++, plan.people.length);
     if (p.status === 'existing') { unchanged++; continue; }
+    if (!p.accepted) { held++; continue; }                      // doubtful and not ticked: what the app has stays
     if (!Object.keys(p.days).length) { skipped++; continue; }
     let member = p.member;
     if (!member) {
@@ -304,5 +328,5 @@ export async function applyImport(store, plan, { comp, season, addStrangers = fa
     saved++;
   }
   onProgress(plan.people.length, plan.people.length);
-  return { saved, added, skipped, noEmail, unchanged };
+  return { saved, added, skipped, noEmail, unchanged, held };
 }
