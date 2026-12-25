@@ -700,4 +700,6 @@ select denied('huge settings are refused', $$update associations set config = co
 select denied('a huge name is refused', $$update associations set name = repeat('x', 201) where id='sec'$$);
 reset role; select as_user('');
 select expect('a stored unknown zone reads as Sydney', safe_zone('Mars/Base') = 'Australia/Sydney' and membership_year_of('{"timezone":"Mars/Base"}') > 2000);
+select expect('the new helpers cannot be called from the app', not has_function_privilege('anon','safe_zone(text)','execute')
+  and not has_function_privilege('authenticated','safe_zone(text)','execute') and not has_function_privilege('anon','joining_ok(jsonb)','execute'));
 

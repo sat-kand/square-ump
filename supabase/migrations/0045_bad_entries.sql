@@ -39,7 +39,7 @@ begin
 end $$;
 
 -- F30, F32, F54. What the app shows for each message is the message itself, so they are written for people.
-create or replace function check_association() returns trigger language plpgsql set search_path = public as $$
+create or replace function check_association() returns trigger language plpgsql security definer set search_path = public as $$
 declare z text;
 begin
   if tg_op = 'INSERT' or new.name is distinct from old.name then
@@ -62,6 +62,8 @@ begin
   end loop;
   return new;
 end $$;
+-- Helpers for the rules above, not for calling from the app.
+revoke execute on function safe_zone(text), joining_ok(jsonb) from public, anon, authenticated;
 drop trigger if exists check_association on associations;
 create trigger check_association before insert or update on associations for each row execute function check_association();
 
