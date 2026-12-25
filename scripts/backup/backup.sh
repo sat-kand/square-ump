@@ -39,11 +39,12 @@ echo "select name from storage.objects where bucket_id = 'association-logos' ord
 size=$(echo "select pg_size_pretty(sum(pg_table_size(oid))) from pg_class where relkind = 'r' and relnamespace in ('public'::regnamespace, 'auth'::regnamespace);" | ask | tail -1)      # what a night downloads, at most
 echo "\\q" >&"$live_in"; exec {live_in}>&- {live_out}<&-; wait "$live_pid" || true
 
+odd=0; missed=0
 while IFS= read -r name; do
   [ -n "$name" ] || continue
-  [[ $name =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+$ && $name != *..* ]] || stop "a logo has an unexpected file name"
-  mkdir -p "$work/b/logos/$(dirname "$name")"
-  curl -fsS --retry 3 -o "$work/b/logos/$name" "$LOGO_SITE/$name" || stop "a logo could not be copied"
+  # One odd file never stops the database from being backed up.
+  if ! [[ $name =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+$ && $name != *..* ]]; then odd=$((odd + 1)); continue; fi
+  { mkdir -p "$work/b/logos/$(dirname "$name")" && curl -fsS --retry 3 -o "$work/b/logos/$name" "$LOGO_SITE/$name"; } || missed=$((missed + 1))
 done < "$work/logos.txt"
 say "Copied $(grep -c '^table ' "$work/b/fingerprint.txt") tables and $(grep -c . "$work/logos.txt" || true) logos (tables: $size)"
 
@@ -70,3 +71,7 @@ while IFS= read -r name; do
   if [[ ${BASH_REMATCH[1]} < $oldest ]]; then r2 s3 rm --only-show-errors "s3://$BUCKET/$PLACE/$name"; gone=$((gone + 1)); else kept=$((kept + 1)); fi
 done < <(r2 s3 ls "s3://$BUCKET/$PLACE/" | awk '{print $4}')
 say "Done: $kept kept, $gone older than $KEEP_DAYS days removed"
+[ "$odd" -eq 0 ] || say "Warning: $odd logo file(s) with an unexpected name were left out"
+# The backup above is stored either way; a logo that should have copied and did not still fails the run, so GitHub emails.
+[ "$missed" -eq 0 ] || stop "$missed logo(s) could not be copied (the database backup was stored)"
+

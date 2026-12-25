@@ -206,6 +206,30 @@ export function missingParts(form, game, answers) {
   }
   return out;
 }
+// A report is stored as the umpire's device sent it. Whatever is not in the right shape is left out, and the report
+// is marked damaged, so one bad record never stops the page that lists them all.
+export function cleanReport(data) {
+  let damaged = false;
+  const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const safe = v => {                                   // no value may stand in for the way it is turned into text
+    if (Array.isArray(v)) return v.map(safe);
+    if (!plain(v)) return v;
+    return Object.fromEntries(Object.entries(v).filter(([k]) => (k === 'toString' || k === 'valueOf' ? !(damaged = true) : true)).map(([k, x]) => [k, safe(x)]));
+  };
+  const out = plain(data) ? safe(data) : (damaged = true, {});
+  const drop = (k, ok, fallback) => { if (out[k] !== undefined && out[k] !== null && !ok(out[k])) { damaged = true; out[k] = fallback; } };
+  drop('answers', plain, {});
+  drop('game', plain, {});
+  drop('name', v => typeof v === 'string', '');
+  drop('questions', Array.isArray, []);
+  if (out.questions) {
+    const good = out.questions.filter(q => plain(q) && typeof q.id === 'string' && typeof q.label === 'string'
+      && (q.options === undefined || Array.isArray(q.options)) && (!q.when || (plain(q.when) && (q.when.values === undefined || Array.isArray(q.when.values)))));
+    if (good.length !== out.questions.length) { damaged = true; out.questions = good; }
+  }
+  return damaged ? { ...out, damaged: true } : out;
+}
+
 export const needsAttention = (report) => {
   if (!report) return false;
   const qs = report.questions || [];

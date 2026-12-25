@@ -3,6 +3,7 @@
 // nothing here relies on the browser being honest.
 // Loaded lazily from a CDN so demo mode needs no network at all.
 
+import { cleanReport } from './reports.js';
 import { mergeFlags } from './flags.js';
 import { merge3 } from './merge.js';
 import { SUPABASE_SDK } from './config.js';
@@ -18,7 +19,7 @@ import { newPid, hasLapsed } from './logic.js';
 
 const PAGE = 1000;
 // A match report row (migration 0011) as the app reads it.
-const rowToReport = r => ({ ...(r.data || {}), gameId: r.game_id, pid: r.pid, email: r.email, roundId: r.round_id || '', date: r.game_date || '', submittedAt: r.submitted_at, updatedAt: r.updated_at });
+const rowToReport = r => ({ ...cleanReport(r.data || {}), gameId: r.game_id, pid: r.pid, email: r.email, roundId: r.round_id || '', date: r.game_date || '', submittedAt: r.submitted_at, updatedAt: r.updated_at });
 const rowToReopen = r => ({ gameId: r.game_id, pid: r.pid, until: r.until });
 const reportRow = (aid, r) => { const { gameId, pid, email, roundId, date, submittedAt, updatedAt, ...data } = r; return { association_id: aid, game_id: gameId, pid: String(pid), email: String(email).toLowerCase(), round_id: roundId || null, game_date: date || null, data, submitted_at: submittedAt || new Date().toISOString(), updated_at: new Date().toISOString() }; };                                              // PostgREST returns at most 1000 rows a call
 

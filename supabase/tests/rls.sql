@@ -193,6 +193,8 @@ insert into match_reports (association_id,game_id,pid,email,game_date,data) valu
 select expect('an umpire sends a report for their game', rows_visible($$select 1 from match_reports$$) = 1);
 update match_reports set data = '{"answers":{"attended":"no"}}' where game_id = 'g-rep' and pid = 'p1';
 select expect('an umpire changes their own report', (select data #>> '{answers,attended}' from match_reports where pid='p1') = 'no');
+select denied('a report with answers of the wrong shape is refused', $$update match_reports set data = '{"answers":5}' where game_id = 'g-rep' and pid = 'p1'$$);
+select denied('or with questions that are not a list of questions', $$update match_reports set data = '{"questions":[null]}' where game_id = 'g-rep' and pid = 'p1'$$);
 select denied('an umpire cannot report as someone else', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rep','p2','u1@x.test')$$);
 select as_user('u2@x.test');
 select denied('an umpire cannot report on a game they were not on', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rep','p2','u2@x.test')$$);
@@ -559,7 +561,7 @@ select denied('not for a made-up season', $$insert into availability (associatio
 select denied('nor a huge row', $$update availability set data = jsonb_build_object('a', repeat('x', 100001)) where association_id='lm'$$);
 select denied('join answers have a size', $$update memberships set answers = jsonb_build_object('q', repeat('x', 50001)) where association_id='lm' and email='l-mem@x.test'$$);
 select denied('a profile has a size', $$update people set phone = repeat('1', 20001) where email='l-mem@x.test'$$);
-do $$ begin for i in 1..100 loop update memberships set answers = jsonb_build_object('q', i) where association_id='lm' and email='l-mem@x.test'; end loop; end $$;
+do $$ begin for i in 1..200 loop update memberships set answers = jsonb_build_object('q', i) where association_id='lm' and email='l-mem@x.test'; end loop; end $$;
 select denied('a person''s changes in a day are counted', $$update memberships set answers = '{}' where association_id='lm' and email='l-mem@x.test'$$);
 select denied('a mail message has a size', $$insert into mail_queue (association_id,to_email,message) values ('lm','box@x.test', jsonb_build_object('t', repeat('x', 20001)))$$);
 do $$ begin for i in 1..50 loop insert into mail_queue (association_id,to_email,message,created_at) values ('lm','box@x.test','{}', '2000-01-01'); end loop; end $$;
@@ -688,4 +690,14 @@ select as_user('nobody@x.test');
 select expect('outsiders cannot ask who is on a game', not appointed_to('sec','fg','su'));
 select denied('...or whether a round is published', $$select round_published('sec','f-r')$$);
 reset role; select as_user('');
+-- 0045: bad entries are refused
+reset role; select as_user('s-full@x.test'); set role authenticated;
+select denied('an unknown time zone is refused', $$update associations set config = config || '{"timezone":"Mars/Base"}' where id='sec'$$);
+select expect('a real one is saved', changed($$update associations set config = config || '{"timezone":"Australia/Perth"}' where id='sec'$$) = 1);
+select denied('joining settings of the wrong shape are refused', $$update associations set config = config || '{"joining":{"order":[{"toString":1}]}}' where id='sec'$$);
+select expect('good ones are saved', changed($$update associations set config = config || '{"joining":{"order":["phone"],"custom":[{"key":"k","label":"L","type":"text","options":[],"level":"optional"}]}}' where id='sec'$$) = 1);
+select denied('huge settings are refused', $$update associations set config = config || jsonb_build_object('about', repeat('x', 100001)) where id='sec'$$);
+select denied('a huge name is refused', $$update associations set name = repeat('x', 201) where id='sec'$$);
+reset role; select as_user('');
+select expect('a stored unknown zone reads as Sydney', safe_zone('Mars/Base') = 'Australia/Sydney' and membership_year_of('{"timezone":"Mars/Base"}') > 2000);
 

@@ -122,6 +122,7 @@ export async function viewReports(ctx) {
     const inStatuses = x => !ui.statuses.length || ui.statuses.includes(x.status);
     const inComp = week.filter(inComps);
     const shown = inComp.filter(inStatuses);
+    const damaged = week.filter(x => x.rep && x.rep.damaged).length;
     keepUi();
     const redraw = () => { keepUi(); root.classList.add('busy'); return draw().catch(e => toast(e.message || String(e), 'err')).finally(() => root.classList.remove('busy')); };
 
@@ -172,7 +173,8 @@ export async function viewReports(ctx) {
     placeWeek();
     // The banner stays put between weeks (no photo reload); only what changes is drawn again.
     if (!root.firstChild) setChildren(root, banner, offNote, h('div', { class: 'rep-notice' }), weekRow, h('div', { class: 'card rep-card' }));
-    setChildren(root.querySelector('.rep-notice'), tableMissing && h('p', { class: 'notice warn' }, 'The reports table is not set up in the database yet (migration 0011), so no reports can be sent or shown. Until then this shows who was appointed.'));
+    setChildren(root.querySelector('.rep-notice'), tableMissing && h('p', { class: 'notice warn' }, 'The reports table is not set up in the database yet (migration 0011), so no reports can be sent or shown. Until then this shows who was appointed.'),
+      damaged > 0 && h('p', { class: 'notice warn' }, `${damaged} ${damaged === 1 ? 'report has parts' : 'reports have parts'} that couldn't be shown.`));
     const cardEl = root.querySelector('.rep-card');
     cardEl.classList.toggle('wide', detailed);
     setChildren(cardEl, body);
