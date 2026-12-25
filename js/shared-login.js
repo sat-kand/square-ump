@@ -38,6 +38,9 @@ export function sharedLogin(hostname = location.hostname, { doc = document, loca
   };
   const isLogin = key => /-auth-token$/.test(key);             // the library's other keys belong to one address
   return {
+    // Where to go after a sign-out the server did not hear about, from an association's address: the main address still
+    // holds a copy of the sign-in, which only it can remove (js/pre.js). '' from the main address.
+    signedOutPage: site ? `https://${env || 'www'}.squareump.com.au/signed-out?from=${site}` : '',
     getItem(key) {
       if (!isLogin(key)) return local.getItem(key);
       for (const k of all().keys()) if (k.startsWith(old + '.')) put(k, '', 0);

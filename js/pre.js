@@ -10,6 +10,10 @@
   // so a link to it stays in the browser (the logo on an association's page). Its other links and pages go to www.
   if (location.hostname === 'squareump.com.au') { onHome('https://www.squareump.com.au'); return; }
   if (location.hostname === 'home.localhost') { onHome(location.origin.replace('home.', '')); return; }                       // the same, for the demo
+  // A sign-out on an association's address that the server did not hear about comes past here (js/shared-login.js): the main
+  // address removes its own copy of the sign-in, then goes back. Only after a real sign-out, so a link cannot sign anyone out.
+  var main = /^(www|staging|dev)\.squareump\.com\.au$/.exec(location.hostname);
+  if (main && location.pathname === '/signed-out') { signedOut(main[1] === 'www' ? '' : '-' + main[1]); return; }
   var site = /^(?!www\.|staging\.|dev\.)[a-z0-9-]+\.(squareump\.com\.au|localhost)$/.test(location.hostname);
   var off = site || location.pathname !== '/', installed = false;
   try {
@@ -40,6 +44,17 @@
 
   // The landing page may arrive with one already (functions/_middleware.js): it is pointed at this page, not doubled.
   function canonical(href) { var l = document.querySelector('link[rel=canonical]') || document.createElement('link'); l.rel = 'canonical'; l.href = href; document.head.appendChild(l); }
+
+  function signedOut(env) {
+    document.documentElement.setAttribute('data-home', '');                                  // js/boot.js: the app is not started
+    document.documentElement.classList.add('lp-off');
+    try {
+      if (new RegExp('(^|; )__Secure-su-login' + env + '-out=1(;|$)').test(document.cookie))
+        Object.keys(localStorage).forEach(function (k) { if (/^sb-.+-auth-token/.test(k)) localStorage.removeItem(k); });
+    } catch (e) { /* no storage: nothing is held */ }
+    var from = /[?&]from=([a-z0-9-]+)(&|$)/.exec(location.search);
+    location.replace(from ? 'https://' + from[1] + env + '.squareump.com.au/' : '/');
+  }
 
   function onHome(main) {
     if (location.pathname !== '/' || /[?&#](code|access_token|error_description|source)=/.test(location.search + location.hash)) { location.replace(main + location.pathname + location.search + location.hash); return; }

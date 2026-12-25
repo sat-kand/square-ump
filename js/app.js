@@ -234,7 +234,14 @@ if ('serviceWorker' in navigator) {
 }
 for (const ev of ['pointerover', 'touchstart']) document.addEventListener(ev, warm, { passive: true });
 // Cleared again once the session has ended: a read that was on its way may have been saved meanwhile.
-const signOut = async () => { await clearOfflineData(); await S.store.signOut(); await clearOfflineData(); freshStart('/'); };
+const signOut = async () => {
+  restarting = true;                                  // where to go is decided below, not by the change of sign-in
+  let next = '';
+  await clearOfflineData();
+  try { next = await S.store.signOut(); } catch { /* signed out locally anyway */ }
+  await clearOfflineData();
+  location.replace(next || location.origin + '/');
+};
 const ctx = { get store() { return S.store; }, S, go, signOut, refreshUser: () => loadUser(S.user), refreshPending: () => refreshPending(), chooseOrg, redrawHeader: () => drawHeader(),
   newDatesChanged: () => checkNewDates(true), newDatesAll, answerNow, newDatesViewed,
   newDatesForNotice: async () => { await newDatesAll(); return S.newDatesAllList || []; } };   // the notice stays until answered or closed, seen or not
@@ -815,7 +822,7 @@ async function boot() {
     setChildren(main, h('div', { class: 'card narrow' }, h('h2', {}, 'This is taking longer than it should'),
       h('p', { class: 'muted' }, 'Check your connection, then try again. If it keeps happening, sign out and sign in again.'),
       h('p', {}, h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Try again'), ' ',
-        h('button', { class: 'btn', type: 'button', onclick: async () => { await clearOfflineData(); try { await S.store.signOut(); } catch { /* signed out locally anyway */ } await clearOfflineData(); location.replace('/'); } }, 'Sign out'))));
+        h('button', { class: 'btn', type: 'button', onclick: signOut }, 'Sign out'))));
   }, 20000);
   let loading = null, authSeen = false, lastWho = null, opened = false;
   S.store.onAuth(async user => {

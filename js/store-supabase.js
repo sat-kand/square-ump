@@ -277,6 +277,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       if (login) login.removeItem(`sb-${new URL(cfg.url).hostname.split('.')[0]}-auth-token`);
       try { Object.keys(localStorage).filter(k => /^sb-.+-auth-token(-code-verifier)?$/.test(k)).forEach(k => localStorage.removeItem(k)); } catch { /* no storage */ }
       me = '';
+      return (r && r.error && login && login.signedOutPage) || '';        // where the app goes next, when not to '/'
     },
     track,
     async isPlatformAdmin(email) { return !!(await one(sb.from('platform_admins').select('email').eq('email', email))); },

@@ -100,6 +100,13 @@ test('a cookie without "__Secure-", which a plain http page could set, signs nob
   assert.equal(b.open(MAIN).getItem(KEY), null);
 });
 
+test('a sign-out the server missed goes past the main address, which alone can remove its copy', () => {
+  const b = browser();
+  assert.equal(b.open(PD).signedOutPage, 'https://www.squareump.com.au/signed-out?from=pdcua');
+  assert.equal(b.open('pdcua-staging.squareump.com.au').signedOutPage, 'https://staging.squareump.com.au/signed-out?from=pdcua');
+  assert.equal(b.open(MAIN).signedOutPage, '');
+});
+
 test('production, staging and dev never share a sign-in', () => {
   const b = browser();
   b.open(PD).setItem(KEY, session(1));
