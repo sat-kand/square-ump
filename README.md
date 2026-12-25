@@ -175,7 +175,7 @@ An emailed code or Google is the only way in (migration 0036): the database trea
 
 One person cannot fill the shared database (migration 0037): single entries have a size limit, a non-admin makes at most 100 changes a day to each thing kept in the change history, 50 queued emails a day, and availability only for a stored season. There is no cap on an association's total.
 
-A limited admin changes only the settings their permission covers (migration 0038): groups need Allocate or Availabilities, and a setting not named in the guard is Full Admin only.
+A limited admin changes only the settings their permission covers (migration 0038): groups need Allocate or Availabilities, and a setting not named in the guard is Full Admin only. Availability, pull-outs and past member lists are read by admins with Members, Allocate or Availabilities (migration 0039).
 
 ## Backups
 

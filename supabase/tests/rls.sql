@@ -107,7 +107,7 @@ select as_user('owner@x.test');
 update associations set plan='trial' where id='pdca';
 set role authenticated;
 select as_user('off@x.test');
-insert into people (email, name) values ('new@x.test', 'New Member');
+select officer_add_person('pdca', '{"email":"new@x.test","name":"New Member"}');
 insert into memberships (association_id,email,pid,active) values ('pdca','new@x.test','p9',true);
 select expect('officer can create a person record, and sees them on their list', rows_visible($$select 1 from memberships m, member_card(m) c where m.email='new@x.test' and c.name = 'New Member'$$) = 1);
 select expect('save_games saves a two-day game with an appointment', save_games('pdca','r-draft', $j$[
@@ -583,3 +583,29 @@ select expect('an Allocate admin changes the groups', changed($$update associati
 select as_user('s-av@x.test');
 select expect('...and so does an Availabilities admin', changed($$update associations set config = config || '{"groups":[{"key":"a"}],"availImport":{}}' where id='sec'$$) = 1);
 reset role; select as_user('');
+-- 0039: each admin does what their permissions cover
+reset role; select as_user('');
+insert into people (email,name) values ('s-blank@x.test','Blank');
+insert into memberships (association_id,email,pid,active,approved) values ('sec','s-blank@x.test','sbl',true,true);
+update memberships set details_shared = true where association_id='sec' and email='s-blank@x.test';
+insert into availability (association_id,season_id,email,data) values ('sec','s1','s-u@x.test','{}') on conflict do nothing;
+set role authenticated; select as_user('s-av@x.test');
+select denied('Availabilities cannot make a member', $$insert into memberships (association_id,email,pid,active,approved,non_member) values ('sec','s-blank@x.test','x1',false,true,true)$$);
+select officer_add_person('sec', '{"email":"s-blank@x.test","phone":"0400","dob":"1990-01-01"}');
+select as_user('s-rep@x.test');
+select expect('a Match reports admin reads no availability', rows_visible($$select 1 from availability where association_id='sec' and email <> jwt_email()$$) = 0);
+select expect('...no past member lists', rows_visible($$select 1 from membership_years where association_id='sec' and email <> jwt_email()$$) = 0);
+select denied('...and adds no person directly', $$insert into people (email,name) values ('planted@x.test','P')$$);
+reset role; select as_user('');
+select expect('Availabilities fills nothing on a profile', (select phone is null and dob is null from people where email='s-blank@x.test'));
+update memberships set suspended = true where association_id='sec' and email='s-av@x.test';
+set role authenticated; select as_user('s-av@x.test');
+select expect('a suspended admin cannot delete that decision', changed($$delete from memberships where association_id='sec' and email='s-av@x.test'$$) = 0);
+select as_user('s-alloc@x.test');
+select expect('no Publish: a published round keeps its games', changed($$delete from games where association_id='sec' and id='sg1'$$) = 0);
+reset role; select as_user(''); update associations set plan = 'suspended' where id = 'sec'; set role authenticated;
+select as_user('s-full@x.test');
+select expect('suspended: settings stay', changed($$update associations set config = config || '{"about":"x"}' where id='sec'$$) = 0);
+select denied('...and no new admin', $$insert into officers (association_id,email) values ('sec','s-new@x.test')$$);
+reset role; select as_user(''); update associations set plan = 'trial' where id = 'sec';
+
