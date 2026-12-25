@@ -1,5 +1,6 @@
 // Terms of use and Privacy policy: the pages, the tick box under the sign-in buttons, and the record of who ticked which version.
-// When the text of TERMS or PRIVACY changes in a way that matters, change LEGAL_VERSION and LEGAL_DATE too.
+// When the text of TERMS or PRIVACY changes in a way that matters, change LEGAL_VERSION and LEGAL_DATE too, and add the
+// version to terms_versions in a new migration (0046).
 import { h, titleBar } from './ui.js';
 
 export const LEGAL_VERSION = '2026-12-23';

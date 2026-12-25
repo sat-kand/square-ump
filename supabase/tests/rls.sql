@@ -317,6 +317,7 @@ select as_user('u1@x.test');
 select accept_terms('2026-12-23');
 select accept_terms('2026-12-23');
 select denied('a made-up version is refused', $$select accept_terms('latest')$$);
+select denied('nor a date no version was published on', $$select accept_terms('0000-00-01')$$);
 do $$ declare n int; begin
   begin select count(*) into n from terms_acceptances; exception when others then n := 0; end;       -- refused, or no rows: either way nothing is read
   if n <> 0 then raise exception 'FAIL: the record can be read through the app'; end if;
@@ -421,6 +422,12 @@ set role authenticated;
 select set_config('request.jwt.claims', '{"email":"s-u@x.test","sub":"00000000-0000-4000-8000-000000000001"}', false);
 insert into events (name, association_id) values ('app_open', 'sec');
 select denied('at most 2,000 usage counts a day', $$insert into events (name) values ('app_open')$$);
+select denied('a usage count cannot be given an old date', $$insert into events (name, at) values ('app_open', '2000-01-01')$$);
+reset role;
+delete from events;
+insert into events (name, who) select 'app_open', '00000000-0000-4000-8000-000000000001' from generate_series(1, 1999);
+set role authenticated;
+select denied('nor one request go past the limit', $$insert into events (name) values ('app_open'), ('app_open')$$);
 reset role;
 
 -- 0034: the security scan of 25 December
