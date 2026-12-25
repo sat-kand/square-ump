@@ -319,7 +319,7 @@ export async function viewCheckIn(ctx, aid, mid, token) {
     catch (e) {
       console.warn('check in', e);
       return page(h('div', { class: 'mt-big bad', 'aria-hidden': 'true' }, '!'), h('h1', {}, 'You are not checked in'), h('p', { class: 'muted' }, errText(e, m)),
-        h('button', { type: 'button', class: 'btn primary block', onclick: () => location.reload() }, 'Try again'), h('a', { class: 'btn block', href: '/appointments' }, 'My appointments'));
+        h('button', { type: 'button', class: 'btn primary block', onclick: press }, 'Try again'), h('a', { class: 'btn block', href: '/appointments' }, 'My appointments'));
     }
     let rec = null;
     try { const { meetings, rows } = await sv.listMyMeetings(String(S.user.email).toLowerCase()); rec = record(meetings, rows, nowOf(org)); } catch { /* the count is extra */ }
@@ -329,7 +329,9 @@ export async function viewCheckIn(ctx, aid, mid, token) {
         h('div', { class: 'row-between' }, h('span', {}, 'Meetings attended before this one'), h('strong', {}, `${rec.attended} of ${rec.of}`))) : null,
       h('a', { class: 'btn primary block', href: '/appointments' }, 'Done'));
   };
-  const mark = h('button', { type: 'button', class: 'btn primary block', onclick: async () => { mark.disabled = true; setChildren(shown, await done()); } }, 'Mark my attendance');
+  // Both buttons ask again in place: reloading would start the installed app afresh, behind its launch screen.
+  async function press(e) { e.currentTarget.disabled = true; setChildren(shown, await done()); }
+  const mark = h('button', { type: 'button', class: 'btn primary block', onclick: press }, 'Mark my attendance');
   const shown = h('div', {}, page(h('h1', {}, m.title), h('p', { class: 'muted' }, `${fmtDay(m.date)} · ${org.name}`), mark, h('a', { class: 'btn block', href: '/appointments' }, 'My appointments')));
   return shown;
 }
