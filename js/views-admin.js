@@ -20,7 +20,6 @@ import { mapAddedGame, followGameEdits, matchScore } from './pu-games.js';
 import { saveGameEdits } from './game-edits.js';
 const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.playerUmpire && store.org.playerUmpire.enabled);
 const profileLink = (u, text) => h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, title: 'Open profile' }, text === undefined ? u.name : text);
-import { invitationNotices } from './views-join.js';
 import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey, calendarFor, choiceDates, roundOptions, AVAIL_FIELDS, ANSWER_CHOICES } from './import-availability.js';
 import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, notKept, providerGuess, headKey } from './import-members.js';
 import { readXlsx } from './xlsx-read.js';
@@ -128,7 +127,6 @@ export async function viewAdminHome(ctx) {
   const { store, S } = ctx;
   const today = todayLocal();
   const wrap = h('div', { class: 'alloc-home su-redesign' });
-  const invites = await invitationNotices(ctx).catch(e => { console.warn('invitations', e); return []; });   // to this admin, from another association
   // Weeks loaded with "Load next week" stay loaded until the page is refreshed or the browser closed.
   const state = { rounds: [], season: null, avail: [], syncing: false, error: '', more: homeWeeks.more, dropouts: [] };
 
@@ -230,7 +228,7 @@ export async function viewAdminHome(ctx) {
   function draw() {
     const shown = visibleRounds(state.rounds, today, state.more, startDay);
     setChildren(wrap,
-      ...allocHead('upcoming'), ...invites,
+      ...allocHead('upcoming'),
       h('div', { class: 'su-toolbar home-head' }, h('span', { class: 'su-toolbar-sub' }, state.season && state.season.name),
         h('span', { class: 'home-sync su-toolbar-note' }, state.syncing ? 'Updating fixtures…' : fixtureNote(state.season)),
         fixtureButtons()),

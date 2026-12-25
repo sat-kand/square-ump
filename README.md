@@ -169,7 +169,7 @@ Anyone signed in can use **Report a Bug or Suggestion** (account menu; Profile o
 
 **The daily email** (migration `0026_feedback_email.sql`) is sent by the database itself at 7 am Sydney time, only when there is something new, through Resend. It needs three Vault secrets: `resend_api_key`, `feedback_from` and `feedback_site`. To try it: `select send_feedback_email(true);`, then a minute later `select check_feedback_email();`. Reports Resend did not take go into the next day's email.
 
-Adding someone invites them (migration 0035). Added by hand, they show as Invited and join when they accept; from a file they are members at once and are asked to confirm. Until they accept, admins see only what the association entered. A new name shows everywhere it was copied.
+Adding someone invites them (migration 0035). Added by hand, they show as Invited and join when they accept; from a file they are members at once and are asked to confirm. The invitation shows only on their My appointments. Until they accept, admins see only what the association entered. A new name shows everywhere it was copied.
 
 ## Backups
 

@@ -14,7 +14,7 @@ import { roundName } from './own-fixtures.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
 import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, publishedAllocFor, gamesOfMember, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings } from './logic.js';
-import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn, shareNotices, invitationNotices } from './views-join.js';
+import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn, shareNotices } from './views-join.js';
 
 // at: on an association's own address, { org, joining }: whose it is shows above the form.
 export function viewLogin(ctx, at) {
@@ -216,13 +216,6 @@ function apptHost() {
 }
 const apptOrgLine = org => h('div', { class: 'appt-org' }, orgLabel(org, 28));
 export async function viewMy(ctx, mode = 'availability') {
-  if (mode === 'appointments') return myPage(ctx, mode);       // its notices are part of the page
-  const [page, invites] = await Promise.all([myPage(ctx, mode), invitationNotices(ctx).catch(e => { console.warn('invitations', e); return []; })]);
-  const first = page.querySelector('.card');
-  if (invites.length) first ? first.before(...invites) : page.append(...invites);
-  return page;
-}
-async function myPage(ctx, mode) {
   const { store, S } = ctx;
   ctxOrgId = () => (store.org && store.org.id) || '';
   const u = S.umpire;
@@ -246,7 +239,7 @@ async function myPage(ctx, mode) {
     if (mode === 'appointments') return appointmentsPage(ctx, apptHost());
     const page = h('div', { class: 'narrow-page avail-page' }, availTitle(), h('section', { class: 'card avail-card' },
       h('div', { class: 'avail-head head-status' }, h('h2', {}, orgLabel(store.org, 40)), standingChip({ u }, store.org)),
-      h('p', { class: 'muted' }, 'Accept the invitation to give your availability here.')));
+      h('p', { class: 'muted' }, 'Accept the invitation on ', h('a', { href: '/appointments' }, 'My appointments'), ' to give your availability here.')));
     await placeOtherOrgs(ctx, page, page.lastChild, S.user.email, store.org && store.org.id, null);
     return page;
   }
@@ -1056,6 +1049,6 @@ async function appointmentsPage(ctx, host) {
   try { [reports, meetings] = await Promise.all([reportsDueSection(ctx, started), myMeetingsSection(ctx, await readers(ctx))]); } catch (e) { console.warn('match reports or meetings', e); }
   host.hidden = started; host.render();
   if (reports || meetings) empty.hidden = true;
-  return h('div', { class: 'narrow-page appts-page su-redesign' }, ...titleBar({ title: 'My appointments', center: true }), await shareNotices(ctx).catch(e => { console.warn('share details', e); return null; }), installBanner(), reports, (reports || meetings) && host.list.children.length ? sectionHead('Upcoming appointments') : null, host.list, empty,
+  return h('div', { class: 'narrow-page appts-page su-redesign' }, h('div', { class: 'su-bluebar', 'aria-hidden': 'true' }), await shareNotices(ctx, { invites: true }).catch(e => { console.warn('share details', e); return null; }), installBanner(), reports, (reports || meetings) && host.list.children.length ? sectionHead('Upcoming appointments') : null, host.list, empty,
     meetings);                                                   // meetings come after the games
 }

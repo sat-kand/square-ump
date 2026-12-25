@@ -44,7 +44,7 @@ export function cancelButton(ctx, org) {
 export const joinBtn = org => h('a', { class: 'btn small primary', href: `/join/${encodeURIComponent(org.id)}`, 'aria-label': `Join ${org.name}` }, 'Join');
 
 // Added by an association while already using Square Ump: it sees their name and email, and the rest once they share it.
-// One notice for each such association, on My appointments (the page they land on) and on their profile.
+// One notice for each such association, on My appointments and on their profile. An invitation shows on My appointments only.
 const assocName = (S, id) => ((S.myOrgs || []).find(o => o.id === id) || {}).name || id;
 const invitedBy = st => st.u && st.u.invite === 'pending' && !['rejected', 'suspended'].includes(membershipOf(st.u));
 
@@ -67,15 +67,11 @@ function invitationCard(ctx, st) {
     h('p', { class: 'muted' }, 'They can\u2019t see your Square Ump details until you accept.'),
     h('div', { class: 'invite-btns' }, h('a', { class: 'btn invite-yes', href: `/join/${encodeURIComponent(st.orgId)}` }, 'Accept'), no));
 }
-export async function invitationNotices(ctx) {
-  return (await ctx.store.listStandings(ctx.S.user.email)).filter(invitedBy).map(st => invitationCard(ctx, st));
-}
-
-export async function shareNotices(ctx) {
+export async function shareNotices(ctx, { invites = false } = {}) {
   const { store, S } = ctx;
   const standings = await store.listStandings(S.user.email);
   const waiting = standings.filter(st => st.u && st.u.detailsHidden && st.u.invite !== 'pending' && membershipOf(st.u) === 'member');
-  return standings.filter(invitedBy).map(st => invitationCard(ctx, st)).concat(waiting.map(st => {
+  return (invites ? standings.filter(invitedBy).map(st => invitationCard(ctx, st)) : []).concat(waiting.map(st => {
     const name = assocName(S, st.orgId);
     const btn = h('button', { class: 'btn small primary', type: 'button' }, 'Share my details');
     const el = h('div', { class: 'notice share-details', 'data-org': st.orgId },
