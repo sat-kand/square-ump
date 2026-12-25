@@ -135,12 +135,14 @@ export async function applyPlayerUmpires(store, { today, enabled = true }) {
     const want = new Set(u ? wantedKeys(a, today, settings) : []);
     const had = new Set(applied[email] || []);
     // When they chose it: a game they pulled out of is only kept off the board for a choice made before they pulled out.
-    const chosenAt = k => { const { gameId, date } = splitKey(k); const pk = cleanPicks(a && a.picks).map(x => resolvePick(x, settings)).find(x => x.gameId === gameId && x.dates.includes(date)); return (pk && pk.at) || (a && a.updatedAt) || ''; };
+    const chosenAt = k => { const { gameId, date } = splitKey(k); const pk = cleanPicks(a && a.picks).map(x => resolvePick(x, settings)).find(x => x.gameId === gameId && x.dates.includes(date)); const at = (pk && pk.at) || (a && a.updatedAt) || '';
+      return at > stamp ? '' : at;      // the member's device writes this: a time still to come never counts as a new choice
+    };
     // A choice they changed since it was last put on the board is tried again, even for a game already ticked off before
     // (the place may have been emptied since). Not repeated for an old choice, so an officer who clears a place stays cleared.
     for (const k of want) {
       const fresh = had.has(k) && chosenAt(k) > (appliedAt[email] || '');
-      if (!had.has(k) || fresh) { job(splitKey(k).roundId).push({ op: 'add', key: k, email, u, at: chosenAt(k) }); if (fresh) seen[email] = stamp; }
+      if (!had.has(k) || fresh) { job(splitKey(k).roundId).push({ op: 'add', key: k, email, u, at: chosenAt(k), had: had.has(k) }); if (fresh) seen[email] = stamp; }
     }
     for (const k of had) if (!want.has(k) && splitKey(k).date >= today) job(splitKey(k).roundId).push({ op: 'remove', key: k, email, u });
     nextApplied[email] = [...want];
@@ -184,6 +186,8 @@ export async function applyPlayerUmpires(store, { today, enabled = true }) {
         continue;
       }
       if (slots.some(x => x && x.p === pid)) continue;                                // already there
+      // The game's own group has to be open to player umpires: the group named in their choice is only what their device sent.
+      if (!PLAYER_UMPIRE_COMPS.includes(compKeyOf(g))) { if (!it.had) nextApplied[it.email] = (nextApplied[it.email] || []).filter(k => k !== it.key); continue; }
       // Pulled out of it, and not chosen again since: the officer decides. Choosing it again is a new request, so they go back on.
       const pulledAt = pulled.get(`${it.email}|${gameId}|${date}`);
       if (pulledAt !== undefined && !(pulledAt && it.at && it.at > pulledAt)) continue;

@@ -22,6 +22,7 @@ function store({ days = {}, picks = [], updatedAt = '2099-01-02T00:00:00Z', allo
     saveRound: async r => { db.round = { ...(db.round || {}), ...r }; },
     getRound: async () => db.round0 || null,
     listRounds: async () => [{ id: 'r1', published: db.published !== false }],
+    listUmpires: async () => [{ pid: 'p1', name: 'D Pascoe' }],
   };
 }
 
@@ -81,3 +82,17 @@ test('a place freed on a board that was already saved or published sends it back
   await applyWithdrawals(fresh);
   assert.equal(fresh.db.round.needsSave, undefined, 'a board nobody has saved yet is still being built');
 });
+
+test('a pull-out cannot name someone else or say for itself that a place was freed', async () => {
+  const s = store({ alloc: [{ p: 'p2', n: 'G Hollins' }, null] });          // the sender is not on the game
+  Object.assign(s.db.w.w1, { name: 'G Hollins', games: [{ ...s.db.w.w1.games[0], freed: true, label: 'made up' }] });
+  assert.equal((await applyWithdrawals(s)).length, 0);
+  assert.equal(s.db.games.r1[0].alloc[DATE][0].p, 'p2');
+  const real = store();
+  Object.assign(real.db.w.w1, { name: 'G Hollins', dismissed: true });
+  const shown = await applyWithdrawals(real);
+  assert.equal(shown.length, 1, 'the officer still sees it');
+  assert.equal(shown[0].name, 'D Pascoe');
+  assert.match(real.db.games.r1[0].changeNote, /^D Pascoe/);
+});
+

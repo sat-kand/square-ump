@@ -312,17 +312,24 @@ export async function viewCheckIn(ctx, aid, mid, token) {
   const page = (...kids) => h('div', { class: 'narrow-page mt-checkin su-redesign' }, h('section', { class: 'card mt-checkin-card' }, ...kids));
   if (!org || !m) return page(h('div', { class: 'mt-big bad', 'aria-hidden': 'true' }, '!'), h('h1', {}, 'This meeting is not on your list'),
     h('p', { class: 'muted' }, 'Check you are signed in with the email your association knows. If you should be on the list, ask an admin.'), h('a', { class: 'btn primary block', href: '/appointments' }, 'My appointments'));
-  try { await sv.checkInMeeting(mid, token); }
-  catch (e) {
-    console.warn('check in', e);
-    return page(h('div', { class: 'mt-big bad', 'aria-hidden': 'true' }, '!'), h('h1', {}, 'You are not checked in'), h('p', { class: 'muted' }, errText(e, m)),
-      h('button', { type: 'button', class: 'btn primary block', onclick: () => location.reload() }, 'Try again'), h('a', { class: 'btn block', href: '/appointments' }, 'My appointments'));
-  }
-  let rec = null;
-  try { const { meetings, rows } = await sv.listMyMeetings(String(S.user.email).toLowerCase()); rec = record(meetings, rows, nowOf(org)); } catch { /* the count is extra */ }
-  return page(h('div', { class: 'mt-big', 'aria-hidden': 'true' }, '✓'), h('h1', {}, 'You are checked in'),
-    h('p', { class: 'muted' }, m.title, h('br'), `${fmtDay(m.date)} · ${org.name}`),
-    rec && rec.of ? h('section', { class: 'card mt-rec' }, h('span', { class: 'mt-tile-label' }, 'Last 12 months'),
-      h('div', { class: 'row-between' }, h('span', {}, 'Meetings attended before this one'), h('strong', {}, `${rec.attended} of ${rec.of}`))) : null,
-    h('a', { class: 'btn primary block', href: '/appointments' }, 'Done'));
+  // Opening the link records nothing: the person says they are here. (A link can be sent to anyone, or be waiting from
+  // someone who scanned the sheet on this phone before signing in.)
+  const done = async () => {
+    try { await sv.checkInMeeting(mid, token); }
+    catch (e) {
+      console.warn('check in', e);
+      return page(h('div', { class: 'mt-big bad', 'aria-hidden': 'true' }, '!'), h('h1', {}, 'You are not checked in'), h('p', { class: 'muted' }, errText(e, m)),
+        h('button', { type: 'button', class: 'btn primary block', onclick: () => location.reload() }, 'Try again'), h('a', { class: 'btn block', href: '/appointments' }, 'My appointments'));
+    }
+    let rec = null;
+    try { const { meetings, rows } = await sv.listMyMeetings(String(S.user.email).toLowerCase()); rec = record(meetings, rows, nowOf(org)); } catch { /* the count is extra */ }
+    return page(h('div', { class: 'mt-big', 'aria-hidden': 'true' }, '✓'), h('h1', {}, 'You are checked in'),
+      h('p', { class: 'muted' }, m.title, h('br'), `${fmtDay(m.date)} · ${org.name}`),
+      rec && rec.of ? h('section', { class: 'card mt-rec' }, h('span', { class: 'mt-tile-label' }, 'Last 12 months'),
+        h('div', { class: 'row-between' }, h('span', {}, 'Meetings attended before this one'), h('strong', {}, `${rec.attended} of ${rec.of}`))) : null,
+      h('a', { class: 'btn primary block', href: '/appointments' }, 'Done'));
+  };
+  const mark = h('button', { type: 'button', class: 'btn primary block', onclick: async () => { mark.disabled = true; setChildren(shown, await done()); } }, 'Mark my attendance');
+  const shown = h('div', {}, page(h('h1', {}, m.title), h('p', { class: 'muted' }, `${fmtDay(m.date)} · ${org.name}`), mark, h('a', { class: 'btn block', href: '/appointments' }, 'My appointments')));
+  return shown;
 }

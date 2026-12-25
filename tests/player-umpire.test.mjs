@@ -239,7 +239,8 @@ test('a chosen game ticked off before, whose place is empty, is put back once th
   s.db.games.r1[0].alloc[day] = [null];                                   // emptied since
   await applyPlayerUmpires(s, { today: TODAY });                          // nothing new: stays empty
   assert.ok(!s.db.games.r1[0].alloc[day].some(Boolean));
-  s.db.avail[0].picks = [{ ...pick('g1', [day]), at: new Date(Date.now() + 5000).toISOString() }];
+  await new Promise(r => setTimeout(r, 5));
+  s.db.avail[0].picks = [{ ...pick('g1', [day]), at: new Date().toISOString() }];
   await applyPlayerUmpires(s, { today: TODAY });                          // chosen again: back on
   assert.equal(s.db.games.r1[0].alloc[day][0].p, 'p1');
 });
@@ -298,3 +299,21 @@ test('a game a player umpire added never takes another game\'s place or moves a 
   assert.deepEqual(run([add('pu-3', 'U14')], ['senior']).place, [], 'not into a group closed to player umpires');
   assert.deepEqual(run([add('pu-4', 'New grade', 'junior'), add('pu-5', 'New grade', 'senior')]).place.map(x => x.group), ['junior', 'junior'], 'a new grade goes into one group');
 });
+
+test('a choice dated in the future does not undo an officer\'s removal', async () => {
+  const day = '2026-11-21';
+  const s = fakeStore({ picks: [{ ...pick('g1', [day]), at: '9999-01-01T00:00:00Z' }], games: [G('g1', 'Senior B09', [day])] });
+  await applyPlayerUmpires(s, { today: TODAY });
+  s.db.games.r1[0].alloc[day] = [null];
+  await applyPlayerUmpires(s, { today: TODAY });
+  assert.ok(!s.db.games.r1[0].alloc[day].some(Boolean));
+});
+
+test('a choice naming an open group cannot put them on a game of another group', async () => {
+  const day = '2026-11-21';
+  const s = fakeStore({ picks: [pick('g1', [day])], games: [{ ...G('g1', 'U12', [day]), comp: 'junior' }] });
+  const res = await applyPlayerUmpires(s, { today: TODAY });
+  assert.equal(res.added.length, 0);
+  assert.ok(!(s.db.games.r1[0].alloc || {})[day]?.some(Boolean));
+});
+

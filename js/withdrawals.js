@@ -92,6 +92,14 @@ export async function applyWithdrawals(store) {
   for (const w of all) if (w.handled && (w.freed || 0) > 0 && !w.games.some(g => 'freed' in g)) w.games.forEach(g => { g.freed = true; });
   const open = all.filter(w => !w.handled || w.games.some(g => g.freed && !g.restored && !g.refilled));
   if (!open.length) return active(all);
+  // Who it is comes from the members list and each game's name from the game: the rest of a new pull-out is only what
+  // was sent, so nothing in it can say a place was freed or that the officer has already dealt with it.
+  const names = new Map((await store.listUmpires()).map(u => [u.pid, u.name]));
+  for (const w of open) if (!w.handled) {
+    w.name = names.get(w.pid) || w.email;
+    delete w.dismissed;
+    for (const ref of w.games) { delete ref.freed; delete ref.refilled; delete ref.restored; }
+  }
   for (const w of open) {
     let failed = false;                        // a round that could not be changed (locked, say) is tried again next time
     const byRound = new Map();
@@ -110,6 +118,7 @@ export async function applyWithdrawals(store) {
           if (!slots || !slots.some(a => a && a.p === w.pid)) continue;
           game.alloc[ref.date] = slots.map(a => (a && a.p === w.pid ? null : a));
           game.changeNote = `${w.name} is no longer available on ${fmtDay(ref.date)}`;
+          ref.label = `${gradeShort(game.grade)}: ${(game.home || {}).name || ''} v ${(game.away || {}).name || ''}`;
           ref.freed = true;
           touched = true; freedNow = true;
           continue;
