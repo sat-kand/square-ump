@@ -82,6 +82,18 @@ export function createDemoStore() {
       return Object.keys(out).length ? { email, ...out } : null;
     },
     async shareDetails() {},
+    async getInvite(orgId, email) {
+      fresh();
+      const u = db.orgs[orgId] && db.orgs[orgId].umpires[email];
+      return u && u.invite === 'pending' && !u.rejected && !u.suspended ? { member: !!u.approved, answers: u.answers || {}, details: clone(u) } : null;
+    },
+    async answerInvitation(orgId, accept, details) {
+      fresh();
+      const u = db.orgs[orgId].umpires[db.session];
+      Object.assign(u, accept ? { ...clone(details || {}), invite: null, approved: true, active: true, nonMember: false, rejected: false }
+        : { invite: 'declined', approved: false, active: false, nonMember: true, rejected: true });
+      save();
+    },
     async listStandings(email) {
       fresh();
       const out = [];
@@ -206,7 +218,11 @@ export function createDemoStore() {
       };
     },
     async getUmpire(email) { return clone(o().umpires[email]) || null; },
-    async saveUmpire(u) { o().umpires[u.email] = { ...(o().umpires[u.email] || {}), ...clone(u) }; index(u.email, cur); save(); },
+    async saveUmpire(u) {
+      const had = o().umpires[u.email], { sendInvite, invitedInfo, ...rest } = clone(u);
+      o().umpires[u.email] = { ...(had || {}), ...rest, ...(sendInvite || (invitedInfo && !had) ? { invite: 'pending' } : {}) };
+      index(u.email, cur); save();
+    },
     async deleteUmpire(email) { delete o().umpires[email]; save(); },
     async listUmpires() { return Object.values(clone(o().umpires)); },
     // Past years' members lists: { [year]: { [email]: { year, email, pid, firstName, lastName, membership, typeName } } }.

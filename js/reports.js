@@ -357,6 +357,6 @@ export function detailColumns(form, reports) {
 }
 // A cell that starts like a formula is kept as plain text, so a spreadsheet never runs it.
 export function csvOf(rows) {
-  const cell = v => { const s = String(v ?? '').replace(/^(?=[=+@\t\r-])/, "'"); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const cell = v => { const s = String(v ?? '').replace(/^(?=[=+@\t\r-])/, "'"); return /[",\n\r\t;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   return rows.map(r => r.map(cell).join(',')).join('\r\n');
 }

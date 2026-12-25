@@ -14,7 +14,7 @@ import { roundName } from './own-fixtures.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
 import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, publishedAllocFor, gamesOfMember, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings } from './logic.js';
-import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn, shareNotices } from './views-join.js';
+import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn, invitedBtn, shareNotices } from './views-join.js';
 
 // at: on an association's own address, { org, joining }: whose it is shows above the form.
 export function viewLogin(ctx, at) {
@@ -234,6 +234,14 @@ export async function viewMy(ctx, mode = 'availability') {
   // Everyone who is (or is asking to be) a member gives availability; that is what makes them an
   // Active umpire. Suspended and rejected people are not asked.
   const status = membershipOf(u);
+  if (status === 'invited') {
+    // Not a member until they accept: nothing to answer for this association yet.
+    if (mode === 'appointments') return appointmentsPage(ctx, apptHost());
+    const page = h('div', { class: 'narrow-page avail-page' }, availTitle(), h('section', { class: 'card avail-card' },
+      h('div', { class: 'avail-head head-status' }, h('h2', {}, orgLabel(store.org, 40)), invitedBtn(store.org))));
+    await placeOtherOrgs(ctx, page, page.lastChild, S.user.email, store.org && store.org.id, null);
+    return page;
+  }
   if (status === 'suspended' || status === 'rejected') {
     root.append(h('section', { class: 'card' }, h('h2', {}, orgLabel(store.org, 40)),
       h('p', {}, status === 'suspended' ? 'Your membership is suspended at the moment. Contact the association if that is not right.' : 'Your application was not approved. Contact the association if you have questions.')));
@@ -1040,6 +1048,6 @@ async function appointmentsPage(ctx, host) {
   try { [reports, meetings] = await Promise.all([reportsDueSection(ctx, started), myMeetingsSection(ctx, await readers(ctx))]); } catch (e) { console.warn('match reports or meetings', e); }
   host.hidden = started; host.render();
   if (reports || meetings) empty.hidden = true;
-  return h('div', { class: 'narrow-page appts-page su-redesign' }, ...titleBar({ title: 'My appointments', center: true }), await shareNotices(ctx).catch(e => { console.warn('share details', e); return null; }), installBanner(), reports, (reports || meetings) && host.list.children.length ? sectionHead('Upcoming appointments') : null, host.list, empty,
+  return h('div', { class: 'narrow-page appts-page su-redesign' }, h('div', { class: 'su-bluebar', 'aria-hidden': 'true' }), await shareNotices(ctx, { invites: true }).catch(e => { console.warn('share details', e); return null; }), installBanner(), reports, (reports || meetings) && host.list.children.length ? sectionHead('Upcoming appointments') : null, host.list, empty,
     meetings);                                                   // meetings come after the games
 }

@@ -199,23 +199,30 @@ export function planMembers({ text, rows: given, cols: chosen, values = {}, memb
 
 // Write the plan. New people are added as members; people already on the list become members if they
 // were not (a suspension stays). Returns counts.
-export async function applyMembers(store, plan, { newPid, onProgress } = {}) {
+// byHand (Add a member): someone new is invited and is a member only once they accept. A file upload makes them a member
+// straight away, and they are invited to confirm their details.
+const DETAILS = ['phone', 'dob', 'address', 'accreditation', 'accreditationProvider'];
+const detailsOf = o => Object.fromEntries(DETAILS.filter(k => o[k]).map(k => [k, o[k]]));
+export async function applyMembers(store, plan, { newPid, onProgress, byHand = false } = {}) {
   let added = 0, updated = 0, unchanged = 0, done = 0;
   const now = new Date().toISOString();
   for (const p of plan.people) {
-    const assoc = { approved: true, nonMember: false, ...(p.membership !== undefined ? { membership: p.membership } : {}), ...(p.joinedYear ? { joinedYear: p.joinedYear } : {}) };
+    const invite = byHand && (!p.existing || (['unsent', 'pending', 'declined'].includes(p.existing.invite) && membershipOf(p.existing) !== 'member'));
+    const assoc = { ...(invite ? { approved: false, nonMember: true, sendInvite: true } : { approved: true, nonMember: false }), ...(p.membership !== undefined ? { membership: p.membership } : {}), ...(p.joinedYear ? { joinedYear: p.joinedYear } : {}) };
     if (p.existing && p.status === 'existing') unchanged++;            // nothing to change: no write
     else if (p.existing) {
       const was = p.existing;
       const fills = p.fills || {};
       if (fills.firstName || fills.lastName) fills.name = was.name || fullName(fills.firstName || was.firstName, fills.lastName || was.lastName);
-      await store.saveUmpire({ ...was, ...fills, ...assoc, ...(was.suspended ? {} : { active: true }), rejected: false,     // a suspension stays
-        updatedAt: now });
+      // Not yet accepted: what this association has added is kept beside the invitation, not on the person.
+      const invitedInfo = was.invite ? detailsOf(was.invite === 'pending' ? { ...was, ...fills } : fills) : null;
+      await store.saveUmpire({ ...was, ...fills, ...assoc, ...(was.suspended || invite ? {} : { active: true }), rejected: false,     // a suspension stays
+        ...(invitedInfo ? { invitedInfo } : {}), updatedAt: now });
       updated++;
     } else {
       await store.saveUmpire({ pid: newPid(), email: p.email, firstName: p.firstName, lastName: p.lastName, name: p.name,
         phone: p.phone, dob: p.dob, address: p.address, accreditation: p.accreditation, accreditationProvider: p.accreditationProvider,
-        ...(p.answers ? { answers: p.answers } : {}), ...assoc, active: true, updatedAt: now });
+        ...(p.answers ? { answers: p.answers } : {}), ...assoc, active: !invite, invitedInfo: detailsOf(p), updatedAt: now });
       added++;
     }
     if (onProgress) onProgress(++done, plan.people.length);

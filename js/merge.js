@@ -6,11 +6,13 @@
 
 const IGNORE = new Set(['updatedAt', 'importedAt', 'changedAt', 'updated_at']);
 const plain = v => v && typeof v === 'object';
+// Names that reach into every object: never followed or written.
+const RESERVED = new Set(['__proto__', 'constructor', 'prototype']);
 
 export function flatten(v, path = '', out = {}) {
   if (Array.isArray(v)) { v.forEach((x, i) => flatten(x, path + '/' + i, out)); if (!v.length && path) out[path] = '[]'; return out; }
   if (plain(v)) {
-    const keys = Object.keys(v).filter(k => !(path === '' && IGNORE.has(k)));
+    const keys = Object.keys(v).filter(k => !RESERVED.has(k) && !(path === '' && IGNORE.has(k)));
     for (const k of keys) flatten(v[k], path + '/' + k.replace(/~/g, '~0').replace(/\//g, '~1'), out);
     if (!keys.length && path) out[path] = '{}';
     return out;

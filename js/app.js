@@ -35,7 +35,7 @@ const ORG_KEY = 'pdca-org';            // the association this browser last used
 const PICK_KEY = 'pdca-org-picked';   // the one they chose themselves (an automatic choice is not remembered over an association they officiate)
 const pickedOrg = () => { try { const id = localStorage.getItem(ORG_KEY); return id && localStorage.getItem(PICK_KEY) === id ? id : null; } catch (e) { return null; } };
 // Links shared before pages had real paths (/#/join/bcdca) still work.
-if (/^#\/./.test(location.hash)) history.replaceState(null, '', location.hash.slice(1));
+if (/^#\/(?![/\\])./.test(location.hash)) history.replaceState(null, '', location.hash.slice(1));
 const CHECKIN_KEY = 'su-checkin-next';  // a meeting check-in opened before signing in
 const NEXT_KEY = 'pdca-join-next';      // an association's join link opened before signing in: where to go once they have
 const main = document.getElementById('app');
@@ -102,7 +102,7 @@ async function loadUser(user) {
     S.store.isAdmin(user.email).catch(e => { console.warn('admin check failed', e); return false; }),
     S.store.getUmpire(user.email).catch(e => { console.warn('umpire load failed', e); return null; }),
     S.store.getMyPerms ? S.store.getMyPerms(user.email).catch(e => { console.warn('permissions', e); return null; }) : null]);
-  S.isAdmin = !!isAdmin; S.umpire = hasLapsed(umpire) ? null : umpire;
+  S.isAdmin = !!isAdmin; S.umpire = hasLapsed(umpire) || (umpire && umpire.invite === 'declined') ? null : umpire;
   S.perms = S.isAdmin ? perms || null : null;           // what this admin may do: null is a Full Admin
   if (S.isAdmin) await refreshPending(true);
 }
@@ -281,7 +281,8 @@ function siteStep(path) {
 // Signing in or out starts the app afresh, as if it had been closed and opened again: nothing from the
 // previous person (pages, data in memory) carries over, and the launch screen loads everything for the new one.
 let restarting = false;
-function freshStart(to = location.pathname + location.search) { if (restarting) return; restarting = true; location.replace(to); }
+// The address is always this site's: a path starting '//' would otherwise be read as another site's name.
+function freshStart(to = location.pathname + location.search) { if (restarting) return; restarting = true; location.replace(location.origin + to); }
 const appSignOut = async () => { if (!await ask('Sign out of Square Ump?', { ok: 'Sign out', danger: true })) return; await signOut(); };
 let homePath = null;                                 // where '/' took this person: the page they land on
 // Allocate's two tabs (Upcoming, Past Allocations) look alike in the installed app: the logo in the bar and the big title on the banner.
@@ -330,12 +331,12 @@ document.addEventListener('click', e => { for (const m of document.querySelector
 document.addEventListener('keydown', e => { if (e.key === 'Escape') for (const m of document.querySelectorAll('details.menu[open]')) m.open = false; });
 
 // The drawer's contents. Officers: the weekly pages, then their association's pages and any other association to switch to.
-// Umpires: their two pages.
+// Umpires: their own pages, with no association named (those pages cover every one they are in).
 function drawerGroups() {
   const others = switchable();
   const switchGroup = others.length && (S.isAdmin || (S.officerIn || []).length)
     ? { head: 'Switch association', items: others.map(o => ({ label: o.name, icon: () => orgTile(o, 26), onclick: () => chooseOrg(o.id) })) } : null;
-  if (!S.isAdmin) return [{ head: S.org && S.org.name, org: S.org, top: true, items: [{ href: '/appointments', label: 'My appointments', icon: ICONS.allocate }, { href: '/my', label: 'My availability', icon: ICONS.availability, badge: S.newDates }, { href: '/stats', label: 'My statistics', icon: ICONS.stats }] }, switchGroup];
+  if (!S.isAdmin) return [{ items: [{ href: '/appointments', label: 'My appointments', icon: ICONS.allocate }, { href: '/my', label: 'My availability', icon: ICONS.availability, badge: S.newDates }, { href: '/stats', label: 'My statistics', icon: ICONS.stats }] }, switchGroup];
   return [
     { head: S.org ? S.org.name : 'My organisation', org: S.org, top: true, items: [{ href: '/allocate', label: 'Allocate', icon: ICONS.allocate }, { href: '/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/reports', label: 'Reports', icon: ICONS.sheet }, { href: '/meetings', label: 'Meetings', icon: ICONS.meetings },
       { href: '/members', label: 'Members', icon: ICONS.members, badge: S.pending },
@@ -369,7 +370,7 @@ function drawSide(on) {
       h('a', { class: 'side-home', href: '/', 'aria-label': `${CONFIG.appName} home` }, folded
         ? h('img', { class: 'side-mark', src: '/img/brand/logo-symbol-128.png', alt: '', width: 36, height: 36, decoding: 'async' })
         : logo('horizontal-dark', { height: 40, eager: true }))),
-    S.org && orgSwitch(folded),
+    S.org && (S.isAdmin || (S.officerIn || []).length > 0) && orgSwitch(folded),
     h('nav', { class: 'side-nav', 'aria-label': 'Main' }, items.map(it => {
       const cur = onPage(it.href, path);
       return h('a', { href: it.href, class: 'side-item' + (cur ? ' on' : ''), 'aria-current': cur ? 'page' : null, title: folded ? it.label : null },
@@ -571,7 +572,7 @@ async function renderPage(quiet) {
   if (joinId && (S.myOrgs || []).some(o => o.id === joinId)) {   // already in it (or waiting): just open it
     const sts = S.store.listStandings ? await S.store.listStandings(S.user.email).catch(() => []) : [];
     const own = sts.find(x => x.orgId === joinId);
-    if (!own || own.u) { await chooseOrg(joinId); return; }       // an admin with no membership of their own still joins like anyone else
+    if (!own || (own.u && own.u.invite !== 'pending')) { await chooseOrg(joinId); return; }       // invited: the form to accept with; an admin with no membership of their own still joins like anyone else
   }
   if (S.user && S.org && S.isAdmin && path === '/') { go(adminHome(S)); return; }
   // The page being left was on screen while anything was saved, so it already shows those saves: kept as current.

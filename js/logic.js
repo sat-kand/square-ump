@@ -248,14 +248,15 @@ export function compareGames(a, b) {
 // rejected, and nonmember for someone whose availability came in with a spreadsheet only. Set by the officer.
 export function membershipOf(u) {
   if (!u) return 'applied';
+  if (u.invite === 'declined') return 'declined';
   if (u.rejected) return 'rejected';
   if (u.suspended) return 'suspended';
-  if (u.nonMember && !u.approved) return 'nonmember';
+  if (u.nonMember && !u.approved) return u.invite === 'pending' ? 'invited' : 'nonmember';
   if (u.approved || u.active || u.deactivated) return 'member';
   return 'applied';
 }
-export const MEMBERSHIP_LABEL = { applied: 'Waiting for approval', member: 'Member', suspended: 'Suspended', rejected: 'Rejected', nonmember: 'Not a member', pending: 'Renewal pending' };
-export const MEMBERSHIP_CHIP = { applied: 'warn', pending: 'warn', member: 'ok', suspended: 'no', rejected: 'muted-chip', nonmember: 'muted-chip' };
+export const MEMBERSHIP_LABEL = { applied: 'Waiting for approval', member: 'Member', suspended: 'Suspended', rejected: 'Rejected', nonmember: 'Not a member', pending: 'Renewal pending', invited: 'Invited', declined: 'Declined' };
+export const MEMBERSHIP_CHIP = { applied: 'warn', pending: 'warn', member: 'ok', suspended: 'no', rejected: 'muted-chip', nonmember: 'muted-chip', invited: 'invited-chip', declined: 'muted-chip' };
 // Membership types: the association's own names for its members (Life Member, Principal Member...), kept in its config as
 // { default, types: [{ key, name, auto }], yearStart }. auto: renews by itself each year (membership-year.js). A member's row holds the key, so renaming a type renames it for everyone, and a member
 // whose type is gone (or who never had one) is on the default. Types from before they had keys are left out.
@@ -291,12 +292,14 @@ export const hasLapsed = u => !!u && membershipOf(u) === 'nonmember' && !!u.rene
 // Joined for the first time in the year in progress (joinedYear is set when they are approved or added by hand, not by a bulk upload).
 export const isNewMember = (org, u) => membershipOf(u) === 'member' && !!u.joinedYear && u.joinedYear === membershipYear(org);
 // Every standing there is, in order: the types, then the rest.
-export const standings = org => { const set = memberTypes(org); return [['member', set.default], ...set.types.map(t => [t.key, t.name]), ...['pending', 'applied', 'suspended', 'rejected', 'nonmember'].map(k => [k, MEMBERSHIP_LABEL[k]])]; };
+export const standings = org => { const set = memberTypes(org); return [['member', set.default], ...set.types.map(t => [t.key, t.name]), ...['pending', 'applied', 'invited', 'declined', 'suspended', 'rejected', 'nonmember'].map(k => [k, MEMBERSHIP_LABEL[k]])]; };
 // Why someone cannot be appointed, in words the officer can act on.
 export const notAppointableReason = u => ({
   applied: 'Membership is waiting for approval',
   suspended: 'Membership is suspended',
   rejected: 'Membership request was not approved',
+  invited: 'Has not accepted the invitation yet',
+  declined: 'Declined the invitation',
 }[membershipOf(u)] || 'Not a member of this association');
 // Whether someone can be appointed: a member (approved, and not suspended).
 export const canUmpire = u => { const m = membershipOf(u); return m === 'member' || (openUmpiring && m === 'applied'); };
@@ -361,8 +364,8 @@ export function missingJoinDetails(org, d) {
   return out;
 }
 // Where someone stands with an association they asked to join, in words for them.
-export const JOIN_STATUS_LABEL = { officer: 'Admin', member: 'Member', applied: 'Waiting for approval', suspended: 'Suspended', rejected: 'Not approved', nonmember: 'Waiting for approval' };
-export const JOIN_STATUS_CHIP = { officer: 'ok', member: 'ok', applied: 'warn', suspended: 'no', rejected: 'muted-chip', nonmember: 'warn' };
+export const JOIN_STATUS_LABEL = { officer: 'Admin', member: 'Member', applied: 'Waiting for approval', suspended: 'Suspended', rejected: 'Not approved', nonmember: 'Waiting for approval', invited: 'Invited', declined: 'Declined' };
+export const JOIN_STATUS_CHIP = { officer: 'ok', member: 'ok', applied: 'warn', suspended: 'no', rejected: 'muted-chip', nonmember: 'warn', invited: 'invited-chip', declined: 'muted-chip' };
 // What each membership change sets. `active` is kept as "a member in good standing" for older data;
 // suspending or rejecting clears it.
 export const MEMBER_CHANGE = {
@@ -443,6 +446,9 @@ export function allocFor(game, date) {
   return Array.from({ length: n }, (_, i) => cur[i] || null);
 }
 
+// A list keyed by member id starts empty: an id such as 'constructor' must not find what every JavaScript object has.
+const byId = () => Object.create(null);
+
 // Who is already umpiring in each competition on each date: { 'senior:date': { pid: [gameId, ...] } }
 // Games in different competitions never clash: an umpire may do a Senior and a Junior game on one day.
 export function buildBusyMap(games) {
@@ -453,7 +459,7 @@ export function buildBusyMap(games) {
     for (const d of g.days) {
       for (const a of allocFor(g, d.date)) {
         if (!a) continue;
-        ((busy[availKey(comp, d.date)] ||= {})[a.p] ||= []).push(g.id);
+        ((busy[availKey(comp, d.date)] ||= byId())[a.p] ||= []).push(g.id);
       }
     }
   }
@@ -541,7 +547,7 @@ export function slotOptions({ game, date, slotIndex, umpires, availByEmail, busy
       : !member ? (st === 'yes' ? 'nonmember' : 'unavailable')
       : st === 'yes' && pending(u) ? 'nonmember'
       : st === 'yes' ? (days.length > 1 ? (bothDays ? 'both' : 'ok') : 'ok') : 'none';
-    rows.push({ umpire: u, status: st, busy: others.length > 0, dup, chosen, elsewhere, group, bothDays, okDays, member, load: (loads && loads[u.pid]) || 0 });
+    rows.push({ umpire: u, status: st, busy: others.length > 0, dup, chosen, elsewhere, group, bothDays, okDays, member, load: (loads && Object.hasOwn(loads, u.pid) && loads[u.pid]) || 0 });
   }
   // By first name; in the "Already allocated" group: those already on a game that day come before player umpires
   // who chose another game.
@@ -553,7 +559,7 @@ export function slotOptions({ game, date, slotIndex, umpires, availByEmail, busy
 export function recount(games) {
   let needed = 0, filled = 0, gamesNeeding = 0, gamesFilled = 0;   // games: a two-day game counts once, and is
                                                                     // filled only when every place on every day is
-  const byUmpire = {};                 // games per umpire: a two-day game counts once
+  const byUmpire = byId();             // games per umpire: a two-day game counts once
   const seenGame = new Set();
   for (const g of games) {
     const n = slotCount(g);
@@ -571,7 +577,7 @@ export function recount(games) {
     }
     if (full) gamesFilled++;
   }
-  return { games: gamesNeeding, gamesFilled, needed, filled, byUmpire };
+  return { games: gamesNeeding, gamesFilled, needed, filled, byUmpire: { ...byUmpire } };
 }
 
 // What a round tile shows: slots filled / needed, and how many grades were picked.
@@ -628,7 +634,7 @@ export function reliabilityOf({ kept = {}, dropped = {} }) {
 export function autoAllocate({ games, umpires, availByEmail, baseLoads = {}, claimOf, reliability = {} }) {
   const active = umpires.filter(canUmpire);
   const busy = buildBusyMap(games);
-  const loads = { ...baseLoads };
+  const loads = Object.assign(byId(), baseLoads);
   for (const [p, n] of Object.entries(recount(games).byUmpire)) loads[p] = (loads[p] || 0) + n;
   const working = new Map(games.map(g => [g.id, { ...g, alloc: structuredClone(g.alloc || {}) }]));
   const changes = [];
@@ -637,7 +643,7 @@ export function autoAllocate({ games, umpires, availByEmail, baseLoads = {}, cla
 
   // First, the two-day games: someone free on every day of one goes on that game for all its days, so a pair of days is not
   // split over different games while a two-day place is still open. (A game a player umpire chose is left to the pass below.)
-  const rel = u => (u.pid in reliability ? reliability[u.pid] : 1);
+  const rel = u => (Object.hasOwn(reliability, u.pid) ? reliability[u.pid] : 1);
   for (const orig of ordered) {
     const g = working.get(orig.id);
     if (g.days.length < 2) continue;
@@ -658,7 +664,7 @@ export function autoAllocate({ games, umpires, availByEmail, baseLoads = {}, cla
         const arr = (g.alloc[d.date] ||= []);
         while (arr.length <= i) arr.push(null);
         arr[i] = entry;
-        ((busy[availKey(comp, d.date)] ||= {})[pick.pid] ||= []).push(g.id);
+        ((busy[availKey(comp, d.date)] ||= byId())[pick.pid] ||= []).push(g.id);
         loads[pick.pid] = (loads[pick.pid] || 0) + 1;
         changes.push({ gameId: g.id, date: d.date, slot: i, entry });
       }

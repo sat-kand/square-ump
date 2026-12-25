@@ -12,7 +12,7 @@ import { fixtureList } from './rounds.js';
 import { LOGO_BUCKET } from './org-logo.js';
 import {
   orgToRow, rowToOrg, personRow, membershipRow, rowToUmpire, roundToRow, rowToRound,
-  gameToItem, itemToGame, withdrawalToRow, rowToWithdrawal, rowToMembershipLine, rowToStanding, rowToYear,
+  gameToItem, itemToGame, withdrawalToRow, rowToWithdrawal, rowToMembershipLine, rowToAvailability, rowToStanding, rowToYear,
 } from './supabase-map.js';
 import { newPid, hasLapsed } from './logic.js';
 
@@ -24,7 +24,7 @@ const reportRow = (aid, r) => { const { gameId, pid, email, roundId, date, submi
 
 // Meetings (migration 0018) as the app reads them.
 const rowToMeeting = r => r && ({ id: r.id, title: r.title, date: r.meeting_date, start: String(r.start_time || '').slice(0, 5), end: String(r.end_time || '').slice(0, 5),
-  mode: r.mode, venue: r.venue || '', link: r.link || '', audience: r.audience, agenda: r.agenda || '', askReply: !!r.ask_reply, createdBy: r.created_by || '' });
+  mode: r.mode, venue: r.venue || '', link: [].concat(r.meeting_links || [])[0]?.link || r.link || '', audience: r.audience, agenda: r.agenda || '', askReply: !!r.ask_reply, createdBy: r.created_by || '' });
 const meetingRow = (aid, m) => ({ association_id: aid, title: String(m.title).trim(), meeting_date: m.date, start_time: m.start, end_time: m.end, mode: m.mode,
   venue: m.mode === 'online' ? null : (String(m.venue || '').trim() || null), link: m.mode === 'in_person' ? null : (String(m.link || '').trim() || null),
   audience: m.audience === 'admins' ? 'admins' : 'all', agenda: String(m.agenda || '').trim() || null, ask_reply: !!m.askReply });
@@ -66,8 +66,10 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 
   // Games with their days and appointments. Nothing reads every game of an association with everyone on them: that is
   // thousands of rows. Ask for a round's (or some rounds'), one person's, or only the games that have an umpire.
-  const GAME = '*, game_days(*)';
-  const MEMBER = '*, people:member_card(*)';                    // the person's details, as much of them as the one asking may see (migration 0033)
+  const FIXTURE = '*, game_days(*)';
+  const GAME = `${FIXTURE}, game_notes(*)`;         // the notes come back empty for anyone but an admin
+  const MEETING = '*, meeting_links(link)';                    // the online link itself is for Meetings admins; others get only that there is one
+  const MEMBER = '*, join_answers, people:member_card(*)';                    // the person's details, as much of them as the one asking may see (migration 0033)
   const inBatches = async (ids, read) => {                      // a long list in one request is too long for the address
     const batches = [];
     for (let i = 0; i < ids.length; i += 80) batches.push(ids.slice(i, i + 80));
@@ -124,10 +126,10 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async saveUmpire(u) { await saveUmpire(id, u); },
     async getSeason() { return seasonOf(id); },
     async getOrg() { const o = rowToOrg(await one(sb.from('associations').select('*').eq('id', id))); if (o) o.flags = await flagsOf(id); return o; },
-    async listRounds() { return (await all(() => sb.from('rounds').select('*').eq('association_id', id).eq('published', true))).map(rowToRound); },
+    async listRounds() { return roundsOr(id, await all(() => sb.from('rounds').select('*').eq('association_id', id).eq('published', true))); },
     async listGames(rid) { return gamesOf(id, rid); },
     async gamesOfPerson(pid, also) { return gamesOfPerson(id, pid, also); },
-    async getAvailability(seasonId, email) { const r = await one(sb.from('availability').select('data').eq('association_id', id).eq('season_id', seasonId).eq('email', email)); return r ? r.data : null; },
+    async getAvailability(seasonId, email) { const r = await one(sb.from('availability').select('season_id, email, data').eq('association_id', id).eq('season_id', seasonId).eq('email', email)); return r ? rowToAvailability(r) : null; },
     // Answering from another association's card on My availability, without opening that association.
     async saveAvailability(a) { await ok(sb.from('availability').upsert({ association_id: id, season_id: a.seasonId, email: a.email, data: a, updated_at: new Date().toISOString() })); track('availability_saved', id); },
     async saveWithdrawal(w) { await ok(sb.from('withdrawals').insert(withdrawalToRow(id, w))); track('pulled_out', id); },
@@ -141,11 +143,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     // replying or sending an apology, and checking in or joining online (the database checks the code and the time).
     async listMyMeetings(email) {
       const [ms, rows] = await Promise.all([
-        ok(sb.from('meetings').select('*').eq('association_id', id).gte('meeting_date', yearAgo()).order('meeting_date')),
+        ok(sb.from('meetings').select(MEETING).eq('association_id', id).gte('meeting_date', yearAgo()).order('meeting_date')),
         ok(sb.from('meeting_attendance').select('*').eq('association_id', id).eq('email', String(email).toLowerCase()))]);
       return { meetings: ms.map(rowToMeeting), rows: rows.map(rowToAttendance) };
     },
-    async getMeeting(mid) { return rowToMeeting(await one(sb.from('meetings').select('*').eq('association_id', id).eq('id', mid))); },
+    async getMeeting(mid) { return rowToMeeting(await one(sb.from('meetings').select(MEETING).eq('association_id', id).eq('id', mid))); },
     async setMyMeetingReply(mid, email, reply) {
       await ok(sb.from('meeting_attendance').upsert({ association_id: id, meeting_id: mid, email: String(email).toLowerCase(), reply: reply || null }, { onConflict: 'association_id,meeting_id,email' }));
     },
@@ -159,6 +161,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     ]);
     return mergeFlags(defs || [], own || []);
   };
+  // Someone no longer a current member reads no whole round: their own past ones come from the database, their names only.
+  const roundsOr = async (aid, rows) => (rows.length ? rows : (await ok(sb.rpc('former_rounds', { aid }))) || []).map(rowToRound);
   const seasonOf = async id => { const r = await one(sb.from('seasons').select('data').eq('association_id', id).order('updated_at', { ascending: false })); return r ? r.data : null; };
 
   async function saveUmpire(aid, u) {
@@ -175,6 +179,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       else fail(r);
     }
     const m = membershipRow(aid, { ...u, email });
+    if (u.sendInvite) m.invite = 'pending';                       // the database also invites anyone an admin makes a member
     if (email === me) {
       // Their own record: change the membership that is there (an "insert or update" is checked against the rule for
       // new members, which only allows a membership still waiting for approval, so it fails for an approved member).
@@ -187,6 +192,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       return;
     }
     await ok(sb.from('memberships').upsert(m));
+    // What the association itself uploaded about someone invited: shown to its admins until they accept (migration 0035).
+    if (u.invitedInfo && Object.keys(u.invitedInfo).length) {
+      const { email: _e, updated_at: _at, ...data } = personRow({ ...u.invitedInfo, email });
+      await ok(sb.from('invite_details').upsert({ association_id: aid, email, data }));
+    }
   }
 
   const store = {
@@ -295,7 +305,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     // The association whose own address this is, as its public page shows it (null when there is none). Anyone may ask.
     async getSite(site) { return ok(sb.rpc('association_site', { p_site: site })); },
-    async getOrg(id) { return rowToOrg(await one(sb.from('associations').select('*').eq('id', id))); },
+    // Someone not in the association yet reads only its card (what it takes to list it and join).
+    async getOrg(id) { return rowToOrg(await one(sb.from('associations').select('*').eq('id', id)) || (await ok(sb.rpc('association_cards', { ids: [id] })))[0]); },
     async listMyOrgs(email) {
       const d = live(email);
       if (d) return d.associations.map(rowToOrg);
@@ -310,7 +321,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     // ----- joining: the associations on Square Ump, and a person's place in each -----
     // Every association that is open to the platform (not suspended). Each decides for itself whether it is listed for new umpires.
     async listJoinableOrgs() {
-      return (await ok(sb.from('associations').select('id, name, plan, config').in('plan', ['trial', 'active']).order('name'))).map(rowToOrg);
+      return (await ok(sb.rpc('association_cards'))).map(rowToOrg);
     },
     // The details already on someone's profile (kept once, whatever association they join).
     async getProfile(email) {
@@ -324,11 +335,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async listStandings(email) {
       const d = live(email);
       const [m, o] = d ? [d.memberships, d.officers] : await Promise.all([
-        ok(sb.from('memberships').select('association_id, pid, email, active, approved, rejected, suspended, deactivated, non_member, membership, renewed_year, created_at, details_shared').eq('email', email)),
+        ok(sb.from('memberships').select('association_id, pid, email, active, approved, rejected, suspended, deactivated, non_member, membership, renewed_year, created_at, details_shared, invite').eq('email', email)),
         ok(sb.from('officers').select('association_id').eq('email', email)),
       ]);
       const officer = new Set(o.map(r => r.association_id));
-      const out = m.map(r => ({ ...rowToStanding(r), officer: officer.has(r.association_id) })).filter(x => !hasLapsed(x.u));
+      const out = m.map(r => ({ ...rowToStanding(r), officer: officer.has(r.association_id) })).filter(x => !hasLapsed(x.u) && x.u.invite !== 'declined');
       for (const id of officer) if (!out.some(x => x.orgId === id)) out.push({ orgId: id, u: null, officer: true });
       return out;
     },
@@ -337,6 +348,10 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async joinOrg(orgId, details) {
       const email = (details.email || me).toLowerCase();
       const had = await one(sb.from('memberships').select('*').eq('association_id', orgId).eq('email', email));
+      if (had && ['pending', 'declined'].includes(had.invite)) {   // asking to join an association that invited them is accepting
+        await this.answerInvitation(orgId, true, details);
+        return had.pid;
+      }
       await ok(sb.from('people').upsert(personRow({ ...details, email })));
       // The association's own questions are answered on the membership (needs the answers column, migration 0008).
       const answers = details.answers && Object.keys(details.answers).length ? { answers: details.answers } : {};
@@ -359,6 +374,26 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       await ok(sb.from('memberships').delete().eq('association_id', orgId).eq('email', email));
     },
     // Let an association that added them see their mobile, date of birth, address and accreditation (migration 0033).
+    // Their invitation from one association: where it stands, their answers there, and what it uploaded about them.
+    async getInvite(orgId, email) {
+      const who = String(email || me).toLowerCase();
+      const [m, d] = await Promise.all([
+        one(sb.from('memberships').select('invite, answers, join_answers, approved, non_member, rejected, suspended').eq('association_id', orgId).eq('email', who)),
+        one(sb.from('invite_details').select('data').eq('association_id', orgId).eq('email', who))]);
+      if (!m || m.invite !== 'pending' || m.rejected || m.suspended) return null;
+      const up = (d && d.data) || {};
+      return { member: !!m.approved, answers: m.answers || m.join_answers || {},
+        details: { phone: up.phone, dob: up.dob, address: up.address, accreditation: up.accreditation, accreditationProvider: up.accreditation_provider } };
+    },
+    async answerInvitation(orgId, accept, details) {
+      let d = {};
+      if (details) {
+        const { email: _e, updated_at: _at, ...row } = personRow({ ...details, email: me });
+        d = { ...row, ...(details.answers ? { answers: details.answers } : {}) };
+      }
+      await ok(sb.rpc('answer_invitation', { aid: orgId, accept, details: d }));
+      track(accept ? 'invite_accepted' : 'invite_declined', orgId);
+    },
     async shareDetails(orgId) { await ok(sb.from('memberships').update({ details_shared: true }).eq('association_id', orgId).eq('email', me)); },
     // The people in this association who might be waiting for approval (not active); the app picks out who is.
     async listJoinRequests() { return (await all(() => sb.from('memberships').select(MEMBER).eq('association_id', A()).eq('active', false).order('created_at'))).map(rowToUmpire); },
@@ -425,7 +460,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async listUmpires() { return (await all(() => sb.from('memberships').select(MEMBER).eq('association_id', A()).order('pid'))).map(rowToUmpire); },
 
     // ----- rounds & games -----
-    async listRounds() { return (await all(() => sb.from('rounds').select('*').eq('association_id', A()).order('start_date', { ascending: false }))).map(rowToRound); },
+    async listRounds() { return roundsOr(A(), await all(() => sb.from('rounds').select('*').eq('association_id', A()).order('start_date', { ascending: false }))); },
     async getRound(id) { return rowToRound(await one(sb.from('rounds').select('*').eq('association_id', A()).eq('id', id))); },
     async saveRound(r) {
       const old = await this.getRound(r.id);
@@ -462,7 +497,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       await ok(sb.from('availability').upsert({ association_id: A(), season_id: a.seasonId, email: a.email, data: a, updated_at: new Date().toISOString() }));
       track('availability_saved', A());
     },
-    async listAvailability(seasonId) { return (await all(() => sb.from('availability').select('data').eq('association_id', A()).eq('season_id', seasonId))).map(r => r.data); },
+    async listAvailability(seasonId) { return (await all(() => sb.from('availability').select('season_id, email, data').eq('association_id', A()).eq('season_id', seasonId))).map(rowToAvailability); },
 
     // ----- withdrawals, mail, settings -----
     async listWithdrawals() { return (await all(() => sb.from('withdrawals').select('*').eq('association_id', A()))).map(rowToWithdrawal); },
@@ -492,7 +527,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async closeReport(gameId, pid) { await ok(sb.from('report_reopens').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
     async deleteReport(gameId, pid) { await ok(sb.from('match_reports').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
     // ----- meetings (migration 0018) -----
-    async listMeetings() { return (await all(() => sb.from('meetings').select('*').eq('association_id', A()).order('meeting_date', { ascending: false }))).map(rowToMeeting); },
+    async listMeetings() { return (await all(() => sb.from('meetings').select(MEETING).eq('association_id', A()).order('meeting_date', { ascending: false }))).map(rowToMeeting); },
     async getMeetingKey(mid) { const r = await one(sb.from('meeting_keys').select('token').eq('association_id', A()).eq('meeting_id', mid)); return r ? r.token : ''; },
     async listMeetingAttendance(mid) { return (await all(() => { const q = sb.from('meeting_attendance').select('*').eq('association_id', A()); return mid ? q.eq('meeting_id', mid) : q; })).map(rowToAttendance); },     // no meeting: all of them
     async listAttendanceOf(email) { return (await all(() => sb.from('meeting_attendance').select('*').eq('association_id', A()).eq('email', String(email).toLowerCase()))).map(rowToAttendance); },
@@ -524,14 +559,14 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async listFixtureLists(from) {
       const rounds = (await ok(sb.rpc('fixture_rounds', { aid: A(), since: from || null }))).map(rowToRound);
       if (!rounds.length) return [];
-      const gs = await all(() => sb.from('games').select(GAME).eq('association_id', A()).in('round_id', rounds.map(x => x.id)).order('id'));
+      const gs = await all(() => sb.from('games').select(FIXTURE).eq('association_id', A()).in('round_id', rounds.map(x => x.id)).order('id'));
       const by = byRound(assemble(gs, []));
       return rounds.map(x => fixtureList(x, by.get(x.id) || []));
     },
 
     // ----- memberships across associations: membership only (association, active) -----
     async listMemberships(email) {
-      const rows = await ok(sb.from('memberships').select('association_id, active, approved, deactivated, non_member, rejected, suspended, membership, renewed_year, associations(name, membership:config->membership, timezone:config->>timezone)').eq('email', email));
+      const rows = await ok(sb.rpc('membership_lines', { p: email }));      // never another association's join answers
       return rows.map(rowToMembershipLine);
     },
   };

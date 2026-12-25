@@ -101,6 +101,14 @@ export const AVAIL_FIELDS = [['name', 'Full name'], ['firstName', 'First name'],
 // What an answer in the sheet can mean.
 export const ANSWER_CHOICES = [['yes', 'Available'], ['no', 'Not available'], ['day1', 'Day 1 only'], ['day2', 'Day 2 only'], ['', 'Leave blank']];
 export const answerKey = v => norm(v);
+// What is kept for next time is a fingerprint of each answer, never the words: members can read an association's settings.
+export function answerPrint(key) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < key.length; i++) { const c = key.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return '#' + (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
 
 // A round of the calendar, as kept between seasons: its label when it has one ('round 3'), else its dates.
 export const roundId = e => e.label ? 'round:' + norm(e.label) : 'dates:' + e.dates.join(',');

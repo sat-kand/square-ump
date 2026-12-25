@@ -5,7 +5,15 @@
 source "$(dirname "$0")/lib.sh"
 from=$(cd "$1" && pwd); log=$(mktemp); script=$(mktemp); trap 'rm -f "$log" "$script"' EXIT
 if [ -n "${TARGET_URL:-}" ]; then
-  run() { docker run --rm -i --quiet --network "${DB_NETWORK:-bridge}" -e TARGET_URL -v "$from:/b:ro" --entrypoint bash "$DB_IMAGE" -c "$1"; }
+  # The password and everyone's details go only to a server that proves it is Supabase's. TARGET_UNVERIFIED=1 is for
+  # test.sh, whose database is on this computer.
+  tls=()
+  if [ "${TARGET_UNVERIFIED:-}" != 1 ]; then
+    [[ $TARGET_URL == postgres*://* && ! $TARGET_URL =~ [?\&](ssl|require_auth|host) ]] ||
+      stop "give TARGET_URL as postgresql://…, without connection settings after it"
+    tls=(-e PGSSLMODE=verify-full -e PGSSLROOTCERT=/ca.crt -e PGREQUIREAUTH=scram-sha-256 -v "$here/supabase-ca.crt:/ca.crt:ro")
+  fi
+  run() { docker run --rm -i --quiet --network "${DB_NETWORK:-bridge}" -e TARGET_URL ${tls[@]+"${tls[@]}"} -v "$from:/b:ro" --entrypoint bash "$DB_IMAGE" -c "$1"; }
   sql='psql "$TARGET_URL" -XqAt -v ON_ERROR_STOP=1'; admin_sql=$sql; auth_part=--data-only
 else
   docker exec "$CHECK_DB" rm -rf /tmp/b; docker cp -q "$from" "$CHECK_DB:/tmp/b"; docker exec -u root "$CHECK_DB" sh -c 'chmod -R a+rX /tmp/b && ln -sfn /tmp/b /b'

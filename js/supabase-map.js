@@ -41,6 +41,8 @@ export function rowToUmpire(m) {
   const u = { pid: m.pid, email: m.email, active: !!m.active };
   for (const k of PERSON_F) if (p[snake(k)] != null) u[k] = p[snake(k)];
   for (const k of MEMBER_F) if (k !== 'active' && m[snake(k)] != null) u[k] = m[snake(k)];
+  if (m.join_answers) u.answers = m.join_answers;                   // kept in their own table (migration 0043)
+  if (m.invite) u.invite = m.invite;                                // invitations (0035): unsent, pending or declined (read only)
   if (m.details_shared === false) u.detailsHidden = true;          // added by an admin, and has not shared their details yet (read only)
   if (m.created_at) u.createdAt = m.created_at;                    // when they asked to join (read only: never written back)
   return u;
@@ -77,7 +79,7 @@ export function gameToItem(g) {
     days, appts,
   };
 }
-// g: games row; days: its game_days rows; appts: its appointments rows
+// g: games row (with its game_notes, for an admin); days: its game_days rows; appts: its appointments rows
 export function itemToGame(g, days = [], appts = []) {
   const { homeOrg, awayOrg, ...extra } = g.extra || {};
   const ds = [...days].sort((a, b) => a.day_no - b.day_no);
@@ -90,6 +92,10 @@ export function itemToGame(g, days = [], appts = []) {
     days: ds.map(d => ({ day: d.day_no, date: d.date, time: d.start_time || '', ...(d.ground && d.ground !== first.ground ? { ground: d.ground } : {}) })),
     slots: g.slots || 0, alloc: {},
   };
+  const note = [].concat(g.game_notes || [])[0] || {};                    // admins only (table game_notes)
+  if (note.alloc_by) out.allocBy = note.alloc_by;
+  if (note.added_by) out.addedBy = note.added_by;
+  if (note.change_note != null) out.changeNote = note.change_note;
   if (g.removed) out.removed = true;
   if (g.playhq_game_id) out.playhqId = g.playhq_game_id;
   const by = {};
@@ -109,10 +115,24 @@ export const rowToWithdrawal = r => ({ ...(r.data || {}), id: r.id, email: r.ema
 // ----- membership across associations -----
 // One line per association: the membership and what is needed to tell whether it is current there (its membership types and year).
 export const rowToMembershipLine = m => {
-  const a = m.associations || {}, u = { orgId: m.association_id, orgName: a.name || m.association_id, active: !!m.active,
-    org: { membership: a.membership || {}, ...(a.timezone ? { timezone: a.timezone } : {}) } };
+  const u = { orgId: m.association_id, orgName: m.name || m.association_id, active: !!m.active,
+    org: { membership: m.types || {}, ...(m.timezone ? { timezone: m.timezone } : {}) } };
   for (const k of ['approved', 'deactivated', 'nonMember', 'rejected', 'suspended', 'membership', 'renewedYear']) if (m[snake(k)] != null) u[k] = m[snake(k)];
   return u;
+};
+
+// ----- availability -----
+// The umpire writes `data` themselves, so whose it is comes from the row, and a part with the wrong shape is emptied:
+// one odd record must not stop an admin's pages.
+const record = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const records = v => (Array.isArray(v) ? v.filter(record) : []);
+export const rowToAvailability = r => {
+  const a = { ...(record(r.data) ? r.data : {}), email: r.email, seasonId: r.season_id };
+  if ('days' in a && !record(a.days)) a.days = {};
+  if ('picks' in a) a.picks = records(a.picks).map(p => ('dates' in p && !Array.isArray(p.dates) ? { ...p, dates: [] } : p));
+  if ('declined' in a) a.declined = records(a.declined);
+  if ('name' in a && typeof a.name !== 'string') delete a.name;
+  return a;
 };
 
 // ----- one member in one year's list -----

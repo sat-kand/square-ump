@@ -217,7 +217,8 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
 
     h('section', { class: 'card' }, h('h2', {}, 'Membership'),
       row('First name', n.firstName), row('Last name', n.lastName), row('Email', u.email),
-      !self && u.detailsHidden
+      !self && u.invite === 'pending' && h('p', { class: 'notice' }, 'Invitation sent. This is what you added; their own details show here once they accept.'),
+      !self && u.detailsHidden && u.invite !== 'pending'
         ? h('p', { class: 'notice' }, 'They already used Square Ump when you added them. Their mobile and other details show here once they share them with you.')
         : [row('Mobile', phoneFrom(u.phone)), manage && [row('Date of birth', fmtLong(u.dob)), row('Address', u.address)],
            row('Accreditation no.', u.accreditation), row('Accreditation provider', u.accreditationProvider)],

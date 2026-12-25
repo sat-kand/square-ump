@@ -81,12 +81,15 @@ if CHECK_DB=backup-check bash "$here/restore.sh" "$t/open" >/dev/null 2>&1; then
 
 say "Everything is lost: the backup goes into a new, empty Supabase project"
 new_project backup-new
-export TARGET_URL="postgresql://postgres:postgres@backup-new:5432/postgres"
+if TARGET_URL="postgresql://postgres:postgres@backup-new:5432/postgres?sslmode=disable" bash "$here/restore.sh" "$t/open" >/dev/null 2>&1; then stop "it restored without checking the server"; else pass "a connection that skips the certificate check is refused"; fi
+export TARGET_URL="postgresql://postgres:postgres@backup-new:5432/postgres" TARGET_UNVERIFIED=1
 bash "$here/restore.sh" "$t/open"
 in_db backup-new supabase_admin < "$here/fingerprint.sql" > "$t/new.txt"
 if diff "$t/open/fingerprint.txt" "$t/new.txt" | cut -c1-150; then pass "the new project holds and allows exactly the same"; else or_stop "the new project is the same"; fi
-for n in 0020 0024 0026 0027 0028; do in_db backup-new postgres < "$(ls "$here"/../../supabase/migrations/${n}_*.sql)" >/dev/null 2>&1 || stop "$n does not run again on a restored project"; done
-if [ "$(in_db backup-new postgres -c 'select count(*) from cron.job')" = 4 ]; then pass "the nightly jobs are back after scripts 0020, 0024, 0026, 0027 and 0028"; else or_stop "the nightly jobs are back"; fi
+in_db backup-new postgres < "$here/../../supabase/after-restore.sql" >/dev/null 2>"$t/err" || { cat "$t/err" >&2; stop "after-restore.sql failed"; }
+if [ "$(in_db backup-new postgres -c 'select count(*) from cron.job')" = 4 ]; then pass "the nightly jobs are back after after-restore.sql"; else or_stop "the nightly jobs are back"; fi
+in_db backup-new supabase_admin < "$here/fingerprint.sql" > "$t/after.txt"
+if cmp -s "$t/new.txt" "$t/after.txt"; then pass "and it changed none of the app's rules"; else or_stop "after-restore.sql changes none of the app's rules"; fi
 if bash "$here/restore.sh" "$t/open" >/dev/null 2>&1; then stop "it restored twice"; else pass "refuses to restore a second time"; fi
 unset TARGET_URL
 

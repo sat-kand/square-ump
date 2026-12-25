@@ -87,3 +87,13 @@ test('someone added while already using Square Ump is marked until they share th
   assert.ok(!('details_shared' in membershipRow('a', u)) && !('details_hidden' in membershipRow('a', u)));
   assert.equal(rowToUmpire({ ...m, details_shared: true }).detailsHidden, undefined);
 });
+
+test('an admin\'s game gets its notes from beside it; a member\'s read has none', () => {
+  const item = gameToItem({ ...game, allocBy: { name: 'A' }, addedBy: { name: 'B' }, changeNote: 'Moved' });
+  const { allocBy, addedBy, changeNote, ...extra } = item.game.extra;                        // the database moves them across
+  assert.deepEqual([allocBy.name, addedBy.name, changeNote], ['A', 'B', 'Moved']);           // ...from what is sent
+  const row = { ...item.game, extra };
+  const back = itemToGame({ ...row, game_notes: { alloc_by: allocBy, added_by: addedBy, change_note: changeNote } }, item.days, item.appts);
+  assert.deepEqual(back, { ...game, allocBy, addedBy, changeNote });
+  assert.deepEqual(itemToGame({ ...row, game_notes: null }, item.days, item.appts), game);
+});
