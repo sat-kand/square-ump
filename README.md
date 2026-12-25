@@ -175,7 +175,7 @@ An emailed code or Google is the only way in (migration 0036): the database trea
 
 One person cannot fill the shared database (migration 0037): single entries have a size limit, a non-admin makes at most 100 changes a day to each thing kept in the change history, 50 queued emails a day, and availability only for a stored season. There is no cap on an association's total.
 
-A limited admin changes only the settings their permission covers (migration 0038): groups need Allocate or Availabilities, and a setting not named in the guard is Full Admin only. Availability, pull-outs and past member lists are read by admins with Members, Allocate or Availabilities (migration 0039). A past round or overdue report stays locked even if its dates are then changed (migration 0040). Members see a published round as it was published, and people outside an association see only its name and joining settings (0041; run 0042 once the app using 0041 is live).
+A limited admin changes only the settings their permission covers (migration 0038): groups need Allocate or Availabilities, and a setting not named in the guard is Full Admin only. Availability, pull-outs and past member lists are read by admins with Members, Allocate or Availabilities (migration 0039). A past round or overdue report stays locked even if its dates are then changed (migration 0040). Members see a published round as it was published, and people outside an association see only its name and joining settings (0041; run 0042 once the app using 0041 is live). Join answers and online meeting links are kept apart for the admins who need them, and former members see only their own past games (0043; run 0044 once the app using it is live).
 
 ## Backups
 

@@ -41,6 +41,7 @@ export function rowToUmpire(m) {
   const u = { pid: m.pid, email: m.email, active: !!m.active };
   for (const k of PERSON_F) if (p[snake(k)] != null) u[k] = p[snake(k)];
   for (const k of MEMBER_F) if (k !== 'active' && m[snake(k)] != null) u[k] = m[snake(k)];
+  if (m.join_answers) u.answers = m.join_answers;                   // kept in their own table (migration 0043)
   if (m.invite) u.invite = m.invite;                                // invitations (0035): unsent, pending or declined (read only)
   if (m.details_shared === false) u.detailsHidden = true;          // added by an admin, and has not shared their details yet (read only)
   if (m.created_at) u.createdAt = m.created_at;                    // when they asked to join (read only: never written back)

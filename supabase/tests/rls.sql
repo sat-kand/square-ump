@@ -387,7 +387,7 @@ select expect('the fixture list has every round, without who is on it', (select 
 reset role; select as_user(''); update memberships set suspended = true where email = 's-out@x.test'; set role authenticated;
 select as_user('s-out@x.test');
 select expect('someone suspended keeps the game they were given', (select array_agg(id) = array['sg1'] from games where association_id='sec'));
-select expect('...with its round and appointment, and no others', rows_visible($$select 1 from rounds where association_id='sec'$$) = 1 and rows_visible($$select 1 from appointments where association_id='sec'$$) = 1);
+select expect('...with its round and appointment, and no others', rows_visible($$select 1 from former_rounds('sec')$$) = 1 and rows_visible($$select 1 from rounds where association_id='sec'$$) = 0 and rows_visible($$select 1 from appointments where association_id='sec'$$) = 1);
 select expect('...and no fixture list', rows_visible($$select 1 from fixture_rounds('sec', null)$$) = 0);
 
 -- 3 and 5: limited admins
@@ -662,4 +662,30 @@ select expect('but gets its card, without addresses or answers', (select c ->> '
 reset role; select as_user('');
 \i migrations/0042_after_merge.sql
 select expect('old answers are removed, fingerprints kept', (select config #> '{availImport,answers}' = '{"#abc":"yes"}' from associations where id='sec'));
+-- 0043, 0044
+\i migrations/0044_after_merge.sql
+reset role; select as_user('s-full@x.test');
+insert into rounds (association_id,id,published,start_date,end_date,data) values ('sec','f-r',true,'2099-08-01','2099-08-01',
+  '{"dates":["2099-08-01"],"publishedAlloc":{"fg":{"2099-08-01":[{"p":"so","n":"Out"},{"p":"su","n":"Secret"}]},"fh":{"2099-08-01":[{"p":"su","n":"Secret"}]}}}');
+insert into games (association_id,id,round_id) values ('sec','fg','f-r');
+insert into appointments (association_id,game_id,date,slot_index,pid) values ('sec','fg','2099-08-01',0,'so'), ('sec','fg','2099-08-01',1,'su');
+update memberships set suspended = true where association_id='sec' and email='s-out@x.test';
+update memberships set answers = '{"q":"private"}' where association_id='sec' and email='s-u@x.test';
+select expect('answers leave the membership row', (select answers is null from memberships where association_id='sec' and email='s-u@x.test') and (select data ->> 'q' = 'private' from member_answers where association_id='sec' and email='s-u@x.test'));
+insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode,link,created_by) values ('sec','mt1','M','2099-01-01','19:00','20:00','online','https://meet.test/abc','s-full@x.test');
+select expect('the link is put away and nobody is named', (select link = 'https://hidden.invalid' and created_by is null from meetings where id='mt1') and (select link = 'https://meet.test/abc' from meeting_links where meeting_id='mt1'));
+set role authenticated; select as_user('s-rep@x.test');
+select expect('Match Reports reads no join answers', not exists (select 1 from member_answers));
+select expect('...nor the meeting link', not exists (select 1 from meeting_links));
+select as_user('s-mem@x.test');
+select expect('Members reads them', (select join_answers(m) ->> 'q' = 'private' from memberships m where association_id='sec' and email='s-u@x.test'));
+select as_user('s-out@x.test');
+select expect('a suspended member reads no whole round', not exists (select 1 from rounds where id='f-r'));
+select expect('only their own name in their past round', (select r::text ~ '"so"' and r::text !~ 'Secret' from former_rounds('sec') r where r ->> 'id' = 'f-r'));
+select expect('and no working board rows of others', not exists (select 1 from appointments where game_id='fg' and pid='su'));
+select expect('no season calendar', not exists (select 1 from seasons where association_id='sec'));
+select as_user('nobody@x.test');
+select expect('outsiders cannot ask who is on a game', not appointed_to('sec','fg','su'));
+select denied('...or whether a round is published', $$select round_published('sec','f-r')$$);
+reset role; select as_user('');
 
