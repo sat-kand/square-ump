@@ -15,6 +15,8 @@ r2() { aws --endpoint-url "$R2_ENDPOINT" "$@"; }
 
 say "Starting a temporary database"
 start_db "$CHECK_DB"
+# Supabase's certificate authority: SOURCE_DB names it, so only the real database is answered (a public certificate).
+docker cp -q "$here/supabase-ca.crt" "$CHECK_DB:/tmp/supabase-ca.crt"
 src() { docker exec -i -e PGPASSWORD="$SOURCE_PASSWORD" "$CHECK_DB" "$@"; }
 
 # Everything below reads one frozen moment, even if someone saves while it runs.

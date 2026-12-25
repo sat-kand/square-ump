@@ -181,7 +181,7 @@ A limited admin changes only the settings their permission covers (migration 003
 
 Every night at about 2 am Sydney time `.github/workflows/backup.yml` copies the production database (`scripts/backup/backup.sh`): every table, rule and function, the sign-in accounts and the association logos. It restores the copy into a temporary database there and compares every row, rule and permission with the live one, locks it with [age](https://age-encryption.org), stores it in a private Cloudflare R2 bucket (`production/2026-12-22-0223.tar.age`), checks what was stored, and only then removes copies older than 30 days (the Privacy Policy promises 35). If it fails, GitHub emails the owner. The runs are public, so the scripts never print anything from inside the database.
 
-GitHub holds only the key that locks. The key that opens is the owner's alone: **without it no backup can be opened.** The database is read as `backup_reader` (migration `0027_backup_reader.sql`), which can change nothing and cannot read the Vault. Not in a backup: the Vault's secrets (Resend, associations' PlayHQ keys), and anything saved since that night.
+GitHub holds only the key that locks. The key that opens is the owner's alone: **without it no backup can be opened.** Both directions check the server's certificate. The database is read as `backup_reader` (migration `0027_backup_reader.sql`), which can change nothing and cannot read the Vault. Not in a backup: the Vault's secrets (Resend, associations' PlayHQ keys), and anything saved since that night.
 
 `.github/workflows/backup-test.yml` tries all of it on made-up data whenever the backup or a migration changes, including the two recoveries below.
 
@@ -193,7 +193,7 @@ GitHub holds only the key that locks. The key that opens is the owner's alone: *
 
 **Everything is lost:**
 1. Make a new Supabase project, and open the backup as above.
-2. `TARGET_URL="postgresql://postgres.<ref>:<password>@<session pooler host>:5432/postgres" scripts/backup/restore.sh opened-backup` (refused unless the project is empty).
+2. `TARGET_URL="postgresql://postgres.<ref>:<password>@<session pooler host>:5432/postgres" scripts/backup/restore.sh opened-backup` (refused unless the project is empty, and unless the server proves it is Supabase's, against `scripts/backup/supabase-ca.crt`; if Supabase changes its certificate, download the new one from Database settings).
 3. Run migrations 0020, 0024, 0026, 0027 and 0028 again in the SQL editor (nightly jobs, logo storage, backup account).
 4. Upload the folders in `opened-backup/logos` to the `association-logos` bucket.
 5. Set again: the Vault secrets, sign-in settings (Google, email through Resend, addresses), the `playhq` function, `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Cloudflare Pages, and the new project's reference in `backup.yml`. Everyone signs in again.

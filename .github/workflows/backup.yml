@@ -71,7 +71,7 @@ jobs:
         run: |
           case "$WHICH" in production) ref=qkgsvnqnutechuoaklic;; staging) ref=vziphltqtkuzlpltudqy;; *) exit 1;; esac
           export PLACE=$WHICH LOGO_SITE="https://$ref.supabase.co/storage/v1/object/public/association-logos"
-          export SOURCE_DB="host=aws-1-ap-southeast-2.pooler.supabase.com port=5432 user=backup_reader.$ref dbname=postgres sslmode=require"
+          export SOURCE_DB="host=aws-1-ap-southeast-2.pooler.supabase.com port=5432 user=backup_reader.$ref dbname=postgres sslmode=verify-full sslrootcert=/tmp/supabase-ca.crt require_auth=scram-sha-256"
           bash scripts/backup/backup.sh
 
       # GitHub switches off the schedules of a public repo after 60 days without a change to it. Switching it on again resets that.
