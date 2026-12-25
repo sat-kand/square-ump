@@ -572,7 +572,7 @@ async function renderPage(quiet) {
   if (joinId && (S.myOrgs || []).some(o => o.id === joinId)) {   // already in it (or waiting): just open it
     const sts = S.store.listStandings ? await S.store.listStandings(S.user.email).catch(() => []) : [];
     const own = sts.find(x => x.orgId === joinId);
-    if (!own || own.u) { await chooseOrg(joinId); return; }       // an admin with no membership of their own still joins like anyone else
+    if (!own || (own.u && own.u.invite !== 'pending')) { await chooseOrg(joinId); return; }       // invited: the form to accept with; an admin with no membership of their own still joins like anyone else
   }
   if (S.user && S.org && S.isAdmin && path === '/') { go(adminHome(S)); return; }
   // The page being left was on screen while anything was saved, so it already shows those saves: kept as current.
