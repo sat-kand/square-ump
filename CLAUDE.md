@@ -32,12 +32,17 @@ Security is designed in before coding, not checked afterwards. Assume a signed-i
 8. **Test what must be refused**, in `supabase/tests/rls.sql`. Run `supabase/tests/run-rls.sh` before pushing a migration. GitHub runs it on every push (Database security): push to dev, wait for it to pass, then push the same commit to staging. Never loosen a test to make it pass.
 9. **No secrets, real people's data or unfixed weaknesses** in this public repo, its commits or its logs. Tell the owner directly.
 
+**Who may do what** is agreed in `docs/security/PERMISSION-MATRIX.md`; read its rows for the area you change (`grep -n 'MEM-'`).
+- A new role, permission, status or feature adds its rows first, in the same change as its database rule and its tests (allowed *and* refused).
+- Changing an agreed rule needs the product owner's yes. The code today is not proof of the rule.
+- UNDEFINED, or not listed, means refused until the owner decides. Ask; do not fill it in.
+
 **Before writing code**, read the sections of `docs/security/SECURITY-STANDARDS.md` that match the change (only those: find them with `grep -n '^## '`), and section 20 before saying it is done:
 
 | Change | Sections |
 |---|---|
 | Table, column, policy, function, migration | 3, 4, 6, 7, 12, 16, 19 |
-| Role, permission, status, lock, publishing | 2, 5, 6, 19 |
+| Role, permission, status, lock, publishing | the matrix, then 2, 5, 6, 19 |
 | Form, setting, stored JSON, list or board | 6, 7, 8 |
 | Sign-in, sign-out, links, cookies, `sw.js`, `_headers`, browser storage | 9, 11 |
 | Personal details, or who sees them | 5, 10 |
@@ -45,6 +50,6 @@ Security is designed in before coding, not checked afterwards. Assume a signed-i
 | Edge Function, PlayHQ, email, another service | 12, 14, 15 |
 | Library, workflow, build, config | 15, 18 |
 | Backup or restore | 15, 17 |
-| New feature | 1, then the rows above that apply |
+| New feature | the matrix, 1, then the rows above that apply |
 
 Wording or styling alone needs none of them. If a rule cannot be met, stop and ask the owner; an agreed exception goes in that document, a known gap in `docs/security/SECURITY-BACKLOG.md`. Scan before a big release and tell the owner what is left open.

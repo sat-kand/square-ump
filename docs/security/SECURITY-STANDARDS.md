@@ -127,13 +127,15 @@ An association is the tenant. All of them share one database and one deployment;
 
 Permissions: `allocate`, `publish` (counts only with `allocate`), `availability`, `members`, `reports`, `meetings` (`js/perms.js`, `officer_can`).
 
+The business rules, row by row, are in [PERMISSION-MATRIX.md](PERMISSION-MATRIX.md). This table is only the short form; where they differ, the matrix is right.
+
 - **AC-1** Name the exact permission. `is_officer()` means "any admin, however limited" and is almost never the right test for private or changing data.
 - **AC-2** `in_assoc()` and `is_member()` include people who are only waiting. Use `is_approved_member()` when you mean a member.
 - **AC-3** Reading counts too: a permission to call meetings is not a permission to read availability, join answers or pull-outs.
 - **AC-4** Every write also requires `assoc_open(aid)`, deletes, storage and Edge Functions included. A suspended association is read-only everywhere.
 - **AC-5** Nobody decides about themselves: approve, change permissions, lift a suspension, renew, or delete a decision about their own membership. One admin always remains.
 - **AC-6** Settings live in one `config` value, so a guard lists what each permission may change (`guard_assoc_perms`) and refuses every other key. A new setting is Full Admin only until it is added there.
-- **AC-7** A new permission, role or status is added in the same change to the database function, `js/perms.js`, every policy it touches and the tests. List those policies first: `grep -n "officer_can\|is_approved_member" supabase/migrations/*`.
+- **AC-7** A new permission, role or status is added in the same change to the matrix, the database function, `js/perms.js`, every policy it touches and the tests. List those policies first: `grep -n "officer_can\|is_approved_member" supabase/migrations/*`.
 
 *ASVS V8.1.2, V8.2, V8.3*
 
@@ -394,7 +396,7 @@ A change is finished when every line that applies is true. Say in the summary to
 - [ ] `npm test` passes. Staging's checks passed after the push.
 
 **Data or access changed**
-- [ ] Who may read, add, change and delete is written down and named by exact permission.
+- [ ] Who may read, add, change and delete is in the permission matrix, named by exact permission. No agreed rule changed without the owner's yes.
 - [ ] New tables: RLS on and forced, grants taken away then given, `association_id` in the keys.
 - [ ] New functions: caller checked, path pinned, execute taken away then given.
 - [ ] Old row and new row, every verb, every status, the suspended association and every lock were considered.
