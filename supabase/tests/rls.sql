@@ -615,16 +615,26 @@ insert into game_days (association_id,game_id,day_no,date) values ('sec','og',1,
 insert into appointments (association_id,game_id,date,slot_index,pid) values ('sec','og','2020-01-01',0,'su'), ('sec','ng','2099-05-01',0,'su');
 set role authenticated; select as_user('s-alloc@x.test');
 select denied('nobody moves an umpire out of a locked round', $$update appointments set game_id='ng', date='2099-05-01', slot_index=1 where association_id='sec' and game_id='og'$$);
-update game_days set date = current_date where association_id='sec' and game_id='og';
-select expect('a new date does not open a locked round', not round_editable('sec','old-r'));
+select denied('a locked round keeps its dates', $$update game_days set date = current_date where association_id='sec' and game_id='og'$$);
+select denied('...its grounds', $$update game_days set ground = 'Elsewhere' where association_id='sec' and game_id='og'$$);
+select denied('...and its times', $$update game_days set start_time = '09:00' where association_id='sec' and game_id='og'$$);
+select denied('no day is added to a game in it', $$insert into game_days (association_id,game_id,day_no,date) values ('sec','og',2,'2099-01-01')$$);
+select denied('...or moved to it', $$update game_days set game_id='og', day_no=3 where association_id='sec' and game_id='ng'$$);
+select denied('a locked round keeps its teams', $$update games set home_name='Others' where association_id='sec' and id='og'$$);
+select denied('...its places', $$update games set slots = 5 where association_id='sec' and id='og'$$);
+select denied('...and its games: none is hidden', $$update games set removed = true where association_id='sec' and id='og'$$);
+select denied('...none added', $$insert into games (association_id,id,round_id) values ('sec','og2','old-r')$$);
+select denied('...none moved in', $$update games set round_id='old-r' where association_id='sec' and id='ng'$$);
+select denied('and saving it from the board is refused', $$select save_games('sec','old-r','[{"game":{"id":"og","home_name":"Others","slots":0},"days":[{"day_no":1,"date":"2020-01-01","ground":"Elsewhere"}],"appts":[]}]')$$);
+select expect('a new date does not open a locked round', changed($$update rounds set end_date = '2099-01-01' where association_id='sec' and id='old-r'$$) = 1 and not round_editable('sec','old-r'));
 select expect('...or its match reports', not report_editable('sec','og','su'));
-delete from game_days where association_id='sec' and game_id='og';
-select expect('...nor does removing the date', not round_editable('sec','old-r'));
+select denied('...nor does removing the date', $$delete from game_days where association_id='sec' and game_id='og'$$);
 update games set round_id='new-r' where association_id='sec' and id='og';
 select expect('a game stays in its locked round', (select round_id = 'old-r' from games where association_id='sec' and id='og'));
 select expect('and Allocate alone does not delete it', changed($$delete from games where association_id='sec' and id='og'$$) = 0);
 select as_user('s-full@x.test');
 select denied('nor a Full Admin while it is locked', $$delete from games where association_id='sec' and id='og'$$);
+select denied('...who changes no ground either', $$update game_days set ground = 'Elsewhere' where association_id='sec' and game_id='og'$$);
 -- a save rewrites the days (old ones out, new ones in): a postponed game in a round with a played one is not locked by that
 reset role; select as_user('s-full@x.test');
 insert into rounds (association_id,id,published,start_date,end_date) values ('sec','mix-r',false,'2020-01-01','2020-01-01');
@@ -636,9 +646,13 @@ delete from game_days where association_id='sec' and game_id='mg2';
 insert into game_days (association_id,game_id,day_no,date) values ('sec','mg2',1,'2099-06-01');
 commit;
 select expect('rewriting a future date locks nothing', round_editable('sec','mix-r'));
+select expect('...and a save with new grounds and teams goes through', save_games('sec','mix-r','[{"game":{"id":"mg2","home_name":"New","slots":2},"days":[{"day_no":1,"date":"2099-06-02","ground":"Elsewhere"}],"appts":[]},{"game":{"id":"mg3","slots":1},"days":[{"day_no":1,"date":"2099-06-02"}],"appts":[]}]') = 2);
 -- opened again by a Full Admin, it can be cleared away, and its record goes with it
 select as_user('s-full@x.test');
 insert into round_reopens (association_id,round_id,until) values ('sec','old-r',now() + interval '1 hour');
+select as_user('s-alloc@x.test');
+select expect('opened by a Full Admin, its ground and teams change', changed($$update game_days set ground = 'Elsewhere' where association_id='sec' and game_id='og'$$) = 1 and changed($$update games set home_name='Others' where association_id='sec' and id='og'$$) = 1);
+select as_user('s-full@x.test');
 select expect('a reopened round''s games are deleted', changed($$delete from games where association_id='sec' and id='og'$$) = 1);
 select expect('...and the round', changed($$delete from rounds where association_id='sec' and id='old-r'$$) = 1);
 reset role; select expect('no record is left behind', not exists (select 1 from round_locked where round_id='old-r') and not exists (select 1 from report_locked where game_id='og'));
@@ -679,6 +693,20 @@ reset role; select as_user('s-full@x.test');
 update people set name='Una New' where email=(select email from memberships where association_id='sec' and pid='su');
 select expect('a changed name still reaches a locked round (0035)', (select data #>> '{publishedAlloc,lk,2020-02-01,0,n}' = 'Una New' from rounds where association_id='sec' and id='lk-r'));
 select as_user('');
+-- 0051: PlayHQ moves a postponed game to a later week: it stays in its locked round and the rest of the update is saved
+reset role; select as_user('s-full@x.test');
+insert into rounds (association_id,id,published,start_date,end_date) values ('sec','pp-a',true,'2020-03-01','2020-03-01'), ('sec','pp-b',false,'2099-03-01','2099-03-01');
+insert into games (association_id,id,round_id,slots) values ('sec','pp1','pp-a',1);
+insert into game_days (association_id,game_id,day_no,date) values ('sec','pp1',1,'2020-03-01');
+insert into appointments (association_id,game_id,date,slot_index,pid) values ('sec','pp1','2020-03-01',0,'su');
+set role authenticated; select as_user('s-alloc@x.test');
+select expect('an update saves every game but the one in a locked round', save_games('sec','pp-b','[{"game":{"id":"pp1","slots":1},"days":[{"day_no":1,"date":"2099-03-01"}],"appts":[]},{"game":{"id":"pp2","slots":1},"days":[{"day_no":1,"date":"2099-03-01"}],"appts":[]}]') = 1);
+select expect('...which keeps its round, date and umpire', exists (select 1 from games g join game_days d on d.association_id=g.association_id and d.game_id=g.id
+  join appointments p on p.association_id=g.association_id and p.game_id=g.id where g.association_id='sec' and g.id='pp1' and g.round_id='pp-a' and d.date='2020-03-01' and p.pid='su'));
+reset role; insert into round_reopens (association_id,round_id,until) values ('sec','pp-a',now() + interval '1 hour'); set role authenticated;
+select save_games('sec','pp-b','[{"game":{"id":"pp1","slots":1},"days":[{"day_no":1,"date":"2099-03-01"}],"appts":[]}]');
+select expect('opened by a Full Admin, it moves to its new week', (select round_id='pp-b' from games where association_id='sec' and id='pp1'));
+reset role; select as_user('');
 -- 0041, 0042: the published copy only, and only a card for outsiders
 reset role; select as_user('s-full@x.test');
 insert into rounds (association_id,id,published,start_date,end_date,data) values ('sec','pc-r',true,'2099-07-01','2099-07-01','{"publishedAlloc":{}}'), ('sec','nc-r',true,'2099-07-01','2099-07-01','{}');

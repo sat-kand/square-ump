@@ -107,8 +107,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     for (const g of games) { const k = games.roundOf.get(g.id); (by.get(k) || by.set(k, []).get(k)).push(g); }
     return by;
   };
+  // How many were saved: a game now in another week but kept in its locked round is left out.
   const saveItems = async (aid, rid, games) => {
-    for (let i = 0; i < games.length; i += 100) await ok(sb.rpc('save_games', { aid, rid, items: games.slice(i, i + 100).map(gameToItem) }));
+    let n = 0;
+    for (let i = 0; i < games.length; i += 100) n += await ok(sb.rpc('save_games', { aid, rid, items: games.slice(i, i + 100).map(gameToItem) }));
+    return n;
   };
 
   // Start-up in one request (migration 0014): the memberships, officer roles, associations and features of the person signing in,
@@ -481,7 +484,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async gamesAppointed() { return gamesAppointed(A()); },
     async gamesWithIds(ids) { return gamesWithIds(A(), ids); },
     async saveGame(rid, g) { await saveItems(A(), rid, [g]); },
-    async saveGames(rid, games) { await saveItems(A(), rid, games); },
+    async saveGames(rid, games) { return saveItems(A(), rid, games); },
 
     // ----- PlayHQ fixtures: asked of the `playhq` Edge Function, which holds the key -----
     async playhq(action, params = {}) {

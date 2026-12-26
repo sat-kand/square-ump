@@ -134,10 +134,11 @@ export async function recountRound(store, rid) {
 export async function applyFresh(store, round, fresh, settings) {
   const old = await store.listGames(round.id);
   const res = mergeFixtures(old, fresh, defaultSlotsFn(settings));
-  if (res.games.length) await store.saveGames(round.id, res.games);
+  const n = res.games.length ? await store.saveGames(round.id, res.games) : 0;
   const byId = new Map(old.map(g => [g.id, g]));
   for (const g of res.games) byId.set(g.id, g);
-  const all = [...byId.values()];
+  // Fewer saved than sent: a game PlayHQ moved here stayed in the locked round it was in. Only then are the games read again.
+  const all = n < res.games.length ? await store.listGames(round.id) : [...byId.values()];
   const dates = datesOf(all.filter(g => !g.removed));
   const patch = { id: round.id, dates, start: dates[0] || round.start, end: dates[dates.length - 1] || round.end, ...summarise(all), changedAt: changedStamp(round, all.filter(g => !g.removed)) };
   await store.saveRound(patch);
@@ -295,8 +296,10 @@ export async function saveSeasonAndRounds(store, { season, games, groupGames = g
       const round = buildRound({ key, win, games: fullGames, season, compIds, source });
       jobs.push(async () => {
         await store.saveRound(round);
-        await store.saveGames(id, fullGames);
-        if (store.saveFixtureList) await store.saveFixtureList(id, fixtureList(round, fullGames));
+        const n = await store.saveGames(id, fullGames);
+        const kept = n < fullGames.length ? await store.listGames(id) : fullGames;       // as in applyFresh
+        if (kept !== fullGames) await store.saveRound({ id, ...summarise(kept) });
+        if (store.saveFixtureList) await store.saveFixtureList(id, fixtureList(round, kept));
       });
       made.push(id);
     }

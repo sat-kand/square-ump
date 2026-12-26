@@ -101,6 +101,7 @@ function report_editable(aid text, gid text, p text): definer; for signed in
 function round_editable(aid text, rid text): definer; for signed in
 function round_last_day(aid text, rid text): definer; for the server only
 function round_published(aid text, rid text): definer; for the server only
+function round_shut(aid text, rid text): definer; for signed in
 function safe_zone(z text): invoker; for the server only
 function save_games(aid text, rid text, items jsonb): invoker; for signed in
 function send_feedback_email(p_now boolean): definer; for the server only

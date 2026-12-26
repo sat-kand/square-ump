@@ -138,6 +138,19 @@ test('the next round remembers the grades ticked last time, and applyFresh keeps
   assert.equal(defaultSlotsFn({}) (g1), 0);
 });
 
+test('a game PlayHQ moves out of a locked round is not counted in its new week', async () => {
+  const store = fakeStore(), save = store.saveGames;
+  store.saveGames = async (rid, list) => { const ok = list.filter(g => g.id !== 'late'); await save(rid, ok); return ok.length; };
+  const late = game('late', SEN, 'Senior B02', ['2026-11-21']), g1 = game('s1', SEN, 'Senior A Grade', ['2026-11-21']);
+  const id = 'senior-2026-11-16', sync = () => saveSeasonAndRounds(store, { season: { id: 's', name: 'S' }, games: [g1, late], today: '2026-11-16' });
+  await store.saveSettings({ slotsByGrade: { 'Senior A Grade': 1, 'Senior B02': 1 } });
+  for (const when of ['a new round', 'the same round again']) {
+    await sync();
+    assert.equal(store.db.rounds[id].picked, 1, when);
+  }
+  assert.deepEqual((await store.listGames(id)).map(g => g.id), ['s1']);
+});
+
 test('juniors sort oldest age group first; seniors keep A, Ar, B1...', async () => {
   const { compareGrades } = await import('../js/logic.js');
   const j = ['U10 Blue North', 'U17 Division 2', 'U12 Division 1', 'U15 Division 1', 'U17 Division 1', 'U12 Girls Stage 1'];
