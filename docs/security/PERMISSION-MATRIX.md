@@ -333,7 +333,7 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | MEM-7 | suspends; lifts a suspension; a suspended admin without Members does not lift their own suspension; not their own: not with Members, nor a Full Admin; a suspended admin cannot delete that decision |
 | MEM-8 | the type; renewed; umpire cannot change membership type; nobody gives themselves a membership type; nobody gives themselves a membership year |
 | MEM-9 | removes a member; not one who is on a game; admin deleted an approved member; a member on a game cannot be deleted (their appointments stay); an admin of another association cannot delete |
-| MEM-10 | leaves the association; a member with no games to come may, and becomes a former member; not while the published copy still has them on a game to come; the past ones hold nobody, and stay; nobody who is waiting, suspended or former has a membership to leave; as MEM-2 |
+| MEM-10 | leaves the association; a member with no games to come may, and becomes a former member; a published round with no copy of what was sent counts the board; not while the published copy still has them on a game to come; the past ones hold nobody, and stay; nobody who is waiting, suspended or former has a membership to leave; as MEM-2 |
 | MEM-11 | a member's line; their own line; umpire sees only own membership lines; officer reads no other association's membership row |
 | MEM-12 | a past year's list; their own years; ...no past member lists |
 | MEM-13 | where else a member belongs; not where they are only suspended; officer sees which other associations a member belongs to; ...and so do their other memberships; nobody else learns where someone belongs |

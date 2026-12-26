@@ -261,7 +261,8 @@ begin
   today := public.assoc_today(aid)::text;
   if exists (select 1 from public.appointments p join public.games g on g.association_id = p.association_id and g.id = p.game_id
                join public.rounds r on r.association_id = g.association_id and r.id = g.round_id and r.published
-              where p.association_id = aid and p.pid = m.pid and p.date::text >= today)
+              where p.association_id = aid and p.pid = m.pid and p.date::text >= today
+                and jsonb_typeof(r.data -> 'publishedAlloc') is distinct from 'object')      -- only what was published counts; the board may have moved on
      or exists (select 1 from public.rounds r, jsonb_each(case when jsonb_typeof(r.data -> 'publishedAlloc') = 'object' then r.data -> 'publishedAlloc' else '{}' end) g,
                   jsonb_each(case when jsonb_typeof(g.value) = 'object' then g.value else '{}' end) d,
                   jsonb_array_elements(case when jsonb_typeof(d.value) = 'array' then d.value else '[]' end) a

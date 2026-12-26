@@ -464,8 +464,16 @@ select expect('ADM-3 a former member who is an admin keeps their rights', pm_try
 set session_replication_role = replica; update memberships set invite = 'declined' where association_id = 'pm' and pid = 'pm_la'; set session_replication_role = origin;
 select expect('ADM-3 an admin who declined to be a member keeps their rights', pm_try('LA', $$select 1 from memberships where association_id = 'pm' and email = 'w@pm.test'$$) = 1);
 set session_replication_role = replica; delete from memberships where association_id = 'pm' and pid in ('pm_lm','pm_la','pm_f'); set session_replication_role = origin;
-select may('MEM-10','leaves the association','',$$select leave_association('pm')$$, proof => $$select 1 from appointments p join rounds r on r.association_id = p.association_id and r.id = 'up' where p.association_id = 'pm' and p.game_id = 'g-up' and p.pid = 'pm_m'$$);
+-- RN is on the board of a published round but not in what was published, so they were never told of that game.
+select may('MEM-10','leaves the association','RN',$$select leave_association('pm')$$, proof => $$select 1 from appointments p join rounds r on r.association_id = p.association_id and r.id = 'up' where p.association_id = 'pm' and p.game_id = 'g-up' and p.pid = 'pm_m'$$);
 select expect('MEM-10 a member with no games to come may, and becomes a former member', pm_try('HIDDEN', $$select leave_association('pm')$$, $$select non_member and not approved and not active and renewed_year is not null from memberships where association_id = 'pm' and email = 'hidden@pm.test'$$) = 1);
+set session_replication_role = replica;      -- test set-up, not someone publishing
+update rounds set data = data - 'publishedAlloc' where association_id = 'pm' and id = 'up';
+set session_replication_role = origin;
+select expect('MEM-10 a published round with no copy of what was sent counts the board', pm_try('RN', $$select leave_association('pm')$$) = 0);
+set session_replication_role = replica;      -- test set-up, not someone publishing
+update rounds set data = data || '{"publishedAlloc":{"g-up":{"x":[{"p":"pm_m","n":"Name M"},{"p":"pm_s","n":"Name S"},{"p":"pm_x","n":"Name X"}]}}}' where association_id = 'pm' and id = 'up';
+set session_replication_role = origin;
 delete from appointments where association_id = 'pm' and game_id = 'g-up' and pid in ('pm_m', 'pm_rn', 'pm_s', 'pm_x');
 select expect('MEM-10 not while the published copy still has them on a game to come', pm_try('M', $$select leave_association('pm')$$) = 0);
 select expect('MEM-10 the past ones hold nobody, and stay', pm_try('RN', $$select leave_association('pm')$$, $$select non_member and exists (select 1 from appointments where association_id = 'pm' and game_id = 'g-lk' and pid = 'pm_rn') from memberships where association_id = 'pm' and email = 'rn@pm.test'$$) = 1);
