@@ -2,7 +2,7 @@
 // questions (picked from the question bank or written by the admin), and the umpire's own report after a game.
 
 import { isFullAdmin, can } from './perms.js';
-import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, markFields, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead, emptyState } from './ui.js';
+import { h, setChildren, toast, busy, noteList, ask, todayLocal, nowLocal, popup, markFields, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead, emptyState } from './ui.js';
 import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName, gamesOfMember, appointedGames } from './logic.js';
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
@@ -157,12 +157,13 @@ export async function viewReports(ctx) {
     const missingEmails = off ? [] : [...new Set(inComp.filter(x => !x.rep && x.u && x.u.email).map(x => x.u.email))];
     const mailHref = `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Square Ump (My Appointments).\n\nThanks')}`;
     const mayMail = isFullAdmin(ctx.S) && missingEmails.length > 0, mailLabel = `Email ${missingEmails.length} not submitted`;
-    const mailBtn = mayMail && h('a', { class: 'btn su-btn su-btn-outline rep-wide-only', href: mailHref }, mailLabel);
+    const noteMail = () => noteList(store, 'reports', `week of ${ui.week}`, missingEmails.length, 'email');
+    const mailBtn = mayMail && h('a', { class: 'btn su-btn su-btn-outline rep-wide-only', href: mailHref, onclick: noteMail }, mailLabel);
     const settingsBtn = mayEdit && h('a', { class: 'btn su-btn su-btn-outline rep-wide-only', href: '/settings/match-reports' }, 'Report settings');
     // Phones: Email and Report Settings fold into one More button.
     const moreBtn = (mayMail || mayEdit) && h('button', { type: 'button', class: 'btn su-btn su-btn-outline tools-more rep-narrow-only', 'aria-label': 'More actions', onclick: () => {
       const p = popup('tools-menu', 'More', h('div', { class: 'menu-list' },
-        mayMail && h('a', { class: 'menu-item', href: mailHref, onclick: () => p.close() }, mailLabel),
+        mayMail && h('a', { class: 'menu-item', href: mailHref, onclick: () => { noteMail(); p.close(); } }, mailLabel),
         mayEdit && h('a', { class: 'menu-item', href: '/settings/match-reports', onclick: () => p.close() }, 'Report settings')));
     } }, '\u22ef');
     const cols = detailColumns(form, reports);

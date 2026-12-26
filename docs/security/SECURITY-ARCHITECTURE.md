@@ -181,10 +181,10 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 
 - **Responsible for.** Who changed what, who took a list out of the app, and when Oxley Tech looked. The whole of it, event by event: [AUDIT-LOGGING.md](AUDIT-LOGGING.md).
 - **Today.** `write_audit()` on 21 tables, keeping only what changed. `note_action()` for what changes no row: downloads, access, imports, PlayHQ. Nobody signed in can read `audit_log`; it is trimmed after 400 days.
-- **Reuse.** A table: `write_audit` as an `after insert or update or delete` trigger. An action: a definer function that checks the person, then calls `note_action(aid, what, about, ref, details)`. A download: `store.recordExport`. A long job: `note_turn`, through `oneAtATime`. Oxley Tech's own reading: `owner_access`, then `owner_reads(aid)` in the policy.
+- **Reuse.** A table: `write_audit` as an `after insert or update or delete` trigger. An action: a definer function that checks the person, then calls `note_action(aid, what, about, ref, details)`. A download: `store.recordExport`. Emailing or copying a list: `noteList` (`js/ui.js`). A long job: `note_turn`, through `oneAtATime`. Oxley Tech's own reading: `owner_access`, then `owner_reads(aid)` in the policy.
 - **Enforced by.** Triggers and definer functions; no grants on the table; who and when are set by the database.
 - **Pattern.** The record is part of the change: when it can't be written, the change isn't made.
-- **Tests.** `AUD-*`, `EXP-2`, `PLT-2`; `rls.sql` from "0061"; `access.sql` (every table is in the history or on the list of those that are not); `tests/audit.test.mjs` (every download is written down).
+- **Tests.** `AUD-*`, `EXP-2`, `PLT-2`; `rls.sql` from "0061"; `access.sql` (every table is in the history or on the list of those that are not); `tests/audit.test.mjs` (every download, email and copy of a list is written down).
 - **Avoid.** Logging from the app. Secrets or private free text in an audited table. Names, addresses or whole lists in a record.
 - **Known limits.** The Supabase dashboard can't be made to record (backlog 12).
 
@@ -359,7 +359,7 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 | Report lock | `report_editable` | database (0040) | anything under a report | DB (App explains) | `REP-*` | Reusable |
 | The association's day and clock | `assoc_today`, `assoc_zone`, `meeting_window`; `nowIn(orgZone(org))` | database (0058); `js/reports.js` | any rule with "today" or a time of day | DB (App explains) | `MTG-4`, `MEM-10`, `meetings.test` | Partly: the lock functions (R-7) |
 | Recording changes | `write_audit` | database (0003) | a table admins change | DB | `AUD-*` | Reusable |
-| Recording an action | `note_action`; for a download `store.recordExport` | database (0061) | something that changes no row | DB | `EXP-2`, `PLT-2` | Reusable |
+| Recording an action | `note_action`; for a download `store.recordExport`, for an email or copy `noteList` | database (0061, 0062) | something that changes no row | DB | `EXP-2`, `PLT-2` | Reusable |
 | Plain refusals | `raise … using errcode`; `dataError`, `plainError`, `toast` | database; `js/errors.js`, `js/ui.js` | every refusal | DB, then App | `errors.test` | Reusable |
 | Time limits on requests | `makeTimedFetch` | `js/store-supabase.js` | automatic for the store | App | `signout.test` | Reusable. PlayHQ's: `TIME`, `makePhq` |
 | One at a time, in one association | `oneAtATime`, `staysIn` | `js/turns.js` | work that takes a while: an import, an update | App, then DB | `playhq-sync.test` | Reusable |
@@ -374,7 +374,7 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 | Outside service | the check order in `playhq` | `supabase/functions/playhq/` | a new Edge Function | EF | `playhq.test` | Reusable |
 | Features | `mergeFlags`, `hasFlag` | `js/flags.js` | a switchable feature | App; EF or DB if it gives a right | `flags.test`, `PLU-1` | Reusable |
 | Unpaid subscription | – | – | with payments | DB | – | Missing (section 5) |
-| Second sign-in step | – | – | owner to decide | DB | – | Missing (section 5) |
+| Second sign-in step | – | – | not built, the owner's decision | DB | – | Missing (section 5) |
 | Delete a person, close an association | – | – | section 5 | DB, server only | – | Missing (section 5) |
 | Payment card data | – | – | none is held | – | – | N/A |
 
@@ -393,7 +393,7 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 
 ## 4. Improvement roadmap
 
-Order agreed by the owner on 26 December 2026: batches 1 to 5 (R-1 to R-6, R-8, R-9) are done. A second sign-in step for admins is a decision of its own. The rest waits for a change nearby. **Size:** S one or two files, M several files or a migration that replaces guards, L a feature. **P0** before commercial launch · **P1** important · **P2** easier upkeep · **P3** optional.
+Order agreed by the owner on 26 December 2026: batches 1 to 5 (R-1 to R-6, R-8, R-9) are done. A second sign-in step for admins is not built (owner, 26 December 2026). The rest waits for a change nearby. **Size:** S one or two files, M several files or a migration that replaces guards, L a feature. **P0** before commercial launch · **P1** important · **P2** easier upkeep · **P3** optional.
 
 ### R-1 One time zone for each association · Done (0058)
 

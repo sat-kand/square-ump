@@ -1,6 +1,6 @@
 // Screens for the appointments officer.
 
-import { downloadCsv, markFields, h, NAME_RULE, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, sectionHead, emptyState } from './ui.js';
+import { downloadCsv, markFields, h, NAME_RULE, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, noteList, sectionHead, emptyState } from './ui.js';
 import { mainOrigin } from './sites.js';
 import { ICONS, isAppMode } from './app-shell.js';
 import {
@@ -1386,8 +1386,8 @@ export async function viewSeasonAvailability(ctx) {
     // Not answered yet: an email to them all (BCC), or the addresses copied when there are too many for a draft.
     const emailRest = async () => {
       const url = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(`${compLabel(ui.comp)} availability`)}&body=${encodeURIComponent('Hi,\n\nPlease mark your availability for the season in Square Ump.\n\nThanks')}`;
-      if (url.length > 1900) { const ok = await copyText(emails.join(', ')); toast(ok ? 'Too many for a draft, so the emails were copied. Paste them into BCC.' : 'Could not copy', ok ? 'warn' : 'err'); }
-      else location.href = url;
+      if (url.length > 1900) { const ok = await copyText(emails.join(', ')); if (ok) noteList(store, 'availability', ui.comp || 'all', emails.length, 'copy'); toast(ok ? 'Too many for a draft, so the emails were copied. Paste them into BCC.' : 'Could not copy', ok ? 'warn' : 'err'); }
+      else { noteList(store, 'availability', ui.comp || 'all', emails.length, 'email'); location.href = url; }
     };
     const emailLabel = `Email ${emails.length} not answered`;
     const moreBtn = h('button', { type: 'button', class: 'btn su-btn su-btn-outline tools-more', 'aria-label': 'More actions', onclick: () => {
@@ -1456,13 +1456,14 @@ export async function viewReport(ctx, rid) {
     try {
       saveReportPdf({ heading, dates: round.dates || [], sections }); toast('PDF saved to your downloads', 'ok');
       // Written down beside it, not before it: this page works without a connection, and what is in the file is on the screen already.
-      store.recordExport('allocations', rid, games.length, 'pdf').catch(e => console.warn('download not recorded', e));
+      noteList(store, 'allocations', rid, games.length, 'pdf');
     }
     catch (e) { console.error(e); toast('Could not make the PDF. ' + plainError(e), 'err'); }
   } }, 'Download PDF');
-  const copyEmails = h('button', { class: 'btn', type: 'button', onclick: async () => { const ok = (await copyText(emails.join(', '))); toast(ok ? `${emails.length} email addresses copied` : 'Could not copy', ok ? 'ok' : 'err'); } }, `Copy umpire emails (${emails.length})`);
+  const copyEmails = h('button', { class: 'btn', type: 'button', onclick: async () => { const ok = (await copyText(emails.join(', '))); if (ok) noteList(store, 'allocations', rid, emails.length, 'copy'); toast(ok ? `${emails.length} email addresses copied` : 'Could not copy', ok ? 'ok' : 'err'); } }, `Copy umpire emails (${emails.length})`);
   const draft = h('button', { class: 'btn', type: 'button', onclick: async () => {
     const url = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    noteList(store, 'allocations', rid, emails.length, url.length > 1900 ? 'copy' : 'email');
     if (url.length > 1900) { await copyText(emails.join(', ')); toast('Too many addresses for a draft, so the emails were copied. Paste them into BCC.', 'warn'); location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`; }
     else location.href = url;
   } }, 'Open email draft');
@@ -1763,6 +1764,7 @@ export async function viewUmpires(ctx) {
     const emails = list.map(u => u.email);
     const subject = `${store.org.name || 'Umpires'}: `;
     const url = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(subject)}`;
+    noteList(store, 'members', `members ${yearName(thisYear, store.org)}`, emails.length, url.length > 1900 ? 'copy' : 'email');
     if (url.length > 1900) {
       await copyText(emails.join(', '));
       toast('Too many addresses for a draft, so they were copied. Paste them into BCC.', 'warn');

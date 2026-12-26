@@ -60,6 +60,10 @@ export async function copyText(text) {
   }
 }
 
+// Writes a list taken out of the app in the change history (store.recordExport) beside the act, not before it: for what works without a connection,
+// or what a browser allows only straight after the press (the clipboard, opening the mail program).
+export const noteList = (store, ...a) => { Promise.resolve(store.recordExport(...a)).catch(e => console.warn('not recorded', e)); };
+
 // One loading look everywhere: a small ring that only appears if loading takes a moment (no flash for quick pages).
 export const spinner = (msg = 'Loading…') => h('div', { class: 'loading', role: 'status' }, h('span', { class: 'ring', 'aria-hidden': 'true' }), h('span', { class: 'sr-only' }, msg));
 

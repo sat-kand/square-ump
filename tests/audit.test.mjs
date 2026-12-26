@@ -9,12 +9,21 @@ const src = Object.fromEntries(js.map(f => [f, readFileSync(new URL(`../js/${f}`
 test('every list made into a file is written down: a new download can\'t be added without it', () => {
   let n = 0;
   for (const [f, s] of Object.entries(src)) for (const m of s.matchAll(/(?<!function )\b(downloadCsv|saveReportPdf)\(/g)) {
-    const near = s.slice(Math.max(0, m.index - 250), m.index + 450), kind = near.match(/store\.recordExport\('(members|attendance|allocations)'/);
+    const near = s.slice(Math.max(0, m.index - 250), m.index + 450), kind = near.match(/(?:store\.recordExport\(|noteList\(store, )'(members|attendance|allocations)'/);
     assert.ok(kind, `${f}: ${m[1]} without store.recordExport beside it`); n++;
     // A list in a spreadsheet: first the record, then the file. No record, no file.
     if (m[1] === 'downloadCsv') assert.match(s.slice(Math.max(0, m.index - 160), m.index), /await store\.recordExport\([^;]*\); $/, `${f}: the record comes first`);
   }
   assert.equal(n, 3, 'the downloads there are: members, attendance, allocations. A new one goes in AUDIT-LOGGING.md, section 2, too');
+});
+
+test('every list of members emailed or copied is written down too', () => {
+  let n = 0;
+  for (const [f, s] of Object.entries(src)) for (const m of s.matchAll(/mailto:\?bcc=|copyText\(emails/g)) {
+    assert.match(s.slice(Math.max(0, m.index - 500), m.index + 700), /noteList\(store, '(members|allocations|availability|reports)', [^;]*'(email|copy)'\)/, `${f}: a list of addresses without noteList beside it`); n++;
+  }
+  assert.equal(n, 8, 'the places there are: Members, Availabilities, Reports and a round\'s report. A new one goes in AUDIT-LOGGING.md, section 4, too');
+  for (const [f, s] of Object.entries(src)) for (const m of s.matchAll(/noteList\(store,[^;]*;/g)) assert.doesNotMatch(m[0], /emails(?!\.length)|missingEmails(?!\.length)|subject|body/i, `${f}: how many, never who or what`);
 });
 
 test('what is sent about a download is which list, how many and the format, never what is in it', () => {

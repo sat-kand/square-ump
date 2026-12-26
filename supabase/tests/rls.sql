@@ -847,7 +847,7 @@ select zone_is('Mars/Base');      -- one saved before unknown zones were refused
 select expect('MTG-4 an unknown one: Sydney, and nothing breaks', window_of('2027-01-12','19:30','21:00') = '01-12 08:00 > 01-12 10:30' and assoc_today('tz') = (now() at time zone 'Australia/Sydney')::date);
 select expect('MTG-4 no such association or meeting: no window', (select opens is null and closes is null from meeting_window('tz','none')) and assoc_zone('none') is null);
 -- The edges, against the real clock: a zone where it is about midday now, so the whole window is on one day.
-select zone_is((select z from (select 'Etc/GMT' || case when n < 0 then '+' || -n else '-' || n end as z from generate_series(-12,14) n where n <> 0) q
+select zone_is((select z from (select 'Etc/GMT' || case when n < 0 then '+' || -n else '-' || n end as z from generate_series(-12,14) n) q
                  where extract(hour from now() at time zone z) = 12 limit 1));
 create function check_in_at(from_now interval, until_now interval) returns text language plpgsql as $$      -- opens and closes this long from now
 declare t timestamp := now() at time zone (select config->>'timezone' from associations where id='tz'); why text := 'in';
@@ -1035,6 +1035,7 @@ delete from playhq_links where association_id = 'phq'; set role authenticated;
 -- 0061: records of actions, Oxley Tech's own access, downloads, and a change history that holds only changes (AUD-1, AUD-2, EXP-2, PLT-2, standards AL)
 reset role; select as_user('');
 \i migrations/0061_audit_records.sql
+\i migrations/0062_email_lists.sql
 -- (run a second time: it can be, and 0054 above put its older record_download back)
 insert into associations (id,name,plan,notify_email,config) values ('au','Audit','active','secret@x.test','{"about":"Private words","groups":[1],"reportForm":{"dueDays":2,"questions":["a"]}}'), ('au2','Audit two','active',null,'{}');
 insert into officers (association_id,email,perms) values ('au','u-f@x.test',null), ('au','u-t@x.test','{meetings}'), ('au','u-m@x.test','{members}'), ('au2','u-f@x.test',null);
@@ -1083,10 +1084,15 @@ select denied('EXP-2 an unknown list', $$select record_export('au','everything',
 select denied('EXP-2 a made-up number', $$select record_export('au','members','m',-1,'csv')$$);
 select denied('EXP-2 an address does not get in', $$select record_export('au','members','una@x.test',1,'csv')$$);
 select record_download('au','members 2026/27',4); select expect('EXP-2 the way the app did it until now is the same thing', (select l.action = 'DOWNLOAD' and l.table_name = 'memberships' and l.new_row ->> 'records' = '4' from last_log() l));
+select record_export('au','members','members 2026/27',9,'email','press-mail-1'); select record_export('au','members','members 2026/27',9,'email','press-mail-1');
+select expect('EXP-2 an email to a list: started, by whom and for how many, once, and nothing about who or what', logged('EMAIL') = 1 and (select l.actor = 'u-f@x.test' and l.association_id = 'au' and l.table_name = 'memberships' and l.new_row = '{"outcome":"started","records":9,"token":"press-mail-1","role":"Full Admin"}' from last_log() l));
+select record_export('au','allocations','r',4,'copy'); select expect('EXP-2 addresses copied', (select l.action = 'COPY' and l.table_name = 'rounds' and l.row_key = 'r' and l.new_row ->> 'records' = '4' and l.new_row ->> 'outcome' = 'started' from last_log() l));
+select denied('EXP-2 the addresses themselves do not get in', $$select record_export('au','reports','una@x.test',1,'email')$$); select denied('EXP-2 nor for another association''s round', $$select record_export('au2','allocations','r',4,'copy')$$);
+select denied('EXP-2 there is no download of availability', $$select record_export('au','availability','all',4,'csv')$$); select denied('EXP-2 nor an email to who attended', $$select record_export('au','attendance','mt',4,'email')$$);
 select as_user('u-t@x.test'); select denied('EXP-2 Meetings is not Members', $$select record_export('au','members','m',1,'csv')$$); select record_export('au','attendance','mt',1,'csv'); select expect('EXP-2 a limited admin''s role is written', (select l.new_row ->> 'role' = 'admin' and l.actor = 'u-t@x.test' from last_log() l));
 select as_user('u-1@x.test'); select expect('EXP-2 a member, or a visitor''s try, leaves no record', told($$select record_export('au','attendance','mt',1,'csv')$$) like 'You don%' and logged('DOWNLOAD') = 4);
 
-reset role; insert into audit_log (association_id, table_name, action, actor) select 'au', 'x', 'DOWNLOAD', 'u-t@x.test' from generate_series(1, 199); set role authenticated; select as_user('u-t@x.test');
+reset role; insert into audit_log (association_id, table_name, action, actor) select 'au', 'x', (array['DOWNLOAD', 'EMAIL', 'COPY'])[1 + i % 3], 'u-t@x.test' from generate_series(1, 199) i; set role authenticated; select as_user('u-t@x.test');
 select denied('EXP-2 two hundred downloads in a day is the most', $$select record_export('au','attendance','mt',1,'csv')$$); reset role; delete from audit_log where association_id = 'au' and table_name = 'x'; set role authenticated;
 
 -- Oxley Tech: nothing before saying why; then that association only, for an hour

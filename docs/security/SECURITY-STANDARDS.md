@@ -303,7 +303,7 @@ One account must not be able to fill the shared database, use up a quota or run 
 
 What is recorded and how to add to it: [AUDIT-LOGGING.md](AUDIT-LOGGING.md).
 
-- **AL-1** Every new sensitive action is recorded, or AUDIT-LOGGING.md says why not. A table that admins or the platform owner change gets `write_audit()`, for insert, update and delete; a download, an import, or reading someone's data by Oxley Tech goes through `note_action()`. A new table fails the database tests until this is decided.
+- **AL-1** Every new sensitive action is recorded, or AUDIT-LOGGING.md says why not. A table that admins or the platform owner change gets `write_audit()`, for insert, update and delete; a download, emailing or copying a list of people, an import, or reading someone's data by Oxley Tech goes through `note_action()`. A new table fails the database tests until this is decided.
 - **AL-2** Only triggers and definer functions write to it. Who, when and which association come from the database, never from the app. Nobody edits it, and signed-in people cannot read it (0019). A page that shows history needs a function returning one association's rows to a Full Admin, without private fields.
 - **AL-3** A change keeps only what differs; an added or removed row is kept whole. A record of an action holds a reference, a number and an outcome: never a name, an address or what was in a file. Keep secrets and private free text out of audited tables, and when private data moves elsewhere, clean its old copies (0044).
 - **AL-4** If the app or the Privacy Policy says something is recorded, a test proves it. Never write that something was finished when only its start is known.
@@ -437,4 +437,4 @@ Decisions to differ from a rule above:
 | Difference | Why |
 |---|---|
 | The sign-in cookie is readable by JavaScript | Needed for one login on every address without a server of our own. Covered by AU-4 and PW-8 |
-| Admins have no second sign-in step (ASVS V6.3) | The owner's decision in November 2026. Backlog item 3 asks for it to be looked at again |
+| Admins have no second sign-in step (ASVS V6.3) | The owner's decision in November 2026, confirmed on 26 December 2026. Sign-in stays with emailed codes and Google (backlog 3) |

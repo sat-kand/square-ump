@@ -10,7 +10,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 |---|---|---|---|
 | 1 | Database security tests are not automatic | High | Done |
 | 2 | Imports have no size limit | Medium | Done (0059), run on production 26 December 2026 |
-| 3 | Admins have no second sign-in step | High | Open, owner to decide |
+| 3 | Admins have no second sign-in step | High | Decided: not built (owner, 26 December 2026). Accepted risk |
 | 4 | 12 tables do not force row-level security | Low | Done (0048), run on production 26 December 2026 |
 | 5 | Unused table rights given by Supabase's defaults | Medium | Done (0048), run on production 26 December 2026 |
 | 6 | Real databases are not compared with the agreed rights | Medium | Open: no routine yet. Staging and production matched by hand, 26 December 2026 |
@@ -19,9 +19,10 @@ What is known to be missing, why it matters and what would close it. Rules are i
 | 9 | Inline styles are allowed by the page's policy | Low | Open |
 | 10 | Deleting a person's account and details | Owner's choice | Decided, not started: waits for the owner's go-ahead |
 | 11 | Closing an association | Before commercial launch | Decided, not started: with 10 |
-| 12 | Recording when Oxley Tech looks at an association's data | Before commercial launch | Built (0061). Open: production, and the first real use in the dashboard |
+| 12 | Recording when Oxley Tech looks at an association's data | Before commercial launch | Built (0061), run on production 26 December 2026. Open: the first real use in the dashboard |
 | 13 | A subscription that is not paid | Before payments are switched on | Decided: read-only from the day after a missed payment. Not started |
 | 14 | No record of which migrations ran on production | Medium | Open: for Step 6 (CI/CD and deployment) |
+| 15 | An Activity history page for an association | Future feature | Not started, on purpose |
 
 ## 1. Database security tests are not automatic
 
@@ -50,7 +51,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 - **Business impact.** One stolen mailbox exposes the names, mobiles, addresses and dates of birth of a whole association's members, some of them under 18, and lets someone change or publish allocations. The more associations, the more mailboxes.
 - **Remediation.** Supabase supports authenticator apps, on its free plan. Ask Full Admins and Members admins for it, and enforce it in the database (`aal2` in the token, checked by `officer_can` and `is_full_officer`), not only on the screen. Decide first how someone who loses their phone gets back in. Until then: Google sign-in with two-step verification for every admin.
 - **Priority.** High. It is the easiest way to a large amount of personal data, and no other rule here limits it.
-- **Implementation.** Not started. The owner decided against it in November 2026, before the app held real members of several associations; worth deciding again.
+- **Implementation.** Not started. The owner decided against it in November 2026 and again on 26 December 2026: sign-in stays with emailed codes and Google. Don't build it or propose it as part of other work.
 - **Verification.** Confirmed in the code: nothing reads `aal`. How many admins already protect their mailbox is not known.
 
 ## 4. 12 tables do not force row-level security
@@ -152,7 +153,7 @@ From the permission matrix. They are counted there as not built, and stay out of
 - **Rule.** Only for support, security or the law, and each time is recorded (owner, 26 December 2026).
 - **Built** (batch 5, 0061). `owner_access(association, category, reason)` writes it in the change history. With the platform owner's own sign-in nothing of an association can be read without it; it lasts an hour.
 - **What is left.** The Supabase dashboard is outside the app: whoever has its password can look without asking. There the same function is run by hand first (AUDIT-LOGGING.md, section 5). It is a rule we keep, not one the database can.
-- **Accepted when.** 0061 is on production, and one real support request has been written down from start to end.
+- **Accepted when.** One real support request has been written down from start to end.
 
 ## 13. A subscription that is not paid (SUB-2)
 
@@ -160,3 +161,11 @@ From the permission matrix. They are counted there as not built, and stay out of
 - **Rule.** Read-only from the day after a payment is missed, with no period of grace, never deleted for it (owner, 26 December 2026).
 - **Depends on.** Monthly subscription payments. Read-only already exists and is tested in every table (SUB-1).
 - **Accepted when.** The state changes by itself the day after the missed payment and back on payment; admins are warned before the due date; tests cover the due day, the day after and payment.
+
+## 15. An Activity history page for an association
+
+- **Class.** Future feature. Today nobody reads the change history in the app, Full Admins included (owner, 26 December 2026).
+- **What.** A page where an association sees who changed what, and who took lists out.
+- **Rules to agree first.** Who may open it (proposed: Full Admins only), how far back, and which kinds. New rows in the matrix before any code; AUD-1 stays as it is until then.
+- **How.** A definer function that returns one association's rows, a page at a time, in plain words. Without private fields of members, and without Oxley Tech's reasons. Never a policy on `audit_log` itself. Opening it is recorded.
+- **Accepted when.** The matrix has the rule, and tests show that no other association, no other admin and no member can read a row.

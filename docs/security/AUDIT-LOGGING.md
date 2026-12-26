@@ -1,6 +1,6 @@
 # Audit logging
 
-What Square Ump writes down about sensitive actions, what it doesn't, and how to add to it. The rules are in [SECURITY-STANDARDS.md](SECURITY-STANDARDS.md), section 16; the part's place in the whole is SECURITY-ARCHITECTURE.md, 2.12. Built in batch 5 (migration 0061, 26 December 2026).
+What Square Ump writes down about sensitive actions, what it doesn't, and how to add to it. The rules are in [SECURITY-STANDARDS.md](SECURITY-STANDARDS.md), section 16; the part's place in the whole is SECURITY-ARCHITECTURE.md, 2.12. Built in batch 5 (migrations 0061 and 0062, December 2026).
 
 ## 1. One record
 
@@ -11,7 +11,7 @@ Everything is a row of `audit_log`. There is no second place.
 | `id`, `at` | which record, when | the database |
 | `actor` | the sign-in address; without one `(SQL editor)`, `(server)` or `(nightly job)` | the database, from the session (`audit_actor`) |
 | `association_id` | whose; empty when it is about all of them | the row itself, or checked by the function |
-| `action` | `INSERT`, `UPDATE`, `DELETE`, `REMOVED WITH REASON`, or `DOWNLOAD`, `ACCESS`, `IMPORT`, `SYNC`, `CONNECT`, `DISCONNECT` | the database |
+| `action` | `INSERT`, `UPDATE`, `DELETE`, `REMOVED WITH REASON`, or `DOWNLOAD`, `EMAIL`, `COPY`, `ACCESS`, `IMPORT`, `SYNC`, `CONNECT`, `DISCONNECT` | the database |
 | `table_name`, `row_key` | what it is about, by its internal id | the database |
 | `old_row`, `new_row` | of a change: before and after | the trigger |
 | `new_row` of an action | only these: `outcome`, `records`, `format`, `category`, `reason`, `token`, `started`, `role` | `note_action`; anything else is refused |
@@ -39,6 +39,7 @@ Everything is a row of `audit_log`. There is no second place.
 | Who the platform owner is | `platform_admins` | **new** |
 | Download of the members list | `DOWNLOAD` | yes, without format |
 | Download of a meeting's attendance, or a round's allocations | `DOWNLOAD` | **new** |
+| An email draft to a list of members, or their addresses copied | `EMAIL`, `COPY` | **new** (0062) |
 | Oxley Tech opens an association's data | `ACCESS` | **new** |
 | An import: which, how many, how it ended | `IMPORT` | **new** (its rows were) |
 | A PlayHQ update that changed something, or failed | `SYNC` | **new** (its games were) |
@@ -59,7 +60,7 @@ An import and a PlayHQ update get **one line for the whole**, with the number of
 | `feedback`, `events`, `mail_queue`, `sync_runs`, `daily_adds`, `playhq_turns`, `playhq_use`, `import_turns`, `report_locked`, `round_locked`, `audit_log` | The app's own working tables and logs |
 | Opening pages, searching, a member's own replies to meetings | Ordinary use. Recording it would be watching people |
 | A refused attempt | It changes nothing, and the refusal undoes its own record. Supabase's API log has the request for a short time |
-| "Email these", "Copy umpire emails" | They open the admin's own mail program or clipboard; no file is made. Waiting for the owner's decision |
+| Copying an invitation link; the platform owner answering one person's feedback | No list of people is taken out |
 
 `access.sql` compares this list with the database: a new table fails until it has the trigger or is added here and there.
 
@@ -72,6 +73,12 @@ An import and a PlayHQ update get **one line for the whole**, with the number of
 - **`allowed` is all we know.** The file is made in the browser. Whether it was saved is not known and never claimed. The number is the app's, so it is what the person's app said.
 - **It is a record of using the button, not a wall.** An admin may read the list to see it on the screen, and someone who skips the app could copy it without this record. What they can read is decided by the matrix.
 - **No record, no file**, for members and attendance. **Allocations are the exception**: that page works without a connection and the file holds what is on the screen, so the PDF is made and the record is sent beside it. Offline, it is missing.
+
+**Email and copy** (owner, 26 December 2026) use the same function, with `email` or `copy` as the format. For Full Admins, who are the only ones offered it: Email these (Members), Email not answered (Availabilities), Email not submitted (Reports), Copy umpire emails and Open email draft (a round's report).
+
+- **Recorded:** who, which association, when, which list, `EMAIL` or `COPY`, for how many people, outcome `started`. A draft too long for the mail program copies the addresses instead, and is recorded as `COPY`.
+- **Never:** the addresses, the subject or text, or what is on the clipboard. **`started` doesn't say an email was sent**: that happens in the admin's own mail program.
+- **Beside the act, not before it** (`noteList`): browsers allow the clipboard and the mail program only straight after the press. Without a connection the record is missing.
 
 ## 5. Oxley Tech looks at an association's data (PLT-2)
 
@@ -93,7 +100,7 @@ To see it: `select at, actor, new_row from audit_log where action = 'ACCESS' ord
 
 | What happens | What is recorded |
 |---|---|
-| The record can't be written | The change is undone too, or the download refused. Exception: the allocations PDF (section 4) |
+| The record can't be written | The change is undone too, or the download refused. Exceptions: the allocations PDF, and emailing or copying a list (section 4) |
 | A change is refused or fails | Nothing: it didn't happen |
 | The same request arrives twice | One download record for one token; one access record for one reason in the hour; an import's end is written once |
 | An import is stopped by the person | `stopped`, with what was saved |
@@ -105,7 +112,7 @@ To see it: `select at, actor, new_row from audit_log where action = 'ACCESS' ord
 
 Nobody through the app: not members, admins, Full Admins, nor the platform owner's app sign-in (AUD-1). The platform owner reads it in the Supabase dashboard. Nobody changes it (AUD-2); only the nightly trim removes from it. There is no page for it, on purpose.
 
-**Open for the owner:** whether Full Admins should see their own association's history. If so, it needs a function that returns one association's rows without private fields and without Oxley Tech's reasons. Until then: no.
+Full Admins don't see their own association's history for now (owner, 26 December 2026). An Activity history page is backlog 15.
 
 ## 8. How long, and how large
 
@@ -140,7 +147,7 @@ Passwords, sign-in codes, tokens that open something, cookies, keys (PlayHQ, Sup
 
 1. **A table admins change:** in its migration, `create trigger audit_<table> after insert or update or delete on <table> for each row execute function write_audit()`.
 2. **An action that changes no row:** a definer function that checks who asks and that the thing is that association's, then `note_action(aid, what, about, ref, details)`. A new `what` or field is added to `note_action`, on purpose.
-3. **A download:** `await store.recordExport(…)`, then the file. A new list gets its permission in `record_export`.
+3. **A download:** `await store.recordExport(…)`, then the file. A new list gets its permission in `record_export`. An email or copy: `noteList` in the same press.
 4. **A long job:** `oneAtATime`, which says how it ended, and `note_turn`.
 5. **Neither fits, or it needn't be recorded:** a line in section 3 with the reason.
 6. **Tests:** who may, who may not, what is in it, and that nothing private is.
