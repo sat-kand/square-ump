@@ -5,6 +5,7 @@
 // (association, active or not), never another association's availability or games.
 
 import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask, popup, titleBar, sectionHead } from './ui.js';
+import { plainError } from './errors.js';
 import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, renewalPending, suspendedBefore, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
 import { membershipYear, yearName, yearRange } from './membership-year.js';
 import { myAssociationsList, shareNotices } from './views-join.js';
@@ -123,7 +124,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
             if (to === 'none') delete days[key]; else days[key] = to;
             const next = { ...rec, days, edited, updatedAt: new Date().toISOString() };
             try { await store.saveAvailability(next); rec = next; draw(); }
-            catch (e) { console.error(e); toast(e.message || String(e), 'err'); b.disabled = false; }
+            catch (e) { console.error(e); toast(e, 'err'); b.disabled = false; }
           };
           return b;
         })));
@@ -153,7 +154,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
     const pop = popup('rep-edit', `Mark ${u.name || u.email} as renewed?`, h('form', { class: 'rep-edit-form', onsubmit: busy(go, async e => {
       e.preventDefault();
       try { await saveStatus({ renewedYear: year, ...(sel ? { membership: sel.value } : {}) }, `Renewed for ${yearName(year, store.org)}`); pop.close(); }
-      catch (err) { console.error(err); toast(err.message || String(err), 'err'); }
+      catch (err) { console.error(err); toast(err, 'err'); }
     }) },
       h('p', {}, `For ${yearName(year, store.org)}, ${yearRange(year, store.org)}. Use this when they have renewed outside Square Ump.`),
       sel && h('label', {}, 'Membership type', sel),
@@ -279,7 +280,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
     btn.onclick = busy(btn, async () => {
       if (!await ask(`Delete ${name} from ${store.org.name || 'this association'}? They come off your Members list and can no longer give availability here. This cannot be undone, but you can add them again later.`, { ok: 'Delete member', danger: true })) return;
       try { await store.deleteUmpire(u.email); }
-      catch (e) { console.error(e); toast(`Could not delete ${name} (${e.message || e})`, 'err'); return; }
+      catch (e) { console.error(e); toast(`Could not delete ${name}. ${plainError(e)}`, 'err'); return; }
       toast(`${name} deleted from ${store.org.name || 'the association'}`, 'ok');
       if (ctx.refreshPending) ctx.refreshPending();
       ctx.go('/members');

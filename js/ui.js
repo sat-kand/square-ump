@@ -1,8 +1,10 @@
 // Tiny DOM helpers. Everything is built with textContent, never innerHTML,
 // so team names or notes can never inject markup.
 
+import { kindOf, plainError } from './errors.js';
+
 // An error from not reaching the server (a request that got no answer, a dropped connection), as opposed to a real fault.
-export const isNetworkError = e => /did not answer|failed to fetch|load failed|networkerror|network request failed|fetch failed|aborterror|timeouterror/i.test(String((e && e.message) || e || ''));
+export const isNetworkError = e => kindOf(e) === 'network';
 
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -31,7 +33,9 @@ export function setChildren(parent, ...kids) {
   parent.replaceChildren(...tmp.childNodes);
 }
 
+// msg: words, or an error (shown in plain words: errors.js).
 export function toast(msg, kind = 'ok') {
+  if (msg instanceof Error) msg = plainError(msg);
   if (!msg) return;                                     // an error already handled (Reload after a clash): nothing to say
   let box = document.getElementById('toasts');
   if (!box) { box = h('div', { id: 'toasts', 'aria-live': 'polite' }); document.body.append(box); }
@@ -66,7 +70,7 @@ export function busy(btn, fn) {
     btn.disabled = true;
     btn.classList.add('is-busy');                          // a spinner on the button straight away, so the tap shows
     btn.setAttribute('aria-busy', 'true');
-    try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); } finally { if (btn.dataset.done !== '1') btn.disabled = false; btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); }       // data-done: it did its job (a report sent), so it stays off
+    try { await fn(...a); } catch (e) { console.error(e); toast(e, 'err'); } finally { if (btn.dataset.done !== '1') btn.disabled = false; btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); }       // data-done: it did its job (a report sent), so it stays off
   };
 }
 

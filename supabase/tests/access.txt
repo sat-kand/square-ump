@@ -45,6 +45,7 @@ function appointed_to(aid text, gid text, p text): definer; for signed in
 function assoc_card(a associations): invoker; for the server only
 function assoc_open(aid text): definer; for signed in
 function assoc_today(aid text): definer; for signed in
+function assoc_zone(aid text): definer; for the server only
 function association_cards(ids text[]): definer; for signed in
 function association_site(p_site text): definer; for everyone, signed out too
 function board_is_published(aid text, gid text): definer; for signed in

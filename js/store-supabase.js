@@ -4,6 +4,7 @@
 // Loaded lazily from a CDN so demo mode needs no network at all.
 
 import { cleanReport } from './reports.js';
+import { dataError } from './errors.js';
 import { mergeFlags } from './flags.js';
 import { merge3 } from './merge.js';
 import { SUPABASE_SDK } from './config.js';
@@ -33,7 +34,7 @@ const rowToAttendance = r => ({ meetingId: r.meeting_id, email: r.email, reply: 
 const yearAgo = () => { const d = new Date(); d.setDate(d.getDate() - 400); return d.toISOString().slice(0, 10); };// Usage counts (migration 0015): one small row per key action, sent in the background. It never waits, never throws and
 // never carries a name or an email: a missing table or a lost connection simply means one count is not kept.
 const deviceKind = () => (typeof matchMedia !== 'function' ? 'desktop' : matchMedia('(display-mode: standalone)').matches ? 'app' : matchMedia('(max-width: 640px)').matches ? 'phone' : 'desktop');
-const fail = ({ error }) => { if (error) throw Object.assign(new Error(error.message), { code: error.code, hint: error.hint }); };
+const fail = ({ error }) => { if (error) throw dataError(error); };
 
 const LINK_MESSAGE = 'This sign-in link cannot be used. It may have been used already, be more than an hour old, or have been opened in a different browser from the one you asked for it in. Get a new link below and open it in this same browser.';
 

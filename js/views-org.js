@@ -13,6 +13,7 @@ import { applyOrg } from './org-setup.js';
 import { orgTile, shrinkLogo, blobToDataUrl } from './org-logo.js';
 import { isAppMode, ICONS } from './app-shell.js';
 import { viewReportForm } from './views-reports.js';
+import { plainError } from './errors.js';
 import { memberTypesCard } from './views-member-types.js';
 import { viewJoinForm } from './views-join-form.js';
 import { reportForm, TIME_ZONES, orgZone } from './reports.js';
@@ -366,7 +367,7 @@ export async function viewOrgSettings(ctx, section) {
       else say('PlayHQ has new or changed grades. Save or reload this page to see them.');
     } catch (e) {
       console.error(e);
-      if (card.isConnected) say(`Could not reach PlayHQ just now (${e.message || e}). Showing the grades from the last update.`);
+      if (card.isConnected) say(`Could not reach PlayHQ just now. ${plainError(e)} Showing the grades from the last update.`);
     }
   }
 
@@ -423,13 +424,13 @@ export async function viewOrgSettings(ctx, section) {
           await store.setAdminPerms(o.email, perms);
           toast('Saved', 'ok');
         }
-      } catch (err) { toast(err.message || String(err), 'err'); return; }
+      } catch (err) { toast(err, 'err'); return; }
       p.close(); await redrawAdmins();
     });
     if (remove) remove.onclick = busy(remove, async () => {
       if (!o.perms && officers.filter(x => !x.perms).length < 2) { toast('An association needs at least one Full Admin', 'err'); return; }
       if (!await ask(`Remove ${o.email} as an admin?`, { ok: 'Remove', danger: true })) return;
-      try { await store.removeAdmin(o.email); } catch (err) { toast(err.message || String(err), 'err'); return; }
+      try { await store.removeAdmin(o.email); } catch (err) { toast(err, 'err'); return; }
       p.close(); await redrawAdmins();
     });
   }
@@ -470,7 +471,7 @@ export async function viewOrgSettings(ctx, section) {
       const file = e.target.files[0];
       if (!file) return;
       try { chosen = await shrinkLogo(file); shown = await blobToDataUrl(chosen); drawLogo(); form.dispatchEvent(new Event('input')); }
-      catch (err) { toast(err.message || String(err), 'err'); e.target.value = ''; }
+      catch (err) { toast(err, 'err'); e.target.value = ''; }
     };
     drawLogo();
     form.append(h('h2', {}, 'Association'), h('label', {}, 'Name', name), h('label', {}, 'Time zone', tz), logoRow);

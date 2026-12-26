@@ -2,6 +2,7 @@
 // Allocate: Upload fixtures (PlayHQ's fixture report) and Add games.
 
 import { h, toast, setChildren, busy, popup, ask, todayLocal, markFields } from './ui.js';
+import { plainError } from './errors.js';
 import { gamesFromReport, fixtureSource } from './fixtures.js';
 import { planUpload, saveUpload, uploadSeason, seasonGames, gamesFromSections, saveHandGames, seasonIdOf, nameKey } from './own-fixtures.js';
 import { COMPS, fmtDay, groupKeyOf, suggestGroupName, guessGroup } from './logic.js';
@@ -41,7 +42,7 @@ export async function fixturesSection(ctx, { redraw }) {
   const org = store.org;
   const live = !!store.playhq;                          // the demo has no PlayHQ connection
   let status = { linked: !!org.playhqLinked };
-  if (live) { try { status = await store.playhq('linkStatus'); } catch (e) { status = { ...status, error: e.message || String(e) }; } }
+  if (live) { try { status = await store.playhq('linkStatus'); } catch (e) { status = { ...status, error: plainError(e) }; } }
   const source = fixtureSource(org);
   const ui = { pick: source, editing: false };
   const box = h('div', { class: 'fx-settings' });

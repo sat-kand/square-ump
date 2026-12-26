@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { shift, windowOf, phase, statusOf, attendanceLines, tally, record, invitedMembers, fmtTime, meetingProblems, checkinUrl, attendanceCsv } from '../js/meetings.js';
 import { canOpen } from '../js/perms.js';
+import { nowIn, orgZone } from '../js/reports.js';
 
 const m = { id: 'm1', title: 'January Monthly Meeting', date: '2027-01-12', start: '19:30', end: '21:00', mode: 'both', venue: 'Clubrooms', link: 'https://zoom.us/j/1', audience: 'all' };
 
@@ -70,4 +71,22 @@ test('Meetings is on for every association: any admin with the permission can op
   assert.equal(canOpen(S(['meetings']), '/meeting/m1'), true);
   assert.equal(canOpen(S(['allocate']), '/meetings'), false);
   assert.equal(canOpen({ ...S(null), isAdmin: false }, '/meetings'), false);
+});
+
+// The app only shows the window; the database decides (meeting_window, tested with the same evenings in supabase/tests/rls.sql).
+test('[MTG-4 may] [MTG-4 may not] the page opens and closes check-in on the association’s clock, whatever the phone’s', t => {
+  const was = process.env.TZ;
+  t.after(() => { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; });
+  const at = (iso, timezone) => { t.mock.timers.setTime(Date.parse(iso)); return phase(m, nowIn(orgZone(timezone ? { timezone } : {}))); };
+  t.mock.timers.enable({ apis: ['Date'] });
+  for (const device of ['Australia/Sydney', 'Australia/Perth', 'Europe/London', 'Pacific/Auckland']) {
+    process.env.TZ = device;
+    for (const [zone, opens, closes] of [                                        // 12 January 2027, 7:30 to 9:00 pm there
+      ['Australia/Sydney', '2027-01-12T08:00:00Z', '2027-01-12T10:30:00Z'], ['Australia/Brisbane', '2027-01-12T09:00:00Z', '2027-01-12T11:30:00Z'],
+      ['Australia/Adelaide', '2027-01-12T08:30:00Z', '2027-01-12T11:00:00Z'], ['Australia/Darwin', '2027-01-12T09:30:00Z', '2027-01-12T12:00:00Z'],
+      ['Australia/Perth', '2027-01-12T11:00:00Z', '2027-01-12T13:30:00Z'], ['', '2027-01-12T08:00:00Z', '2027-01-12T10:30:00Z'], ['Mars/Base', '2027-01-12T08:00:00Z', '2027-01-12T10:30:00Z']]) {
+      const before = new Date(Date.parse(opens) - 60000).toISOString(), after = new Date(Date.parse(closes) + 60000).toISOString();
+      assert.deepEqual([before, opens, closes, after].map(x => at(x, zone)), ['upcoming', 'open', 'open', 'over'], `${zone || 'no zone'}, on a device in ${device}`);
+    }
+  }
 });

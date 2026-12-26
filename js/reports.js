@@ -294,15 +294,16 @@ export const TIME_ZONES = [
   ['Australia/Darwin', 'Darwin'], ['Australia/Perth', 'Perth'], ['Pacific/Auckland', 'Auckland'],
 ];
 export const deviceZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } };
-export const orgZone = org => (org && org.timezone) || deviceZone();                 // not set yet: the device's
+// The zone the database uses for this association (assoc_zone, 0058): the one it chose, else Sydney. Never the device's.
+export const orgZone = org => (org && org.timezone) || 'Australia/Sydney';
 // Today's date and the time now ('HH:MM') in that zone.
 export function nowIn(zone) {
   const at = z => {
-    const f = new Intl.DateTimeFormat('en-CA', { timeZone: z || undefined, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const f = new Intl.DateTimeFormat('en-CA', { timeZone: z, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     const p = Object.fromEntries(f.formatToParts(new Date()).map(x => [x.type, x.value]));
     return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
   };
-  try { return at(zone); } catch { return at(''); }
+  try { return at(zone || 'Australia/Sydney'); } catch { return at('Australia/Sydney'); }       // an unknown zone: as the database reads it
 }
 
 // ----- the lock: a report can be sent or changed until its due date has passed, then an admin can open it again for 24 hours -----

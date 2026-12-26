@@ -1,4 +1,5 @@
 import { viewLegal, recordAccepted } from './legal.js';
+import { plainError } from './errors.js';
 import { canOpen, adminHome } from './perms.js';
 const LEGAL_PATH = /^\/(terms|privacy)$/;
 // Their own title and description, or search engines take one for a copy of the other.
@@ -643,8 +644,7 @@ async function renderPage(quiet) {
     console.error(e);
     view = isNetworkError(e)
       ? h('div', { class: 'notice err' }, h('strong', {}, 'Could not reach the server. '), 'Check your connection, then try again. ', h('button', { class: 'btn', type: 'button', onclick: () => render() }, 'Try again'))
-      : h('div', { class: 'notice err' }, h('strong', {}, 'Something went wrong. '), e.message || String(e),
-      /permission|insufficient/i.test(String(e.message)) ? h('p', {}, 'This usually means this email is not allowed to see this page, or the database permissions have not been set up.') : null);
+      : h('div', { class: 'notice err' }, h('strong', {}, 'This page could not be shown. '), plainError(e), ' ', h('button', { class: 'btn', type: 'button', onclick: () => render() }, 'Try again'));
   }
   if (id !== renderId) return; // a newer navigation superseded this one
   if (view === undefined) return;                     // it went somewhere else instead
@@ -777,7 +777,7 @@ async function boot() {
   } catch (e) {
     console.error(e);
     endLaunch();
-    setChildren(main, h('div', { class: 'notice err' }, h('strong', {}, 'Could not start. '), e.message || String(e)));
+    setChildren(main, h('div', { class: 'notice err' }, h('strong', {}, 'Could not start. '), plainError(e)));
     return;
   }
   window.addEventListener('route', () => render());
@@ -814,7 +814,7 @@ async function boot() {
     if (!S.isAdmin && hiddenAt && Date.now() - hiddenAt >= 15 * 60000) umpireCatchUp();
   });
   try { await S.store.completeLink(async () => prompt('To finish signing in, please type the email address the link was sent to:')); }
-  catch (e) { if (e && e.signInLink) S.linkProblem = e.message; else toast('Sign-in problem: ' + (e.message || e), 'err'); }
+  catch (e) { if (e && e.signInLink) S.linkProblem = e.message; else toast('Sign-in problem: ' + plainError(e), 'err'); }
   // If starting takes far too long (a network that never answers, say), say so instead of showing "Starting..." for ever.
   let started = false;
   const slow = setTimeout(() => {

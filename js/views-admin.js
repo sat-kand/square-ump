@@ -13,6 +13,7 @@ import {
 import { membershipYear, yearName, yearRange, membersCsv } from './membership-year.js';
 import { saveReportPdf } from './report-pdf.js';
 import { orgZone, nowIn, REOPEN_HOURS } from './reports.js';
+import { plainError } from './errors.js';
 import { can, isFullAdmin } from './perms.js';
 import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
 import { applyPlayerUmpires, claimsFrom, playerUmpireAllowed } from './player-umpire.js';
@@ -266,7 +267,7 @@ export async function viewAdminHome(ctx) {
     if (state.syncing) return;
     state.syncing = true; state.error = ''; draw();
     try { await syncFixtures(store, { today }); await load(); }
-    catch (e) { console.error(e); state.error = `Could not load the fixtures (${e.message || e}).`; }
+    catch (e) { console.error(e); state.error = `Could not load the fixtures. ${plainError(e)}`; }
     state.syncing = false; draw();
   }
 
@@ -459,7 +460,7 @@ export async function viewBoard(ctx, rid) {
       if (had) now.focus({ preventScroll: true });
     }
   };
-  const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); draw(); } };
+  const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e, 'err'); draw(); } };
 
   // A "no longer available" note goes as soon as the officer puts someone new in that game.
   const DROPOUT = / is no longer available on /;
@@ -1356,7 +1357,7 @@ export async function viewSeasonAvailability(ctx) {
       };
       if (d < today) btn.disabled = true;                 // the day has passed: answers are fixed for everyone (the database keeps them)
       else btn.onclick = async () => {
-        try { await setCell(u, d, NEXT[st(u, d)]); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); }
+        try { await setCell(u, d, NEXT[st(u, d)]); } catch (e) { console.error(e); toast(e, 'err'); }
         paint();
       };
       paint();
@@ -1446,7 +1447,7 @@ export async function viewReport(ctx, rid) {
   const heading = roundHeading(round);
   const save = h('button', { class: 'btn primary', type: 'button', onclick: () => {
     try { saveReportPdf({ heading, dates: round.dates || [], sections }); toast('PDF saved to your downloads', 'ok'); }
-    catch (e) { console.error(e); toast('Could not make the PDF: ' + (e.message || e), 'err'); }
+    catch (e) { console.error(e); toast('Could not make the PDF. ' + plainError(e), 'err'); }
   } }, 'Download PDF');
   const copyEmails = h('button', { class: 'btn', type: 'button', onclick: async () => { const ok = (await copyText(emails.join(', '))); toast(ok ? `${emails.length} email addresses copied` : 'Could not copy', ok ? 'ok' : 'err'); } }, `Copy umpire emails (${emails.length})`);
   const draft = h('button', { class: 'btn', type: 'button', onclick: async () => {
@@ -1642,7 +1643,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
     if (!f) return;
     box.value = '';
     if (/\.xlsx$/i.test(f.name)) {
-      try { load(await readXlsx(await f.arrayBuffer())); } catch (e) { console.error(e); setChildren(mapOut, h('p', { class: 'notice warn' }, `Could not read ${f.name}: ${e.message}. Save it as CSV, or copy the rows and paste them.`)); }
+      try { load(await readXlsx(await f.arrayBuffer())); } catch (e) { console.error(e); setChildren(mapOut, h('p', { class: 'notice warn' }, `Could not read ${f.name}. ${plainError(e)} Save it as CSV, or copy the rows and paste them.`)); }
     } else load(parseTable(await f.text()));
   };
   let pasteT = 0;
@@ -1670,7 +1671,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
       toast(`${res.saved} imported${res.added ? `, ${res.added} added as non-members` : ''}${res.unchanged ? `, ${res.unchanged} already up to date` : ''}${res.skipped ? `, ${res.skipped} skipped` : ''}${res.held ? `, ${res.held} left unticked` : ''}`, res.skipped ? 'warn' : 'ok');
       file.value = ''; box.value = ''; rows = null; plan = null; setChildren(out); setChildren(mapOut);
       await reload();
-    } catch (e) { console.error(e); toast(e.message || String(e), 'err'); }
+    } catch (e) { console.error(e); toast(e, 'err'); }
     finally { out.inert = false; checkBtn.disabled = !rows; if (!plan) importBtn.textContent = `Import ${compLabel(comp())}`; else drawPlan(); }
   });
 
@@ -1704,7 +1705,7 @@ export async function viewUmpires(ctx) {
   // The members, and the past year's list when one is picked (null: the year in progress).
   let [members, past] = await Promise.all([store.listUmpires(), ui.year ? store.listMembershipYear(ui.year) : null]);
   const wrap = h('div', { class: 'members-page su-redesign' });
-  const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); } };
+  const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e, 'err'); } };
   // The sort and filter choices are also kept on this device until they are cleared or the person signs out.
   if (ui.loadedFor !== FKEY) {
     ui.loadedFor = FKEY;
@@ -1886,7 +1887,7 @@ export async function viewUmpires(ctx) {
       if (!f) return;
       showAll = false;
       if (/\.xlsx$/i.test(f.name)) {
-        try { load(await readXlsx(await f.arrayBuffer())); } catch (e) { console.error(e); setChildren(mapOut, h('p', { class: 'notice warn' }, `Could not read ${f.name}: ${e.message}. Save it as CSV, or copy the rows and paste them.`)); }
+        try { load(await readXlsx(await f.arrayBuffer())); } catch (e) { console.error(e); setChildren(mapOut, h('p', { class: 'notice warn' }, `Could not read ${f.name}. ${plainError(e)} Save it as CSV, or copy the rows and paste them.`)); }
       } else load(parseTable(await f.text()));
     });
     checkBtn.onclick = check;

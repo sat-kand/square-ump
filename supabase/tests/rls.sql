@@ -801,3 +801,67 @@ select denied('FIX-2 ...or renamed', $$update rounds set id='f-r2' where associa
 reset role; select as_user('');
 insert into feedback (email,name,kind,message) values ('real@x.test','Someone Official','bug','hello');
 select expect('FBK-2 the feedback email shows the address beside a typed name', feedback_email(array[(select max(id) from feedback)], 'https://x') ->> 'html' like '%Someone Official · real@x.test%');
+
+-- 0058: a meeting opens and closes on its association's clock (MTG-4), whatever the server's or the device's says
+reset role; select as_user('');
+insert into associations (id,name,plan) values ('tz','Zones','active');
+insert into people (email,name) values ('tz-m@x.test','Zoe'); insert into memberships (association_id,email,pid,approved,active) values ('tz','tz-m@x.test','z1',true,true);
+create function zone_is(z text) returns void language plpgsql set session_replication_role = replica as $$      -- as stored, past the guards; null: never chosen
+begin update associations set config = case when z is null then coalesce(config,'{}') - 'timezone' else coalesce(config,'{}') || jsonb_build_object('timezone', z) end where id='tz'; end $$;
+create function window_of(d date, s time, e time) returns text language plpgsql as $$ declare w text; begin
+  insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode) values ('tz','w','W',d,s,e,'in_person');
+  select to_char(opens at time zone 'UTC','MM-DD HH24:MI') || ' > ' || to_char(closes at time zone 'UTC','MM-DD HH24:MI') into w from meeting_window('tz','w');
+  delete from meetings where association_id='tz'; return w; end $$;
+do $$ declare c record; got text; begin
+  for c in select * from (values
+    -- 7:30 to 9:00 pm in summer, then in winter: opens at 7:00, closes at 9:30, in Universal Time
+    ('Sydney summer',   'Australia/Sydney',   '2027-01-12'::date,'19:30'::time,'21:00'::time,'01-12 08:00 > 01-12 10:30'),
+    ('Sydney winter',   'Australia/Sydney',   '2027-07-13','19:30','21:00','07-13 09:00 > 07-13 11:30'),
+    ('Brisbane summer', 'Australia/Brisbane', '2027-01-12','19:30','21:00','01-12 09:00 > 01-12 11:30'),
+    ('Brisbane winter', 'Australia/Brisbane', '2027-07-13','19:30','21:00','07-13 09:00 > 07-13 11:30'),
+    ('Adelaide summer', 'Australia/Adelaide', '2027-01-12','19:30','21:00','01-12 08:30 > 01-12 11:00'),
+    ('Adelaide winter', 'Australia/Adelaide', '2027-07-13','19:30','21:00','07-13 09:30 > 07-13 12:00'),
+    ('Darwin summer',   'Australia/Darwin',   '2027-01-12','19:30','21:00','01-12 09:30 > 01-12 12:00'),
+    ('Darwin winter',   'Australia/Darwin',   '2027-07-13','19:30','21:00','07-13 09:30 > 07-13 12:00'),
+    ('Perth summer',    'Australia/Perth',    '2027-01-12','19:30','21:00','01-12 11:00 > 01-12 13:30'),
+    ('Perth winter',    'Australia/Perth',    '2027-07-13','19:30','21:00','07-13 11:00 > 07-13 13:30'),
+    -- the clocks go forward on 3 October 2027 (2:00 becomes 3:00) and back on 4 April 2027 (3:00 becomes 2:00)
+    ('the evening before the clocks go forward','Australia/Sydney','2027-10-02','19:30','21:00','10-02 09:00 > 10-02 11:30'),
+    ('the evening after',                       'Australia/Sydney','2027-10-03','19:30','21:00','10-03 08:00 > 10-03 10:30'),
+    ('starting just as they go forward',        'Australia/Sydney','2027-10-03','03:00','04:00','10-02 15:30 > 10-02 17:30'),
+    ('running through the change forward',      'Australia/Sydney','2027-10-03','01:00','04:00','10-02 14:30 > 10-02 17:30'),
+    ('running through the change back',         'Australia/Sydney','2027-04-04','01:00','04:00','04-03 13:30 > 04-03 18:30'),
+    ('the same mornings where clocks never change','Australia/Brisbane','2027-10-03','03:00','04:00','10-02 16:30 > 10-02 18:30'),
+    -- a meeting starts and ends on one day; its half hours may reach the day before and the day after
+    ('closing after midnight',  'Australia/Perth', '2027-01-12','22:00','23:50','01-12 13:30 > 01-12 16:20'),
+    ('opening before midnight', 'Australia/Sydney','2027-01-12','00:10','01:00','01-11 12:40 > 01-11 14:30')) v(k,z,d,s,e,want) loop
+    perform zone_is(c.z); got := window_of(c.d, c.s, c.e);
+    if got is distinct from c.want then raise exception 'FAIL: MTG-4 the window: %: % not %', c.k, got, c.want; end if;
+    raise notice 'PASS (%): MTG-4 the window: %', current_user, c.k;
+  end loop; end $$;
+select zone_is(null);
+select expect('MTG-4 no zone chosen: Sydney', window_of('2027-01-12','19:30','21:00') = '01-12 08:00 > 01-12 10:30');
+select zone_is('');
+select expect('MTG-4 an empty one: Sydney', window_of('2027-01-12','19:30','21:00') = '01-12 08:00 > 01-12 10:30');
+select zone_is('Mars/Base');      -- one saved before unknown zones were refused
+select expect('MTG-4 an unknown one: Sydney, and nothing breaks', window_of('2027-01-12','19:30','21:00') = '01-12 08:00 > 01-12 10:30' and assoc_today('tz') = (now() at time zone 'Australia/Sydney')::date);
+select expect('MTG-4 no such association or meeting: no window', (select opens is null and closes is null from meeting_window('tz','none')) and assoc_zone('none') is null);
+-- The edges, against the real clock: a zone where it is about midday now, so the whole window is on one day.
+select zone_is((select z from (select 'Etc/GMT' || case when n < 0 then '+' || -n else '-' || n end as z from generate_series(-12,14) n where n <> 0) q
+                 where extract(hour from now() at time zone z) = 12 limit 1));
+create function check_in_at(from_now interval, until_now interval) returns text language plpgsql as $$      -- opens and closes this long from now
+declare t timestamp := now() at time zone (select config->>'timezone' from associations where id='tz'); why text := 'in';
+begin
+  delete from meetings where association_id='tz';
+  insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode) values ('tz','e','E',t::date,(t + from_now + interval '30 minutes')::time,(t + until_now - interval '30 minutes')::time,'in_person');
+  update meeting_keys set token='tok' where association_id='tz' and meeting_id='e';
+  perform as_user('tz-m@x.test'); set local role authenticated;
+  begin perform meeting_check_in('tz','e','tok'); exception when others then why := sqlerrm; end;
+  reset role; perform as_user(''); return why; end $$;
+select expect('MTG-4 a second before it opens: not yet', check_in_at('1 second','2 hours') = 'not_yet');
+select expect('MTG-4 the moment it opens', check_in_at('0 seconds','2 hours') = 'in');
+select expect('MTG-4 the moment it closes', check_in_at('-2 hours','0 seconds') = 'in');
+select expect('MTG-4 a second after it closes: over', check_in_at('-2 hours','-1 second') = 'over');
+select expect('MTG-4 the zone cannot be asked from the app', not has_function_privilege('authenticated','assoc_zone(text)','execute') and not has_function_privilege('anon','assoc_zone(text)','execute'));
+delete from meetings where association_id='tz'; delete from memberships where association_id='tz'; delete from people where email='tz-m@x.test'; delete from associations where id='tz';
+drop function zone_is(text); drop function window_of(date,time,time); drop function check_in_at(interval,interval);

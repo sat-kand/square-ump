@@ -11,7 +11,7 @@ Which parts Square Ump already has for security, where they are, and how a new f
 | What is missing? | [SECURITY-BACKLOG.md](SECURITY-BACKLOG.md) ("backlog 3") |
 | **Which existing part do I use?** | This one |
 
-A database function is changed by a new migration, so its newest version counts: `grep -ln "function officer_can" supabase/migrations/* | tail -1`. Written 26 December 2026, at migration 0057. This file is public: no unfixed weakness that someone could use is written here.
+A database function is changed by a new migration, so its newest version counts: `grep -ln "function officer_can" supabase/migrations/* | tail -1`. Written 26 December 2026; its names are checked by `tests/architecture-doc.test.mjs`. This file is public: no unfixed weakness that someone could use is written here.
 
 ## 1. The whole picture
 
@@ -147,12 +147,12 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
   - *Reports:* until the due date, the same way (`report_locked`).
   - *Publishing:* a copy, `publishedAlloc`. Members never read the board.
   - *Membership:* flags on `memberships`, changed only through guards.
-- **Reuse.** `round_editable`, `round_shut`, `report_editable`, `keep_locks`; `guard_round_lock`, `guard_locked_rounds`, `guard_locked_games`, `keep_day_locks`; `guard_publish`; `guard_membership`, `guard_own_status`, `guard_full_admin_status`; `assoc_today(aid)` for "today". App: `roundLocked`, `roundPastWindow`, `publishedAllocFor`, `membershipOf`, `isClosed`.
+- **Reuse.** `round_editable`, `round_shut`, `report_editable`, `keep_locks`; `guard_round_lock`, `guard_locked_rounds`, `guard_locked_games`, `keep_day_locks`; `guard_publish`; `guard_membership`, `guard_own_status`, `guard_full_admin_status`; `assoc_today(aid)` for "today", `assoc_zone(aid)` for the zone (server's functions only). App: `nowIn(orgZone(org))`, `roundLocked`, `roundPastWindow`, `publishedAllocFor`, `membershipOf`, `isClosed`.
 - **Enforced by.** Triggers, for insert, update and delete.
 - **Pattern.** A table that hangs off a round or a game adds the existing guard. "Today" is the association's day. A lock's refusal carries `hint = 'round_locked'`, so a caller can tell it from a fault.
 - **Tests.** `FIX-*`, `ALC-*`, `REP-*`, `MEM-*` in `permissions.sql`; `tests/round-lock.test.mjs`.
 - **Avoid.** Working out a lock from dates in a new place. The device's date for a rule. Copying an old version of a guard (DB-10).
-- **Known limits.** The time zone is worked out in several places, and one differs (R-1, R-7).
+- **Known limits.** Three lock functions still work out the zone themselves, with the same answer (R-7).
 
 **Which membership check.** They differ on purpose:
 
@@ -168,13 +168,13 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 ### 2.11 Error handling and secure failure
 
 - **Responsible for.** Refusing when unsure, and saying so plainly.
-- **Today.** The store throws every database error with its code and hint (`fail`). Start-up treats what it could not read as "no": not an admin, no permissions.
-- **Reuse.** `busy` and `toast` (`js/ui.js`), `isNetworkError` (`js/ui.js`), `makeTimedFetch` (`js/store-supabase.js`), `getMyPerms` (answers `[]`, never null, when unknown). Edge Function: `PhqError`, and one plain message for everything else.
+- **Today.** The store throws every database error in plain words, with its kind, code and hint (`dataError`). Start-up treats what it could not read as "no": not an admin, no permissions.
+- **Reuse.** `plainError`, `kindOf` and `dataError` (`js/errors.js`); `busy` and `toast(e, 'err')` (`js/ui.js`), `isNetworkError` (`js/ui.js`), `makeTimedFetch` (`js/store-supabase.js`), `getMyPerms` (answers `[]`, never null, when unknown). Edge Function: `PhqError`, and one plain message for everything else.
 - **Enforced by.** The database, by default: no policy, no row.
 - **Pattern.** `raise exception '<plain sentence>' using errcode = …`: `42501` for a refusal, `check_violation` for bad input or a limit. A button uses `busy`. **Null permissions mean Full Admin, so an unknown permission is `[]`, never null.**
-- **Tests.** `tests/permissions.test.mjs` ("permissions that could not be read open nothing"), `tests/signout.test.mjs`.
-- **Avoid.** `.catch(() => null)` on a permission, a lock or the copy a save is compared with. Showing success before the database answers.
-- **Known limits.** A refusal by a policy alone reaches the person in Postgres's words (R-2).
+- **Tests.** `tests/errors.test.mjs`, `tests/permissions.test.mjs` ("permissions that could not be read open nothing"), `tests/signout.test.mjs`.
+- **Avoid.** Showing `e.message` yourself, or deciding by its words (use `e.code`, `e.hint` or `e.kind`). `.catch(() => null)` on a permission, a lock or the copy a save is compared with. Showing success before the database answers.
+- **Known limits.** None open.
 
 ### 2.12 Audit logging
 
@@ -211,10 +211,10 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 
 - **Reuse.** `clearOfflineData`, `keepOfflineFor`, `CACHED`, `withReadCache`, `makeDiskFetch`.
 - **Enforced by.** The service worker and the app. The database still decides every save.
-- **Pattern.** A new read needs nothing: the service worker saves it under its reader. A read that pages share is added to `CACHED`. A new storage key starts with `su-`, holds no private detail, is wrapped in `try`, and is either cleared in `clearOfflineData` or covered by the Privacy Policy.
-- **Tests.** `tests/sw-data.test.mjs`, `tests/offline-copy.test.mjs`, `tests/read-cache.test.mjs`.
+- **Pattern.** A new read needs nothing: the service worker saves it under its reader. A read that pages share is added to `CACHED`. A new storage key starts with `su-`, holds no private detail, is wrapped in `try`, and is either cleared in `clearOfflineData` or covered by the Privacy Policy. It gets a row in [BROWSER-STORAGE.md](BROWSER-STORAGE.md).
+- **Tests.** `tests/browser-storage.test.mjs`, `tests/sw-data.test.mjs`, `tests/offline-copy.test.mjs`, `tests/read-cache.test.mjs`.
 - **Avoid.** A second cache of database answers. Weakening `SUMS` or `_headers`.
-- **Known limits.** No list of storage keys exists that a test could check (R-5). Inline styles are allowed (backlog 9).
+- **Known limits.** Inline styles are allowed (backlog 9).
 
 ### 2.15 File uploads, imports and exports
 
@@ -310,15 +310,15 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 | Number a day | `limit_own_changes` | database (0037) | rows members can add | DB | `rls.sql` | Partly: others count on their own, agreed below |
 | Round lock | `round_editable`, `guard_round_lock` | database (0040) | anything under a round | DB (App explains) | `FIX-5`, `ALC-6`, `round-lock.test` | Reusable |
 | Report lock | `report_editable` | database (0040) | anything under a report | DB (App explains) | `REP-*` | Reusable |
-| The association's day | `assoc_today`; `nowIn(orgZone(org))` | database; `js/reports.js` | any rule with "today" | DB (App explains) | `MEM-10`, `AVL-*` | Several (R-1, R-7) |
+| The association's day and clock | `assoc_today`, `assoc_zone`, `meeting_window`; `nowIn(orgZone(org))` | database (0058); `js/reports.js` | any rule with "today" or a time of day | DB (App explains) | `MTG-4`, `MEM-10`, `meetings.test` | Partly: the lock functions (R-7) |
 | Recording changes | `write_audit` | database (0003) | a table admins change | DB | `AUD-*` | Reusable |
 | Recording an action | `record_download` as the model | database (0054) | something that changes no row | DB | `EXP-2` | Partly (R-8) |
-| Plain refusals | `raise … using errcode`, `busy`, `toast` | database; `js/ui.js` | every refusal | DB, then App | `rls.sql` | Partly (R-2) |
+| Plain refusals | `raise … using errcode`; `dataError`, `plainError`, `toast` | database; `js/errors.js`, `js/ui.js` | every refusal | DB, then App | `errors.test` | Reusable |
 | Time limits on requests | `makeTimedFetch` | `js/store-supabase.js` | automatic for the store | App | `signout.test` | Partly: PlayHQ has none (R-6) |
 | Clash with another's change | `merge3`, `GUARDED` | `js/merge.js`, `js/store-supabase.js` | records two people edit | App | `merge.test`, `read-cache.test` | Reusable |
 | Shared reads | `CACHED` | `js/store-supabase.js` | a read several pages share | App | `read-cache.test` | Reusable |
 | Offline copy | `sw.js`, `clearOfflineData` | `sw.js`, `js/install.js` | automatic for reads | App | `sw-data.test` | Reusable |
-| Browser storage | keys in the file that uses them | 13 files in `js/` | choices and drafts | App | some | Partly (R-5) |
+| Browser storage | a key in the file that uses it, and its row in the inventory | [BROWSER-STORAGE.md](BROWSER-STORAGE.md) | choices and drafts | App | `browser-storage.test` | Reusable |
 | Spreadsheet in | `readXlsx`, then plan and apply | `js/xlsx-read.js`, `js/import-*.js` | an import | App, then DB | `import*.test` | Partly: no size limit (R-3) |
 | Spreadsheet out | `csvOf`, `downloadCsv` | `js/reports.js`, `js/ui.js` | an export | App | `EXP-2` | Reusable |
 | Picture upload | `js/org-logo.js` and the bucket's policies | also `0024` | an upload | Storage policy | `org-logo.test` | Reusable |
@@ -343,53 +343,39 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 
 ## 4. Improvement roadmap
 
-Nothing here is started. Each waits for the owner's review. **Size:** S one or two files, M several files or a migration that replaces guards, L a feature. **P0** before commercial launch · **P1** important · **P2** easier upkeep · **P3** optional.
+Order agreed by the owner on 26 December 2026: batches 1 and 2 (R-1, R-2, R-5, R-9) are done; then batch 3 (R-3), batch 4 (R-4, R-6) and batch 5 (R-8). A second sign-in step for admins is a decision of its own. The rest waits for a change nearby. **Size:** S one or two files, M several files or a migration that replaces guards, L a feature. **P0** before commercial launch · **P1** important · **P2** easier upkeep · **P3** optional.
 
-### R-1 One time zone for each association · P0 · S
+### R-1 One time zone for each association · Done (0058)
 
-- **Now.** Settings saves the time zone in `config.timezone`. `assoc_today`, `round_editable` and `keep_locks` read that. `meeting_window` reads the older `associations.timezone` column, which the app never changes, so it is always Sydney.
-- **Effect.** Correct for every association on Sydney time. For one elsewhere, check-in would open and close at the wrong hour (3 hours out for Perth in January; shown in a local test). A fault in how it works, not a way in.
-- **Instead.** A helper `assoc_zone(aid)` holding the expression inside `assoc_today`, used by `assoc_today` and `meeting_window`.
-- **Benefit.** Meetings work in every state; one place answers "which zone".
-- **Affects.** One migration. No app change.
-- **Risk.** Low: same answer for Sydney.
-- **Protected by.** `MTG-4` tests. Add a Perth association.
+`assoc_zone(aid)` answers "which zone"; `assoc_today` and `meeting_window` use it, and `orgZone` in the app gives the same answer (none chosen, or unknown: Sydney, never the device's). Before, a meeting's window was always on Sydney time. Tested for five zones, both clock changes and both edges in `rls.sql`, and on devices in four zones in `tests/meetings.test.mjs`.
 
-### R-2 Plain words when a policy refuses · P1 · S
+### R-2 Plain words for every refusal · Done
 
-- **Now.** Trigger and function refusals are plain sentences. A refusal by a policy alone reads "new row violates row-level security policy for table …". Two screens translate it, each its own way (`js/views-reports.js`, `js/views-feedback.js`).
-- **Instead.** Translate it once in `fail()` in `js/store-supabase.js`: "You can't do that. Your access may have changed: reload the page." Keep the code and the original for the console. The two screens keep their more exact words.
-- **Benefit.** IV-9 holds everywhere; new screens get it free.
-- **Affects.** `js/store-supabase.js`, a new unit test.
-- **Risk.** Low. The two screens' own checks must still match, so they move to `e.code`.
-- **Protected by.** `tests/store-supabase.test.mjs`, e2e security tests.
+`js/errors.js` sorts an error into sign-in, permission, validation, connection, our own sentence, or unexpected, and words it. The store uses it for every answer (`dataError`), `toast` and `busy` for whatever reaches a person. The original stays on the error (`detail`) for the console. A test reads every sentence raised in the migrations, so none can be mistaken for Postgres's own.
 
-### R-3 One guarded way to read a spreadsheet · P1 · S to M
+### R-3 One guarded way to read a spreadsheet · P1 · M · approved as batch 3
 
 - **Now.** Fixtures stop at 5 MB. Members and availability do not (backlog 2).
-- **Instead.** One `readSheet(file)` that checks size, stops unzipping past a limit, and limits rows and columns. All three imports use it.
-- **Benefit.** Closes most of backlog 2; a fourth import starts safe.
-- **Affects.** `js/xlsx-read.js`, two screens in `js/views-admin.js`, `js/views-fixtures.js`.
+- **Agreed limits** (owner, 26 December 2026): file 5 MB; 5,000 data rows; 100 columns; at first 50 MB once unzipped and 250,000 filled cells; one import at a time for each person; a length for each field.
+- **How.** One shared reader for all three imports. Each limit is checked before the memory is used: the size before reading, the unzipped size while unzipping, rows, columns and cells while reading. Clear messages. First compare the limits with real files associations use.
+- **With it.** Size limits in the database for what admins may write and that has none yet.
+- **Affects.** `js/xlsx-read.js`, two screens in `js/views-admin.js`, `js/views-fixtures.js`, one migration.
 - **Risk.** Low to medium: limits must sit above real files.
 - **Protected by.** `tests/import*.test.mjs`, `tests/own-fixtures.test.mjs`.
-- **Owner decides.** The limits, and whether admins get a high daily limit in the database.
 
-### R-4 One answer to "may this association change anything?" · P1, before payments · S
+### R-4 One answer to "may this association change anything?" · P1, before payments · S · approved as batch 4
 
 - **Now.** The database asks `assoc_open`. The Edge Function reads `plan` and compares it itself (`refused`).
 - **Instead.** The function calls `assoc_open` as the caller. `refused` keeps only the feature flag.
+- **With it** (owner, 26 December 2026). A time limit on calls (R-6), a limit on how often, no second copy of the same fetch at the same time, and no more calls to PlayHQ than needed. Bringing fixtures in goes on working as it does.
 - **Benefit.** The unpaid rule (SUB-2) is then added in one place.
 - **Affects.** `supabase/functions/playhq/`. The owner deploys it.
 - **Risk.** Low.
 - **Protected by.** `PHQ-1` to `PHQ-3`, `SUB-1`.
 
-### R-5 A list of what is kept in the browser · P2 · S
+### R-5 A list of what is kept in the browser · Done
 
-- **Now.** About 20 keys, named in the 13 files that use them. Whether each is cleared at sign-out was decided one at a time.
-- **Instead.** A unit test with the agreed list: each key, what it holds, when it goes. A new key fails until it is added. No code moves.
-- **Benefit.** PW-4 is checked by a machine, not from memory.
-- **Affects.** A new test.
-- **Risk.** None to the app.
+[BROWSER-STORAGE.md](BROWSER-STORAGE.md), kept true by `tests/browser-storage.test.mjs`.
 
 ### R-6 A time limit on calls to PlayHQ · P1, before PlayHQ is switched on · S
 
@@ -403,27 +389,23 @@ Nothing here is started. Each waits for the owner's review. **Size:** S one or t
 ### R-7 The association's day everywhere · P2 · M
 
 - **Now.** *Database:* `round_editable`, `report_editable` and `keep_locks` each repeat the zone, and the last two the due-days rule. *App:* locks use the association's day (`nowIn(orgZone(org))`); about 20 other places use the device's (`todayLocal()`).
-- **Instead.** *Database:* use `assoc_zone` (R-1) and one `report_due_days(aid)` the next time these functions are changed for another reason. *App:* go through the 20 and change only those that repeat a database rule, such as availability and pull-outs.
+- **Instead.** *Database:* use `assoc_zone` and one `report_due_days(aid)` the next time these functions are changed for another reason. *App:* go through the 20 and change only those that repeat a database rule, such as availability and pull-outs.
 - **Benefit.** Someone travelling sees the same day the database uses.
 - **Affects.** One migration that replaces lock functions; `js/views-umpire.js`, `js/withdrawals.js`, `js/added-dates.js`.
 - **Risk.** Medium: these functions hold the locks. Not worth a release of its own.
 - **Protected by.** `FIX-*`, `ALC-*`, `REP-*`, `AVL-*`, `tests/round-lock.test.mjs`.
 
-### R-8 One way to record an action · P2, with the first of backlog 10, 11 or 12 · S
+### R-8 One way to record an action · P1 · M · approved as batch 5
 
-- **Now.** Two functions write to `audit_log` by hand.
-- **Instead.** When a third needs it, a server-side `note_action(aid, action, key, details)` that all three use.
-- **Benefit.** Deletions and closures are recorded in one shape.
+- **Now.** Two functions write to `audit_log` by hand. A meeting's attendance export is not recorded.
+- **Agreed** (owner, 26 December 2026). Record attendance exports, and exports of members lists the same way; build the record of Oxley Tech looking at data (PLT-2, backlog 12). Each says who, which association, what, when, how many records, and how it ended where that applies. Never the exported details themselves.
+- **How.** A server-side `note_action(aid, action, key, details)` that all of them use, on the same `audit_log`.
 - **Risk.** Low.
 - **Protected by.** `AUD-*`, `EXP-2`.
-- **Owner decides.** A meeting's attendance export lists names and emails, and is not recorded. Is it a "member list" under EXP-2?
 
-### R-9 Keep this document true · P2 · S
+### R-9 Keep this document true · Done
 
-- **Now.** Names here were checked against the code by a script on the day it was written.
-- **Instead.** A unit test that every file and function in the reuse table still exists.
-- **Benefit.** The document cannot quietly go out of date.
-- **Risk.** None to the app.
+`tests/architecture-doc.test.mjs` looks up every file, function, rule and backlog number named in sections 1 to 3 and 6, and in the reuse rules of `CLAUDE.md`. It asks nothing about code that is not named.
 
 ### R-10 Small repeats · P3 · with the next change nearby
 
@@ -436,7 +418,7 @@ Nothing here is started. Each waits for the owner's review. **Size:** S one or t
 | Merge the membership checks into one | They differ on purpose; a mistake would open or shut access for many people at once |
 | Generate the policies from the matrix | The tests already compare the two. A generator would be one more thing to trust |
 | A shared "rate limit" service | Triggers do it with no cost and no new part |
-| Move all storage keys into one module | R-5 gives the safety without touching 13 files |
+| Move all storage keys into one module | The inventory's test gives the safety without touching 13 files |
 | Rewrite older functions to an empty path now | Backlog 7: no way to use it is known, and each rewrite risks a guard |
 
 ## 5. Where the unbuilt parts belong

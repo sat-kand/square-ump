@@ -37,7 +37,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 - **Description.** Members and Availability imports read an `.xlsx`, `.csv` or `.tsv` file of any size, and any number of rows. An `.xlsx` is unzipped in full before anything looks at it. The fixtures upload already stops at 5 MB.
 - **Affected.** `js/xlsx-read.js`; both import screens in `js/views-admin.js`.
 - **Business impact.** A file can come from someone other than the admin, such as an exported form. A 1.3 MB file that unzips to 520 MB was easy to make, and would likely freeze or crash the admin's tab. The file is read only in the browser, so the server and other people are not reached that way. Separately, an admin's import can add any number of people: the daily limits leave admins out on purpose, so a careless or hostile admin could grow the shared database.
-- **Remediation.** Refuse files over 5 MB and stop unzipping past a set size (say 50 MB); limit rows (say 5,000) and columns, with a plain message. Then decide on a high limit in the database for how many people one admin can add in a day.
+- **Remediation.** Agreed by the owner on 26 December 2026: 5 MB, 5,000 data rows, 100 columns, at first 50 MB unzipped and 250,000 filled cells, one import at a time, a length for each field. How: [SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md), R-3.
 - **Priority.** Medium: it needs an admin to choose the file, and the harm is a lost tab. The growth part is less certain, and the shared database makes it worth settling before many associations join.
 - **Implementation.** Not started.
 - **Verification.** Read from the code, and the 520 MB file was made. Opening it in the app has not been tried.

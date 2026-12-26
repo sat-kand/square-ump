@@ -1,6 +1,6 @@
 // Meetings: the rules, with no page code, so they can be tested on their own.
 // A meeting is open for checking in and joining from half an hour before it starts to half an hour after it ends,
-// in its association's own time zone (the database checks the same window: supabase/migrations/0018_meetings.sql).
+// in its association's own time zone (the database checks the same window: meeting_window, supabase/migrations/0058_meeting_time_zone.sql).
 // No times are kept for replies, check-ins or joins: only what each member did.
 
 import { csvOf } from './reports.js';

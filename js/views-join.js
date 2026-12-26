@@ -47,7 +47,7 @@ function leaveButton(ctx, org) {
   b.onclick = busy(b, async () => {
     if (!await ask(`Leave ${org.name}?\n\nYou come off its members list and can no longer give availability there. Your past games and match reports stay. You can ask to join again.`, { ok: 'Leave', danger: true })) return;
     try { await ctx.store.leaveOrg(org.id); }
-    catch (e) { console.error(e); toast(e.message || String(e), 'err'); return; }
+    catch (e) { console.error(e); toast(e, 'err'); return; }
     toast(`You have left ${org.name}`, 'ok');
     await ctx.refreshUser();
     ctx.go(routePath());

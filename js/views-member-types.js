@@ -18,7 +18,7 @@ export function memberTypesCard(ctx) {
     const prev = set;
     set = next; draw();
     try { await store.saveOrg({ membership: next, updatedAt: new Date().toISOString() }); toast(msg, 'ok'); }
-    catch (e) { set = prev; draw(); toast(e.message || 'Could not save that. Please try again.', 'err'); }
+    catch (e) { set = prev; draw(); toast(e, 'err'); }
   };
 
   // When the membership year starts. Both cards are kept together on the association (config.membership).

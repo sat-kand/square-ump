@@ -168,7 +168,7 @@ The database refuses bad data; the app explains it. Forms mark every missing or 
 - **IV-6** Text reaches the page through `h()` (textContent). `innerHTML` is only for fixed markup in the source or a generated picture such as the check-in QR code.
 - **IV-7** A link from data must be `https:` (`mailto:` or `tel:` where meant). A path to go to after sign-in must be one of the app's own paths, read with `new URL(path, location.origin)` and compared by origin: `//evil.example` starts with `/` too.
 - **IV-8** Text put in HTML by the server or an email is escaped there (`html_text`, HTMLRewriter's `setInnerContent`, `\u003c` in JSON-LD).
-- **IV-9** A message to a person is short and plain. It never shows SQL, a stack trace or another person's data.
+- **IV-9** A message to a person is short and plain (`js/errors.js`). It never shows SQL, a stack trace or another person's data.
 
 *ASVS V1.2, V1.3, V2.2, V3.2*
 
@@ -227,7 +227,7 @@ People sign in with a code sent by email (behind Cloudflare Turnstile) or with G
 - **PW-1** Database answers are saved only by `sw.js`, under the person who asked, in the `tu-data-` store. Only reads are saved, never sign-in or writes.
 - **PW-2** An answer that arrives after sign-out is not saved (`clears`). Keep that when changing `fresh()`.
 - **PW-3** Each address (www, an association's own) has separate storage. Clearing one does not clear another; handle each.
-- **PW-4** Nothing private goes in `localStorage`, `sessionStorage`, a URL or the history state. Any new key that names a person is removed in `clearOfflineData()`.
+- **PW-4** Everything kept in the browser has a row in [BROWSER-STORAGE.md](BROWSER-STORAGE.md); a test compares it with the code. Nothing private goes in `localStorage`, `sessionStorage`, a URL or the history state. Any new key that names a person is removed in `clearOfflineData()`.
 - **PW-5** Think of a shared phone: after sign-out, Back, offline mode and the next person show nothing of the last.
 - **PW-6** Offline rights can be out of date, so nothing is *saved* on the strength of them. The database decides when the phone is back.
 - **PW-7** Code is taken only when it matches this build's fingerprint (`SUMS`). Do not weaken that check to fix an update problem.

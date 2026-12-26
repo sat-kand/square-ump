@@ -179,7 +179,7 @@ There is no "accept": saying nothing means they are standing.
 | MTG-1 | Call, change or cancel a meeting | D | D | D | D | D | D | D | Meetings | | O L | same | yes |
 | MTG-2 | See a meeting | D | D | D | C | D | D | D | any | M: meetings for all members, not those for admins | O | same | yes |
 | MTG-3 | Reply or send an apology | D | D | D | C | D | D | D | C | Their own, for a meeting they can see, until it is over | O | same | yes |
-| MTG-4 | Check in or join online | D | D | D | C | D | D | D | C | As MTG-3, from 30 minutes before until 30 minutes after. In person needs the code at the door | T | same | yes |
+| MTG-4 | Check in or join online | D | D | D | C | D | D | D | C | As MTG-3, from 30 minutes before until 30 minutes after, on the association's own clock. In person needs the code at the door | T | same | yes, and app |
 | MTG-5 | See the check-in code and online link | D | D | D | D | D | D | D | Meetings | Others get the link only by joining | R | same | yes |
 | MTG-6 | See or correct attendance | D | D | D | D | D | D | D | Meetings | Everyone sees their own line. Corrections are logged | L P | same | yes |
 | MTG-7 | See who is invited to an admins' meeting | D | D | D | D | D | D | D | Meetings | Their addresses only. What each admin may do stays with ADM-1 | O (26 Dec 2026) | same | yes |
@@ -387,7 +387,7 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | MTG-1 | calls a meeting; changes one; cancels one |
 | MTG-2 | a meeting for all members; a meeting for admins |
 | MTG-3 | replies for themselves; to a meeting for admins; not once it is over; not for someone else |
-| MTG-4 | checks in with the code; joins online and gets the link; to a meeting for admins; not …; not by writing it down themselves |
+| MTG-4 | checks in with the code; joins online and gets the link; to a meeting for admins; not …; not by writing it down themselves; no zone chosen: Sydney; an empty one: Sydney; an unknown one: Sydney, and nothing breaks; no such association or meeting: no window; a second before it opens: not yet; the moment it opens; the moment it closes; a second after it closes: over; the zone cannot be asked from the app; (app) the page opens and closes check-in on the association’s clock, whatever the phone’s |
 | MTG-5 | the check-in code; the online link; the link is put away and nobody is named; ...nor the meeting link |
 | MTG-6 | who attended; corrects it; a member's own reply is not logged; an admin's correction and removal are logged |
 | MTG-7 | who is invited to a meeting for admins |

@@ -24,7 +24,7 @@ export function viewJoinForm(ctx, after = []) {
       await store.saveOrg({ joining: next, updatedAt: new Date().toISOString() });
       applyOrg(store.org);
       toast(msg, 'ok');
-    } catch (e) { set = prev; draw(); toast(e.message || 'Could not save that. Please try again.', 'err'); }
+    } catch (e) { set = prev; draw(); toast(e, 'err'); }
   };
 
   function draw() {
