@@ -14,6 +14,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read                     # only to see whether these same files already passed
 
 jobs:
   test:
@@ -21,5 +22,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: bash scripts/backup/install-age.sh && pipx install 'moto[server]' >/dev/null
-      - run: bash scripts/backup/test.sh
+        with: { fetch-depth: 30, persist-credentials: false }
+      - name: Have these files passed already?
+        id: before
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: scripts/ci/passed-before.sh backup-test.yml 'Back up, lose data and get it back' scripts/backup supabase/migrations supabase/after-restore.sql
+      - if: steps.before.outputs.passed != 'yes'
+        run: bash scripts/backup/install-age.sh && pipx install 'moto[server]' >/dev/null
+      - name: Back up, lose data and get it back
+        if: steps.before.outputs.passed != 'yes'
+        run: bash scripts/backup/test.sh

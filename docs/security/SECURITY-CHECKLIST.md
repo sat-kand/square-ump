@@ -10,17 +10,17 @@ Take the highest that applies, by what the change can break, not by its size.
 
 | Level | For example | Before saying it is done | Release needs |
 |---|---|---|---|
-| 1 Minimal | wording, documentation, static content, cosmetic style | look at what changed; phone and desktop for anything seen | `[text only]` for wording (never for code or SQL) |
+| 1 Minimal | wording, documentation, static content, cosmetic style | look at what changed; phone and desktop for anything seen | `[text only]` on every commit of wording (never for code or SQL) |
 | 2 Low | display, navigation, small usability | level 1, `npm test`, try it on phone, desktop and installed app, visual checks pass | GitHub checks |
 | 3 Moderate | new business function, changed workflow, state, import, export, validation | level 2, an automated acceptance test, the refused and failure cases, the workflow beside it, request count if reads change | GitHub checks, then try it on staging |
 | 4 High | sign-in, permissions, RLS, migration, association separation, personal details, another service, payments, backup | level 3, every row of standards section 20 that applies, database tests both ways, the security criteria written down first | order of SQL and merge, and how to undo it |
 
-The GitHub checks run for every level. None is skipped to save time.
+GitHub decides from the files what runs, whatever level was written down, and reuses only a result for exactly the same files ([RELEASE-GOVERNANCE.md](../RELEASE-GOVERNANCE.md), section 3).
 
 ## 2. Ready to build
 
 Settle those that apply. Look for the answer in the documents and earlier decisions before asking; decide routine things and say what was chosen.
-Ask the owner for: a new or changed business rule, anything UNDEFINED in the matrix, money, legal wording, or what cannot be undone.
+Ask the owner for what [RELEASE-GOVERNANCE.md](../RELEASE-GOVERNANCE.md), section 2, lists, anything UNDEFINED in the matrix, legal wording, or what cannot be undone.
 
 - What is wanted, and how we will know it works
 - Pages and existing behaviour affected; what can be reused
@@ -79,7 +79,7 @@ No target without a measurement.
 - [ ] Reuse a passed result for the same commit; do not run it again
 - [ ] The owner has any SQL in order, whether it runs before or after the merge, and how to undo it
 - [ ] A significant Privacy policy or Terms change is told in the app before it takes effect (`PRIVACY_CHANGE`, `js/legal.js`)
-- [ ] The owner merges to `main`. Nobody else changes production
+- [ ] The owner merges to `main`. Nobody else changes production without approval of that exact change
 
 ## 8. Report to the owner
 

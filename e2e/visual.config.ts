@@ -10,6 +10,7 @@ export default defineConfig({
   snapshotPathTemplate: '{testDir}/screens/{arg}{ext}',
   timeout: 60_000,
   fullyParallel: true,
+  workers: process.env.CI ? 4 : undefined,          // GitHub's machines have four processors; Playwright would use two
   retries: 0,
   forbidOnly: !!process.env.CI,
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],

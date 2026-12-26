@@ -351,11 +351,11 @@ Which requirement is kept by which test, by category, and the commands: [SECURIT
 | Database rules and rights | `supabase/tests/run-rls.sh` | **Database security**: every push to dev, staging and main. By hand before pushing a migration |
 | Signed in as a member, straight to the database | `e2e/tests/security/` | after a push to staging |
 | Signed out: every table and function in the migrations | `e2e/tests/security/`, `e2e/tests/outside/` | after a push to staging |
-| App logic, offline copy, sign-out, bad entries | `tests/*.test.mjs` (`npm test`) | after a push to staging; run by hand first |
+| App logic, offline copy, sign-out, bad entries | `tests/*.test.mjs` (`npm test`) | **Database security**, every push; run by hand first |
 | Secrets and libraries | `security-scan.yml` | every push, weekly |
 | Backup and restore | `backup-test.yml` | when the backup or a migration changes |
 
-A push marked `[text only]`, or that changes only `.md` files, skips staging tests, never Database security. Never use it for a change to code or SQL.
+A push where every commit is marked `[text only]`, or that changes only `.md` files, skips staging tests, never Database security. Never use it for a change to code or SQL. A part of a check that already passed on exactly the same files is not repeated: [RELEASE-GOVERNANCE.md](../RELEASE-GOVERNANCE.md), section 3.
 
 **Database security** (`.github/workflows/database-security.yml`) builds a blank Postgres inside the GitHub machine, with no secrets and no way to a real database:
 

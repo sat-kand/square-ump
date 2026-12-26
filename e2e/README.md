@@ -1,11 +1,15 @@
 # End-to-end tests (Playwright + TypeScript)
 
 Tests of the deployed **staging** site with real Supabase data. They run in GitHub Actions after every push to `staging`
-(`.github/workflows/staging-e2e.yml`), except pushes that only change documentation, or only wording: put `[text only]` in the last commit's message for those.
+(`.github/workflows/staging-e2e.yml`), except pushes that only change documentation, or only wording: put `[text only]` in the message of every commit for those.
 
-The run starts with two setup steps (projects in `playwright.config.ts`): **sign in** (each account once), then **test association**,
-which clears the staging-only test association and fills it again: coming rounds synced from a faked PlayHQ with their grades chosen,
-and three played rounds (One Day, Two Day, T20, some with two umpires) with match reports. The tests then run one at a time.
+The run signs each account in once, then clears and fills two staging-only test associations: both get coming rounds synced from a
+faked PlayHQ with their grades chosen, and the first also three played rounds (One Day, Two Day, T20, some with two umpires) with
+match reports. Three groups of tests then run side by side: Parramatta (`smoke`), and one in each test association. Inside a group they
+run one at a time, so they never step on each other. The `outside` tests run in a job of their own, with no passwords.
+
+**Where a new test runs:** in the first test association, unless `COMING` in `playwright.config.ts` names it for the second. Read `TEST_ORG` inside
+the test, never into a constant at the top of the file. Anything that signs in as the test applicant stays in the first.
 
 ## Folders
 
@@ -13,7 +17,7 @@ and three played rounds (One Day, Two Day, T20, some with two umpires) with matc
 |---|---|
 | `playwright.config.ts` | Site address, projects (`setup`, `phone`, `desktop`), screenshots, traces, reports |
 | `fixtures/auth.setup.ts` | Signs each test account in once per run and keeps the session in `.auth/` |
-| `fixtures/test-association.setup.ts` | Clears and fills the test association before its tests |
+| `fixtures/test-association.setup.ts` | Clears and fills each test association before its tests |
 | `fixtures/test.ts` | Our `test`: `officerPage` (desktop), `umpirePage`, `applicantPage` (phone), and `testOfficerPage`, `testUmpirePage` opened in the test association; each signed in, in its own browser; a script error on a page fails the test |
 | `pages/` | Page objects: what a person can do on each screen, and how to find things on it |
 | `support/` | Helpers: `env` (accounts, site), `api` (Supabase with the user's own session), `app` (moving between pages), `dates`, `fake-playhq`, `seed` (test association data), `snap` (named screenshots), `test-data` |

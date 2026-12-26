@@ -1,11 +1,16 @@
 # Building Square Ump
 
+## Production is the owner's (mandatory)
+
+Without the owner's explicit approval of that exact change, never: push or merge to `main`; deploy the app or an Edge Function to production; run SQL there, or change, delete, restore, roll back or read its data; change its variables, sign-in, permissions, Cloudflare settings or secrets; change branch or release rules, or get round a required check.
+Being signed in is not approval. Nor is approval for staging, or for an earlier release. A changed release needs approval again. Not clear: leave production alone. Full rules: `docs/RELEASE-GOVERNANCE.md`.
+
 ## Every change (mandatory)
 
 1. **Level** by risk: 1 wording, docs, cosmetic · 2 display, navigation · 3 new or changed function, import, export, validation · 4 sign-in, permissions, RLS, migration, personal details, another service, money, backup. Levels 3 and 4: read `docs/security/SECURITY-CHECKLIST.md` first.
-2. **Ask only** for a new business rule, money, legal wording or what cannot be undone. Earlier decisions stand; decide the routine.
+2. **Ask first** (summary and acceptance criteria) for a new, unclear or changed rule on permissions, sign-in, membership, association access, billing, personal details, deletion, published records, money, legal wording or an established workflow. Earlier decisions stand and are not asked again; decide the routine. Never bend a requirement to fit the code or a test.
 3. **Test** in proportion: an acceptance test for a feature, a regression test for a fix, allowed and refused for a permission. Never weaken a test. Never call the untested verified.
-4. **Spend little:** read only the sections needed, run the tests concerned, reuse a passed result for the same commit, no extra agents or security scans, short reports.
+4. **Spend little:** read only the sections needed; while working run only the tests concerned, independent ones together; `npm test` once before pushing. Run generators (`coverage.mjs --write`) before the commit, not in a second one. GitHub reuses passed results by itself: do not run them again. Look at GitHub once when a run should be done, not in a loop. No repeated investigations, extra agents or security scans. Short reports.
 5. **Report** what applies: changed, level, tests, where deployed, SQL, what is left, what the owner must do.
 
 ## Speed, fresh data, low cost
@@ -39,8 +44,8 @@ Security is designed in before coding, not checked afterwards. Assume a signed-i
 7. **Least data.** Private values sit in a table of their own, not on a row others read. Nothing private stays on the device after sign-out.
 8. **Test who may and who may not**, for every rule: `supabase/tests/permissions.sql` (conditions and limits in `rls.sql`), then `node supabase/tests/coverage.mjs --write`. Run `supabase/tests/run-rls.sh` before pushing a migration. GitHub runs it on every push (Database security): push to dev, wait for it to pass, then push the same commit to staging. Never loosen a test to make it pass.
 9. **A security fix** has a test that fails without it, carrying its rule's number or an `[SR-n]` (docs/security/SECURITY-REGRESSION.md, section 5). Findings never go in this repository: they stay in the owner's private record.
-9. **Write it down.** A new sensitive action (a change admins make, a download, an import, reading someone's data) is recorded with `write_audit` or `note_action`, or `docs/security/AUDIT-LOGGING.md` says why not. Never names, addresses or file contents in a record.
-10. **No secrets, real people's data or unfixed weaknesses** in this public repo, its commits or its logs. Tell the owner directly.
+10. **Write it down.** A new sensitive action (a change admins make, a download, an import, reading someone's data) is recorded with `write_audit` or `note_action`, or `docs/security/AUDIT-LOGGING.md` says why not. Never names, addresses or file contents in a record.
+11. **No secrets, real people's data or unfixed weaknesses** in this public repo, its commits or its logs. Tell the owner directly.
 
 **Reuse before you build.** `docs/security/SECURITY-ARCHITECTURE.md` lists the shared part for each job.
 - Find the job in its section 3 table and read that one section (`grep -n '^### '`), before writing security-sensitive code.

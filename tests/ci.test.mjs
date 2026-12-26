@@ -1,0 +1,133 @@
+// What GitHub may leave out: a check that already passed on the same files (scripts/ci/passed-before.sh), and the staging tests
+// for wording (scripts/ci/wording-only.sh). Tried on a throwaway repository with a pretend GitHub, above all where it must not.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+const root = new URL('..', import.meta.url).pathname, read = p => readFileSync(join(root, p), 'utf8'), REPO = 'us/app';
+const DAY = 864e5, ago = d => new Date(Date.now() - d * DAY).toISOString().replace(/\.\d+/, '');
+
+function repo(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-')); t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const at = p => join(dir, p), git = (...a) => execFileSync('git', a, { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' } }).toString().trim();
+  const put = files => { for (const [p, s] of Object.entries(files)) { mkdirSync(dirname(at(p)), { recursive: true }); writeFileSync(at(p), s); } };
+  const commit = (files, message = 'x') => { put(files); git('add', '-A'); git('commit', '-qm', message, '--allow-empty'); return git('rev-parse', 'HEAD'); };
+  git('init', '-qb', 'dev'); git('config', 'user.email', 'a@b.c'); git('config', 'user.name', 'T'); git('config', 'commit.gpgsign', 'false');
+  cpSync(join(root, 'scripts/ci'), at('scripts/ci'), { recursive: true });
+  return { dir, at, git, commit };
+}
+
+// gh answers from a list of runs, as GitHub would for one workflow; { down } answers nothing.
+function ask(r, runs, { event = 'push', files = ['db'], down } = {}) {
+  const bin = mkdtempSync(join(tmpdir(), 'gh-')), out = join(bin, 'out');
+  writeFileSync(join(bin, 'runs.json'), JSON.stringify(runs)); writeFileSync(out, '');
+  writeFileSync(join(bin, 'gh'), `#!/usr/bin/env node
+    const runs = JSON.parse(require('fs').readFileSync(${JSON.stringify(join(bin, 'runs.json'))})), p = process.argv[3]; if (${!!down}) process.exit(1);
+    const one = p.match(/runs\\/(\\d+)\\/jobs/);
+    if (one) console.log(JSON.stringify({ jobs: [{ conclusion: 'success', steps: [{ name: 'Test it', conclusion: runs.find(x => x.id == one[1]).step }, { name: 'Other', conclusion: 'success' }] }] }));
+    else console.log(JSON.stringify({ workflow_runs: runs.filter(x => p.includes('head_sha=' + x.head_sha)) }));`);
+  chmodSync(join(bin, 'gh'), 0o755);
+  execFileSync('scripts/ci/passed-before.sh', ['check.yml', 'Test it', ...files], { cwd: r.dir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_EVENT_NAME: event, GITHUB_REPOSITORY: REPO, GITHUB_OUTPUT: out, GITHUB_STEP_SUMMARY: join(bin, 'summary') } });
+  const said = readFileSync(out, 'utf8').trim(); rmSync(bin, { recursive: true });
+  assert.ok(['', 'passed=yes'].includes(said), said);
+  return said === 'passed=yes';
+}
+const run = (sha, more = {}) => ({ id: 7, head_sha: sha, event: 'push', conclusion: 'success', created_at: ago(1), html_url: 'https://x/7', head_repository: { full_name: REPO }, step: 'success', ...more });
+const start = { 'db/a.sql': '1', 'js/a.js': '1', '.github/workflows/check.yml': 'v1' };
+
+test('a passed result counts for the same commit, and for a later one that changed nothing the check reads', t => {
+  const r = repo(t), first = r.commit(start);
+  assert.equal(ask(r, [run(first)]), true, 'the same commit');
+  r.commit({ 'js/a.js': '2' });
+  assert.equal(ask(r, [run(first)]), true, 'another folder changed');
+  assert.equal(ask(r, [run(first)], { files: ['.'] }), false, 'a check that reads everything');
+});
+
+test('a passed result does not count once a file it read, the workflow or the script changed', t => {
+  for (const file of ['db/a.sql', 'db/new.sql', '.github/workflows/check.yml', 'scripts/ci/passed-before.sh']) {
+    const r = repo(t), first = r.commit(start), was = existsSync(r.at(file)) ? readFileSync(r.at(file), 'utf8') : '';
+    r.commit({ [file]: was + '\n# changed' });
+    assert.equal(ask(r, [run(first)]), false, file);
+  }
+});
+
+test('a result that failed, was left out, is old, or came from elsewhere never counts', t => {
+  const r = repo(t), sha = r.commit(start);
+  assert.equal(ask(r, [run(sha)]), true, 'this one would');
+  for (const [why, more] of Object.entries({ failed: { conclusion: 'failure' }, cancelled: { conclusion: 'cancelled' }, 'still going': { conclusion: null }, 'the step was left out there': { step: 'skipped' },
+    'the step failed there': { step: 'failure' }, 'eight days old': { created_at: ago(8) }, 'a copy of the repository': { head_repository: { full_name: 'them/app' } }, 'a pull request': { event: 'pull_request' }, 'by hand': { event: 'workflow_dispatch' } }))
+    assert.equal(ask(r, [run(sha, more)]), false, why);
+  assert.equal(ask(r, []), false, 'no run at all');
+  assert.equal(ask(r, [run(sha)], { down: true }), false, 'GitHub does not answer');
+  assert.equal(ask(r, [run(sha)], { event: 'workflow_dispatch' }), false, 'run by hand: always in full');
+  assert.equal(ask(r, [run(sha)], { files: [] }), false, 'nobody said what it reads');
+});
+
+test('a run that left the step out does not vouch for the next; the one where it ran does', t => {
+  const r = repo(t), first = r.commit(start), second = r.commit({ 'js/a.js': '2' }); r.commit({ 'js/a.js': '3' });
+  assert.equal(ask(r, [run(second, { id: 8, step: 'skipped' })]), false);
+  assert.equal(ask(r, [run(second, { id: 8, step: 'skipped' }), run(first)]), true);
+});
+
+test('the staging tests are left out only when the whole push is wording', t => {
+  const says = (r, from, to = 'HEAD') => execFileSync('scripts/ci/wording-only.sh', [from, to], { cwd: r.dir, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  const r = repo(t), was = r.commit({ 'js/a.js': '1', 'supabase/a.sql': '1' });
+  const words = r.commit({ 'js/a.js': 'two' }, 'Words [text only]');
+  assert.equal(says(r, was), 'yes');
+  r.commit({ 'docs/a.md': 'x' }, 'Notes');
+  assert.equal(says(r, was), 'yes', 'with documents');
+  r.commit({ 'js/a.js': 'three' }, 'A fix'); const fixed = r.commit({ 'js/a.js': 'four' }, 'Words [text only]');
+  assert.equal(says(r, was), 'no', 'a fix hidden behind wording');
+  assert.equal(says(r, words), 'no');
+  for (const f of ['supabase/a.sql', 'functions/a.js', 'e2e/a.ts', 'scripts/a.mjs', '.github/workflows/a.yml', 'sw.js', '_headers']) {
+    const from = r.git('rev-parse', 'HEAD'); r.commit({ [f]: f + from }, 'Words [text only]');
+    assert.equal(says(r, from), 'no', f);
+  }
+  const now = r.git('rev-parse', 'HEAD');
+  for (const [why, from] of Object.entries({ 'nothing new': now, 'a new branch': '0'.repeat(40), unknown: 'f'.repeat(40), missing: '' })) assert.equal(says(r, from), 'no', why);
+  assert.equal(says(r, now, fixed), 'no', 'taken back');
+});
+
+// ----- the workflows themselves
+const flows = Object.fromEntries(readdirSync(join(root, '.github/workflows')).map(f => [f, read('.github/workflows/' + f)]));
+const reuse = Object.entries(flows).flatMap(([f, s]) => [...s.matchAll(/run: scripts\/ci\/passed-before\.sh (\S+) '([^']+)' (.+)/g)].map(([, flow, step, files]) => ({ f, flow, step, files: files.trim().split(' ') })));
+
+test('a result is only looked up for a step of the same workflow, and never for one that looks at a real site or database', () => {
+  assert.equal(reuse.length, 4);
+  for (const { f, flow, step } of reuse) { assert.equal(flow, f); assert.ok(flows[f].includes(`- name: ${step}\n`), `${f}: ${step}`); assert.doesNotMatch(flows[f], /secrets\./, f); }
+  for (const f of ['staging-e2e.yml', 'production-checks.yml', 'backup.yml', 'security-scan.yml']) assert.doesNotMatch(flows[f], /passed-before/, f);
+});
+
+test('what a check is said to read is all it reads', () => {
+  const files = f => reuse.find(r => r.f === f).files;
+  const demo = read('e2e/scripts/demo-site.mjs').match(/for \(const f of \[([^\]]+)\]/)[1].match(/[\w.]+/g);
+  assert.ok(demo.length > 5);
+  const outside = readdirSync(join(root, 'e2e/visual')).filter(f => f.endsWith('.ts')).flatMap(f => [...read('e2e/visual/' + f).matchAll(/from '\.\.\/\.\.\/([^']+)'/g)].map(m => m[1]));
+  assert.ok(outside.length);
+  assert.deepEqual([...demo, ...outside, 'e2e'].filter(f => !files('visual-checks.yml').includes(f)), []);
+  assert.doesNotMatch(read('tests/make-xlsx.mjs'), /from '\./);
+  const scripts = readdirSync(join(root, 'scripts/backup')).filter(f => f.endsWith('.sh')).flatMap(f => [...read('scripts/backup/' + f).matchAll(/\$here"?\/\.\.\/\.\.\/([\w./-]+?)\/?(?:\*|")/g)].map(m => m[1]));
+  assert.ok(scripts.length);
+  assert.deepEqual(scripts.filter(f => !files('backup-test.yml').includes(f)), []);
+  assert.deepEqual(files('database-security.yml'), ['supabase']);
+  assert.match(read('supabase/tests/run-rls.sh'), /^cd "\$\(dirname "\$0"\)\/\.\."$/m);                      // and it never leaves that folder
+  assert.doesNotMatch(read('supabase/tests/run-rls.sh').replace(/^cd .*$/m, ''), /\.\.\//);
+});
+
+test('Database security always runs: no path, wording or condition can leave the required check out', () => {
+  const s = flows['database-security.yml'];
+  assert.doesNotMatch(s.slice(s.indexOf('\non:'), s.indexOf('\njobs:')), /paths|branches-ignore/);
+  assert.match(s, /branches: \[dev, staging, main\]/);
+  assert.doesNotMatch(s, /continue-on-error|^    if:/m);
+  assert.match(s, /^    name: Database security/m);
+});
+
+test('no workflow of ours can write to the repository but the one that saves new pictures, and none deploys', () => {
+  for (const [f, s] of Object.entries(flows)) {
+    if (f !== 'visual-checks.yml') assert.doesNotMatch(s, /contents: write/, f);
+    assert.doesNotMatch(s, /pull_request_target|wrangler|supabase (db push|functions deploy)|CLOUDFLARE_API|SERVICE_ROLE/i, f);
+  }
+});

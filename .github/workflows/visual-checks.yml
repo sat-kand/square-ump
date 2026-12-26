@@ -26,19 +26,31 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write                 # only to commit new pictures, when run by hand to update them
+      actions: read                   # only to see whether these same files already passed
     timeout-minutes: 20
     defaults:
       run:
         working-directory: e2e
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 30 }
+      # The pictures come from the files alone, never from a site, so the same files are not drawn again on staging.
+      # What they read is what e2e/scripts/demo-site.mjs copies, and the tests (tests/ci.test.mjs compares the two).
+      - name: Have these files passed already?
+        id: before
+        working-directory: .
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: scripts/ci/passed-before.sh visual-checks.yml 'Compare the screens and scan them for accessibility' index.html manifest.webmanifest css js img fonts vendor brand e2e tests/make-xlsx.mjs
       - uses: actions/setup-node@v4
+        if: steps.before.outputs.passed != 'yes'
         with: { node-version: 22 }
       - name: Install the tests and the browser
+        if: steps.before.outputs.passed != 'yes'
         run: |
-          npm install --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps --only-shell chromium
       - name: Compare the screens and scan them for accessibility
+        if: steps.before.outputs.passed != 'yes'
         # Every screen must match its saved picture (a screen with none fails until they are made with "update pictures").
         run: npx playwright test -c visual.config.ts --update-snapshots=${{ inputs.update && 'all' || 'none' }}
       - name: Commit the new pictures
@@ -51,10 +63,10 @@ jobs:
           git commit -m "Visual checks: new saved pictures [skip ci]"
           git push origin HEAD:${{ github.ref_name }}
       - name: Keep the report
-        if: always()
+        if: always() && steps.before.outputs.passed != 'yes'
         uses: actions/upload-artifact@v4
         with: { name: visual-report, path: e2e/playwright-report, retention-days: 14 }
       - name: Keep the pictures
-        if: always()
+        if: always() && steps.before.outputs.passed != 'yes'
         uses: actions/upload-artifact@v4
         with: { name: visual-screens, path: e2e/visual/screens, retention-days: 14, if-no-files-found: ignore }

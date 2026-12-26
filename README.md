@@ -261,7 +261,7 @@ One Pages project per environment, each watching one branch: `square-ump-dev` (`
 Every push to `staging` runs `.github/workflows/staging-e2e.yml`: it waits until Cloudflare Pages is serving that commit
 (`/version.json` carries the commit), then signs in to the real staging site as three test accounts and checks it with real data. The tests are Playwright + TypeScript,
 in `e2e/` (see `e2e/README.md` for the folders and how to run them on your own computer): the officer and an umpire in Parramatta,
-and, in the staging-only test association (made-up fixtures from a faked PlayHQ, dated from today), availability and the Assign
+and, in two staging-only test associations (`supabase/staging-only/test_association.sql`; made-up fixtures from a faked PlayHQ, dated from today), availability and the Assign
 board, a new person joining and being approved, and past rounds, match reports and statistics. Every test leaves the data as it found it.
 
 One-time setup (staging only):

@@ -5,12 +5,12 @@ import { AllocatePage } from '../pages/AllocatePage';
 import { RoundPage } from '../pages/RoundPage';
 import { AppShell } from '../pages/AppShell';
 import { Given, When, And } from '../support/bdd';
-import { addOfficerAsUmpire, seedPastRounds, sendMatchReports, turnReportsOn, wipeTestAssociation } from '../support/seed';
+import { addExtraUmpires, addOfficerAsUmpire, seedPastRounds, sendMatchReports, turnReportsOn, wipeTestAssociation } from '../support/seed';
 import { GAMES_PER_GRADE_PER_ROUND, TEST_GRADES, TEST_ORG, UPCOMING_ROUNDS } from '../support/test-data';
 
-// Gets the test association ready for the tests, the same way on every run: everything from earlier runs is cleared,
+// Gets a test association ready for the tests, the same way on every run: everything from earlier runs is cleared,
 // the app syncs made-up fixtures for the coming Saturdays (fake PlayHQ) and the officer chooses their grades, and played rounds
-// with appointments and match reports are added.
+// with appointments and match reports are added (only where the tests need them: playwright.config.ts).
 setup.describe.configure({ mode: 'serial' });
 
 setup('Background: the coming rounds have made-up fixtures synced and their grades chosen, like a real association\'s', async ({ testOfficerPage: page }) => {
@@ -40,14 +40,17 @@ setup('Background: the coming rounds have made-up fixtures synced and their grad
     await expect(allocate.tilesWithGrades.first(), 'Allocate shows the Senior tile with its grades chosen').toBeVisible({ timeout: 60_000 });
     await snap(page, 'Allocate in the test association');
   });
+  await And('there are other members, the officer one of them, so a test can sign them in as a second umpire', async () => {
+    await addExtraUmpires(page);
+    await addOfficerAsUmpire(page);
+  });
 });
 
 setup('Background: the played rounds have One Day, Two Day and T20 games, some with two umpires, and match reports sent', async ({ testOfficerPage: officer, testUmpirePage: umpire }) => {
   setup.setTimeout(180_000);
   await new AppShell(officer).start();
   await new AppShell(umpire).start();
-  await Given('the officer is also a member, so a test can sign them in as a second umpire', () => addOfficerAsUmpire(officer));
-  const comp = await And('three played, published rounds', () => seedPastRounds(officer));
+  const comp = await Given('three played, published rounds', () => seedPastRounds(officer));
   await And('match reports are turned on', () => turnReportsOn(officer));
   await When('the umpire sends match reports for four of their games', () => sendMatchReports(officer, umpire, comp));
 });
