@@ -9,7 +9,7 @@
 # It only ever talks to this computer. It makes databases of its own and removes them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-AT_LEAST=283                                  # checks in rls.sql. It goes up with new ones; fewer than this fails.
+AT_LEAST=293                                  # checks in rls.sql. It goes up with new ones; fewer than this fails.
 IMAGE=postgres:17-alpine                      # the same main version as Supabase runs
 
 if [ -z "${PGHOST:-}" ]; then

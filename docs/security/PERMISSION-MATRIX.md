@@ -6,7 +6,7 @@ Who may do what in Square Ump. This is the agreed business rule book: code follo
 
 **This file is public.** It says what the rules are. A place where the app does not keep a rule and someone could use it goes to the owner directly, not here.
 
-First written 26 December 2026, from the owner's decisions, the README, the Privacy Policy, the permission labels in the app, the final database rules (migrations 0001 to 0051) and the tests.
+First written 26 December 2026, from the owner's decisions, the README, the Privacy Policy, the permission labels in the app, the final database rules (migrations 0001 to 0052) and the tests.
 
 ## 1. Who
 
@@ -140,7 +140,8 @@ Grounds, teams and clubs are not lists of their own. They are part of a game, so
 | FIX-2 | Add or change games, rounds and grades, by hand, upload or PlayHQ | D | D | D | D | D | D | D | Allocate | A round or game never moves to another association | O R L | same | yes |
 | FIX-3 | Delete a round or game | D | D | D | D | D | D | D | Allocate | A published round also needs Publish. A locked one is never deleted | T | same | yes |
 | FIX-4 | See and write game notes | D | D | D | D | D | D | D | Allocate | Any admin may read them | R | same | yes |
-| FIX-5 | Change the ground, date, time, teams, grade or places of a game in a locked round, add one or take one off | D | D | D | D | D | D | D | C | Only Allocate, and only while a Full Admin has opened the round. A game PlayHQ moves to a later week stays in its locked round until then | O (26 Dec 2026) | same | yes |
+| FIX-5 | Change the ground, date, time, teams, grade or places of a game in a locked round, add one or take one off | D | D | D | D | D | D | D | C | Only Allocate, and only while a Full Admin has opened the round. Not a postponed game: FIX-6 | O (26 Dec 2026) | same | yes |
+| FIX-6 | Move a postponed game out of a locked round to its new week | D | D | D | D | D | D | D | Allocate | By itself, with a fixture update. Every day of the game is today or later, and it was not added by hand. It starts without umpires | O (26 Dec 2026) | same | yes |
 
 ### Allocations, publishing and locking
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
@@ -236,7 +237,7 @@ Not business decisions: the newer one is right, and the older text needs correct
 
 ## 7. Decisions made
 
-The owner decided all 18 open questions on 26 December 2026. Built so far: the locked round in 9 (0050, 0051). A new question gets the next number here and U in its row.
+The owner decided all 18 open questions on 26 December 2026. Built so far: the locked round in 9 (0050 to 0052). A new question gets the next number here and U in its row.
 
 | # | Decided | Rule |
 |---|---|---|
@@ -285,16 +286,16 @@ Besides everything marked *to build*, these rules are clear but their enforcemen
 
 ## 10. Which test proves which rule
 
-The database tests make 931 distinct checks. They run on every push (*Database security*).
+The database tests make 943 distinct checks. They run on every push (*Database security*).
 
 | Checks | File | What they prove |
 |---|---|---|
-| 283 | `rls.sql` | one rule at a time; listed below |
+| 293 | `rls.sql` | one rule at a time; listed below |
 | 271 | `access.sql` | every table has row-level security, on and forced, and is closed to visitors (section 3; V in every row); a row stays in its association (TEN-1, MEM-14); only ASC-1 is open to a visitor; PLT-1 and PHQ-1 cannot be called from the app |
 | 108 | `access.txt` | nobody gains or loses a right on a table, view or function without it showing in the commit |
 | 267 | `isolation.sql` | every table: V sees nothing, N sees and deletes nothing, and an admin of another association sees, changes and removes nothing (TEN-1, TEN-2) |
 
-**Rules by coverage** (section 4): 58 covered, 11 in part, 10 by app or staging tests only, 13 not at all.
+**Rules by coverage** (section 4): 59 covered, 11 in part, 10 by app or staging tests only, 13 not at all.
 
 Staging tests (`e2e/tests`) and unit tests (`tests/`) add the *app* rows: meetings and check-in, player umpires, PlayHQ, imports, sign-out.
 
@@ -368,6 +369,7 @@ Staging tests (`e2e/tests`) and unit tests (`tests/`) add the *app* rows: meetin
 | AUD-2 | audit log records changes |
 | TEN-1 | officer cannot write another association; outsiders cannot ask who is on a game; ...or whether a round is published |
 | Limits | a person's changes in a day are counted; an admin is not counted |
-| FIX-5 | a locked round keeps its dates; ...its grounds; ...and its times; no day is added to a game in it; ...or moved to it; a locked round keeps its teams; ...its places; ...and its games: none is hidden; ...none added; ...none moved in; and saving it from the board is refused; ...who changes no ground either; opened by a Full Admin, its ground and teams change; ...and a save with new grounds and teams goes through; an update saves every game but the one in a locked round; ...which keeps its round, date and umpire; opened by a Full Admin, it moves to its new week |
+| FIX-5 | a locked round keeps its dates; ...its grounds; ...and its times; no day is added to a game in it; ...or moved to it; a locked round keeps its teams; ...its places; ...and its games: none is hidden; ...none added; ...none moved in; and saving it from the board is refused; ...who changes no ground either; opened by a Full Admin, its ground and teams change; ...and a save with new grounds and teams goes through |
+| FIX-6 | a played game does not leave its locked round; the rest of the update is saved; ...nor one without a date; ...nor one added by hand; ...nor to a round that is not there; ...nor within its own locked round; ...and they keep their round, date and umpire; an admin without Allocate moves no game; nor does an umpire; nor another association's admin; a postponed game is saved in its new week; ...with its new date and nobody on it; ...where umpires are allocated as usual; the round it left is still locked |
 
 </details>

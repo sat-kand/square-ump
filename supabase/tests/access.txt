@@ -106,4 +106,5 @@ function safe_zone(z text): invoker; for the server only
 function save_games(aid text, rid text, items jsonb): invoker; for signed in
 function send_feedback_email(p_now boolean): definer; for the server only
 function start_context(): invoker; for signed in
+function take_postponed(aid text, gid text, rid text, days jsonb): definer; for signed in
 function trim_audit_log(keep_days integer): definer; for the server only

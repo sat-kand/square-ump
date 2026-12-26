@@ -693,19 +693,32 @@ reset role; select as_user('s-full@x.test');
 update people set name='Una New' where email=(select email from memberships where association_id='sec' and pid='su');
 select expect('a changed name still reaches a locked round (0035)', (select data #>> '{publishedAlloc,lk,2020-02-01,0,n}' = 'Una New' from rounds where association_id='sec' and id='lk-r'));
 select as_user('');
--- 0051: PlayHQ moves a postponed game to a later week: it stays in its locked round and the rest of the update is saved
+-- 0052: a postponed game leaves its locked round for its new week by itself; nothing else gets out that way
 reset role; select as_user('s-full@x.test');
 insert into rounds (association_id,id,published,start_date,end_date) values ('sec','pp-a',true,'2020-03-01','2020-03-01'), ('sec','pp-b',false,'2099-03-01','2099-03-01');
-insert into games (association_id,id,round_id,slots) values ('sec','pp1','pp-a',1);
-insert into game_days (association_id,game_id,day_no,date) values ('sec','pp1',1,'2020-03-01');
-insert into appointments (association_id,game_id,date,slot_index,pid) values ('sec','pp1','2020-03-01',0,'su');
+insert into games (association_id,id,round_id,slots,extra) values ('sec','pp1','pp-a',1,'{}'), ('sec','pp3','pp-a',1,'{}'), ('sec','pp4','pp-a',1,'{"manual":true}');
+insert into game_days (association_id,game_id,day_no,date) values ('sec','pp1',1,'2020-03-01'), ('sec','pp3',1,'2020-03-01'), ('sec','pp4',1,'2020-03-01');
+insert into appointments (association_id,game_id,date,slot_index,pid) values ('sec','pp1','2020-03-01',0,'su'), ('sec','pp3','2020-03-01',0,'su'), ('sec','pp4','2020-03-01',0,'su');
 set role authenticated; select as_user('s-alloc@x.test');
-select expect('an update saves every game but the one in a locked round', save_games('sec','pp-b','[{"game":{"id":"pp1","slots":1},"days":[{"day_no":1,"date":"2099-03-01"}],"appts":[]},{"game":{"id":"pp2","slots":1},"days":[{"day_no":1,"date":"2099-03-01"}],"appts":[]}]') = 1);
-select expect('...which keeps its round, date and umpire', exists (select 1 from games g join game_days d on d.association_id=g.association_id and d.game_id=g.id
-  join appointments p on p.association_id=g.association_id and p.game_id=g.id where g.association_id='sec' and g.id='pp1' and g.round_id='pp-a' and d.date='2020-03-01' and p.pid='su'));
-reset role; insert into round_reopens (association_id,round_id,until) values ('sec','pp-a',now() + interval '1 hour'); set role authenticated;
-select save_games('sec','pp-b','[{"game":{"id":"pp1","slots":1},"days":[{"day_no":1,"date":"2099-03-01"}],"appts":[]}]');
-select expect('opened by a Full Admin, it moves to its new week', (select round_id='pp-b' from games where association_id='sec' and id='pp1'));
+select expect('a played game does not leave its locked round; the rest of the update is saved', save_games('sec','pp-b','[{"game":{"id":"pp3","slots":1},"days":[{"day_no":1,"date":"2020-03-02"},{"day_no":2,"date":"2099-03-01"}],"appts":[]},{"game":{"id":"pp2","slots":1},"days":[{"day_no":1,"date":"2099-03-01"}],"appts":[]}]') = 1);
+select expect('...nor one without a date', save_games('sec','pp-b','[{"game":{"id":"pp3","slots":1},"days":[],"appts":[]}]') = 0);
+select expect('...nor one added by hand', save_games('sec','pp-b','[{"game":{"id":"pp4","slots":1},"days":[{"day_no":1,"date":"2099-03-01"}],"appts":[]}]') = 0);
+select expect('...nor to a round that is not there', not take_postponed('sec','pp3','nowhere','[{"date":"2099-03-01"}]'));
+select expect('...nor within its own locked round', not take_postponed('sec','pp3','pp-a','[{"date":"2099-03-01"}]'));
+select expect('...and they keep their round, date and umpire', (select count(*) = 2 from games g join game_days d on d.association_id=g.association_id and d.game_id=g.id
+  join appointments p on p.association_id=g.association_id and p.game_id=g.id where g.association_id='sec' and g.id in ('pp3','pp4') and g.round_id='pp-a' and d.date='2020-03-01' and p.pid='su'));
+select as_user('s-mem@x.test');
+select expect('an admin without Allocate moves no game', not take_postponed('sec','pp1','pp-b','[{"date":"2099-03-01"}]'));
+select as_user('s-u@x.test');
+select expect('nor does an umpire', not take_postponed('sec','pp1','pp-b','[{"date":"2099-03-01"}]'));
+select as_user('off@x.test');
+select expect('nor another association''s admin', not take_postponed('sec','pp1','pp-b','[{"date":"2099-03-01"}]'));
+select as_user('s-alloc@x.test');
+select expect('a postponed game is saved in its new week', save_games('sec','pp-b','[{"game":{"id":"pp1","slots":1},"days":[{"day_no":1,"date":"2099-03-01"}],"appts":[]}]') = 1);
+select expect('...with its new date and nobody on it', exists (select 1 from games g join game_days d on d.association_id=g.association_id and d.game_id=g.id
+  where g.association_id='sec' and g.id='pp1' and g.round_id='pp-b' and d.date='2099-03-01') and not exists (select 1 from appointments where association_id='sec' and game_id='pp1'));
+select expect('...where umpires are allocated as usual', changed($$insert into appointments (association_id,game_id,date,slot_index,pid) values ('sec','pp1','2099-03-01',0,'su')$$) = 1);
+select expect('the round it left is still locked', not round_editable('sec','pp-a'));
 reset role; select as_user('');
 -- 0041, 0042: the published copy only, and only a card for outsiders
 reset role; select as_user('s-full@x.test');
