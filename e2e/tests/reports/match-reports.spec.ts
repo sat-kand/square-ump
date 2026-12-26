@@ -8,8 +8,9 @@ import { ReportSettingsPage } from '../../pages/ReportSettingsPage';
 import { StatisticsPage } from '../../pages/StatisticsPage';
 import { Given, When, Then, And, But } from '../../support/bdd';
 import { closeAllReopens, removeReport, reopenReport, rememberConfig } from '../../support/seed';
+import { api } from '../../support/api';
 import { snap } from '../../support/snap';
-import { ORG_NAME, UMP1 } from '../../support/test-data';
+import { ORG_NAME, TEST_ORG, UMP1 } from '../../support/test-data';
 
 // Test Umpire is also an umpire in Parramatta, whose own report cards show on the same page: the cards of the test association are the ones without its name.
 const ofTestAssociation = (page: Page) => page.locator('.rep-due:not(.sent)').filter({ hasNotText: ORG_NAME });
@@ -114,6 +115,7 @@ test.describe('Feature: match reports', () => {
       await When('the officer sets no due date', () => settings.due.selectOption('none'));
       await Then('it is kept', async () => {
         await expect(settings.due).toHaveValue('none');
+        await expect.poll(async () => (await api<{ config: { reportForm?: { dueDays?: number | null } } }>(officer, 'GET', `associations?select=config&id=eq.${TEST_ORG.id}`)).body?.[0]?.config.reportForm?.dueDays, 'saved, not only on the screen').toBe(null);
         await snap(officer, 'the questions');
       });
     } finally {
@@ -248,7 +250,7 @@ test.describe('Feature: match reports', () => {
       });
       await And('they send it', async () => {
         await form.send.click();
-        // Has failed here now and then, cause unknown: say what the page shows, so the next time tells a save that stalled from a page that did not change.
+        // Say what the page shows if it does not come: a question left over from another test looks the same as a save that stalled.
         await umpire.locator('.appts-page').waitFor({ timeout: 30_000 }).catch(async e => {
           const text = (sel: string) => umpire.locator(sel).allInnerTexts().then(t => t.join(' | ').slice(0, 300)).catch(() => '?');
           throw new Error(`Still on ${new URL(umpire.url()).pathname}. Buttons: ${await text('.rep-send button')}. Notices: ${await text('.notice')}. Toasts: ${await text('.toast')}. ${e.message}`);

@@ -186,6 +186,7 @@ export async function rememberConfig(officer: Page): Promise<() => Promise<void>
     expect((await api(officer, 'PATCH', `associations?id=eq.${A}`, { config: was })).status, 'an earlier run\'s membership type taken off').toBeLessThan(300);
   }
   return async () => {
+    await officer.waitForLoadState('networkidle');       // a save of the page's own still on its way would land after this and undo it
     const r = await api(officer, 'PATCH', `associations?id=eq.${A}`, { config: was });
     expect(r.status, 'the association\'s settings put back').toBeLessThan(300);
   };
