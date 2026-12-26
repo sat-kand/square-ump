@@ -101,7 +101,7 @@ async function loadUser(user) {
   const [isAdmin, umpire, perms] = await Promise.all([
     S.store.isAdmin(user.email).catch(e => { console.warn('admin check failed', e); return false; }),
     S.store.getUmpire(user.email).catch(e => { console.warn('umpire load failed', e); return null; }),
-    S.store.getMyPerms ? S.store.getMyPerms(user.email).catch(e => { console.warn('permissions', e); return null; }) : null]);
+    S.store.getMyPerms ? S.store.getMyPerms(user.email).catch(e => { console.warn('permissions', e); return []; }) : []]);
   S.isAdmin = !!isAdmin; S.umpire = hasLapsed(umpire) || (umpire && umpire.invite === 'declined') ? null : umpire;
   S.perms = S.isAdmin ? perms || null : null;           // what this admin may do: null is a Full Admin
   if (S.isAdmin) await refreshPending(true);

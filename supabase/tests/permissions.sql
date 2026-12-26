@@ -104,7 +104,7 @@ insert into games (association_id, id, round_id, slots, home_name, away_name, ex
 insert into games (association_id, id, round_id, slots, home_name, extra) values ('pm','g-up2','up',2,'Nobody on it','{}');
 insert into game_days (association_id, game_id, day_no, date, ground) select g.association_id, g.id, 1, r.start_date, 'Oval' from games g join rounds r on r.association_id = g.association_id and r.id = g.round_id where g.association_id in ('pm','pn','ps');
 insert into appointments (association_id, game_id, date, slot_index, pid, name, status)
-  select a, 'g-' || r, d, i, 'pm_' || lower(c), 'Name ' || c, 'published' from unnest('{pm,pn,ps}'::text[]) a, (values ('up',current_date + 5),('dr',current_date + 6),('pa',current_date - 1),('lk',current_date - 30),('op',current_date - 40)) v(r, d), unnest('{M,RN,S,X}'::text[]) with ordinality u(c, i);
+  select a, 'g-' || r, d, i, 'pm_' || lower(c), 'Name ' || c, 'published' from unnest('{pm,pn,ps}'::text[]) a, (values ('up',current_date + 5),('dr',current_date + 6),('pa',current_date - 1),('lk',current_date - 30),('op',current_date - 40)) v(r, d), unnest('{M,RN,S,X,R,D}'::text[]) with ordinality u(c, i);        -- R and D were on them before they were turned down or declined
 insert into rounds (association_id, id, published, start_date, end_date) values ('px','xr',true,current_date + 5,current_date + 5);
 insert into games (association_id, id, round_id, slots) values ('px','xg','xr',1);
 insert into appointments (association_id, game_id, date, slot_index, pid, name) values ('px','xg',current_date + 5,0,'px_m','Name M');
@@ -118,6 +118,8 @@ insert into association_flags select a, 'playhq', false from unnest('{pm,ps}'::t
 insert into availability (association_id, season_id, email, data) select a, 's1', e, '{"answers":{}}' from unnest('{pm,ps}'::text[]) a, unnest('{free@pm.test,m@pm.test}'::text[]) e;
 insert into withdrawals (association_id, id, email, pid, data) select a, 'w1', 'free@pm.test', 'pm_free', '{"games":[]}' from unnest('{pm,ps}'::text[]) a;
 insert into match_reports (association_id, game_id, pid, email, round_id, game_date, data) select a, 'g-op', 'pm_m', 'm@pm.test', 'op', current_date - 40, '{"answers":{"a":1}}' from unnest('{pm,ps}'::text[]) a;
+insert into match_reports (association_id, game_id, pid, email, round_id, game_date, data) values ('pm','g-op','pm_r','r@pm.test','op',current_date - 40,'{"answers":{"a":1}}');
+insert into report_reopens (association_id, game_id, pid, until) values ('pm','g-op','pm_r',now() + interval '1 hour');
 insert into match_reports (association_id, game_id, pid, email, round_id, game_date, data) values ('pm','g-up','pm_free','free@pm.test','up',current_date,'{"answers":{"a":1}}');
 insert into report_reopens (association_id, game_id, pid, until) select a, 'g-op', 'pm_m', now() + interval '1 hour' from unnest('{pm,ps}'::text[]) a;
 insert into round_reopens (association_id, round_id, until) values ('ps','op',now() + interval '1 hour');
@@ -174,9 +176,10 @@ select may('MEM-1','asks to join','N O',$$insert into memberships (association_i
 select may('MEM-1','an admin asks like anyone else','ADMINS',$$insert into memberships (association_id, email, pid, active) values ('pm', '{me}', 'ask', false)$$, 'N O', $$select not coalesce(approved, false) from memberships where association_id = 'pm' and pid = 'ask'$$);
 select may('MEM-1','asks again, waiting to be approved','X',$$update memberships set non_member = false where association_id = 'pm' and email = '{me}' and non_member$$, 'I', $$select not coalesce(approved, false) and not active from memberships where association_id = 'pm' and email = '{me}'$$);
 select may('MEM-1','not already approved','LM F',$$insert into memberships (association_id, email, pid, active, approved) values ('pm', 'new@pm.test', 'ask', true, true)$$);
-select may('MEM-2','takes back their own request','W I',$$delete from memberships where association_id = 'pm' and email = '{me}'$$, 'X');
+select may('MEM-2','takes back their own request','W I',$$delete from memberships where association_id = 'pm' and email = '{me}'$$);
 select may('MEM-3','a person by hand','LV LM F',$$insert into memberships (association_id, email, pid, active, non_member) values ('pm', 'new@pm.test', 'pm_new', false, true)$$, seen => $$select not active and not coalesce(approved, false) from memberships where association_id = 'pm' and pid = 'pm_new'$$);
 select may('MEM-3','...with a type: Availabilities adds a name and nothing more','LM F',$$insert into memberships (association_id, email, pid, active, non_member, membership) values ('pm', 'new@pm.test', 'pm_new', false, true, 't1')$$);
+select may('MEM-3','sends an invitation','LM F',$$insert into memberships (association_id, email, pid, active, non_member, invite) values ('pm', 'new@pm.test', 'pm_new', false, true, 'pending')$$);
 select may('MEM-4','a member straight away, from a list','LM F',$$insert into memberships (association_id, email, pid, active, approved) values ('pm', 'new@pm.test', 'pm_new', true, true)$$, seen => $$select approved and invite = 'pending' and not details_shared from memberships where association_id = 'pm' and pid = 'pm_new'$$);
 select may('MEM-5','accepts their own invitation','I D',$$select answer_invitation('pm', true)$$, seen => $$select approved and active and details_shared from memberships where association_id = 'pm' and email = '{me}'$$);
 select may('MEM-5','declines it','I D',$$select answer_invitation('pm', false)$$, seen => $$select rejected and invite = 'declined' from memberships where association_id = 'pm' and email = '{me}'$$);
@@ -309,7 +312,8 @@ select may('REP-1','sends their own report','M RN S X',$$insert into match_repor
 select may('REP-1','not after the due date','',$$insert into match_reports (association_id, game_id, pid, email, data) values ('pm', 'g-lk', '{pid}', '{me}', '{"answers":{}}')$$, proof => $$select 1 from appointments where association_id = 'pm' and game_id = 'g-lk' and pid = 'pm_m'$$);
 select may('REP-1','not for a round not published','',$$insert into match_reports (association_id, game_id, pid, email, data) values ('pm', 'g-dr', '{pid}', '{me}', '{"answers":{}}')$$, proof => $$select 1 from appointments where association_id = 'pm' and game_id = 'g-dr' and pid = 'pm_m'$$);
 select may('REP-1','changes it while it is open for them','M',$$update match_reports set data = '{"answers":{"a":2}}' where association_id = 'pm' and game_id = 'g-op' and email = '{me}'$$);
-select may('REP-2','a report','M LR F',$$select 1 from match_reports where association_id = 'pm' and game_id = 'g-op'$$);
+select may('REP-2','a report','M LR F',$$select 1 from match_reports where association_id = 'pm' and game_id = 'g-op' and email = 'm@pm.test'$$);
+select may('REP-2','their own, turned down or not','M R',$$select 1 from match_reports where association_id = 'pm' and game_id = 'g-op' and email = '{me}'$$);
 select may('REP-3','someone else''s report','',$$update match_reports set data = '{"answers":{"a":3}}' where association_id = 'pm' and email = 'free@pm.test'$$);
 select may('REP-3','...or writes it for them','',$$insert into match_reports (association_id, game_id, pid, email, data) values ('pm', 'g-pa', 'pm_x', 'x@pm.test', '{"answers":{}}')$$, 'X');
 select may('REP-4','opens a closed report','LR F',$$insert into report_reopens (association_id, game_id, pid, until) values ('pm', 'g-lk', 'pm_m', now() + interval '24 hours')$$);
@@ -465,6 +469,7 @@ select pm_after('TEN-4','a suspended member loses ' || k,'LM',$$update membershi
   ('the fixtures', $$select 1 from games where association_id = 'pm' and id = 'g-up2'$$), ('availability', $$update availability set data = '{}' where association_id = 'pm' and email = '{me}'$$), ('meetings', $$select 1 from meetings where association_id = 'pm' and id = 'now'$$), ('published rounds', $$select 1 from rounds where association_id = 'pm' and id = 'up'$$)) v(k, s);
 select pm_after('TEN-4','...but keeps the games they were given','LM',$$update memberships set suspended = true, active = false where association_id = 'pm' and email = 'm@pm.test'$$,'M',$$select 1 from games where association_id = 'pm' and id = 'g-up'$$,true,true);
 select pm_after('TEN-4','a lifted suspension gives it back','LM',$$update memberships set suspended = false, active = true where association_id = 'pm' and email = 's@pm.test'$$,'S',$$select 1 from games where association_id = 'pm' and id = 'g-up2'$$,false,true);
+select pm_after('TEN-5','a rejected member loses the games they were given','LM',$$update memberships set rejected = true, approved = false, active = false where association_id = 'pm' and email = 'm@pm.test'$$,'M',$$select 1 from games where association_id = 'pm' and id = 'g-up'$$,true,false);
 select pm_after('TEN-5','a rejected member loses the fixtures','F',$$update memberships set rejected = true, approved = false, active = false where association_id = 'pm' and email = 'free@pm.test'$$,'FREE',$$select 1 from games where association_id = 'pm' and id = 'g-up2'$$,true,false);
 select expect('TEN-5 and cannot remove the decision', pm_try('R', $$delete from memberships where association_id = 'pm' and email = '{me}'$$) = 0 and pm_try('R', $$update memberships set rejected = false where association_id = 'pm' and email = '{me}'$$) = 0
   and (select rejected from memberships where association_id = 'pm' and email = 'r@pm.test'));
@@ -488,6 +493,8 @@ begin
   perform expect('TEN-6 a type that renews by itself is renewed', (select renewed_year = y from memberships where association_id = 'pm' and email = 'hidden@pm.test'));
   perform expect('TEN-6 nobody else is renewed, and they stay members', (select renewed_year = y - 1 and approved and active from memberships where association_id = 'pm' and email = 'rn@pm.test') and pm_try('RN', 'select 1 from games where association_id = ''pm'' and id = ''g-up2''') = 1);
   perform expect('TEN-7 a whole year without renewing makes them former', (select non_member and not approved and not active from memberships where association_id = 'pm' and email = 'free@pm.test'));
+  perform expect('MEM-2 a former member does not delete their line, even when they were never on a game', pm_try('FREE', 'delete from memberships where association_id = ''pm'' and email = ''{me}''') = 0
+    and not exists (select 1 from appointments where association_id = 'pm' and pid = 'pm_free'));
   perform expect('TEN-7 ...without the fixtures', pm_try('FREE', 'select 1 from games where association_id = ''pm'' and id = ''g-up2''') = 0);
   perform expect('TEN-7 ...who may ask to join again', pm_try('FREE', 'update memberships set non_member = false where association_id = ''pm'' and email = ''{me}''') = 1);
   perform expect('TEN-8 someone suspended is not carried over, and stays suspended', (select suspended and renewed_year = y - 2 from memberships where association_id = 'pm' and email = 's@pm.test')

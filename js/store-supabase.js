@@ -440,10 +440,9 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     async getMyPerms(email) {
       const d = live(email);
-      if (d) { const o = d.officers.find(x => x.association_id === A()); return o ? o.perms || null : null; }
+      if (d) { const o = d.officers.find(x => x.association_id === A()); return o ? o.perms || null : []; }
       const r = await sb.from('officers').select('perms').eq('association_id', A()).eq('email', email).maybeSingle();
-      if (r.error) return null;                                     // no permissions yet (before 0013): a Full Admin
-      return r.data ? (r.data.perms || null) : null;
+      return !r.error && r.data ? r.data.perms || null : [];        // null is a Full Admin, so what could not be read is no permission
     },
     async setAdminPerms(email, perms) {
       if (store.permsReady === false) throw new Error('Admin permissions need the database update (migration 0013) first.');

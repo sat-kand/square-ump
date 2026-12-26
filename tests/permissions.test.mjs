@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
-import { canOpen, permsAllow, PERM_KEYS } from '../js/perms.js';
+import { canOpen, isFullAdmin, permsAllow, PERM_KEYS } from '../js/perms.js';
 import { barred, setMembershipRequired, slotOptions } from '../js/logic.js';
 import { newDatesAcross } from '../js/notify.js';
 import { createSupabaseStore } from '../js/store-supabase.js';
@@ -36,6 +36,18 @@ test('Publish counts only together with Allocate', () => {
   assert.equal(permsAllow(['publish'], 'publish'), false);
   assert.equal(permsAllow(['allocate'], 'publish'), false);
   assert.equal(permsAllow(['allocate', 'publish'], 'publish'), true);
+});
+
+test('permissions that could not be read open nothing, and are never those of a Full Admin', async () => {
+  for (const perms of [undefined, [], '', 'allocate']) for (const path of Object.keys(PAGES)) assert.ok(!canOpen(S(perms), path), `${JSON.stringify(perms)} ${path}`);
+  assert.equal(isFullAdmin(S(undefined)), false); assert.equal(isFullAdmin(S(null)), true);
+  for (const answer of [{ data: null, error: { message: 'no network' } }, { data: null, error: null }]) {
+    const table = a => { const q = new Proxy({}, { get: (_, k) => (k === 'then' ? (ok, no) => Promise.resolve(a).then(ok, no) : k === 'maybeSingle' ? async () => a : () => q) }); return q; };
+    const store = await createSupabaseStore({ url: 'u', anonKey: 'k' }, { createClient: () => ({ from: t => table(t === 'officers' ? answer : { data: t === 'associations' ? { id: 'a', name: 'A', config: {} } : [], error: null }), rpc: async () => ({ data: null, error: null }),
+      auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), getSession: async () => ({ data: { session: null } }) } }) });
+    await store.useOrg('a');
+    assert.deepEqual(await store.getMyPerms('p@x.test'), []);
+  }
 });
 
 const answers = { a: { days: { 'k:2026-11-21': 'yes' } } };

@@ -24,8 +24,6 @@ const ALSO = { 'MEM-10': ['MEM-2'], 'TEN-10': ['SUB-1', 'ASC-1', 'ASC-2'] };
 // One cell that is not tried as itself.
 const CELL = {
   'AUT-1 V': 'a visitor signs in with Supabase, which makes them N; what counts as signed in is tested',
-  'MEM-2 X': 'with the owner',
-  'MEM-10 X': 'as MEM-2',
 };
 
 // ----- what the matrix asks -----

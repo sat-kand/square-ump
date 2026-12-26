@@ -6,7 +6,7 @@ Who may do what in Square Ump. This is the agreed business rule book: code follo
 
 **This file is public.** It says what the rules are. A place where the app does not keep a rule and someone could use it goes to the owner directly, not here.
 
-First written 26 December 2026, from the owner's decisions, the README, the Privacy Policy, the permission labels in the app, the final database rules (migrations 0001 to 0052) and the tests.
+First written 26 December 2026, from the owner's decisions, the README, the Privacy Policy, the permission labels in the app, the final database rules (migrations 0001 to 0053) and the tests.
 
 ## 1. Who
 
@@ -291,7 +291,7 @@ Written by `node supabase/tests/coverage.mjs --write`; the **Database security**
 
 | File | What it proves |
 |---|---|
-| `permissions.sql` | each rule tried as 19 kinds of person, at least 4,121 tries, each undone; every pair of permissions; changes of status and permission taking effect at once; a new membership year; every table of a suspended association |
+| `permissions.sql` | each rule tried as 19 kinds of person, at least 4,162 tries, each undone; every pair of permissions; changes of status and permission taking effect at once; a new membership year; every table of a suspended association |
 | `rls.sql` | the conditions inside a rule, limits and locks |
 | `access.sql`, `access.txt` | every table is closed to visitors and has row-level security; nobody gains or loses a right without it showing in the commit |
 | `isolation.sql` | every table: nothing for a visitor, for someone in no association or for an admin of another one |
@@ -307,7 +307,7 @@ Not tested, and why:
 | PLT-2 | Not built. The Supabase dashboard is outside the app; its use can be recorded, not tested here |
 | NOT-3 | Opens the person's own mail program. The addresses in it are MEM-11 and PRO-4, which are tested |
 
-People a rule names who are not tried for it: AUT-1 V (a visitor signs in with Supabase, which makes them N; what counts as signed in is tested); MEM-2 X (with the owner); MEM-10 X (as MEM-2). A case found not to keep its rule goes to the owner, not in this file.
+People a rule names who are not tried for it: AUT-1 V (a visitor signs in with Supabase, which makes them N; what counts as signed in is tested). A case found not to keep its rule goes to the owner, not in this file.
 
 <details><summary>The tests of each rule</summary>
 
@@ -325,8 +325,8 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | ASC-9 | how people join, the form and the types; a bad joining setting breaks no read; ...but still how people join; joining settings of the wrong shape are refused; good ones are saved |
 | ASC-10 | the report questions and due days; ...but still the report questions |
 | MEM-1 | asks to join; an admin asks like anyone else; asks again, waiting to be approved; not already approved; umpire cannot join as active; someone turned down cannot delete the rejection and ask again; nobody joins as a former member; a plain request goes in; no request while joining is closed |
-| MEM-2 | takes back their own request; a waiting request can be taken back |
-| MEM-3 | a person by hand; ...with a type: Availabilities adds a name and nothing more; officer can create a person record, and sees them on their list; admin adds a new person, then sees them as a member; a member who is not an admin cannot add people; an added person is invited; Availabilities cannot make a member; ...and adds no person directly |
+| MEM-2 | takes back their own request; a former member does not delete their line, even when they were never on a game; a waiting request can be taken back |
+| MEM-3 | a person by hand; ...with a type: Availabilities adds a name and nothing more; sends an invitation; officer can create a person record, and sees them on their list; admin adds a new person, then sees them as a member; a member who is not an admin cannot add people; an added person is invited; Availabilities cannot make a member; ...and adds no person directly |
 | MEM-4 | a member straight away, from a list; a bulk member is invited and on the list |
 | MEM-5 | accepts their own invitation; declines it; an admin cannot answer for them; nor call the answer for someone else; their own row cannot just drop the invitation; nor approve themselves; accepting makes them a member who shares; an answered invitation cannot be answered again; declining ends the membership; and gives no access; adding them again invites them again; making a sheet non-member a member invites them |
 | MEM-6 | approves; rejects; (to build) not themselves; an approved person is a member at once; a Full Admin may approve themselves; an admin without Members does not; umpire cannot approve themselves; officer can deactivate a member; a limited admin cannot change their own membership |
@@ -375,7 +375,7 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | WDR-3 | pull-outs; umpire cannot read withdrawals |
 | WDR-4 | marks one as dealt with; ...or pull-outs |
 | REP-1 | sends their own report; not after the due date; not for a round not published; changes it while it is open for them; an umpire sends a report for their game; an umpire changes their own report; a report with answers of the wrong shape is refused; or with questions that are not a list of questions; an umpire cannot report as someone else; an umpire cannot report on a game they were not on; nor on a round not yet published; a report cannot be sent after its due date; a reopened report can be sent; once the 24 hours are up it is locked again; with no due date a report is never locked; ...or its match reports |
-| REP-2 | a report; an umpire cannot read another umpire's report; the admin reads every report; an admin of another association reads none |
+| REP-2 | a report; their own, turned down or not; an umpire cannot read another umpire's report; the admin reads every report; an admin of another association reads none |
 | REP-3 | someone else's report; ...or writes it for them; an umpire cannot change another umpire's report; an admin cannot write a report for an umpire; Match reports cannot change an answer |
 | REP-4 | opens a closed report; not for longer than a day; a reopening cannot run longer than a day; an umpire sees their own reopening; an umpire cannot reopen their own report; another umpire cannot see it |
 | REP-5 | removes a report; (to build) only a Full Admin |
@@ -405,7 +405,7 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | TEN-2 | an admin in one association has what they were given there; ...and only a member's rights in the other; every pair of permissions adds up, and gives nothing more |
 | TEN-3 | (app) after switching association everything is asked for the new one, and nothing of the old one is answered from memory |
 | TEN-4 | a suspended member loses …; ...but keeps the games they were given; a lifted suspension gives it back |
-| TEN-5 | a rejected member loses the fixtures; and cannot remove the decision |
+| TEN-5 | a rejected member loses the games they were given; a rejected member loses the fixtures; and cannot remove the decision |
 | TEN-6 | someone who has not renewed is on the list with last year's date; a type that renews by itself is renewed; nobody else is renewed, and they stay members |
 | TEN-7 | before the nightly job they are still a member; a whole year without renewing makes them former; ...without the fixtures; ...who may ask to join again |
 | TEN-8 | someone suspended is not carried over, and stays suspended; (app) someone suspended does not carry over to the next year; lifting it leaves them to renew |
