@@ -36,7 +36,8 @@ async function standIn(context: BrowserContext): Promise<Service> {
     }
     if (end === 'association_site') return answer({ id: ORG.id, name: ORG.name, logo: '', contact: {}, bearers: [], joining: { open: true } });
     if (end === 'start_context') return answer({ memberships: [], officers: [], associations: [], defaults: [], flags: [] });
-    if (end === 'associations') return answer([ORG]);
+    if (end === 'own_associations') return answer([]);                  // in none yet: only the cards
+    if (end === 'association_cards') return answer([ORG]);
     return answer([]);
   });
   return service;
