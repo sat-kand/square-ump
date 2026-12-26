@@ -1,0 +1,463 @@
+# Security architecture
+
+Which parts Square Ump already has for security, where they are, and how a new feature uses them.
+
+**How to use it.** Find your subject in the [reuse table](#3-reuse-table), then read only its section: `grep -n '^### ' docs/security/SECURITY-ARCHITECTURE.md`. The other documents are not repeated here:
+
+| Question | Document |
+|---|---|
+| Who may do what? | [PERMISSION-MATRIX.md](PERMISSION-MATRIX.md). Where anything here differs, the matrix is right |
+| Which rules must code follow? | [SECURITY-STANDARDS.md](SECURITY-STANDARDS.md) (ids such as `DB-5`) |
+| What is missing? | [SECURITY-BACKLOG.md](SECURITY-BACKLOG.md) ("backlog 3") |
+| **Which existing part do I use?** | This one |
+
+A database function is changed by a new migration, so its newest version counts: `grep -ln "function officer_can" supabase/migrations/* | tail -1`. Written 26 December 2026, at migration 0057. This file is public: no unfixed weakness that someone could use is written here.
+
+## 1. The whole picture
+
+```
+Browser (js/, sw.js)          explains and hides. Trusted for nothing
+   │  session token
+   ├──► Supabase API ──► Postgres: grants → row-level security → triggers → functions    THE BOUNDARY
+   ├──► playhq Edge Function: checks the caller itself, then uses the service key  ──► PlayHQ
+   └──► Cloudflare Pages: files, _headers, functions/_middleware.js (public details only)
+```
+
+**Two kinds of check.** They look alike and are not interchangeable.
+
+| | Convenience (browser) | Authoritative (server) |
+|---|---|---|
+| Purpose | Hide what will not work, explain why | Decide |
+| Permission | `can`, `isFullAdmin`, `canOpen` (`js/perms.js`) | `officer_can`, `is_full_officer`, `officers_with` |
+| Membership | `membershipOf`, `canUmpire`, `barred` (`js/logic.js`) | `is_approved_member`, `can_give_availability`, `membership_stopped` |
+| Lock | `roundLocked` (`js/logic.js`), `isClosed` (`js/reports.js`) | `round_editable`, `report_editable`, `round_shut` |
+| Association open | none needed: the save is refused | `assoc_open`; `refused()` in the Edge Function |
+| Input | `markFields`, `checkFields` (`js/ui.js`) | constraints, check triggers |
+
+A feature with only the left column is not finished. The left column may be missing; the right may not.
+
+## 2. How each area works
+
+Each section has the same parts. **Enforced by** names the layer that decides. **Tests** are the ones to extend, all in `supabase/tests/` unless a path is given.
+
+### 2.1 Authentication
+
+- **Responsible for.** Knowing who is asking.
+- **Today.** An emailed code (behind Turnstile) or Google, through Supabase Auth. No passwords, except the `@thirdumpire.test` accounts.
+- **Reuse.** Database: `jwt_email()`. App: `S.user` (`js/app.js`), `captchaToken` (`js/captcha.js`). Edge Function: `auth.getUser()`.
+- **Enforced by.** Supabase Auth, then `jwt_email()`, which answers `''` for a password session.
+- **Pattern.** A rule compares a row's email with `(select jwt_email())`. A function that acts for a person treats `''` as nobody.
+- **Tests.** `AUT-*` in `permissions.sql`; `tests/captcha.test.mjs`; `e2e/tests/outside/signed-out.spec.ts`.
+- **Avoid.** Reading `auth.jwt()` in a new rule, `user_metadata`, or an email sent by the app. Treating a null or empty email as a match.
+- **Known limits.** Admins have no second sign-in step (backlog 3; section 5).
+
+### 2.2 Session management
+
+- **Responsible for.** Keeping, sharing and ending a sign-in.
+- **Today.** One cookie for the main address and the associations' own. Rights are never in the token.
+- **Reuse.** `sharedLogin` (`js/shared-login.js`), `signOut` (`js/app.js`), `clearOfflineData` and `keepOfflineFor` (`js/install.js`).
+- **Enforced by.** Supabase for the session. The app for what stays on the device.
+- **Pattern.** Every way out goes through `signOut` in `js/app.js`. Whatever else must go at sign-out is added to `clearOfflineData`.
+- **Tests.** `tests/signout.test.mjs`, `tests/sites.test.mjs`.
+- **Avoid.** Calling the library's `signOut` from a page. Remembering across sign-in anything but a path of the app.
+- **Known limits.** The cookie is readable by JavaScript, an agreed exception in the standards.
+
+### 2.3 Association context and tenant isolation
+
+- **Responsible for.** Associations never mixing.
+- **Today.** Every row carries `association_id`. The app holds one open association; another one is read through its own view.
+- **Reuse.** Database: `officer_assocs()`, `officers_with(…)`, `reader_assocs()` for lists; `own_associations`, `association_cards`, `association_site` for an association's own details. App: `store.useOrg`, `A()` inside `js/store-supabase.js` (it throws when none is open), `store.memberView(id)`.
+- **Enforced by.** Row-level security, on the old row and the new one.
+- **Pattern.** `association_id` is in the key and in every join. An id from the app is only a question: the rule answers it. In the app, reads go through the store, which adds the association.
+- **Tests.** `isolation.sql` (finds new tables by itself), `TEN-*` in `permissions.sql`, `tests/read-cache.test.mjs`.
+- **Avoid.** A `security definer` function that takes `aid` and does not check the caller on it. Calling Supabase from a page instead of the store.
+- **Known limits.** None open.
+
+### 2.4 Role-based access control
+
+- **Responsible for.** What an admin may do.
+- **Today.** `officers.perms`: null is a Full Admin, otherwise a list. **Every right passes through `my_officers()`**, which leaves out an admin whose membership is suspended.
+- **Reuse.** One association: `officer_can(aid, 'members')`, `is_full_officer(aid)`. A list policy: `officers_with('{members,allocate}')`. Platform owner: `is_platform_admin()`. App: `can`, `isFullAdmin`, `canOpen`, `pathPerm` and `PERMS` (`js/perms.js`).
+- **Enforced by.** Policies; guard triggers where a permission covers only part of a row (`guard_assoc_perms`, `guard_member_perms`, `guard_publish`, `guard_full_admin_status`).
+- **Pattern.** Name the exact permission. A write also needs `assoc_open(aid)`. A page's permission goes in `pathPerm`, so the menu, tabs and address agree.
+- **Tests.** One `may(…)` line for each rule in `permissions.sql`; `tests/permissions.test.mjs`.
+- **Avoid.** Reading `officers` directly in a rule: it skips the suspension check. `is_officer()` for private or changing data. `officer_can(aid, 'publish')` alone: Publish counts only with Allocate, so ask for both.
+- **Known limits.** None open.
+
+### 2.5 Database access and row-level security
+
+- **Responsible for.** Which rows and columns can be reached.
+- **Today.** Enabled and forced on every table. The full list of rights is `access.txt`.
+- **Reuse.** The helpers in 2.1 to 2.4, and `own_pid`, `own_games()`, `own_rounds()`. Side tables for private columns: `game_notes`, `member_answers`, `meeting_links`, `invite_details`.
+- **Enforced by.** Grants, then policies. A policy chooses rows, never columns.
+- **Pattern.** Standards 4. Policies for lists use the set helpers inside `(select …)`, worked out once for each read: `association_id = any ((select officers_with('{reports}'))::text[])`.
+- **Tests.** `access.sql`, `access.txt`, `rls.sql`, `isolation.sql`.
+- **Avoid.** Calling `officer_can(association_id, …)` for every row of a long list (it took a read from under 1 ms to about 45 ms). Hiding a column in the page.
+- **Known limits.** Real databases are not compared with `access.txt` by routine (backlog 6).
+
+### 2.6 Database functions and privileged operations
+
+- **Responsible for.** What a person may do only in one piece, or with more than their own rights.
+- **Today.** Three kinds: rule helpers (2.1 to 2.5), actions (`leave_association`, `answer_invitation`, `remove_report`, `take_postponed`, `meeting_check_in`), and server-only ones (`platform_*`, `playhq_link_*`, the nightly jobs).
+- **Reuse.** `remove_report` is the model for an action: caller, open association, input, one change, record.
+- **Enforced by.** `execute` rights, then the function's first lines.
+- **Pattern.** `security definer set search_path = ''`, check, act; `revoke … from public, anon, authenticated`, then grant. The app calls it through one store method.
+- **Tests.** `access.txt` (regenerate with `run-rls.sh --access`), then `permissions.sql`.
+- **Avoid.** A definer function where a policy would do. Trusting a value because the app calculated it.
+- **Known limits.** Older functions pin `public` (backlog 7): change one when it is next edited.
+
+### 2.7 Record ownership
+
+- **Responsible for.** Whose record it is, and who is said to have made it.
+- **Today.** People are matched by verified email, and by `pid` inside an association.
+- **Reuse.** `own_pid(aid, pid)`, `appointed_to(…)`; stamps set by the database: `stamp_report`, `limit_mail`, `hide_meeting_caller`; `guard_own_status` (nobody decides about themselves).
+- **Enforced by.** Policies for whose; triggers for who and when.
+- **Pattern.** Who, when and whose are overwritten by a trigger, whatever the app sent.
+- **Tests.** `rls.sql`, `e2e/tests/security/database-rules.spec.ts`.
+- **Avoid.** Accepting `created_by`, `submitted_at` or an email from the app. Matching by name.
+- **Known limits.** Pull-outs are put on the board by an admin's browser (`applyWithdrawals`, `js/withdrawals.js`), so that code checks each part itself (DI-3).
+
+### 2.8 Sensitive field access
+
+- **Responsible for.** Contact and private details reaching only those who need them.
+- **Today.** Details come only through `member_card(memberships)`, which empties what the caller may not see. Sharing starts when the person accepts.
+- **Reuse.** `member_card`, `join_answers`, `meeting_admins`, `assoc_card` and `association_site`. App: `MEMBER` in `js/store-supabase.js`.
+- **Enforced by.** Those functions, and side tables with their own policies.
+- **Pattern.** A new private field: a column on `people` emptied in `member_card`, or a side table. Decide the readers in the matrix first (PRO rows).
+- **Tests.** `PRO-*`, `MEM-11` and `ASC-1` in `permissions.sql`.
+- **Avoid.** An email in a published copy, a public row, a file name or a log. Reading `people` directly from a page.
+- **Known limits.** Deleting a person is not built (backlog 10).
+
+### 2.9 Input validation and data sanitisation
+
+- **Responsible for.** Bad data being refused, and odd stored data doing no harm.
+- **Today.** The database refuses; the app explains and marks the fields; readers survive a bad row.
+- **Reuse.** Database: `check` constraints, `check_association`, `check_report`, `joining_ok`, `pull_out_ok`, `real_season`, `safe_zone`, `html_text`. App: `markFields`, `checkFields`, `watchFields`, `h` (`js/ui.js`), `cleanReport` and `cleanQuestion` (`js/reports.js`), `customQuestions` (`js/logic.js`), `emailKey` (`js/logic.js`). Edge Function: `cleanLink`, `isUuid`.
+- **Enforced by.** Constraints for columns, check triggers for JSON.
+- **Pattern.** Constraint first. For JSON, a check trigger that looks only at what this save changed. On the way in to a page, one cleaning function for each stored shape.
+- **Tests.** `rls.sql` (nonsense and oversized values), `tests/bad-entries.test.mjs`, `tests/security-fixes.test.mjs`.
+- **Avoid.** `innerHTML` with data. Casting unchecked text in a policy. A second copy of a cleaning function.
+- **Known limits.** None open beyond imports (2.15).
+
+### 2.10 Business state transitions
+
+- **Responsible for.** Locks, publishing, membership status and suspension holding on every route.
+- **Today.**
+  - *Rounds:* editable for 7 days after the last day, or while opened for 24 hours. The day is written down (`round_locked`) when it passes, so changed dates cannot reopen it.
+  - *Reports:* until the due date, the same way (`report_locked`).
+  - *Publishing:* a copy, `publishedAlloc`. Members never read the board.
+  - *Membership:* flags on `memberships`, changed only through guards.
+- **Reuse.** `round_editable`, `round_shut`, `report_editable`, `keep_locks`; `guard_round_lock`, `guard_locked_rounds`, `guard_locked_games`, `keep_day_locks`; `guard_publish`; `guard_membership`, `guard_own_status`, `guard_full_admin_status`; `assoc_today(aid)` for "today". App: `roundLocked`, `roundPastWindow`, `publishedAllocFor`, `membershipOf`, `isClosed`.
+- **Enforced by.** Triggers, for insert, update and delete.
+- **Pattern.** A table that hangs off a round or a game adds the existing guard. "Today" is the association's day. A lock's refusal carries `hint = 'round_locked'`, so a caller can tell it from a fault.
+- **Tests.** `FIX-*`, `ALC-*`, `REP-*`, `MEM-*` in `permissions.sql`; `tests/round-lock.test.mjs`.
+- **Avoid.** Working out a lock from dates in a new place. The device's date for a rule. Copying an old version of a guard (DB-10).
+- **Known limits.** The time zone is worked out in several places, and one differs (R-1, R-7).
+
+**Which membership check.** They differ on purpose:
+
+| Question | Database | App |
+|---|---|---|
+| A current member? | `is_approved_member(aid)` | `membershipOf(u) === 'member'` |
+| May answer availability? | `can_give_availability(aid)` | the page shows it by `membershipOf(u)` |
+| May read the association's fixtures? | `reader_assocs()` | – |
+| Suspended or turned down? | `membership_stopped(aid, email)` | `barred(u)` |
+| Counts as on the members list? | `on_members_list(m)` | `standingOf(org, u)` |
+| Any row at all, even waiting? | `is_member(aid)`: rarely what you want | – |
+
+### 2.11 Error handling and secure failure
+
+- **Responsible for.** Refusing when unsure, and saying so plainly.
+- **Today.** The store throws every database error with its code and hint (`fail`). Start-up treats what it could not read as "no": not an admin, no permissions.
+- **Reuse.** `busy` and `toast` (`js/ui.js`), `isNetworkError` (`js/ui.js`), `makeTimedFetch` (`js/store-supabase.js`), `getMyPerms` (answers `[]`, never null, when unknown). Edge Function: `PhqError`, and one plain message for everything else.
+- **Enforced by.** The database, by default: no policy, no row.
+- **Pattern.** `raise exception '<plain sentence>' using errcode = …`: `42501` for a refusal, `check_violation` for bad input or a limit. A button uses `busy`. **Null permissions mean Full Admin, so an unknown permission is `[]`, never null.**
+- **Tests.** `tests/permissions.test.mjs` ("permissions that could not be read open nothing"), `tests/signout.test.mjs`.
+- **Avoid.** `.catch(() => null)` on a permission, a lock or the copy a save is compared with. Showing success before the database answers.
+- **Known limits.** A refusal by a policy alone reaches the person in Postgres's words (R-2).
+
+### 2.12 Audit logging
+
+- **Responsible for.** Who changed what.
+- **Today.** `write_audit()` on 15 tables. Nobody signed in can read `audit_log`; it is trimmed after 400 days.
+- **Reuse.** `write_audit` as an `after insert or update or delete` trigger. For an action that changes no row, `record_download` is the model.
+- **Enforced by.** Triggers and definer functions; no grants on the table.
+- **Pattern.** A new table that admins change gets the trigger in its first migration.
+- **Tests.** `AUD-*` in `permissions.sql`; `rls.sql` ("audit log records changes").
+- **Avoid.** Logging from the app. Secrets or private free text in an audited table.
+- **Known limits.** Looking at data in the Supabase dashboard is not recorded (backlog 12).
+
+### 2.13 Resource consumption and rate limits
+
+- **Responsible for.** One account not filling the database or a quota.
+- **Today.** Sizes: `limit_size(column, bytes)` on what members write, `check_association` for settings. Numbers a day: `limit_own_changes` (200), `limit_mail` (50), `feedback_limit` (10), `events_today` (2,000), `record_download` (200).
+- **Reuse.** `limit_size` and `limit_own_changes` as triggers. In the app: `store.gamesByRound(ids)`, `gamesOfMember`, `appointedGames`.
+- **Enforced by.** Triggers: a policy cannot see rows added earlier in the same statement (DB-12).
+- **Pattern.** A new table that members write takes both triggers. A new kind of limit counts the database's own time and person, under `pg_advisory_xact_lock` where requests can race.
+- **Tests.** `rls.sql` (bulk inserts, oversized values), `tests/read-less.test.mjs`.
+- **Avoid.** A cap on an association's total. Polling.
+- **Known limits.** Admins are left out of the daily limits on purpose (backlog 2 asks for a high one).
+
+### 2.14 Offline storage and PWA security
+
+- **Responsible for.** What stays on the device.
+- **Today.** Three layers, each cleared differently:
+
+| Where | Holds | Goes |
+|---|---|---|
+| `tu-data-` cache (`sw.js`) | database reads, under the person who asked | at sign-out, or when someone else signs in |
+| memory (`withReadCache`) | this visit's reads (`CACHED`) | on any save, pull to refresh, reopening, another association |
+| `localStorage`, `sessionStorage` | choices, unsent drafts, last email address | filters at sign-out; the rest stays, as the Privacy Policy says |
+
+- **Reuse.** `clearOfflineData`, `keepOfflineFor`, `CACHED`, `withReadCache`, `makeDiskFetch`.
+- **Enforced by.** The service worker and the app. The database still decides every save.
+- **Pattern.** A new read needs nothing: the service worker saves it under its reader. A read that pages share is added to `CACHED`. A new storage key starts with `su-`, holds no private detail, is wrapped in `try`, and is either cleared in `clearOfflineData` or covered by the Privacy Policy.
+- **Tests.** `tests/sw-data.test.mjs`, `tests/offline-copy.test.mjs`, `tests/read-cache.test.mjs`.
+- **Avoid.** A second cache of database answers. Weakening `SUMS` or `_headers`.
+- **Known limits.** No list of storage keys exists that a test could check (R-5). Inline styles are allowed (backlog 9).
+
+### 2.15 File uploads, imports and exports
+
+- **Responsible for.** Files from outside, and files we hand out.
+- **Today.** One upload (the logo). Three imports, read in the browser: members, availability, fixtures. CSV exports.
+- **Reuse.** Logo: `js/org-logo.js`, policies on the `association-logos` bucket. Imports: `readXlsx` (`js/xlsx-read.js`), then plan and apply: `planMembers`/`applyMembers`, `planAvailability`/`applyImport`, `planUpload`/`saveUpload` (`js/own-fixtures.js`). Exports: `csvOf` (`js/reports.js`), `downloadCsv` (`js/ui.js`), `store.recordDownload`.
+- **Enforced by.** Storage policies for uploads. Imports have no rights of their own: each row is saved under the admin's rules.
+- **Pattern.** *Plan, show, then apply.* A new export: `csvOf`, then `downloadCsv`; a list of members calls `recordDownload` first.
+- **Tests.** `tests/import.test.mjs`, `tests/import-members.test.mjs`, `tests/own-fixtures.test.mjs`, `tests/org-logo.test.mjs`, `EXP-*`.
+- **Avoid.** Building a CSV by hand. Writing before the plan is shown. A new file reader.
+- **Known limits.** Members and availability imports have no size limit (backlog 2, R-3).
+
+### 2.16 External integrations and Edge Functions
+
+- **Responsible for.** Everything that leaves for another service.
+- **Today.** `playhq` is the only Edge Function and the only code that calls PlayHQ.
+- **Reuse.** The order of checks in `supabase/functions/playhq/index.ts`: signed in, admin of this association, exact permission through `officer_can` or `is_full_officer` as the caller, `allowed()`, and only then the service key. `makePhq` and `cachedPhq` for calls; `run` for the fixed list of actions.
+- **Enforced by.** The function itself: the service key skips row-level security.
+- **Pattern.** Permission questions are asked with the **caller's** client, so the database answers. Rules sit in a plain `.js` file beside `index.ts`, where tests can reach them.
+- **Tests.** `tests/playhq.test.mjs` (`PHQ-*`).
+- **Avoid.** Using the service client before the checks. Taking an address, path or header for the outside call from the request.
+- **Known limits.** Calls to PlayHQ have retries but no time limit (R-6).
+
+### 2.17 Secrets and environment configuration
+
+- **Responsible for.** Keys staying where they belong.
+- **Today.** Where each lives is in standards 15. The build writes `js/config.js` and refuses a key that is not public.
+- **Reuse.** `isPublishableKey` and `pinProject` (`scripts/config-check.mjs`); `playhq_link_save` and `playhq_link_get` (Vault, server only).
+- **Enforced by.** The build, Gitleaks, and `execute` rights on the Vault functions.
+- **Pattern.** A secret an association gives us goes to Vault through a server-only function; the page is told only its last characters.
+- **Tests.** `tests/config-check.test.mjs`; `security-scan.yml`; `PHQ-1`.
+- **Avoid.** A secret in `association_settings`, `config`, a log or a workflow's output.
+- **Known limits.** Some workflows use movable tags (backlog 8).
+
+### 2.18 Feature entitlements and subscription enforcement
+
+- **Responsible for.** What an association has switched on, and whether it may change anything.
+- **Today.** `associations.plan` (`trial`, `active` or suspended) and feature flags (`feature_flags`, `association_flags`). Only the platform owner changes either.
+- **Reuse.** `assoc_open(aid)` for every write. Flags: `mergeFlags` (`js/flags.js`), `hasFlag` (`js/player-umpire.js`), `playhqOn` (`js/fixtures.js`), `refused` (Edge Function), `platform_set_flag`.
+- **Enforced by.** `assoc_open` in policies and functions; `guard_assoc` for the plan; the Edge Function for `playhq`. `player_umpire` only shows or hides a screen, and gives no right.
+- **Pattern.** A flag that only shows a screen is read in the app. One that gives a right or costs money is also checked where the right is used.
+- **Tests.** `SUB-1`, `PLT-1`, `PLU-1`; `tests/flags.test.mjs`.
+- **Avoid.** Reading `plan` in a new place.
+- **Known limits.** Unpaid subscriptions are not built (backlog 13). The Edge Function reads `plan` itself (R-4).
+
+### 2.19 Data retention and deletion
+
+- **Responsible for.** What is kept, for how long, and what never goes.
+- **Today.** Appointments, reports, memberships and statistics are kept for good, and foreign keys refuse to lose an appointed member. The change history goes after 400 days.
+- **Reuse.** `trim_audit_log`, `drop_lapsed_members`; Supabase's scheduler (`cron.schedule`), listed in `supabase/after-restore.sql`.
+- **Enforced by.** Foreign keys, policies that allow no delete, nightly jobs.
+- **Pattern.** A nightly job is a server-only function that takes each association on its own, and is also added to `after-restore.sql`.
+- **Tests.** `AUD-2`, `REP-5` and `MEM-*` in `permissions.sql`; the Backup test.
+- **Avoid.** Deleting a row of `associations` or `people` to "close" or "remove" someone: it takes everything under it.
+- **Known limits.** Backlog 10 and 11; section 5.
+
+### 2.20 Backup and disaster recovery
+
+- **Responsible for.** Getting data back without bringing old rules back.
+- **Today.** Nightly, encrypted, restored and compared by a workflow. Steps are in the README under "Backups".
+- **Reuse.** `scripts/backup/` (`lib.sh`, `restore.sh`, `open.sh`), `supabase/after-restore.sql`, the `backup_reader` role.
+- **Enforced by.** `backup.yml`, `backup-test.yml`, the owner's private key.
+- **Pattern.** A migration that adds a job, a bucket or a role is checked by the Backup test before the merge.
+- **Tests.** `scripts/backup/test.sh`.
+- **Avoid.** Running old migrations after a restore.
+- **Known limits.** A deleted person comes back with an old backup, so deletion needs a list to run again (section 5).
+
+## 3. Reuse table
+
+**Layer:** *DB* database, *EF* Edge Function, *App* browser. Where it says "DB (App explains)", both are needed. Status: **Reusable** · **Partly** (existing, partly standardised) · **Several** (multiple implementations to bring together) · **Missing** · **Separate** (kept apart on purpose) · **N/A**.
+
+| Responsibility | Use this | Where | When | Layer | Tests | Status |
+|---|---|---|---|---|---|---|
+| Who is signed in | `jwt_email()`; `S.user` | database; `js/app.js` | any rule about a person | DB | `AUT-*` | Reusable |
+| Bot check | `captchaToken` | `js/captcha.js` | a form sent before sign-in | Supabase Auth | `captcha.test` | Reusable |
+| Current association | `store.useOrg`, `A()`, `memberView` | `js/store-supabase.js` | every read and save | DB (App adds it) | `TEN-*`, `read-cache.test` | Reusable |
+| Isolation | policy on `association_id` | each table's migration | every table | DB | `isolation.sql` | Reusable |
+| Permission, one association | `officer_can`, `is_full_officer` | database | every admin write | DB | `permissions.sql` | Reusable |
+| Permission, long lists | `officers_with`, `officer_assocs` | database (0054) | every admin read policy | DB | `permissions.sql` | Reusable |
+| Permission on screen | `can`, `isFullAdmin`, `canOpen`, `pathPerm` | `js/perms.js` | every admin page and button | App only | `permissions.test` | Reusable |
+| Permission not known | `getMyPerms` answers `[]` | `js/store-supabase.js` | start-up | App (DB refuses) | `permissions.test` | Reusable |
+| Settings by permission | `guard_assoc_perms` | database (0054) | a new key in `config` | DB | `ASC-*` | Reusable |
+| Membership status | the table in 2.10 | database; `js/logic.js` | any rule about members | DB (App explains) | `MEM-*` | Separate: each asks a different question |
+| Association open | `assoc_open` | database | every write | DB | `SUB-1` | Partly: the Edge Function has its own (R-4) |
+| Own record | `own_pid`, `(select jwt_email())` | database | a member's own rows | DB | `rls.sql` | Reusable |
+| Who and when | `stamp_report`, `limit_mail` as models | database | a row that names its maker | DB | `rls.sql` | Reusable |
+| Private details | `member_card`, `join_answers` | database | any screen with a person's details | DB | `PRO-*` | Reusable |
+| Shape of input | constraints, `check_*` triggers | database | every column and JSON value | DB (App explains) | `rls.sql` | Reusable |
+| Missing fields | `markFields`, `checkFields` | `js/ui.js` | every form | App only | screens | Reusable |
+| Text on the page | `h()` | `js/ui.js` | all output | App | review | Reusable |
+| Cleaning stored JSON | `cleanReport`, `customQuestions` | `js/reports.js`, `js/logic.js` | reading that shape | App | `bad-entries.test` | Reusable |
+| Size | `limit_size(column, bytes)` | database | text or JSON that people write | DB | `rls.sql` | Reusable |
+| Number a day | `limit_own_changes` | database (0037) | rows members can add | DB | `rls.sql` | Partly: others count on their own, agreed below |
+| Round lock | `round_editable`, `guard_round_lock` | database (0040) | anything under a round | DB (App explains) | `FIX-5`, `ALC-6`, `round-lock.test` | Reusable |
+| Report lock | `report_editable` | database (0040) | anything under a report | DB (App explains) | `REP-*` | Reusable |
+| The association's day | `assoc_today`; `nowIn(orgZone(org))` | database; `js/reports.js` | any rule with "today" | DB (App explains) | `MEM-10`, `AVL-*` | Several (R-1, R-7) |
+| Recording changes | `write_audit` | database (0003) | a table admins change | DB | `AUD-*` | Reusable |
+| Recording an action | `record_download` as the model | database (0054) | something that changes no row | DB | `EXP-2` | Partly (R-8) |
+| Plain refusals | `raise … using errcode`, `busy`, `toast` | database; `js/ui.js` | every refusal | DB, then App | `rls.sql` | Partly (R-2) |
+| Time limits on requests | `makeTimedFetch` | `js/store-supabase.js` | automatic for the store | App | `signout.test` | Partly: PlayHQ has none (R-6) |
+| Clash with another's change | `merge3`, `GUARDED` | `js/merge.js`, `js/store-supabase.js` | records two people edit | App | `merge.test`, `read-cache.test` | Reusable |
+| Shared reads | `CACHED` | `js/store-supabase.js` | a read several pages share | App | `read-cache.test` | Reusable |
+| Offline copy | `sw.js`, `clearOfflineData` | `sw.js`, `js/install.js` | automatic for reads | App | `sw-data.test` | Reusable |
+| Browser storage | keys in the file that uses them | 13 files in `js/` | choices and drafts | App | some | Partly (R-5) |
+| Spreadsheet in | `readXlsx`, then plan and apply | `js/xlsx-read.js`, `js/import-*.js` | an import | App, then DB | `import*.test` | Partly: no size limit (R-3) |
+| Spreadsheet out | `csvOf`, `downloadCsv` | `js/reports.js`, `js/ui.js` | an export | App | `EXP-2` | Reusable |
+| Picture upload | `js/org-logo.js` and the bucket's policies | also `0024` | an upload | Storage policy | `org-logo.test` | Reusable |
+| Outside service | the check order in `playhq` | `supabase/functions/playhq/` | a new Edge Function | EF | `playhq.test` | Reusable |
+| Features | `mergeFlags`, `hasFlag` | `js/flags.js` | a switchable feature | App; EF or DB if it gives a right | `flags.test`, `PLU-1` | Reusable |
+| Unpaid subscription | – | – | with payments | DB | – | Missing (section 5) |
+| Second sign-in step | – | – | owner to decide | DB | – | Missing (section 5) |
+| Delete a person, close an association | – | – | section 5 | DB, server only | – | Missing (section 5) |
+| Payment card data | – | – | none is held | – | – | N/A |
+
+**Agreed exceptions: separate on purpose**
+
+| What | Why it stays |
+|---|---|
+| Rules exist in the app *and* the database | The app explains, the database decides. `coverage.mjs` checks the database, and marks what only the app keeps |
+| Several membership checks | Each answers a different question (2.10). One with options would be easier to misuse |
+| `mem_insert` and `mem_delete` spell out every flag | They say what a new or removable row looks like, not what status someone has |
+| `feedback_limit`, `limit_mail` and `limit_own_changes` count separately | Different tables, clocks and messages. Three short functions are clearer than one with settings |
+| `record_download` and `remove_report` write to `audit_log` themselves | No trigger can know about a download or a reason. Only definer functions may (AL-2) |
+| The demo store (`js/store-demo.js`) enforces nothing | It holds made-up data in one browser |
+| `addDays` and `weekOf` exist in `js/reports.js` and `js/rounds.js` | Same answers, no rule depends on the difference, and rounds and reports count weeks in their own way |
+
+## 4. Improvement roadmap
+
+Nothing here is started. Each waits for the owner's review. **Size:** S one or two files, M several files or a migration that replaces guards, L a feature. **P0** before commercial launch · **P1** important · **P2** easier upkeep · **P3** optional.
+
+### R-1 One time zone for each association · P0 · S
+
+- **Now.** Settings saves the time zone in `config.timezone`. `assoc_today`, `round_editable` and `keep_locks` read that. `meeting_window` reads the older `associations.timezone` column, which the app never changes, so it is always Sydney.
+- **Effect.** Correct for every association on Sydney time. For one elsewhere, check-in would open and close at the wrong hour (3 hours out for Perth in January; shown in a local test). A fault in how it works, not a way in.
+- **Instead.** A helper `assoc_zone(aid)` holding the expression inside `assoc_today`, used by `assoc_today` and `meeting_window`.
+- **Benefit.** Meetings work in every state; one place answers "which zone".
+- **Affects.** One migration. No app change.
+- **Risk.** Low: same answer for Sydney.
+- **Protected by.** `MTG-4` tests. Add a Perth association.
+
+### R-2 Plain words when a policy refuses · P1 · S
+
+- **Now.** Trigger and function refusals are plain sentences. A refusal by a policy alone reads "new row violates row-level security policy for table …". Two screens translate it, each its own way (`js/views-reports.js`, `js/views-feedback.js`).
+- **Instead.** Translate it once in `fail()` in `js/store-supabase.js`: "You can't do that. Your access may have changed: reload the page." Keep the code and the original for the console. The two screens keep their more exact words.
+- **Benefit.** IV-9 holds everywhere; new screens get it free.
+- **Affects.** `js/store-supabase.js`, a new unit test.
+- **Risk.** Low. The two screens' own checks must still match, so they move to `e.code`.
+- **Protected by.** `tests/store-supabase.test.mjs`, e2e security tests.
+
+### R-3 One guarded way to read a spreadsheet · P1 · S to M
+
+- **Now.** Fixtures stop at 5 MB. Members and availability do not (backlog 2).
+- **Instead.** One `readSheet(file)` that checks size, stops unzipping past a limit, and limits rows and columns. All three imports use it.
+- **Benefit.** Closes most of backlog 2; a fourth import starts safe.
+- **Affects.** `js/xlsx-read.js`, two screens in `js/views-admin.js`, `js/views-fixtures.js`.
+- **Risk.** Low to medium: limits must sit above real files.
+- **Protected by.** `tests/import*.test.mjs`, `tests/own-fixtures.test.mjs`.
+- **Owner decides.** The limits, and whether admins get a high daily limit in the database.
+
+### R-4 One answer to "may this association change anything?" · P1, before payments · S
+
+- **Now.** The database asks `assoc_open`. The Edge Function reads `plan` and compares it itself (`refused`).
+- **Instead.** The function calls `assoc_open` as the caller. `refused` keeps only the feature flag.
+- **Benefit.** The unpaid rule (SUB-2) is then added in one place.
+- **Affects.** `supabase/functions/playhq/`. The owner deploys it.
+- **Risk.** Low.
+- **Protected by.** `PHQ-1` to `PHQ-3`, `SUB-1`.
+
+### R-5 A list of what is kept in the browser · P2 · S
+
+- **Now.** About 20 keys, named in the 13 files that use them. Whether each is cleared at sign-out was decided one at a time.
+- **Instead.** A unit test with the agreed list: each key, what it holds, when it goes. A new key fails until it is added. No code moves.
+- **Benefit.** PW-4 is checked by a machine, not from memory.
+- **Affects.** A new test.
+- **Risk.** None to the app.
+
+### R-6 A time limit on calls to PlayHQ · P1, before PlayHQ is switched on · S
+
+- **Now.** `makePhq` retries a busy server but waits without limit for a silent one.
+- **Instead.** `AbortSignal.timeout` on each try, with the usual `PhqError` message.
+- **Benefit.** RE-5 holds; an admin gets an answer.
+- **Affects.** `supabase/functions/playhq/phq.js`. Goes with R-4 in one deploy.
+- **Risk.** Low.
+- **Protected by.** `tests/playhq.test.mjs`.
+
+### R-7 The association's day everywhere · P2 · M
+
+- **Now.** *Database:* `round_editable`, `report_editable` and `keep_locks` each repeat the zone, and the last two the due-days rule. *App:* locks use the association's day (`nowIn(orgZone(org))`); about 20 other places use the device's (`todayLocal()`).
+- **Instead.** *Database:* use `assoc_zone` (R-1) and one `report_due_days(aid)` the next time these functions are changed for another reason. *App:* go through the 20 and change only those that repeat a database rule, such as availability and pull-outs.
+- **Benefit.** Someone travelling sees the same day the database uses.
+- **Affects.** One migration that replaces lock functions; `js/views-umpire.js`, `js/withdrawals.js`, `js/added-dates.js`.
+- **Risk.** Medium: these functions hold the locks. Not worth a release of its own.
+- **Protected by.** `FIX-*`, `ALC-*`, `REP-*`, `AVL-*`, `tests/round-lock.test.mjs`.
+
+### R-8 One way to record an action · P2, with the first of backlog 10, 11 or 12 · S
+
+- **Now.** Two functions write to `audit_log` by hand.
+- **Instead.** When a third needs it, a server-side `note_action(aid, action, key, details)` that all three use.
+- **Benefit.** Deletions and closures are recorded in one shape.
+- **Risk.** Low.
+- **Protected by.** `AUD-*`, `EXP-2`.
+- **Owner decides.** A meeting's attendance export lists names and emails, and is not recorded. Is it a "member list" under EXP-2?
+
+### R-9 Keep this document true · P2 · S
+
+- **Now.** Names here were checked against the code by a script on the day it was written.
+- **Instead.** A unit test that every file and function in the reuse table still exists.
+- **Benefit.** The document cannot quietly go out of date.
+- **Risk.** None to the app.
+
+### R-10 Small repeats · P3 · with the next change nearby
+
+`invitedMembers` (`js/meetings.js`) checks membership flags itself: give the check a name beside `membershipOf`. About 15 places lower-case an email by hand: use `emailKey`. `guard` in `js/views-admin.js` repeats part of `busy`. None changes what anyone may do.
+
+### Looked at and not recommended
+
+| Idea | Why not |
+|---|---|
+| Merge the membership checks into one | They differ on purpose; a mistake would open or shut access for many people at once |
+| Generate the policies from the matrix | The tests already compare the two. A generator would be one more thing to trust |
+| A shared "rate limit" service | Triggers do it with no cost and no new part |
+| Move all storage keys into one module | R-5 gives the safety without touching 13 files |
+| Rewrite older functions to an empty path now | Backlog 7: no way to use it is known, and each rewrite risks a guard |
+
+## 5. Where the unbuilt parts belong
+
+None of these is built here. This says where each one goes, so it joins what exists.
+
+| | Belongs in | Uses | Must not |
+|---|---|---|---|
+| **Delete a person** (PRO-9, backlog 10) | One server-only function, run by the platform owner | `platform_*` functions as the model; `write_audit` paused for it, or its rows cleaned; R-8 to record it without the details | delete the `people` row while appointments point to the membership: keep the membership's `pid` and a name, empty the rest. Forget the sign-in account, the change history, or that a restored backup brings the person back (keep a list to run again) |
+| **Close an association** (ASC-7, backlog 11) | The same, for one association | suspend first (`plan`), export, then the person function for members who belong nowhere else | `delete from associations`: it removes games and reports that must stay |
+| **Oxley Tech looking at data** (PLT-2, backlog 12) | Outside the app: a private list kept by Oxley Tech | later, if a support screen is built: definer functions that record with R-8 before they answer | be added to this public repository |
+| **Unpaid subscription** (SUB-2, backlog 13) | Inside `assoc_open(aid)` | a `paid_until` date only the platform owner or the payment function may set (`guard_assoc`), compared with `assoc_today(aid)`: read-only starts the next day by itself, with no nightly job | be checked anywhere else, or hide data: reading goes on. Do R-4 first |
+| **Email to members** (NOT-3) | The admin's own mail program | addresses the admin may already see (`MEM-11`, `PRO-4`) | become a mail service without the owner's yes (EX-8) and a limit like `limit_mail` |
+| **Second sign-in step for admins** (backlog 3) | Inside `my_officers()` and `is_platform_admin()` | Supabase's authenticator apps; `aal2` in the token. Every admin right already passes through these two, so no policy changes | be only a screen. Lock out an association whose only Full Admin lost their phone: decide the way back in first. Leave the app unable to tell "needs a second step" from "not an admin" |
+
+## 6. Building a new feature
+
+1. **Matrix.** Add its rows (who, in which states). UNDEFINED means refused: ask the owner.
+2. **Reuse table.** Find a part for each responsibility. None fits? Say why before writing a new one, and add it here in the same change.
+3. **Database.** Table, rights, policies (`officers_with` to read, `officer_can … and assoc_open` to write), guards, limits, `write_audit`.
+4. **Tests.** Allowed and refused, then `coverage.mjs --write`.
+5. **Store.** One method for each read or action in `js/store-supabase.js`, and in `js/store-demo.js`. Shared reads go in `CACHED`.
+6. **Page.** `pathPerm` for the address, `can` for buttons, `h`, `busy`, `markFields`.
+7. **Check** section 20 of the standards.

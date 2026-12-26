@@ -4,6 +4,8 @@ How Square Ump is built so that security faults are prevented while the code is 
 
 **How to use it.** `CLAUDE.md` has the short rules that always apply and says which sections here to read for each kind of change. Read those sections before writing code, not the whole file. To list the sections: `grep -n '^## ' docs/security/SECURITY-STANDARDS.md`.
 
+**What to build with.** The parts that already keep these rules, and how to reuse them: [SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md).
+
 **Words.** *Must*: no change ships without it, unless the owner agrees and it is written in [Exceptions and gaps](#exceptions-and-gaps). *Should*: do it unless there is a stated reason. Rules have ids (`DB-3`) so commits and reviews can name them.
 
 **This repository is public.** Never write an unfixed weakness, a real person's data or a secret here, in a commit message or in a workflow's output. Tell the owner directly.
@@ -297,7 +299,7 @@ One account must not be able to fill the shared database, use up a quota or run 
 ## 16. Audit logging
 
 - **AL-1** Changes to memberships, admins, settings, rounds, games, appointments, pull-outs, reports, reopenings and meetings are written to `audit_log` by `write_audit()`. A new table that admins change joins them, for insert, update and delete.
-- **AL-2** Only triggers write to it. Nobody edits it, and signed-in people cannot read it (0019). A page that shows history needs a function returning one association's rows to a Full Admin, without private fields.
+- **AL-2** Only triggers write to it, and the two definer functions named in SECURITY-ARCHITECTURE.md. Nobody edits it, and signed-in people cannot read it (0019). A page that shows history needs a function returning one association's rows to a Full Admin, without private fields.
 - **AL-3** It copies whole rows. Keep secrets and private free text out of audited tables, and when private data moves elsewhere, clean its old copies (0044).
 - **AL-4** If the app or the Privacy Policy says something is recorded, a test proves it.
 - **AL-5** It is kept 400 days on production and 7 on staging. `trim_audit_log` is the only thing that removes from it.

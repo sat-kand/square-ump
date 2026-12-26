@@ -1,6 +1,6 @@
 # Security backlog
 
-What is known to be missing, why it matters and what would close it. Rules are in [SECURITY-STANDARDS.md](SECURITY-STANDARDS.md); decisions not to follow one are in its last section.
+What is known to be missing, why it matters and what would close it. Rules are in [SECURITY-STANDARDS.md](SECURITY-STANDARDS.md); where each missing part belongs is in [SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md), section 5; decisions not to follow one are in its last section.
 
 **This file is public.** It holds missing safeguards, not ways in. Anything a person could use today goes to the owner directly and is fixed first.
 
@@ -17,10 +17,10 @@ What is known to be missing, why it matters and what would close it. Rules are i
 | 7 | Older functions fix their path to `public` | Low | Open |
 | 8 | Workflows use movable version tags | Medium | Open. New workflow is pinned |
 | 9 | Inline styles are allowed by the page's policy | Low | Open |
-| 10 | Deleting a person's account and details | Before commercial launch | Decided, not started: waits for the owner's go-ahead |
+| 10 | Deleting a person's account and details | Owner's choice | Decided, not started: waits for the owner's go-ahead |
 | 11 | Closing an association | Before commercial launch | Decided, not started: with 10 |
 | 12 | Recording when Oxley Tech looks at an association's data | Before commercial launch | Decided, not started |
-| 13 | A subscription that is not paid | Before payments are switched on | Decided in part: the length of the grace period is open |
+| 13 | A subscription that is not paid | Before payments are switched on | Decided: read-only from the day after a missed payment. Not started |
 
 ## 1. Database security tests are not automatic
 
