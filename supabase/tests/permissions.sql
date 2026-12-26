@@ -444,6 +444,11 @@ select may('SUB-1','adds ' || k || ' in a suspended association','',s, proof => 
   ('a report', $$insert into match_reports (association_id, game_id, pid, email, data) values ('ps', 'g-pa', '{pid}', '{me}', '{"answers":{}}')$$), ('a meeting', $$insert into meetings (association_id, title, meeting_date, start_time, end_time) values ('ps', 'N', current_date, '18:00', '19:00')$$),
   ('a reply', $$insert into meeting_attendance (association_id, meeting_id, email, reply) values ('ps', 'later', '{me}', 'online')$$), ('a check-in', $$select meeting_check_in('ps', 'now', 'code-now')$$), ('an answer to an invitation', $$select answer_invitation('ps', true)$$),
   ('an admin', $$insert into officers (association_id, email) values ('ps', 'free@pm.test')$$), ('a season', $$insert into seasons (association_id, id) values ('ps', 'n')$$)) v(k, s);
+-- Adding people is a change too: no new name, and no blank filled in for a member who shares their details.
+insert into people (email, name) values ('blank-ps@pm.test', 'Blank Suspended');
+insert into memberships (association_id, email, pid, active, approved, details_shared) values ('ps','blank-ps@pm.test','ps_blank',true,true,true);
+select may('SUB-1','adds no person in a suspended association','',$$select officer_add_person('ps', '{"email":"added-ps@pm.test","name":"Added"}')$$, seen => $$select 1 from people where email = 'added-ps@pm.test'$$, proof => $$select 1 from associations where id = 'ps' and plan = 'suspended'$$);
+select may('SUB-1','fills in no blank of a member of a suspended association','',$$select officer_add_person('ps', '{"email":"blank-ps@pm.test","phone":"0400"}')$$, seen => $$select 1 from people where email = 'blank-ps@pm.test' and phone is not null$$, proof => $$select 1 from memberships m join people p on p.email = m.email where m.association_id = 'ps' and m.email = 'blank-ps@pm.test' and m.details_shared and m.invite is null and p.phone is null$$);
 select may('SUB-1','reading goes on','M RN ADMINS',$$select 1 from rounds where association_id = 'ps' and id = 'up'$$);
 
 -- ===== More than one permission: they add up, and take nothing away =====
