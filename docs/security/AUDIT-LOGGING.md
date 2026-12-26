@@ -19,7 +19,7 @@ Everything is a row of `audit_log`. There is no second place.
 - **A changed row keeps only what changed**, before and after, with the ids that say which row. An added or removed row is kept whole, because it exists nowhere else afterwards.
 - **A save that changes nothing is not a change** and is not written. One exception: a member's own save, which the limit of 200 a day counts.
 - **`token`** ties a repeated request to the first one. It is a random number of that one press and opens nothing.
-- **`role`** is Full Admin, admin or platform owner, as it was at that moment.
+- **`role`** is Full Admin, admin, platform owner, or Oxley Tech (the SQL editor), as it was at that moment.
 
 ## 2. What is recorded
 
