@@ -1,0 +1,19 @@
+{
+ "environment": "staging",
+ "exceptions": {
+  "nightly job trim-audit-log": {
+   "is": "6ddbbbd283e8",
+   "why": "Staging keeps its change history for 7 days, not 400 (staging-only/trim_audit_log.sql)"
+  },
+  "function association_site(text)": {
+   "is": "740cd8d8507b",
+   "why": "One space or line break more than in the file. The code is the same"
+  },
+  "data 0016: no old umpire counts left": {
+   "is": "68934a3e9455",
+   "why": "Three associations still have the old gradeUmpires setting, so 0016 did not run here or the setting came back. The app does not read it",
+   "conflict": "0016"
+  }
+ },
+ "history": null
+}

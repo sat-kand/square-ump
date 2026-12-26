@@ -16,7 +16,9 @@ do $$ begin if current_setting('server_version_num')::int >= 170000 then
 create function auth.uid() returns uuid language sql stable as $$ select nullif(auth.jwt() ->> 'sub', '')::uuid $$;
 -- The scheduler, the vault, outgoing requests and file storage: only enough for the migrations to run. (run-rls.sh leaves
 -- out their "create extension" lines.)
-create schema cron; create function cron.schedule(text, text, text) returns bigint language sql as $$ select 1::bigint $$;
+create schema cron; create table cron.job (jobid bigint generated always as identity, jobname text primary key, schedule text, command text);
+create function cron.schedule(text, text, text) returns bigint language sql as $$
+  insert into cron.job (jobname, schedule, command) values ($1, $2, $3) on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command returning jobid $$;
 create schema vault; create table vault.secrets (id uuid primary key default gen_random_uuid(), name text, secret text);
 create view vault.decrypted_secrets as select id, name, secret as decrypted_secret from vault.secrets;
 create function vault.create_secret(text, text, text) returns uuid language sql as $$ insert into vault.secrets (secret, name) values ($1, $2) returning id $$;

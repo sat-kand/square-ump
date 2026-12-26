@@ -9,6 +9,13 @@
     "test:coverage": "node supabase/tests/coverage.mjs",
     "test:browser": "cd e2e && npx playwright test -c visual.config.ts",
     "test:all": "npm test && npm run test:db && npm run test:coverage && npm run test:browser",
+    "db:status": "node supabase/tracking/db.mjs status",
+    "db:validate": "node supabase/tracking/db.mjs validate",
+    "db:pending": "node supabase/tracking/db.mjs pending",
+    "db:verify": "node supabase/tracking/db.mjs verify",
+    "db:add": "node supabase/tracking/db.mjs add",
+    "db:baseline": "node supabase/tracking/db.mjs baseline",
+    "db:apply": "node supabase/tracking/db.mjs apply",
     "build": "node scripts/build.mjs"
   }
 }

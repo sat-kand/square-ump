@@ -1,0 +1,1079 @@
+0024 bucket association-logos|5fc5763f4402
+0001 column appointments.association_id|5761984865ea
+0001 column appointments.created_at|4dd28bf20a31
+0001 column appointments.date|eab6dba0c8ba
+0001 column appointments.game_id|5761984865ea
+0001 column appointments.name|58ad9d4f7384
+0001 column appointments.pid|5761984865ea
+0001 column appointments.player_umpire|ed323d50d86f
+0001 column appointments.slot_index|1b1726dd10a8
+0001 column appointments.status|4269c45f9bc3
+0001 column appointments.updated_at|4dd28bf20a31
+0001 column association_flags.association_id|5761984865ea
+0001 column association_flags.enabled|b41115eee4fb
+0001 column association_flags.key|5761984865ea
+0001 column association_settings.association_id|5761984865ea
+0001 column association_settings.data|b40e2940899c
+0001 column associations.config|b40e2940899c
+0001 column associations.created_at|4dd28bf20a31
+0001 column associations.created_by|58ad9d4f7384
+0001 column associations.id|5761984865ea
+0001 column associations.name|5761984865ea
+0001 column associations.notify_email|58ad9d4f7384
+0001 column associations.plan|41572c204cc4
+0021 column associations.playhq_linked|ed323d50d86f
+0001 column associations.playhq_org_id|58ad9d4f7384
+0029 column associations.site|58ad9d4f7384
+0001 column associations.timezone|4a18d85ce0ba
+0001 column associations.updated_at|4dd28bf20a31
+0001 column associations.week_start|d3b6fee23405
+0001 column audit_log.action|5761984865ea
+0001 column audit_log.actor|58ad9d4f7384
+0001 column audit_log.association_id|58ad9d4f7384
+0001 column audit_log.at|4dd28bf20a31
+0001 column audit_log.id|b374508bf0fc
+0001 column audit_log.new_row|8a7d398918aa
+0001 column audit_log.old_row|8a7d398918aa
+0001 column audit_log.row_key|58ad9d4f7384
+0001 column audit_log.table_name|5761984865ea
+0001 column availability.association_id|5761984865ea
+0001 column availability.data|b40e2940899c
+0001 column availability.email|5761984865ea
+0001 column availability.season_id|5761984865ea
+0001 column availability.updated_at|4dd28bf20a31
+0059 column daily_adds.association_id|5761984865ea
+0059 column daily_adds.day|eab6dba0c8ba
+0059 column daily_adds.email|5761984865ea
+0059 column daily_adds.kind|5761984865ea
+0059 column daily_adds.n|b229ac7a8b71
+0015 column events.association_id|58ad9d4f7384
+0015 column events.at|4dd28bf20a31
+0015 column events.device|58ad9d4f7384
+0015 column events.id|b374508bf0fc
+0015 column events.name|5761984865ea
+0015 column events.who|0ba4ee28c410
+0001 column feature_flags.description|58ad9d4f7384
+0001 column feature_flags.enabled_by_default|ed323d50d86f
+0001 column feature_flags.key|5761984865ea
+0025 column feedback.association_id|58ad9d4f7384
+0025 column feedback.at|4dd28bf20a31
+0025 column feedback.device|58ad9d4f7384
+0025 column feedback.email_request|2df5eb42167c
+0025 column feedback.emailed_at|1d3ee3aa4207
+0025 column feedback.email|9c32ed66735f
+0025 column feedback.id|b374508bf0fc
+0025 column feedback.kind|5761984865ea
+0025 column feedback.message|5761984865ea
+0025 column feedback.name|58ad9d4f7384
+0025 column feedback.notes|28dfbfc3b254
+0025 column feedback.page|58ad9d4f7384
+0025 column feedback.status|cbe4bb573185
+0025 column feedback.version|58ad9d4f7384
+0001 column game_days.address|58ad9d4f7384
+0001 column game_days.association_id|5761984865ea
+0001 column game_days.date|eab6dba0c8ba
+0001 column game_days.day_no|1b1726dd10a8
+0001 column game_days.game_id|5761984865ea
+0001 column game_days.ground|58ad9d4f7384
+0001 column game_days.lat|fd9f58f7eecc
+0001 column game_days.lng|fd9f58f7eecc
+0001 column game_days.start_time|58ad9d4f7384
+0036 column game_notes.added_by|8a7d398918aa
+0036 column game_notes.alloc_by|8a7d398918aa
+0036 column game_notes.association_id|5761984865ea
+0036 column game_notes.change_note|58ad9d4f7384
+0036 column game_notes.game_id|5761984865ea
+0001 column games.association_id|5761984865ea
+0001 column games.away_name|58ad9d4f7384
+0001 column games.comp|58ad9d4f7384
+0001 column games.extra|b40e2940899c
+0001 column games.format|58ad9d4f7384
+0001 column games.grade|58ad9d4f7384
+0001 column games.home_name|58ad9d4f7384
+0001 column games.id|5761984865ea
+0001 column games.last_synced_at|1d3ee3aa4207
+0001 column games.playhq_game_id|58ad9d4f7384
+0001 column games.removed|ed323d50d86f
+0001 column games.round_id|5761984865ea
+0001 column games.round_name|58ad9d4f7384
+0001 column games.slots|b229ac7a8b71
+0001 column games.status|58ad9d4f7384
+0001 column grades.association_id|5761984865ea
+0001 column grades.group_key|58ad9d4f7384
+0001 column grades.id|ebfeb1fb0540
+0001 column grades.name|5761984865ea
+0001 column grades.playhq_grade_id|58ad9d4f7384
+0001 column grades.short_label|58ad9d4f7384
+0001 column grades.sort|b229ac7a8b71
+0001 column grades.umpires_per_game|b229ac7a8b71
+0001 column groups.association_id|5761984865ea
+0001 column groups.id|ebfeb1fb0540
+0001 column groups.key|5761984865ea
+0001 column groups.name|5761984865ea
+0001 column groups.playhq_competition_id|58ad9d4f7384
+0001 column groups.sort|b229ac7a8b71
+0061 column import_turns.association_id|5761984865ea
+0059 column import_turns.email|5761984865ea
+0061 column import_turns.kind|5761984865ea
+0059 column import_turns.seen_at|4dd28bf20a31
+0061 column import_turns.started_at|4dd28bf20a31
+0059 column import_turns.token|5761984865ea
+0035 column invite_details.association_id|5761984865ea
+0035 column invite_details.data|b40e2940899c
+0035 column invite_details.email|5761984865ea
+0001 column mail_queue.association_id|5761984865ea
+0001 column mail_queue.created_at|4dd28bf20a31
+0001 column mail_queue.id|b374508bf0fc
+0001 column mail_queue.message|079178cc5804
+0037 column mail_queue.sender|58ad9d4f7384
+0001 column mail_queue.sent_at|1d3ee3aa4207
+0001 column mail_queue.to_email|5761984865ea
+0011 column match_reports.association_id|5761984865ea
+0011 column match_reports.data|b40e2940899c
+0011 column match_reports.email|5761984865ea
+0011 column match_reports.game_date|9ec0481df79b
+0011 column match_reports.game_id|5761984865ea
+0011 column match_reports.pid|5761984865ea
+0011 column match_reports.round_id|58ad9d4f7384
+0011 column match_reports.submitted_at|4dd28bf20a31
+0011 column match_reports.updated_at|4dd28bf20a31
+0018 column meeting_attendance.association_id|5761984865ea
+0018 column meeting_attendance.attended|58ad9d4f7384
+0018 column meeting_attendance.email|5761984865ea
+0018 column meeting_attendance.meeting_id|5761984865ea
+0018 column meeting_attendance.officer_status|58ad9d4f7384
+0018 column meeting_attendance.reply|58ad9d4f7384
+0018 column meeting_keys.association_id|5761984865ea
+0018 column meeting_keys.meeting_id|5761984865ea
+0018 column meeting_keys.token|7f397089771e
+0043 column meeting_links.association_id|5761984865ea
+0043 column meeting_links.link|5761984865ea
+0043 column meeting_links.meeting_id|5761984865ea
+0018 column meetings.agenda|58ad9d4f7384
+0018 column meetings.ask_reply|ed323d50d86f
+0018 column meetings.association_id|5761984865ea
+0018 column meetings.audience|29632ff44d18
+0018 column meetings.created_at|4dd28bf20a31
+0018 column meetings.created_by|58ad9d4f7384
+0018 column meetings.end_time|3b3837443764
+0018 column meetings.id|db2adcc6a5de
+0018 column meetings.link|58ad9d4f7384
+0018 column meetings.meeting_date|eab6dba0c8ba
+0018 column meetings.mode|21591f61c7fc
+0018 column meetings.start_time|3b3837443764
+0018 column meetings.title|5761984865ea
+0018 column meetings.updated_at|4dd28bf20a31
+0018 column meetings.venue|58ad9d4f7384
+0043 column member_answers.association_id|5761984865ea
+0043 column member_answers.data|079178cc5804
+0043 column member_answers.email|5761984865ea
+0028 column membership_years.association_id|5761984865ea
+0028 column membership_years.email|5761984865ea
+0028 column membership_years.first_name|58ad9d4f7384
+0028 column membership_years.last_name|58ad9d4f7384
+0028 column membership_years.membership|28dfbfc3b254
+0028 column membership_years.pid|5761984865ea
+0028 column membership_years.type_name|5761984865ea
+0028 column membership_years.year|1b1726dd10a8
+0001 column memberships.active|ed323d50d86f
+0008 column memberships.answers|8a7d398918aa
+0001 column memberships.approved|670d636bfb5f
+0001 column memberships.association_id|5761984865ea
+0001 column memberships.created_at|4dd28bf20a31
+0001 column memberships.deactivated|670d636bfb5f
+0033 column memberships.details_shared|54396bc4ac56
+0001 column memberships.email|5761984865ea
+0035 column memberships.invite|58ad9d4f7384
+0028 column memberships.joined_year|ae7c44291040
+0001 column memberships.member_since|9ec0481df79b
+0001 column memberships.membership|58ad9d4f7384
+0001 column memberships.non_member|670d636bfb5f
+0001 column memberships.pid|5761984865ea
+0001 column memberships.rejected|670d636bfb5f
+0028 column memberships.renewed_year|ae7c44291040
+0001 column memberships.suspended|670d636bfb5f
+0001 column memberships.updated_at|4dd28bf20a31
+0001 column memberships.wants_to_umpire|670d636bfb5f
+0001 column officers.added_at|4dd28bf20a31
+0001 column officers.association_id|5761984865ea
+0001 column officers.email|5761984865ea
+0013 column officers.perms|5073119df3bc
+0001 column people.accreditation_provider|58ad9d4f7384
+0001 column people.accreditation|58ad9d4f7384
+0001 column people.address|58ad9d4f7384
+0001 column people.created_at|4dd28bf20a31
+0001 column people.dob|9ec0481df79b
+0001 column people.email|5761984865ea
+0001 column people.first_name|58ad9d4f7384
+0001 column people.last_name|58ad9d4f7384
+0001 column people.name|58ad9d4f7384
+0001 column people.phone|58ad9d4f7384
+0001 column people.updated_at|4dd28bf20a31
+0001 column platform_admins.email|5761984865ea
+0060 column playhq_limits.assoc_day|1b1726dd10a8
+0060 column playhq_limits.burst_minutes|1b1726dd10a8
+0060 column playhq_limits.burst|1b1726dd10a8
+0060 column playhq_limits.kind|5761984865ea
+0060 column playhq_limits.person_day|1b1726dd10a8
+0021 column playhq_links.added_at|4dd28bf20a31
+0021 column playhq_links.added_by|5761984865ea
+0021 column playhq_links.association_id|5761984865ea
+0021 column playhq_links.key_end|5761984865ea
+0021 column playhq_links.org_end|5761984865ea
+0021 column playhq_links.secret_id|32971471855f
+0060 column playhq_turns.association_id|5761984865ea
+0060 column playhq_turns.email|5761984865ea
+0060 column playhq_turns.seen_at|4dd28bf20a31
+0061 column playhq_turns.started_at|4dd28bf20a31
+0060 column playhq_turns.token|5761984865ea
+0060 column playhq_use.association_id|5761984865ea
+0060 column playhq_use.day|eab6dba0c8ba
+0060 column playhq_use.email|5761984865ea
+0060 column playhq_use.kind|5761984865ea
+0060 column playhq_use.lately|1b1726dd10a8
+0060 column playhq_use.n|1b1726dd10a8
+0060 column playhq_use.since|578508ba72a5
+0040 column report_locked.association_id|5761984865ea
+0040 column report_locked.day|eab6dba0c8ba
+0040 column report_locked.game_id|5761984865ea
+0012 column report_reopens.association_id|5761984865ea
+0012 column report_reopens.by_email|58ad9d4f7384
+0012 column report_reopens.created_at|4dd28bf20a31
+0012 column report_reopens.game_id|5761984865ea
+0012 column report_reopens.pid|5761984865ea
+0012 column report_reopens.until|578508ba72a5
+0040 column round_locked.association_id|5761984865ea
+0040 column round_locked.day|eab6dba0c8ba
+0040 column round_locked.round_id|5761984865ea
+0030 column round_reopens.association_id|5761984865ea
+0030 column round_reopens.by_email|58ad9d4f7384
+0030 column round_reopens.created_at|4dd28bf20a31
+0030 column round_reopens.round_id|5761984865ea
+0030 column round_reopens.until|578508ba72a5
+0001 column rounds.association_id|5761984865ea
+0001 column rounds.comp|58ad9d4f7384
+0001 column rounds.data|b40e2940899c
+0001 column rounds.end_date|9ec0481df79b
+0001 column rounds.id|5761984865ea
+0001 column rounds.published|ed323d50d86f
+0001 column rounds.start_date|9ec0481df79b
+0001 column rounds.title|58ad9d4f7384
+0001 column rounds.updated_at|4dd28bf20a31
+0001 column seasons.association_id|5761984865ea
+0001 column seasons.data|b40e2940899c
+0001 column seasons.group_key|58ad9d4f7384
+0001 column seasons.id|5761984865ea
+0001 column seasons.name|58ad9d4f7384
+0001 column seasons.playhq_season_id|58ad9d4f7384
+0001 column seasons.updated_at|4dd28bf20a31
+0001 column sync_runs.association_id|5761984865ea
+0001 column sync_runs.error|58ad9d4f7384
+0001 column sync_runs.finished_at|1d3ee3aa4207
+0001 column sync_runs.games_changed|ae7c44291040
+0001 column sync_runs.games_removed|ae7c44291040
+0001 column sync_runs.games_seen|ae7c44291040
+0001 column sync_runs.id|b374508bf0fc
+0001 column sync_runs.ok|670d636bfb5f
+0001 column sync_runs.started_at|4dd28bf20a31
+0031 column terms_acceptances.accepted_at|4dd28bf20a31
+0031 column terms_acceptances.email|5761984865ea
+0031 column terms_acceptances.version|5761984865ea
+0046 column terms_versions.version|5761984865ea
+0001 column withdrawals.association_id|5761984865ea
+0001 column withdrawals.created_at|4dd28bf20a31
+0001 column withdrawals.data|b40e2940899c
+0001 column withdrawals.email|5761984865ea
+0001 column withdrawals.handled|ed323d50d86f
+0001 column withdrawals.id|5761984865ea
+0001 column withdrawals.pid|5761984865ea
+0001 constraint appointments.appointments_association_id_game_id_fkey|b6b95f3aa390
+0001 constraint appointments.appointments_association_id_pid_fkey|a35d49e903a5
+0001 constraint appointments.appointments_pkey|084785dd98f9
+0001 constraint appointments.appointments_slot_index_check|7ab3b811cb0a
+0001 constraint appointments.appointments_status_check|3db2116c3e20
+0001 constraint association_flags.association_flags_association_id_fkey|b6e3b9c5b029
+0001 constraint association_flags.association_flags_key_fkey|1b8359521d58
+0001 constraint association_flags.association_flags_pkey|43b5737a2fda
+0001 constraint association_settings.association_settings_association_id_fkey|b6e3b9c5b029
+0001 constraint association_settings.association_settings_pkey|2a74e71db828
+0001 constraint associations.associations_id_check|df33bce7b929
+0001 constraint associations.associations_pkey|fd510cc03742
+0001 constraint associations.associations_plan_check|d6733900195a
+0029 constraint associations.associations_site_ok|56d406cbeb41
+0001 constraint associations.associations_week_start_check|2e2d80dbb71d
+0001 constraint audit_log.audit_log_pkey|fd510cc03742
+0001 constraint availability.availability_association_id_fkey|b6e3b9c5b029
+0001 constraint availability.availability_pkey|a4c822ab61e3
+0059 constraint daily_adds.daily_adds_association_id_fkey|b6e3b9c5b029
+0059 constraint daily_adds.daily_adds_pkey|7a40ddd47cb8
+0015 constraint events.events_device_check|1225049bcfa2
+0015 constraint events.events_name_check|374af32d9085
+0015 constraint events.events_pkey|fd510cc03742
+0001 constraint feature_flags.feature_flags_pkey|5b153b3672c5
+0025 constraint feedback.feedback_association_id_fkey|0373634946d2
+0025 constraint feedback.feedback_device_check|1d066985c05c
+0025 constraint feedback.feedback_kind_check|0d8f27c84ac8
+0025 constraint feedback.feedback_message_check|b28ca6025848
+0025 constraint feedback.feedback_name_check|cf27145548f2
+0025 constraint feedback.feedback_notes_check|cd59575ff9a2
+0025 constraint feedback.feedback_page_check|b078fc1ad198
+0025 constraint feedback.feedback_pkey|fd510cc03742
+0025 constraint feedback.feedback_status_check|68a17ad51a80
+0025 constraint feedback.feedback_version_check|130e5726cfc9
+0001 constraint game_days.game_days_association_id_game_id_fkey|b6b95f3aa390
+0001 constraint game_days.game_days_pkey|293c729ca636
+0036 constraint game_notes.game_notes_association_id_game_id_fkey|81d66278972c
+0036 constraint game_notes.game_notes_pkey|e76b581120b0
+0001 constraint games.games_association_id_fkey|b6e3b9c5b029
+0001 constraint games.games_association_id_round_id_fkey|ae835b88d483
+0001 constraint games.games_pkey|1e6fb9000c37
+0001 constraint grades.grades_association_id_fkey|b6e3b9c5b029
+0001 constraint grades.grades_association_id_name_key|6a907680f157
+0001 constraint grades.grades_pkey|1e6fb9000c37
+0001 constraint grades.grades_umpires_per_game_check|75880ea4269e
+0001 constraint groups.groups_association_id_fkey|b6e3b9c5b029
+0001 constraint groups.groups_association_id_key_key|a67cabf40fbd
+0001 constraint groups.groups_pkey|1e6fb9000c37
+0061 constraint import_turns.import_turns_association_id_fkey|b6e3b9c5b029
+0061 constraint import_turns.import_turns_email_key|4aa7c6dfd375
+0061 constraint import_turns.import_turns_pkey|ef3ff09089d1
+0035 constraint invite_details.invite_details_association_id_email_fkey|d9365e34843c
+0035 constraint invite_details.invite_details_data_check|19f6ad407dd8
+0035 constraint invite_details.invite_details_email_check|16fbec007827
+0035 constraint invite_details.invite_details_pkey|ef3ff09089d1
+0001 constraint mail_queue.mail_queue_association_id_fkey|b6e3b9c5b029
+0001 constraint mail_queue.mail_queue_pkey|fd510cc03742
+0011 constraint match_reports.match_reports_association_id_fkey|b6e3b9c5b029
+0011 constraint match_reports.match_reports_email_check|16fbec007827
+0011 constraint match_reports.match_reports_pkey|e0fa3b9887cc
+0018 constraint meeting_attendance.meeting_attendance_association_id_meeting_id_fkey|141dba763f39
+0018 constraint meeting_attendance.meeting_attendance_attended_check|1a9b2d713c66
+0018 constraint meeting_attendance.meeting_attendance_email_check|16fbec007827
+0018 constraint meeting_attendance.meeting_attendance_officer_status_check|53464cba065f
+0018 constraint meeting_attendance.meeting_attendance_pkey|188834cb98e0
+0018 constraint meeting_attendance.meeting_attendance_reply_check|43ad878ab46e
+0018 constraint meeting_keys.meeting_keys_association_id_meeting_id_fkey|141dba763f39
+0018 constraint meeting_keys.meeting_keys_pkey|0f439ef50639
+0043 constraint meeting_links.meeting_links_association_id_meeting_id_fkey|aa3c2ea386e6
+0043 constraint meeting_links.meeting_links_pkey|0f439ef50639
+0018 constraint meetings.meetings_agenda_check|28e2fd97682a
+0018 constraint meetings.meetings_association_id_fkey|b6e3b9c5b029
+0018 constraint meetings.meetings_audience_check|de65bc25df0a
+0018 constraint meetings.meetings_check|5e18f766ee2d
+0018 constraint meetings.meetings_link_check|4fcdeeb8e6c7
+0018 constraint meetings.meetings_mode_check|26a37782359f
+0018 constraint meetings.meetings_pkey|1e6fb9000c37
+0018 constraint meetings.meetings_title_check|0bc5d6371fce
+0018 constraint meetings.meetings_venue_check|f3af42e78e50
+0043 constraint member_answers.member_answers_association_id_email_fkey|184318fc69ff
+0043 constraint member_answers.member_answers_pkey|ef3ff09089d1
+0028 constraint membership_years.membership_years_association_id_fkey|b6e3b9c5b029
+0028 constraint membership_years.membership_years_email_fkey|e8c79d20db53
+0028 constraint membership_years.membership_years_pkey|8859cc0e14ab
+0001 constraint memberships.memberships_association_id_fkey|b6e3b9c5b029
+0001 constraint memberships.memberships_association_id_pid_key|d9a3fc30ab99
+0001 constraint memberships.memberships_email_fkey|d80dc50cbe7c
+0035 constraint memberships.memberships_invite|33de69108def
+0034 constraint memberships.memberships_pid_word|1a8e1a0921d3
+0001 constraint memberships.memberships_pkey|ef3ff09089d1
+0001 constraint officers.officers_association_id_fkey|b6e3b9c5b029
+0001 constraint officers.officers_email_check|16fbec007827
+0018 constraint officers.officers_perms_known|2edfddb7de49
+0001 constraint officers.officers_pkey|ef3ff09089d1
+0001 constraint people.people_email_check|16fbec007827
+0001 constraint people.people_pkey|b943ee73cf71
+0001 constraint platform_admins.platform_admins_email_check|16fbec007827
+0001 constraint platform_admins.platform_admins_pkey|b943ee73cf71
+0060 constraint playhq_limits.playhq_limits_assoc_day_check|e39eeda8760a
+0060 constraint playhq_limits.playhq_limits_burst_check|d3a81abdad74
+0060 constraint playhq_limits.playhq_limits_burst_minutes_check|a6abaa59a560
+0060 constraint playhq_limits.playhq_limits_person_day_check|d9b4a04d3cd4
+0060 constraint playhq_limits.playhq_limits_pkey|278d3f88cae4
+0021 constraint playhq_links.playhq_links_association_id_fkey|b6e3b9c5b029
+0021 constraint playhq_links.playhq_links_pkey|2a74e71db828
+0060 constraint playhq_turns.playhq_turns_association_id_fkey|b6e3b9c5b029
+0060 constraint playhq_turns.playhq_turns_pkey|2a74e71db828
+0060 constraint playhq_use.playhq_use_association_id_fkey|b6e3b9c5b029
+0060 constraint playhq_use.playhq_use_pkey|4d1ed76e78b0
+0040 constraint report_locked.report_locked_association_id_fkey|b6e3b9c5b029
+0040 constraint report_locked.report_locked_game|b6b95f3aa390
+0040 constraint report_locked.report_locked_pkey|e76b581120b0
+0012 constraint report_reopens.report_reopens_association_id_fkey|b6e3b9c5b029
+0012 constraint report_reopens.report_reopens_pkey|e0fa3b9887cc
+0040 constraint round_locked.round_locked_association_id_fkey|b6e3b9c5b029
+0040 constraint round_locked.round_locked_pkey|fdae285523e9
+0040 constraint round_locked.round_locked_round|ae835b88d483
+0030 constraint round_reopens.round_reopens_association_id_fkey|b6e3b9c5b029
+0030 constraint round_reopens.round_reopens_pkey|fdae285523e9
+0001 constraint rounds.rounds_association_id_fkey|b6e3b9c5b029
+0001 constraint rounds.rounds_pkey|1e6fb9000c37
+0001 constraint seasons.seasons_association_id_fkey|b6e3b9c5b029
+0001 constraint seasons.seasons_pkey|1e6fb9000c37
+0001 constraint sync_runs.sync_runs_association_id_fkey|b6e3b9c5b029
+0001 constraint sync_runs.sync_runs_pkey|fd510cc03742
+0031 constraint terms_acceptances.terms_acceptances_pkey|fa90f20fb3a2
+0031 constraint terms_acceptances.terms_acceptances_version_check|f197f56931c0
+0046 constraint terms_versions.terms_versions_pkey|9c4e726fd22a
+0001 constraint withdrawals.withdrawals_association_id_fkey|b6e3b9c5b029
+0001 constraint withdrawals.withdrawals_pkey|1e6fb9000c37
+0016 data 0016: no old umpire counts left|b326b5062b2f
+0027 data 0027: the backup account backup_reader|dfd7be79047e
+0036 data 0036: no admin notes on games|b326b5062b2f
+0042 data 0042: no typed words kept from a sheet|b326b5062b2f
+0044 data 0044: no meeting link or join answer in the open|b326b5062b2f
+0006 flag player_umpire|68934a3e9455
+0022 flag playhq|68934a3e9455
+0046 function accept_terms(text)|9184607183dd
+0018 function add_meeting_key()|e8cd660c4ed6
+0035 function answer_invitation(text,boolean,jsonb)|8cd184e90648
+0043 function appointed_to(text,text,text)|15385e99d5cc
+0061 function ask_playhq(text,text,text)|90da4da14c7e
+0054 function assoc_card(associations)|b252b7bf22c9
+0060 function assoc_feature(text,text)|9bf980bee133
+0002 function assoc_open(text)|90e14d7f9ac4
+0058 function assoc_today(text)|3e335c749a87
+0058 function assoc_zone(text)|30ab2fe75a22
+0054 function association_cards(text[])|3dda4f190c8d
+0032 function association_site(text)|26b7e9be3452
+0061 function audit_actor()|cf555da0d8c9
+0061 function audit_part(jsonb,jsonb)|bb2590759095
+0043 function board_is_published(text,text)|2309b2171279
+0054 function can_give_availability(text)|f0eab9bbf858
+0045 function check_association()|1cea02e82881
+0026 function check_feedback_email()|b2c78edc61fe
+0059 function check_lists()|63c1999fe9e3
+0045 function check_report()|003c3ff9f509
+0028 function drop_lapsed_members()|98239a265e37
+0054 function edits_availability(text)|439acd3b69b3
+0046 function events_today()|3f2d2a6014cc
+0047 function feedback_email(bigint[],text)|e0a42b127e2e
+0034 function feedback_limit()|5e8c6c8d2a60
+0026 function feedback_secret(text)|b68e2df13bc4
+0025 function feedback_today()|52774c316a61
+0033 function fixture_rounds(text,date)|2d8155f0ddfa
+0043 function former_rounds(text)|8d3c0a8a166a
+0002 function game_round_published(text,text)|ae4d01469a3b
+0029 function guard_assoc()|57da3430d1b5
+0054 function guard_assoc_perms()|2d08e88c1de9
+0033 function guard_details_shared()|68ad0bcc7b8a
+0056 function guard_full_admin_status()|6dd46c2610ca
+0035 function guard_invite()|057ef54493d1
+0051 function guard_locked_games()|342f267ad8f1
+0050 function guard_locked_rounds()|e8c22098daa8
+0039 function guard_meeting_attendance()|4cdde879de7b
+0017 function guard_member_perms()|d8ab0789c4a7
+0035 function guard_membership()|0a883cec2134
+0013 function guard_officers()|fbe2f559f541
+0054 function guard_own_status()|45ca1b89d893
+0021 function guard_playhq_linked()|24f9f4319c5f
+0047 function guard_publish()|8e05429c8bb6
+0040 function guard_round_lock()|cb5520734c8e
+0043 function hide_meeting_caller()|87e72b7b44be
+0043 function hide_uploader_email()|c16e1f64267b
+0026 function html_text(text)|873450d4c7b9
+0061 function import_turn(text,text,text,boolean,text)|80ed00a45147
+0017 function in_assoc(text)|215c66f013f1
+0018 function is_approved_member(text)|310f62a3f4a4
+0054 function is_full_officer(text)|2c2bc0b69a74
+0002 function is_member(text)|e3d3f00760ce
+0054 function is_officer(text)|9418ecf931b9
+0002 function is_platform_admin()|98859fddab6e
+0043 function join_answers(memberships)|a41868bb896c
+0045 function joining_ok(jsonb)|49a2c7ff7cdc
+0033 function joining_open(text)|cacce03753ae
+0036 function jwt_email()|097fba3343f2
+0051 function keep_day_locks()|feec26e2e885
+0040 function keep_locks(text,text,text)|c7025b2fd713
+0028 function keep_membership_year()|2b6cdad09e9e
+0054 function keep_past_answers()|1b69d77b34dc
+0054 function leave_association(text)|d2d22cb7a59d
+0059 function limit_adds()|95ec011fe37b
+0054 function limit_mail()|5fc7c0a78f83
+0045 function limit_own_changes()|d80732548b9d
+0059 function limit_size()|de04e97f6f89
+0054 function may_alert(text,text)|f24980347fdb
+0057 function meeting_admins(text)|c71bea437905
+0018 function meeting_check_in(text,text,text)|e79f701ae81b
+0043 function meeting_join_online(text,text)|7df2b5a911f9
+0018 function meeting_visible(text,text)|d881138d4699
+0058 function meeting_window(text,text)|a02b7c3cd656
+0054 function member_card(memberships)|7e1b140a76ec
+0034 function membership_lines(text)|b88be4f63e1d
+0054 function membership_stopped(text,text)|867023cc0c3f
+0028 function membership_year_counts(text)|fbfe07875540
+0045 function membership_year_of(jsonb)|cfdfda0f4b34
+0036 function move_game_notes()|18ab64c022f7
+0028 function move_membership_year()|224ba4324b3c
+0054 function my_officers()|596325cee09b
+0062 function note_action(text,text,text,text,jsonb,text)|eb7950262ec1
+0061 function note_connection()|84f4d99c1290
+0061 function note_turn(text,text,text,text,timestamp with time zone,timestamp with time zone,text)|1e9a5eb584b0
+0063 function officer_add_person(text,jsonb)|18e6d29bdff7
+0054 function officer_assocs()|e9246158e8ed
+0054 function officer_can(text,text)|43849635f07b
+0054 function officer_of_person(text)|35c724b46dbb
+0054 function officer_sees_members(text)|f0aa6f6fd3d7
+0054 function officers_with(text[])|cb7193816378
+0028 function on_members_list(memberships)|aa6b0125a57a
+0061 function own_associations(text[])|18e2eab74f10
+0053 function own_games()|ee60b3029482
+0053 function own_pid(text,text)|ea7e42de4968
+0053 function own_rounds()|b3042dee8269
+0061 function owner_access(text,text,text)|f45658b6e9d1
+0061 function owner_reads(text)|822c80dcd220
+0035 function person_name(people)|e33a5f8116ee
+0006 function platform_add_officer(text,text)|a4596a79cce6
+0006 function platform_remove_officer(text,text)|ec7077a7bdf1
+0006 function platform_set_flag(text,text,boolean)|ffd433e4f875
+0006 function platform_setup_association(text,text,text,text)|cd1d9b7cfdf7
+0021 function playhq_link_get(text)|a30585cb9851
+0021 function playhq_link_remove(text)|15228645b788
+0021 function playhq_link_save(text,text,text,text)|a675517b959c
+0054 function pull_out_ahead(text,jsonb)|1a0f9b2d8032
+0034 function pull_out_ok(jsonb)|e5574c8b02d0
+0044 function put_away_answers()|0d3ee27ec595
+0044 function put_away_link()|216e4fd21297
+0034 function reader_assocs()|30b868e55094
+0037 function real_season()|4a1c6cda64aa
+0061 function record_download(text,text,integer)|e0e248a65e9f
+0062 function record_export(text,text,text,integer,text,text)|834da27493c9
+0054 function remove_report(text,text,text,text)|0b694f0a2ff6
+0028 function renew_automatic_members()|96322f640234
+0040 function report_editable(text,text,text)|c417394e390f
+0043 function round_editable(text,text)|aa9122f85e5f
+0040 function round_last_day(text,text)|b8a89798dcd4
+0002 function round_published(text,text)|1c89ed60239a
+0051 function round_shut(text,text)|41d90f89d764
+0045 function safe_zone(text)|3cc0b9bd1a37
+0061 function save_games(text,text,jsonb)|a3926b79fe3f
+0026 function send_feedback_email(boolean)|3dda07341a4c
+0035 function spread_name()|f22b667dd3d5
+0028 function stamp_membership_year()|889164ffb060
+0040 function stamp_report()|6861ae2444c7
+0054 function start_context()|930346e30cc0
+0017 function sync_appointment_status()|5e063bf4a6a1
+0052 function take_postponed(text,text,text,jsonb)|c6ef3ee03f6a
+0018 function touch_meeting()|2815cabfa0ed
+0061 function trim_audit_log(integer)|ee491818c513
+0061 function write_audit()|4fed7e4955a7
+0023 gone flag clash_checks
+0023 gone flag meetings
+0023 gone flag part_of_day_availability
+0023 gone flag setup_wizard
+0061 gone function import_turn(text,text,text,boolean)
+0048 gone new tables open to anon
+0048 gone new tables open to authenticated
+0061 gone rights function import_turn(aid text, kind text, token text, done boolean)
+0033 gone rule association_settings.set_all
+0019 gone rule audit_log.audit_read
+0055 gone rule match_reports.mr_del
+0039 gone rule people.ppl_officer_insert
+0001 index appointments_association_id_pid_date_idx|46f0741985ce
+0001 index appointments_pkey|0873f034d4e2
+0001 index association_flags_pkey|4597b3991af5
+0001 index association_settings_pkey|07190173f787
+0001 index associations_pkey|dbb462358573
+0029 index associations_site|bf2af476d6ef
+0001 index audit_log_association_id_at_idx|c6fa8674c024
+0020 index audit_log_at_idx|04f287ad2b8d
+0001 index audit_log_pkey|699c2e83d741
+0001 index availability_pkey|c078e83a2f05
+0059 index daily_adds_pkey|9326998d4c7e
+0015 index events_at_idx|eb1e89e6a34d
+0015 index events_pkey|246140ed37b0
+0033 index events_who_idx|cb3fe8abadc6
+0001 index feature_flags_pkey|b765cb5e6b97
+0025 index feedback_at_idx|bc8ce9085189
+0025 index feedback_pkey|d57fff3920fa
+0001 index game_days_pkey|deeb2fa081d0
+0036 index game_notes_pkey|1f0c0da515b4
+0001 index games_association_id_round_id_idx|7adbdea7ac64
+0001 index games_pkey|d992f52c4d67
+0001 index games_playhq|f50062a5070b
+0001 index grades_association_id_name_key|db0ee76c895c
+0001 index grades_pkey|479d621568cc
+0001 index groups_association_id_key_key|c02515d0b30c
+0001 index groups_pkey|209bc1ad5f3e
+0061 index import_turns_email_key|37995fd51265
+0061 index import_turns_pkey|f97b13a17c49
+0035 index invite_details_pkey|13c924bf3a95
+0001 index mail_queue_pkey|4dd1f0055e33
+0037 index mail_queue_sender|6491180360f7
+0011 index match_reports_pkey|abfef231a53b
+0011 index match_reports_week|659425b77412
+0018 index meeting_attendance_pkey|94b9b7ed0708
+0018 index meeting_keys_pkey|7dec5e7d50e9
+0043 index meeting_links_pkey|44b45f67cb5f
+0018 index meetings_pkey|131b2cf3a78c
+0043 index member_answers_pkey|655696d8ec6e
+0028 index membership_years_pkey|bf77979ee4fb
+0001 index memberships_association_id_pid_key|13e0e819b2e0
+0001 index memberships_pkey|31e990e205b3
+0001 index officers_pkey|d2a93f38f38f
+0001 index people_pkey|8b7f5f995bad
+0001 index platform_admins_pkey|12df5d77bef5
+0060 index playhq_limits_pkey|c72b86b963fc
+0021 index playhq_links_pkey|14ce6e43a66b
+0060 index playhq_turns_pkey|77f35cf8dfe6
+0060 index playhq_use_pkey|f5b482d63f3c
+0040 index report_locked_pkey|3b14741bf3eb
+0012 index report_reopens_pkey|d94448919a7a
+0040 index round_locked_pkey|590b8db57301
+0030 index round_reopens_pkey|2537ede47d6f
+0001 index rounds_pkey|61d13e7e3020
+0001 index seasons_pkey|283ccd1e2bdf
+0001 index sync_runs_pkey|21a7f15b5629
+0031 index terms_acceptances_pkey|971944975e90
+0046 index terms_versions_pkey|1fd645ec86b6
+0001 index withdrawals_pkey|e012c707eea5
+0026 nightly job feedback-email-check|ecbb7d35430b
+0026 nightly job feedback-email|c7c57d9adabe
+0028 nightly job renew-automatic-members|47e5cf493147
+0020 nightly job trim-audit-log|f0c3979db4fa
+0031 rights function accept_terms(v text): definer; for signed in
+0035 rights function answer_invitation(aid text, accept boolean, details jsonb): definer; for signed in
+0017 rights function appointed_to(aid text, gid text, p text): definer; for signed in
+0060 rights function ask_playhq(aid text, what text, token text): definer; for signed in
+0054 rights function assoc_card(a public.associations): invoker; for the server only
+0060 rights function assoc_feature(aid text, feature text): definer; for the server only
+0017 rights function assoc_open(aid text): definer; for signed in
+0054 rights function assoc_today(aid text): definer; for signed in
+0058 rights function assoc_zone(aid text): definer; for the server only
+0041 rights function association_cards(ids text[]): definer; for signed in
+0029 rights function association_site(p_site text): definer; for everyone, signed out too
+0061 rights function audit_actor(): invoker; for the server only
+0061 rights function audit_part(mine jsonb, theirs jsonb): invoker; for the server only
+0041 rights function board_is_published(aid text, gid text): definer; for signed in
+0017 rights function can_give_availability(aid text): definer; for signed in
+0026 rights function check_feedback_email(): definer; for the server only
+0028 rights function drop_lapsed_members(): definer; for the server only
+0033 rights function edits_availability(aid text): definer; for signed in
+0033 rights function events_today(): definer; for signed in
+0026 rights function feedback_email(ids bigint[], site text): definer; for the server only
+0026 rights function feedback_secret(p_name text): definer; for the server only
+0025 rights function feedback_today(): definer; for signed in
+0033 rights function fixture_rounds(aid text, since date): definer; for signed in
+0043 rights function former_rounds(aid text): definer; for signed in
+0043 rights function game_round_published(aid text, gid text): definer; for the server only
+0026 rights function html_text(t text): invoker; for the server only
+0061 rights function import_turn(aid text, kind text, token text, done boolean, how text): definer; for signed in
+0017 rights function in_assoc(aid text): invoker; for signed in
+0018 rights function is_approved_member(aid text): definer; for signed in
+0017 rights function is_full_officer(aid text): definer; for signed in
+0017 rights function is_member(aid text): definer; for signed in
+0017 rights function is_officer(aid text): definer; for signed in
+0017 rights function is_platform_admin(): definer; for signed in
+0043 rights function join_answers(m public.memberships): invoker; for signed in
+0045 rights function joining_ok(j jsonb): invoker; for the server only
+0033 rights function joining_open(aid text): definer; for signed in
+0017 rights function jwt_email(): invoker; for signed in
+0040 rights function keep_locks(aid text, rid text, gid text): definer; for signed in
+0054 rights function leave_association(aid text): definer; for signed in
+0054 rights function may_alert(aid text, address text): definer; for signed in
+0057 rights function meeting_admins(aid text): definer; for signed in
+0018 rights function meeting_check_in(aid text, mid text, tok text): definer; for signed in
+0018 rights function meeting_join_online(aid text, mid text): definer; for signed in
+0018 rights function meeting_visible(aid text, mid text): definer; for signed in
+0018 rights function meeting_window(aid text, mid text, OUT opens timestamp with time zone, OUT closes timestamp with time zone): definer; for signed in
+0033 rights function member_card(m public.memberships): definer; for signed in
+0034 rights function membership_lines(p text): definer; for signed in
+0054 rights function membership_stopped(aid text, e text): definer; for the server only
+0028 rights function membership_year_counts(aid text): invoker; for signed in
+0028 rights function membership_year_of(config jsonb): invoker; for the server only
+0054 rights function my_officers(): definer; for the server only
+0061 rights function note_action(aid text, what text, about text, ref text, details jsonb, who text): definer; for the server only
+0061 rights function note_turn(aid text, who text, what text, about text, started timestamp with time zone, ended timestamp with time zone, how text): definer; for the server only
+0009 rights function officer_add_person(aid text, p jsonb): definer; for signed in
+0033 rights function officer_assocs(): definer; for signed in
+0017 rights function officer_can(aid text, p text): definer; for signed in
+0017 rights function officer_of_person(p text): definer; for signed in
+0039 rights function officer_sees_members(aid text): definer; for signed in
+0054 rights function officers_with(any_of text[]): definer; for signed in
+0028 rights function on_members_list(m public.memberships): invoker; for the server only
+0054 rights function own_associations(ids text[]): definer; for signed in
+0033 rights function own_games(): definer; for signed in
+0017 rights function own_pid(aid text, p text): definer; for signed in
+0033 rights function own_rounds(): definer; for signed in
+0061 rights function owner_access(aid text, category text, reason text): definer; for signed in
+0061 rights function owner_reads(aid text): definer; for signed in
+0035 rights function person_name(p public.people): invoker; for the server only
+0006 rights function platform_add_officer(p_id text, p_email text): definer; for the server only
+0006 rights function platform_remove_officer(p_id text, p_email text): definer; for the server only
+0006 rights function platform_set_flag(p_id text, p_key text, p_on boolean): definer; for the server only
+0006 rights function platform_setup_association(p_id text, p_name text, p_playhq_org_id text, p_officer_email text): definer; for the server only
+0021 rights function playhq_link_get(p_aid text): definer; for the server only
+0021 rights function playhq_link_remove(p_aid text): definer; for the server only
+0021 rights function playhq_link_save(p_aid text, p_org text, p_key text, p_by text): definer; for the server only
+0054 rights function pull_out_ahead(aid text, d jsonb): invoker; for signed in
+0034 rights function pull_out_ok(d jsonb): invoker; for signed in
+0033 rights function reader_assocs(): definer; for signed in
+0054 rights function record_download(aid text, list text, people integer): definer; for signed in
+0061 rights function record_export(aid text, list text, ref text, how_many integer, format text, token text): definer; for signed in
+0054 rights function remove_report(aid text, gid text, p text, reason text): definer; for signed in
+0028 rights function renew_automatic_members(): definer; for the server only
+0017 rights function report_editable(aid text, gid text, p text): definer; for signed in
+0030 rights function round_editable(aid text, rid text): definer; for signed in
+0040 rights function round_last_day(aid text, rid text): definer; for the server only
+0043 rights function round_published(aid text, rid text): definer; for the server only
+0051 rights function round_shut(aid text, rid text): definer; for signed in
+0045 rights function safe_zone(z text): invoker; for the server only
+0004 rights function save_games(aid text, rid text, items jsonb): invoker; for signed in
+0026 rights function send_feedback_email(p_now boolean): definer; for the server only
+0017 rights function start_context(): invoker; for signed in
+0052 rights function take_postponed(aid text, gid text, rid text, days jsonb): definer; for signed in
+0020 rights function trim_audit_log(keep_days integer): definer; for the server only
+0048 rights table appointments: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table association_flags: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table association_settings: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table associations: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table audit_log: rls forced; signed out: nothing; signed in: nothing
+0048 rights table availability: rls forced; signed out: nothing; signed in: select insert update delete
+0059 rights table daily_adds: rls forced; signed out: nothing; signed in: nothing
+0048 rights table events: rls forced; signed out: nothing; signed in: select insert(association_id,device,name)
+0048 rights table feature_flags: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table feedback: rls forced; signed out: nothing; signed in: select insert(association_id,device,kind,message,name,page,version) update(notes,status)
+0048 rights table game_days: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table game_notes: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table games: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table grades: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table groups: rls forced; signed out: nothing; signed in: select insert update delete
+0059 rights table import_turns: rls forced; signed out: nothing; signed in: nothing
+0048 rights table invite_details: rls forced; signed out: nothing; signed in: select insert update
+0048 rights table mail_queue: rls forced; signed out: nothing; signed in: insert
+0055 rights table match_reports: rls forced; signed out: nothing; signed in: select insert update
+0048 rights table meeting_attendance: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table meeting_keys: rls forced; signed out: nothing; signed in: select
+0048 rights table meeting_links: rls forced; signed out: nothing; signed in: select
+0048 rights table meetings: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table member_answers: rls forced; signed out: nothing; signed in: select
+0048 rights table membership_years: rls forced; signed out: nothing; signed in: select
+0048 rights table memberships: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table officers: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table people: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table platform_admins: rls forced; signed out: nothing; signed in: select
+0060 rights table playhq_limits: rls forced; signed out: nothing; signed in: nothing
+0048 rights table playhq_links: rls forced; signed out: nothing; signed in: nothing
+0060 rights table playhq_turns: rls forced; signed out: nothing; signed in: nothing
+0060 rights table playhq_use: rls forced; signed out: nothing; signed in: nothing
+0048 rights table report_locked: rls forced; signed out: nothing; signed in: nothing
+0048 rights table report_reopens: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table round_locked: rls forced; signed out: nothing; signed in: nothing
+0048 rights table round_reopens: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table rounds: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table seasons: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights table sync_runs: rls forced; signed out: nothing; signed in: select
+0048 rights table terms_acceptances: rls forced; signed out: nothing; signed in: nothing
+0048 rights table terms_versions: rls forced; signed out: nothing; signed in: nothing
+0048 rights table withdrawals: rls forced; signed out: nothing; signed in: select insert update delete
+0048 rights view usage_actions: as the caller; signed out: nothing; signed in: select
+0048 rights view usage_daily: as the caller; signed out: nothing; signed in: select
+0048 rights view usage_devices: as the caller; signed out: nothing; signed in: select
+0033 rule appointments.app_del|6b9db32525a0
+0033 rule appointments.app_ins|45666e6b531b
+0054 rule appointments.app_read|ef95685a9fa2
+0033 rule appointments.app_upd|4a7371010cc7
+0002 rule association_flags.af_read|1c6e82777a57
+0002 rule association_flags.af_write|7b113817f596
+0033 rule association_settings.set_read|428839528281
+0039 rule association_settings.set_write|b61127b498c2
+0002 rule associations.assoc_create|c3c727f4a6dc
+0061 rule associations.assoc_read|1f204cd3c14b
+0039 rule associations.assoc_update|a73bc71ecdb8
+0054 rule availability.av_read|34be6358a95e
+0033 rule availability.av_upd|0797d9aeb963
+0033 rule availability.av_write|66e89ccacc7d
+0033 rule events.ev_insert|9882e65e5e59
+0019 rule events.ev_read|04d23e35ee5c
+0002 rule feature_flags.ff_read|2f2f25bd199e
+0002 rule feature_flags.ff_write|7b113817f596
+0025 rule feedback.feedback_read|dd10ad0cbbac
+0025 rule feedback.feedback_send|19cb49dffd01
+0025 rule feedback.feedback_update|ff136df89a4b
+0033 rule game_days.game_days_del|6b9db32525a0
+0033 rule game_days.game_days_ins|45666e6b531b
+0033 rule game_days.game_days_read|d202df6b1886
+0033 rule game_days.game_days_upd|4a7371010cc7
+0036 rule game_notes.game_notes_del|6b9db32525a0
+0036 rule game_notes.game_notes_ins|45666e6b531b
+0054 rule game_notes.game_notes_read|71b432af21b1
+0036 rule game_notes.game_notes_upd|4a7371010cc7
+0039 rule games.games_del|a3143b6bfcb6
+0033 rule games.games_ins|45666e6b531b
+0033 rule games.games_read|3bbdd1b4e26a
+0033 rule games.games_upd|4a7371010cc7
+0033 rule grades.grades_del|6b9db32525a0
+0033 rule grades.grades_ins|45666e6b531b
+0061 rule grades.grades_read|27ec9216e6ed
+0033 rule grades.grades_upd|4a7371010cc7
+0033 rule groups.groups_del|2136e4357ccc
+0033 rule groups.groups_ins|eef84172b25e
+0061 rule groups.groups_read|27ec9216e6ed
+0033 rule groups.groups_upd|3ac89afff4a7
+0035 rule invite_details.invd_ins|feb36fcd40de
+0035 rule invite_details.invd_read|4d2f3812526c
+0035 rule invite_details.invd_upd|8c4bfd6d7b67
+0054 rule mail_queue.mq_ins|f46c9dc3e5e4
+0012 rule match_reports.mr_ins|29b72284e9a3
+0054 rule match_reports.mr_read|888e84ccb977
+0012 rule match_reports.mr_upd|2c43828ba1ac
+0039 rule meeting_attendance.ma_del|acedcaeabc4d
+0018 rule meeting_attendance.ma_ins|2fdc7541b1d0
+0054 rule meeting_attendance.ma_read|be1a36b84767
+0018 rule meeting_attendance.ma_upd|eb4ca72d3ac8
+0018 rule meeting_keys.mk_read|0fa6c99492b8
+0043 rule meeting_links.ml_read|0fa6c99492b8
+0018 rule meetings.mt_del|acedcaeabc4d
+0018 rule meetings.mt_ins|ef690d74d0ca
+0018 rule meetings.mt_read|a1a5ebd27712
+0018 rule meetings.mt_upd|e9749b03530a
+0054 rule member_answers.mans_read|4fac989bc089
+0054 rule membership_years.my_read|34be6358a95e
+0053 rule memberships.mem_delete|4458139085db
+0053 rule memberships.mem_insert|61453b99182b
+0039 rule memberships.mem_officer_delete|0dc1698a69f4
+0054 rule memberships.mem_read|779214521a1a
+0002 rule memberships.mem_update|5dfd3d2649ca
+0045 rule objects.association_logos_add|edc78b8c5a1b
+0024 rule objects.association_logos_list|7b2929c9f249
+0039 rule objects.association_logos_remove|3875acd8fc42
+0039 rule officers.off_add|39871292f32a
+0039 rule officers.off_del|c5e2defb5b26
+0054 rule officers.off_read|49c74a096186
+0039 rule officers.off_upd|63985203358c
+0002 rule people.ppl_officer_read|4626189595a1
+0002 rule people.ppl_self_read|525d9fd2e376
+0002 rule people.ppl_self_update|dd952253675a
+0002 rule people.ppl_self_write|bdf81ed3c47b
+0002 rule platform_admins.pa_self|525d9fd2e376
+0013 rule report_reopens.rr_del|1bbd72b1a26f
+0013 rule report_reopens.rr_ins|2dcc668525ac
+0012 rule report_reopens.rr_read|8cff1a240369
+0013 rule report_reopens.rr_upd|8ca4ec2d08d6
+0030 rule round_reopens.rr2_del|53ffa2648cc4
+0030 rule round_reopens.rr2_ins|b9dabb811784
+0030 rule round_reopens.rr2_read|428839528281
+0030 rule round_reopens.rr2_upd|82b9c853e701
+0033 rule rounds.rounds_del|72e795eafed6
+0033 rule rounds.rounds_ins|45666e6b531b
+0054 rule rounds.rounds_read|de94da17a077
+0033 rule rounds.rounds_upd|4a7371010cc7
+0033 rule seasons.seasons_del|2136e4357ccc
+0033 rule seasons.seasons_ins|eef84172b25e
+0061 rule seasons.seasons_read|27ec9216e6ed
+0033 rule seasons.seasons_upd|3ac89afff4a7
+0002 rule sync_runs.sr_read|428839528281
+0033 rule withdrawals.wd_del|6b9db32525a0
+0054 rule withdrawals.wd_ins|7acd266c2a21
+0054 rule withdrawals.wd_read|78c524e49614
+0033 rule withdrawals.wd_upd|b5d469529906
+0002 table appointments|0b1056c1ea4a
+0002 table association_flags|0b1056c1ea4a
+0002 table association_settings|0b1056c1ea4a
+0002 table associations|0b1056c1ea4a
+0002 table audit_log|0b1056c1ea4a
+0002 table availability|0b1056c1ea4a
+0059 table daily_adds|0b1056c1ea4a
+0048 table events|0b1056c1ea4a
+0002 table feature_flags|0b1056c1ea4a
+0048 table feedback|0b1056c1ea4a
+0002 table game_days|0b1056c1ea4a
+0036 table game_notes|0b1056c1ea4a
+0002 table games|0b1056c1ea4a
+0002 table grades|0b1056c1ea4a
+0002 table groups|0b1056c1ea4a
+0059 table import_turns|0b1056c1ea4a
+0035 table invite_details|0b1056c1ea4a
+0002 table mail_queue|0b1056c1ea4a
+0048 table match_reports|0b1056c1ea4a
+0018 table meeting_attendance|0b1056c1ea4a
+0018 table meeting_keys|0b1056c1ea4a
+0048 table meeting_links|0b1056c1ea4a
+0018 table meetings|0b1056c1ea4a
+0048 table member_answers|0b1056c1ea4a
+0028 table membership_years|0b1056c1ea4a
+0002 table memberships|0b1056c1ea4a
+0002 table officers|0b1056c1ea4a
+0002 table people|0b1056c1ea4a
+0002 table platform_admins|0b1056c1ea4a
+0060 table playhq_limits|0b1056c1ea4a
+0048 table playhq_links|0b1056c1ea4a
+0060 table playhq_turns|0b1056c1ea4a
+0060 table playhq_use|0b1056c1ea4a
+0048 table report_locked|0b1056c1ea4a
+0048 table report_reopens|0b1056c1ea4a
+0048 table round_locked|0b1056c1ea4a
+0048 table round_reopens|0b1056c1ea4a
+0002 table rounds|0b1056c1ea4a
+0002 table seasons|0b1056c1ea4a
+0002 table sync_runs|0b1056c1ea4a
+0048 table terms_acceptances|0b1056c1ea4a
+0048 table terms_versions|0b1056c1ea4a
+0002 table withdrawals|0b1056c1ea4a
+0046 terms version 2026-12-07|c4ca4238a0b9
+0046 terms version 2026-12-23|c4ca4238a0b9
+0057 terms version 2026-12-26-2|c4ca4238a0b9
+0049 terms version 2026-12-26|c4ca4238a0b9
+0062 terms version 2026-12-27|c4ca4238a0b9
+0003 trigger appointments.audit_appointments|4b3329dfcc8c
+0059 trigger appointments.limit_row|35c55b095cd0
+0030 trigger appointments.round_lock|12e799e66e07
+0061 trigger association_flags.audit_association_flags|19d41a888fd7
+0003 trigger association_settings.audit_association_settings|f32e2a46e1d0
+0059 trigger association_settings.limit_row|00bd8fecb9d2
+0003 trigger associations.audit_associations|9bb561dafd01
+0045 trigger associations.check_association|725068ddab65
+0059 trigger associations.check_lists|7c077caa36a9
+0059 trigger associations.limit_row|6a88a3238e68
+0013 trigger associations.trg_guard_assoc_perms|3ebde0fe6955
+0002 trigger associations.trg_guard_assoc|86cdb9f27aef
+0021 trigger associations.trg_guard_playhq_linked|6c51d49e90f8
+0028 trigger associations.trg_move_membership_year|15c4116ecd20
+0054 trigger availability.keep_past_answers|514b9539bd66
+0059 trigger availability.limit_row|900f1e03c842
+0037 trigger availability.limit_size|38c782d17856
+0037 trigger availability.real_season|62a8255ef43c
+0061 trigger feature_flags.audit_feature_flags|a0f11b095a1f
+0034 trigger feedback.trg_feedback_limit|d1f46960c80d
+0003 trigger game_days.audit_game_days|bd036515f962
+0059 trigger game_days.limit_row|7c4b993405c1
+0040 trigger game_days.locked_days|9799737af465
+0059 trigger game_notes.limit_row|7ccd081f68d2
+0003 trigger games.audit_games|eb4714f6e5b2
+0059 trigger games.limit_adds|defc374823d4
+0059 trigger games.limit_row|b043dd58c3f7
+0040 trigger games.locked_games|35df572b8203
+0036 trigger games.move_game_notes|bbb8bcff0f46
+0003 trigger grades.audit_grades|56e61ce9b413
+0059 trigger grades.limit_adds|cc0a94cc12ca
+0059 trigger grades.limit_row|a81516f701e4
+0061 trigger groups.audit_groups|2ac67f643f4e
+0059 trigger groups.limit_adds|fd93baff6f6a
+0059 trigger groups.limit_row|eac55adec875
+0059 trigger invite_details.limit_row|69e7910c9c07
+0037 trigger mail_queue.limit_mail|c66e5f3a2fa3
+0037 trigger mail_queue.limit_size|18c157676034
+0011 trigger match_reports.audit_match_reports|0d91e4a74087
+0045 trigger match_reports.check_report|3d50bf821e47
+0037 trigger match_reports.limit_own_changes|b0bbccce03ff
+0059 trigger match_reports.limit_row|b82800c194bf
+0037 trigger match_reports.limit_size|96b4b9cf57de
+0040 trigger match_reports.stamp_report|ab57d036adcb
+0047 trigger meeting_attendance.audit_attendance_added|5dcb56c76618
+0047 trigger meeting_attendance.audit_attendance_changed|88eff9613a08
+0047 trigger meeting_attendance.audit_attendance_removed|75c8ee96d248
+0059 trigger meeting_attendance.limit_row|f5acf514ea40
+0018 trigger meeting_attendance.trg_guard_meeting_attendance|8da0d21596c5
+0047 trigger meetings.audit_meetings|af7e656bad46
+0043 trigger meetings.hide_meeting_caller|36c6f30ac93b
+0059 trigger meetings.limit_adds|e022bd879aab
+0059 trigger meetings.limit_row|4425c8cfa8ab
+0018 trigger meetings.trg_add_meeting_key|c68bb5510953
+0018 trigger meetings.trg_touch_meeting|ce32c3b0847f
+0044 trigger meetings.zz_put_away_link|237318ef6b20
+0003 trigger memberships.audit_memberships|d26b3647c2ac
+0056 trigger memberships.guard_full_admin_status|b3df16a5a768
+0054 trigger memberships.guard_own_status|b1926a7b8624
+0059 trigger memberships.limit_adds|4397ad73555a
+0037 trigger memberships.limit_own_changes|63e32bae88c9
+0059 trigger memberships.limit_row|7cea1eedfaf1
+0037 trigger memberships.limit_size|776934ed6201
+0033 trigger memberships.trg_guard_details_shared|937ab13b3d81
+0035 trigger memberships.trg_guard_invite|2b43901ee929
+0013 trigger memberships.trg_guard_member_perms|542ca8138b56
+0002 trigger memberships.trg_guard_membership|21c9c89da197
+0028 trigger memberships.trg_keep_membership_year|d587e88a0542
+0028 trigger memberships.trg_stamp_membership_year|93f73f020331
+0044 trigger memberships.zz_put_away_answers|6a3105fbf3da
+0003 trigger officers.audit_officers|7c694cb19986
+0059 trigger officers.limit_adds|c4705f194023
+0059 trigger officers.limit_row|45c2d7913c02
+0013 trigger officers.trg_guard_officers|fe99847698da
+0037 trigger people.limit_size|5f6fd2c7acfd
+0035 trigger people.trg_spread_name|adae781eebd4
+0061 trigger platform_admins.audit_platform_admins|6ba6881071f7
+0061 trigger playhq_limits.audit_playhq_limits|616c0e4c3e4f
+0061 trigger playhq_links.note_connection|7ebf8b2d6fb3
+0012 trigger report_reopens.audit_report_reopens|374318e56a7c
+0059 trigger report_reopens.limit_row|6abd3c22bb26
+0030 trigger round_reopens.audit_round_reopens|642d9c4ce4ab
+0059 trigger round_reopens.limit_row|f7b197ce79c5
+0003 trigger rounds.audit_rounds|348e3453d1aa
+0059 trigger rounds.limit_adds|ebcdb69e904a
+0059 trigger rounds.limit_row|982acee16790
+0040 trigger rounds.locked_rounds|d1ebf3aac337
+0013 trigger rounds.trg_guard_publish|3def149639e9
+0004 trigger rounds.trg_round_published|95f45710282f
+0061 trigger seasons.audit_seasons|95835773f4f5
+0043 trigger seasons.hide_uploader_email|421b18b6cdaf
+0059 trigger seasons.limit_adds|5e873e1fa005
+0059 trigger seasons.limit_row|8c5147b9f1c5
+0003 trigger withdrawals.audit_withdrawals|81a1b6dc06f0
+0037 trigger withdrawals.limit_own_changes|3d2fd2679833
+0059 trigger withdrawals.limit_row|51c036c66fe2
+0037 trigger withdrawals.limit_size|0fbad2f58329
+0015 view usage_actions|eeaa7e8bf38f
+0015 view usage_daily|49b75ce3b9ca
+0015 view usage_devices|89323a431640
+touched 0001: 268, standing 226, the rest replaced by 0002 0048
+touched 0002: 120, standing 39, the rest replaced by 0017 0019 0029 0033 0035 0036 0039 0043 0048 0053 0054 0061
+touched 0003: 14, standing 10, the rest replaced by 0023 0061
+touched 0004: 5, standing 2, the rest replaced by 0017 0039 0061
+touched 0005: 20, standing 0, the rest replaced by 0048
+touched 0006: 10, standing 9, the rest replaced by 0029
+touched 0007: 5, standing 0, the rest replaced by 0017 0033 0053 0054
+touched 0008: 1, standing 1
+touched 0009: 2, standing 1, the rest replaced by 0063
+touched 0010: 2, standing 0, the rest replaced by 0039 0063
+touched 0011: 25, standing 15, the rest replaced by 0012 0017 0043 0048 0053 0054 0055
+touched 0012: 20, standing 13, the rest replaced by 0013 0017 0040 0048
+touched 0013: 23, standing 9, the rest replaced by 0017 0018 0039 0047 0054 0055 0063
+touched 0014: 2, standing 0, the rest replaced by 0017 0054
+touched 0015: 21, standing 14, the rest replaced by 0019 0033 0048
+touched 0016: 1, standing 1
+touched 0017: 25, standing 17, the rest replaced by 0029 0035 0036 0043 0047 0054 0061
+touched 0018: 77, standing 68, the rest replaced by 0023 0039 0043 0048 0054 0058
+touched 0019: 3, standing 2, the rest replaced by 0048
+touched 0020: 4, standing 3, the rest replaced by 0061
+touched 0021: 21, standing 18, the rest replaced by 0048 0054
+touched 0022: 1, standing 1
+touched 0023: 4, standing 4
+touched 0024: 5, standing 2, the rest replaced by 0039 0045 0054
+touched 0025: 34, standing 31, the rest replaced by 0048 0054
+touched 0026: 12, standing 11, the rest replaced by 0047
+touched 0027: 1, standing 1
+touched 0028: 35, standing 31, the rest replaced by 0035 0045 0048 0054
+touched 0029: 7, standing 5, the rest replaced by 0032 0054
+touched 0030: 19, standing 15, the rest replaced by 0040 0043 0048
+touched 0031: 10, standing 7, the rest replaced by 0046 0048
+touched 0032: 2, standing 1, the rest replaced by 0054
+touched 0033: 59, standing 44, the rest replaced by 0034 0035 0039 0046 0053 0054 0063
+touched 0034: 12, standing 8, the rest replaced by 0035 0054
+touched 0035: 27, standing 23, the rest replaced by 0047 0048 0054 0063
+touched 0036: 18, standing 16, the rest replaced by 0048 0054
+touched 0037: 17, standing 14, the rest replaced by 0045 0054 0059
+touched 0038: 1, standing 0, the rest replaced by 0054
+touched 0039: 19, standing 12, the rest replaced by 0053 0054 0063
+touched 0040: 33, standing 25, the rest replaced by 0043 0048 0050 0051
+touched 0041: 5, standing 2, the rest replaced by 0043 0054
+touched 0042: 2, standing 1, the rest replaced by 0061
+touched 0043: 36, standing 27, the rest replaced by 0048 0054 0061
+touched 0044: 6, standing 5, the rest replaced by 0054
+touched 0045: 11, standing 11
+touched 0046: 10, standing 7, the rest replaced by 0048
+touched 0047: 6, standing 6
+touched 0048: 55, standing 54, the rest replaced by 0055
+touched 0049: 1, standing 1
+touched 0050: 1, standing 1
+touched 0051: 5, standing 4, the rest replaced by 0061
+touched 0052: 3, standing 2, the rest replaced by 0061
+touched 0053: 5, standing 5
+touched 0054: 53, standing 49, the rest replaced by 0055 0058 0061
+touched 0055: 3, standing 2, the rest replaced by 0061
+touched 0056: 2, standing 2
+touched 0057: 3, standing 3
+touched 0058: 4, standing 4
+touched 0059: 52, standing 47, the rest replaced by 0061
+touched 0060: 39, standing 37, the rest replaced by 0061
+touched 0061: 45, standing 43, the rest replaced by 0062
+touched 0062: 3, standing 3
+touched 0063: 1, standing 1
