@@ -9,6 +9,7 @@ import { orgLabel } from './org-logo.js';
 import { siteTile } from './views-site.js';
 import { termsTick, noteAccepted } from './legal.js';
 import { h, isNetworkError, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead, emptyState, popup } from './ui.js';
+import { plainError } from './errors.js';
 import { recordWithdrawal } from './withdrawals.js';
 import { roundName } from './own-fixtures.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
@@ -39,14 +40,14 @@ export function viewLogin(ctx, at) {
 
   const remember = v => { try { v ? sessionStorage.setItem('tu-code', JSON.stringify(v)) : sessionStorage.removeItem('tu-code'); } catch { /* fine */ } };
   const friendly = e => {
-    const m = (e && e.message) || String(e);
+    const m = String((e && (e.detail || e.message)) || e);            // what the sign-in service said
     if (isNetworkError(e)) return 'No connection. Check your internet, then try again.';
     if (/expired|invalid|otp/i.test(m)) return 'That code did not work. Use the code from the newest email, or send a new one.';
     const wait = /after (\d+) seconds?/i.exec(m);
     if (wait) return `Please wait ${wait[1]} seconds before asking for another code.`;
     if (/captcha-(blocked|timeout|failed)|captcha verification/i.test(m)) return 'We could not check that you are a person. Turn off any ad blocker for this site, then try again, or use Continue with Google.';
     if (/rate limit/i.test(m)) return 'Too many codes asked for. Please wait a few minutes and try again.';
-    return m;
+    return plainError(e);
   };
   const warn = text => h('p', { class: 'notice warn', role: 'alert' }, text);
 

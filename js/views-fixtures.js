@@ -196,7 +196,7 @@ export function openUploadFixtures({ store, onSaved, by = '' }) {
     reading(name);
     await new Promise(r => requestAnimationFrame(() => setTimeout(r)));     // let it show before the work starts
     let report;
-    try { report = gamesFromReport(await file.text()); } catch (e) { failRead(e.columns ? { file: name, kind: 'columns', ...e.columns } : { file: name, kind: 'other', text: e.message }); return; }
+    try { report = gamesFromReport(await file.text()); } catch (e) { failRead(e.columns ? { file: name, kind: 'columns', ...e.columns } : { file: name, kind: 'other', text: plainError(e) }); return; }
     if (!report.games.length) { failRead({ file: name, kind: 'nogames' }); return; }
     let stored;
     try {
