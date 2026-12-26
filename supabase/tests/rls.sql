@@ -1017,3 +1017,17 @@ select expect('FIX-2 ...so a game moved to another week is allocated again', (se
 reset role; update associations set plan = 'suspended' where id = 'phq'; set role authenticated;
 select denied('SUB-1 no update is saved in a suspended association', $$select save_games('phq','k-2','[{"keep":true,"game":{"id":"kg","home_name":"X"},"days":[]}]')$$);
 reset role; drop function asked(text,text,text);
+
+-- What the PlayHQ function does with the service key, as that role: it reads what Settings shows, and the key only through its function
+reset role;
+insert into playhq_links (association_id, secret_id, org_end, key_end, added_by) values ('phq', gen_random_uuid(), 'abcd', '1234', 'q-a@x.test');
+set role service_role;
+do $$ begin
+  perform 1 from playhq_links where association_id = 'phq' and org_end = 'abcd' and key_end = '1234' and added_by is not null and added_at is not null;
+  if not found then raise exception 'FAIL: the server cannot read the connection'; end if;
+end $$;
+reset role;
+select expect('PHQ-1 the server reads what Settings shows of a connection', has_column_privilege('service_role','playhq_links','key_end','select') and has_column_privilege('service_role','playhq_links','org_end','select'));
+select expect('PHQ-1 ...not where the key is, and writes it only through its functions', not has_column_privilege('service_role','playhq_links','secret_id','select') and not has_table_privilege('service_role','playhq_links','insert') and not has_table_privilege('service_role','playhq_links','update'));
+select expect('PHQ-1 ...which are the server''s alone', has_function_privilege('service_role','playhq_link_get(text)','execute') and has_function_privilege('service_role','playhq_link_save(text,text,text,text)','execute') and has_function_privilege('service_role','playhq_link_remove(text)','execute') and not has_function_privilege('authenticated','playhq_link_get(text)','execute'));
+delete from playhq_links where association_id = 'phq'; set role authenticated;

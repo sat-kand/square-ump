@@ -9,6 +9,10 @@ as $$ select coalesce((select enabled from public.association_flags where associ
                        (select enabled_by_default from public.feature_flags where key = feature), false) $$;
 revoke execute on function assoc_feature(text, text) from public, anon, authenticated;
 
+-- What Settings shows of a connection: the server could not read it (0021 gave it no right to the table), so a connected association
+-- was shown as not connected. Not secret_id: the key itself is only ever read through playhq_link_get.
+grant select (association_id, org_end, key_end, added_by, added_at) on playhq_links to service_role;
+
 -- How often PlayHQ may be asked. The owner changes a number in the SQL editor, with no release:
 --   update playhq_limits set assoc_day = 300 where kind = 'games';
 --   look: the seasons, and the grades of one (2 to 4 calls to PlayHQ)      games: every game of a season (about 40 calls)
