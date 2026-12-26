@@ -13,7 +13,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 | 3 | Admins have no second sign-in step | High | Open, owner to decide |
 | 4 | 12 tables do not force row-level security | Low | Done (0048), run on production 26 December 2026 |
 | 5 | Unused table rights given by Supabase's defaults | Medium | Done (0048), run on production 26 December 2026 |
-| 6 | Real databases are not compared with the agreed rights | Medium | Open. Staging matched by hand |
+| 6 | Real databases are not compared with the agreed rights | Medium | Open: no routine yet. Staging and production matched by hand, 26 December 2026 |
 | 7 | Older functions fix their path to `public` | Low | Open |
 | 8 | Workflows use movable version tags | Medium | Open. New workflow is pinned |
 | 9 | Inline styles are allowed by the page's policy | Low | Open |
@@ -83,7 +83,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 - **Remediation.** Paste `supabase/tests/access-list.sql` into the SQL editor (it only reads) and compare with `access.txt` after each release. Later: let the nightly backup, which already reads the structure, make the comparison.
 - **Priority.** Medium.
 - **Implementation.** The query and the list exist. No routine yet.
-- **Verification.** Staging: all 38 tables, 3 views, 67 functions and 96 policies matched on 26 December 2026. **Production has not been compared.**
+- **Verification.** Staging: all 38 tables, 3 views, 67 functions and 96 policies matched on 26 December 2026. **Production: compared the same day at 0057, reading the catalogue only: tables, columns, table and column rights, functions and their text, policies, triggers, views, constraints, indexes, nightly jobs, storage and roles. Everything matched the migrations; the one difference from staging is the change history's 400 days instead of 7, which is meant (AL-5).**
 
 ## 7. Older functions fix their path to `public`
 
