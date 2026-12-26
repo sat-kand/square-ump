@@ -29,7 +29,7 @@ Security is designed in before coding, not checked afterwards. Assume a signed-i
 5. **Close every route:** insert, update, delete, moving to another parent, and the dates or settings a lock depends on. A suspended association is read-only everywhere.
 6. **Limit and check every input:** shape, size and how many. One bad entry never breaks a page or a job for others.
 7. **Least data.** Private values sit in a table of their own, not on a row others read. Nothing private stays on the device after sign-out.
-8. **Test what must be refused**, in `supabase/tests/rls.sql`. Run `supabase/tests/run-rls.sh` before pushing a migration. GitHub runs it on every push (Database security): push to dev, wait for it to pass, then push the same commit to staging. Never loosen a test to make it pass.
+8. **Test who may and who may not**, for every rule: `supabase/tests/permissions.sql` (conditions and limits in `rls.sql`), then `node supabase/tests/coverage.mjs --write`. Run `supabase/tests/run-rls.sh` before pushing a migration. GitHub runs it on every push (Database security): push to dev, wait for it to pass, then push the same commit to staging. Never loosen a test to make it pass.
 9. **No secrets, real people's data or unfixed weaknesses** in this public repo, its commits or its logs. Tell the owner directly.
 
 **Who may do what** is agreed in `docs/security/PERMISSION-MATRIX.md`; read its rows for the area you change (`grep -n 'MEM-'`).

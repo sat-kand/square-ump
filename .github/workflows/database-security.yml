@@ -50,8 +50,20 @@ jobs:
           set -o pipefail
           supabase/tests/run-rls.sh | tee "$RUNNER_TEMP/summary.md"
 
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020      # v4.4.0
+        if: steps.before.outputs.passed != 'yes'
+        with: { node-version: 22 }
+
+      - name: Test the rules the app and the PlayHQ function keep, and that every permission rule has its tests
+        if: steps.before.outputs.passed != 'yes'
+        run: |
+          set -o pipefail
+          npm test
+          node supabase/tests/coverage.mjs | tee "$RUNNER_TEMP/rules.md"
+
       - name: Show the result on the run's page
         if: always() && steps.before.outputs.passed != 'yes'
         run: |
           if grep -q '^## Database security' "$RUNNER_TEMP/summary.md" 2>/dev/null; then cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
           else echo '## Database security: FAILED. The tests could not run; see the log.' >> "$GITHUB_STEP_SUMMARY"; exit 1; fi
+          if [ -f "$RUNNER_TEMP/rules.md" ]; then cat "$RUNNER_TEMP/rules.md" >> "$GITHUB_STEP_SUMMARY"; fi

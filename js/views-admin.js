@@ -8,7 +8,7 @@ import {
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
   joinFieldsFor, joinSettings,
   roundPastWindow, roundLocked, roundLockedFrom, fmtWhen,
-  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, firstGroup, membershipOf, standingOf, renewalPending, suspendedBefore, isNewMember, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, 
+  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, firstGroup, membershipOf, standingOf, renewalPending, suspendedBefore, isNewMember, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, barred, 
 } from './logic.js';
 import { membershipYear, yearName, yearRange, membersCsv } from './membership-year.js';
 import { saveReportPdf } from './report-pdf.js';
@@ -28,9 +28,6 @@ import { openAddDates, openNewSeason, openGroupChoice, seasonIsOver } from './ad
 import { syncFixtures, visibleRounds, needsSync, pullNeedsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
 import { syncsFromPlayhq } from './fixtures.js';
 import { openUploadFixtures, openAddGames, FX_ICONS } from './views-fixtures.js';
-
-// Suspended or rejected: not offered for games and left off availability sheets.
-const barred = u => ['suspended', 'rejected', 'declined'].includes(membershipOf(u));
 const homeMembers = { mship: [], openFilter: '', panel: false, draft: null, q: '', sort: null, year: null, yearShip: [], importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
 
 

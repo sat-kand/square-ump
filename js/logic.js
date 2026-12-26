@@ -303,6 +303,8 @@ export const notAppointableReason = u => ({
 }[membershipOf(u)] || 'Not a member of this association');
 // Whether someone can be appointed: a member (approved, and not suspended).
 export const canUmpire = u => { const m = membershipOf(u); return m === 'member' || (openUmpiring && m === 'applied'); };
+// Suspended or rejected: not offered for games and left off availability sheets.
+export const barred = u => ['suspended', 'rejected', 'declined'].includes(membershipOf(u));
 // An association can say membership is not needed to umpire (Settings -> Membership Form): then someone who has asked to
 // join is treated as a member for availability and allocation, until the officer turns them down or suspends them.
 // Set whenever an association is opened (see org-setup.js), like its groups.

@@ -40,7 +40,7 @@ test('only a player umpire\'s future choices count', () => {
   assert.deepEqual(wantedKeys({ modes: { player: true }, picks: [{ ...pick('g1', ['2026-11-21']), comp: 'junior' }] }, TODAY), [], 'Senior games only');
 });
 
-test('a chosen game goes on the board with the name filled in and the grade turned on', async () => {
+test('[PLU-2 may] a chosen game goes on the board with the name filled in and the grade turned on', async () => {
   const store = fakeStore({ picks: [pick('g1', ['2026-11-21'])], games: [G('g1', 'Senior B09', ['2026-11-21', '2026-11-28']), G('g2', 'Senior B09', ['2026-11-21', '2026-11-28'])] });
   const res = await applyPlayerUmpires(store, { today: TODAY });
   assert.equal(res.added.length, 1);
@@ -78,7 +78,7 @@ test('the officer\'s own change stands, and a withdrawn choice is taken off', as
   assert.deepEqual(store.db.games.r1[0].alloc['2026-11-21'], [null], 'removing the game and saving gives it back');
 });
 
-test('a game a regular umpire already holds is not given a player umpire as another; they are put in if the place is ever emptied', async () => {
+test('[PLU-2 may not] a game a regular umpire already holds is not given a player umpire as another; they are put in if the place is ever emptied', async () => {
   const day = '2026-11-21';
   for (const slots of [1, 2]) {
     const store = fakeStore({ picks: [pick('g1', [day])], games: [G('g1', 'Senior A Grade', [day], { slots, alloc: { [day]: [{ p: 'p2', n: 'G Hollins' }] } })] });
@@ -175,7 +175,7 @@ test('a chosen game whose board is not there yet is added once it is', async () 
   assert.equal(s.db.games.r1[0].alloc['2026-11-21'][0].p, 'p1');
 });
 
-test('player umpiring is off unless the platform owner has switched it on for the association', async () => {
+test('[PLU-1 may not] player umpiring is off unless the platform owner has switched it on for the association', async () => {
   const { setPlayerUmpireGroups, PLAYER_UMPIRE_COMPS } = await import('../js/player-umpire.js');
   setPlayerUmpireGroups({ playerUmpire: { enabled: true, groups: ['senior'] } }, ['senior']);
   assert.deepEqual([...PLAYER_UMPIRE_COMPS], []);
@@ -309,7 +309,7 @@ test('a choice dated in the future does not undo an officer\'s removal', async (
   assert.ok(!s.db.games.r1[0].alloc[day].some(Boolean));
 });
 
-test('a choice naming an open group cannot put them on a game of another group', async () => {
+test('[PLU-2 may not] a choice naming an open group cannot put them on a game of another group', async () => {
   const day = '2026-11-21';
   const s = fakeStore({ picks: [pick('g1', [day])], games: [{ ...G('g1', 'U12', [day]), comp: 'junior' }] });
   const res = await applyPlayerUmpires(s, { today: TODAY });

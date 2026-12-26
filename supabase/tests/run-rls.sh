@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The database security tests: every migration on a blank, throwaway Postgres, then who can reach what, then what each
-# person can and cannot do. Run by .github/workflows/database-security.yml, and by hand before pushing a migration.
+# person can and cannot do, then the permission matrix rule by rule. Run by .github/workflows/database-security.yml, and by hand before pushing a migration.
 #
 #   supabase/tests/run-rls.sh                 in a temporary Docker container (nothing else to install)
 #   PGHOST=/tmp/pg PGPORT=5544 PGUSER=postgres supabase/tests/run-rls.sh      on a Postgres of this computer
@@ -10,6 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 AT_LEAST=293                                  # checks in rls.sql. It goes up with new ones; fewer than this fails.
+PERMISSIONS=4121                              # the same for permissions.sql
 IMAGE=postgres:17-alpine                      # the same main version as Supabase runs
 
 if [ -z "${PGHOST:-}" ]; then
@@ -79,6 +80,7 @@ else
     # Uses the rows the tests above leave behind.
     if [ $again = 0 ]; then check "Every table against outsiders and other associations, $as" "${BASE}_$d" tests/isolation.sql 1
     else row "Every table against outsiders and other associations, $as" 0 0 "all of it, needs the row above"; fi
+    check "The permission matrix, each rule as every kind of person, $as" "${BASE}_$d" tests/permissions.sql $PERMISSIONS
   done
 fi
 [ $bad = 0 ] && [ $left = 0 ] || failed=1

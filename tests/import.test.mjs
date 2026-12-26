@@ -52,7 +52,7 @@ const SHEET = ['Name\tRound 1 - 20th & 27th Sep\tRound 2  - 11th  & 18th Oct\tRo
   'naresh narendiran\tNot Available\tNot Available\tNo\t',
   'Pat Stranger\tDay 1\t\tmaybe\t'].join('\n');
 
-test('a pasted sheet is planned before anything is written', () => {
+test('[EXP-1 may not] a pasted sheet is planned before anything is written', () => {
   const plan = planImport({ text: SHEET, comp: 'senior', season, members, availability: [] });
   assert.equal(plan.error, '');
   assert.deepEqual(plan.used.map(c => c.dates.length), [2, 2, 1]);
@@ -87,7 +87,7 @@ function fakeStore() {
   };
 }
 
-test('importing writes availability and can add the people it does not know', async () => {
+test('[EXP-1 may] importing writes availability and can add the people it does not know', async () => {
   const store = fakeStore();
   store.avail.set('gerry@x.test', { seasonId: 's1', email: 'gerry@x.test', days: { 'junior:2026-09-20': 'yes', 'senior:2026-09-20': 'no' } });
   const plan = planImport({ text: SHEET, comp: 'senior', season, members, availability: [...store.avail.values()] });
@@ -203,7 +203,7 @@ test('a person in the sheet more than once: only their last row is used', () => 
   assert.equal(g[0].accepted, false);
 });
 
-test('doubtful answers are held back until the admin accepts them', async () => {
+test('[EXP-1 may not] doubtful answers are held back until the admin accepts them', async () => {
   const season = { id: 's9', calendar: [{ comp: 'senior', dates: ['2026-09-19'] }] };
   const c = calendarFor(season, 'senior');
   const members = [{ pid: 'a', email: 'ann@x.test', name: 'Ann Lee' }, { pid: 's1', email: 'sam1@x.test', name: 'Sam Roe' }, { pid: 's2', email: 'sam2@x.test', name: 'Sam Roe' }, { pid: 'b', email: 'bo@x.test', name: 'Bo Day' }];

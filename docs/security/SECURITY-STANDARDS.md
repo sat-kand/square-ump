@@ -355,7 +355,13 @@ A push marked `[text only]`, or that changes only `.md` files, skips staging tes
 4. `rls.sql`: what each person can and cannot do, run as `authenticated` and `anon`. Fewer checks than `AT_LEAST` in `run-rls.sh` fails;
 5. `isolation.sql`: every table against a visitor, someone in no association and another association's admin. New tables are included by themselves; one with no made-up row fails.
 
-Steps 4 and 5 run twice: with the rights the app really has, and with every table opened, so row-level security has to hold alone.
+6. `permissions.sql`: the permission matrix, each rule tried as every kind of person in it, and changes of status or permission;
+7. `npm test`, for the rules the app and the PlayHQ function keep;
+8. `coverage.mjs`: compares the tests with every cell of the matrix. A rule without a test of who may **and** who may not fails, as does a matrix that does not say what is tested.
+
+**A new or changed rule:** its row in the matrix, one `may(…)` line in `permissions.sql` (or a test named `[RULE may]` and `[RULE may not]` when only the app keeps it), then `node supabase/tests/coverage.mjs --write`. When a rule marked *to build* is built, its `not_yet(…)` line fails: move it into the rule's `may(…)`.
+
+Steps 4 to 6 run twice: with the rights the app really has, and with every table opened, so row-level security has to hold alone.
 
 **On your own computer:** `supabase/tests/run-rls.sh` (needs Docker), or point `PGHOST`, `PGPORT` and `PGUSER` at a local Postgres. It takes seconds and refuses any address that is not this computer. After a change of rights that was meant: `supabase/tests/run-rls.sh --access > supabase/tests/access.txt`, and say why in the commit.
 

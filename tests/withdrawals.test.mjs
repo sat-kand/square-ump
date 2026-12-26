@@ -64,7 +64,7 @@ test('once the officer puts someone in the freed place, the warning and the bann
   assert.equal(s.db.games.r1[0].changeNote, '');
 });
 
-test('a pull-out stands: saying Available again or choosing the game again never puts them back', async () => {
+test('[WDR-1 may not] a pull-out stands: saying Available again or choosing the game again never puts them back', async () => {
   const s = store({ days: { [`senior:${DATE}`]: 'yes' }, picks: [{ gameId: 'g1', comp: 'senior', dates: [DATE] }], updatedAt: '2099-01-03T00:00:00Z' });
   const shown = await applyWithdrawals(s);
   assert.equal(s.db.games.r1[0].alloc[DATE][0], null, 'freed even though they say Available again');
@@ -83,7 +83,7 @@ test('a place freed on a board that was already saved or published sends it back
   assert.equal(fresh.db.round.needsSave, undefined, 'a board nobody has saved yet is still being built');
 });
 
-test('a pull-out cannot name someone else or say for itself that a place was freed', async () => {
+test('[WDR-1 may not] a pull-out cannot name someone else or say for itself that a place was freed', async () => {
   const s = store({ alloc: [{ p: 'p2', n: 'G Hollins' }, null] });          // the sender is not on the game
   Object.assign(s.db.w.w1, { name: 'G Hollins', games: [{ ...s.db.w.w1.games[0], freed: true, label: 'made up' }] });
   assert.equal((await applyWithdrawals(s)).length, 0);

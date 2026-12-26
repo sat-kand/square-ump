@@ -20,58 +20,58 @@ set role authenticated;
 
 -- umpire u1
 select as_user('u1@x.test');
-select expect('umpire sees published appointment', rows_visible($$select 1 from appointments where game_id='g-pub'$$) = 1);
-select expect('umpire cannot see draft appointment', rows_visible($$select 1 from appointments where game_id='g-draft'$$) = 0);
-select expect('umpire sees both games (fixtures)', rows_visible($$select 1 from games where association_id='pdca'$$) = 2);
-select expect('two-day game has two day rows', rows_visible($$select 1 from game_days where game_id='g-pub'$$) = 2);
-select denied('umpire cannot add an appointment', $$insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-pub','2026-11-28',1,'p1')$$);
-select denied('umpire cannot approve themselves', $$update memberships set active=false where email='u1@x.test' and association_id='pdca'$$ );
-select denied('umpire cannot change membership type', $$update memberships set membership='full' where email='u1@x.test' and association_id='pdca'$$);
+select expect('ALC-5 umpire sees published appointment', rows_visible($$select 1 from appointments where game_id='g-pub'$$) = 1);
+select expect('ALC-1 umpire cannot see draft appointment', rows_visible($$select 1 from appointments where game_id='g-draft'$$) = 0);
+select expect('FIX-1 umpire sees both games (fixtures)', rows_visible($$select 1 from games where association_id='pdca'$$) = 2);
+select expect('FIX-1 two-day game has two day rows', rows_visible($$select 1 from game_days where game_id='g-pub'$$) = 2);
+select denied('ALC-2 umpire cannot add an appointment', $$insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-pub','2026-11-28',1,'p1')$$);
+select denied('MEM-6 umpire cannot approve themselves', $$update memberships set active=false where email='u1@x.test' and association_id='pdca'$$ );
+select denied('MEM-8 umpire cannot change membership type', $$update memberships set membership='full' where email='u1@x.test' and association_id='pdca'$$);
 update memberships set wants_to_umpire = true where email='u1@x.test' and association_id='pdca';
-select expect('umpire may set own wish', (select wants_to_umpire from memberships where email='u1@x.test' and association_id='pdca'));
-select expect('umpire cannot see another umpire profile', rows_visible($$select 1 from people where email='u2@x.test'$$) = 0);
+select expect('PRO-1 umpire may set own wish', (select wants_to_umpire from memberships where email='u1@x.test' and association_id='pdca'));
+select expect('PRO-4 umpire cannot see another umpire profile', rows_visible($$select 1 from people where email='u2@x.test'$$) = 0);
 update people set phone='0400' where email='u1@x.test';
-select expect('umpire edits own details', (select phone from people where email='u1@x.test') = '0400');
-select expect('umpire sees only own membership lines', rows_visible($$select 1 from memberships$$) = 2);
-select denied('umpire cannot add an officer', $$insert into officers values ('pdca','u1@x.test')$$);
-select denied('umpire cannot change settings', $$insert into association_settings values ('pdca','{}')$$);
-select expect('umpire cannot read audit log', rows_visible($$select 1 from audit_log$$) = 0);
+select expect('PRO-1 umpire edits own details', (select phone from people where email='u1@x.test') = '0400');
+select expect('MEM-11 umpire sees only own membership lines', rows_visible($$select 1 from memberships$$) = 2);
+select denied('ADM-2 umpire cannot add an officer', $$insert into officers values ('pdca','u1@x.test')$$);
+select denied('ASC-4 umpire cannot change settings', $$insert into association_settings values ('pdca','{}')$$);
+select expect('AUD-1 umpire cannot read audit log', rows_visible($$select 1 from audit_log$$) = 0);
 select as_user('u2@x.test');
-select denied('umpire cannot join as active', $$insert into memberships (association_id,email,pid,active) values ('other','u2@x.test','q3',true)$$);
+select denied('MEM-1 umpire cannot join as active', $$insert into memberships (association_id,email,pid,active) values ('other','u2@x.test','q3',true)$$);
 select as_user('u2@x.test');
 insert into memberships (association_id,email,pid,active) values ('other','u2@x.test','q2',false);
 select as_user('u1@x.test');
-select denied('umpire cannot write availability for someone else', $$insert into availability (association_id,season_id,email) values ('pdca','s','u2@x.test')$$);
+select denied('AVL-1 umpire cannot write availability for someone else', $$insert into availability (association_id,season_id,email) values ('pdca','s','u2@x.test')$$);
 insert into availability (association_id,season_id,email) values ('pdca','s','u1@x.test');
-select expect('own availability saved', rows_visible($$select 1 from availability$$) = 1);
-select denied('cannot withdraw as someone else', $$insert into withdrawals (association_id,id,email,pid) values ('pdca','w1','u1@x.test','p2')$$);
+select expect('AVL-1 own availability saved', rows_visible($$select 1 from availability$$) = 1);
+select denied('WDR-1 cannot withdraw as someone else', $$insert into withdrawals (association_id,id,email,pid) values ('pdca','w1','u1@x.test','p2')$$);
 insert into withdrawals (association_id,id,email,pid,data) values ('pdca','w1','u1@x.test','p1','{"games":[]}');
-select expect('umpire cannot read withdrawals', rows_visible($$select 1 from withdrawals$$) = 0);
+select expect('WDR-3 umpire cannot read withdrawals', rows_visible($$select 1 from withdrawals$$) = 0);
 
 -- umpire u1 has no access to an association they have not joined
 select as_user('u2@x.test');
-select expect('u2 sees nothing in an association they have not joined', rows_visible($$select 1 from games where association_id='other'$$) = 0);
+select expect('FIX-1 u2 sees nothing in an association they have not joined', rows_visible($$select 1 from games where association_id='other'$$) = 0);
 
 -- officer
 select as_user('off@x.test');
-select expect('officer sees draft appointment', rows_visible($$select 1 from appointments where game_id='g-draft'$$) = 1);
-select expect('officer sees members profiles', rows_visible($$select 1 from people where email in ('u1@x.test','u2@x.test')$$) = 2);
+select expect('ALC-1 officer sees draft appointment', rows_visible($$select 1 from appointments where game_id='g-draft'$$) = 1);
+select expect('PRO-2 officer sees members profiles', rows_visible($$select 1 from people where email in ('u1@x.test','u2@x.test')$$) = 2);
 update people set phone='1' where email='u2@x.test';   -- matches no row: officers have no update policy on people
-select expect('officer edit of person changed nothing', (select coalesce(phone,'') from people where email='u2@x.test') = '');
+select expect('PRO-5 officer edit of person changed nothing', (select coalesce(phone,'') from people where email='u2@x.test') = '');
 update memberships set active=false where email='u2@x.test' and association_id='pdca';
-select expect('officer can deactivate a member', not (select active from memberships where email='u2@x.test' and association_id='pdca'));
-select denied('officer cannot change plan', $$update associations set plan='suspended' where id='pdca'$$);
-select denied('officer cannot set the PlayHQ org id (platform owner only, 0006)', $$update associations set playhq_org_id='abc' where id='pdca'$$);
-select denied('officer cannot write another association', $$insert into rounds (association_id,id) values ('other','x')$$);
-select expect('officer reads no other association''s membership row', rows_visible($$select 1 from memberships where email='u1@x.test'$$) = 1);
-select expect('officer sees which other associations a member belongs to', rows_visible($$select 1 from membership_lines('u1@x.test')$$) = 2);
+select expect('MEM-6 officer can deactivate a member', not (select active from memberships where email='u2@x.test' and association_id='pdca'));
+select denied('ASC-5 officer cannot change plan', $$update associations set plan='suspended' where id='pdca'$$);
+select denied('ASC-5 officer cannot set the PlayHQ org id (platform owner only, 0006)', $$update associations set playhq_org_id='abc' where id='pdca'$$);
+select denied('TEN-1 officer cannot write another association', $$insert into rounds (association_id,id) values ('other','x')$$);
+select expect('MEM-11 officer reads no other association''s membership row', rows_visible($$select 1 from memberships where email='u1@x.test'$$) = 1);
+select expect('MEM-13 officer sees which other associations a member belongs to', rows_visible($$select 1 from membership_lines('u1@x.test')$$) = 2);
 delete from officers where email='off@x.test';   -- matches no row
-select expect('officer still present', rows_visible($$select 1 from officers where association_id='pdca'$$) = 1);
+select expect('ADM-2 officer still present', rows_visible($$select 1 from officers where association_id='pdca'$$) = 1);
 insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-pub','2026-11-29',0,'p1');
 update appointments set pid='p2' where game_id='g-pub' and date='2026-11-29';
-select expect('an admin cannot read the audit log', rows_visible($$select 1 from audit_log$$) = 0);
+select expect('AUD-1 an admin cannot read the audit log', rows_visible($$select 1 from audit_log$$) = 0);
 reset role;
-select expect('audit log records changes', rows_visible($$select 1 from audit_log where table_name='appointments' and actor='off@x.test'$$) >= 2);
+select expect('AUD-2 audit log records changes', rows_visible($$select 1 from audit_log where table_name='appointments' and actor='off@x.test'$$) >= 2);
 
 -- suspended association is read-only
 reset role;
@@ -79,16 +79,16 @@ select as_user('owner@x.test');
 update associations set plan='suspended' where id='pdca';
 set role authenticated;
 select as_user('off@x.test');
-select denied('suspended association is read-only', $$insert into rounds (association_id,id) values ('pdca','r-new')$$);
+select denied('SUB-1 suspended association is read-only', $$insert into rounds (association_id,id) values ('pdca','r-new')$$);
 
 -- other officer cannot see pdca
 select as_user('o2@x.test');
-select expect('other association officer sees no pdca games', rows_visible($$select 1 from games where association_id='pdca'$$) = 0);
-select expect('other officer cannot see audit rows of pdca', rows_visible($$select 1 from audit_log where association_id='pdca'$$) = 0);
+select expect('FIX-1 other association officer sees no pdca games', rows_visible($$select 1 from games where association_id='pdca'$$) = 0);
+select expect('AUD-1 other officer cannot see audit rows of pdca', rows_visible($$select 1 from audit_log where association_id='pdca'$$) = 0);
 
 -- anon sees nothing
 reset role; set role anon;
-select denied('anon cannot read', $$select 1 from games$$);
+select denied('FIX-1 anon cannot read', $$select 1 from games$$);
 
 -- save_games and officer-created people (run as the owner first so the suspended association is open again)
 reset role;
@@ -98,16 +98,16 @@ set role authenticated;
 select as_user('off@x.test');
 select officer_add_person('pdca', '{"email":"new@x.test","name":"New Member"}');
 insert into memberships (association_id,email,pid,active) values ('pdca','new@x.test','p9',true);
-select expect('officer can create a person record, and sees them on their list', rows_visible($$select 1 from memberships m, member_card(m) c where m.email='new@x.test' and c.name = 'New Member'$$) = 1);
-select expect('save_games saves a two-day game with an appointment', save_games('pdca','r-draft', $j$[
+select expect('MEM-3 officer can create a person record, and sees them on their list', rows_visible($$select 1 from memberships m, member_card(m) c where m.email='new@x.test' and c.name = 'New Member'$$) = 1);
+select expect('FIX-2 save_games saves a two-day game with an appointment', save_games('pdca','r-draft', $j$[
   {"game":{"id":"g-new","grade":"Senior A Grade","format":"twoDay","slots":1,"home_name":"A","away_name":"B","extra":{}},
    "days":[{"day_no":1,"date":"2099-12-05","start_time":"13:30","ground":"Park"},{"day_no":2,"date":"2099-12-06","start_time":"13:30","ground":"Park"}],
    "appts":[{"date":"2099-12-05","slot_index":0,"pid":"p1","name":"U One"},{"date":"2099-12-06","slot_index":0,"pid":"p1","name":"U One"}]}]$j$::jsonb) = 1);
-select expect('draft round appointments are draft', (select count(*) from appointments where game_id='g-new' and status='draft') = 2);
+select expect('ALC-1 draft round appointments are draft', (select count(*) from appointments where game_id='g-new' and status='draft') = 2);
 update rounds set published = true where association_id='pdca' and id='r-draft';
-select expect('publishing a round publishes its appointments', (select count(*) from appointments where game_id='g-new' and status='published') = 2);
+select expect('ALC-4 publishing a round publishes its appointments', (select count(*) from appointments where game_id='g-new' and status='published') = 2);
 select as_user('u1@x.test');
-select denied('umpire cannot save games', $j$select save_games('pdca','r-draft','[{"game":{"id":"g-hack","slots":1},"days":[],"appts":[]}]'::jsonb)$j$);
+select denied('FIX-2 umpire cannot save games', $j$select save_games('pdca','r-draft','[{"game":{"id":"g-hack","slots":1},"days":[],"appts":[]}]'::jsonb)$j$);
 
 -- ===== joining (0007) =====
 reset role;
@@ -116,57 +116,57 @@ insert into people (email, name) values ('j1@x.test','J One'),('j2@x.test','J Tw
 set role authenticated;
 select as_user('j1@x.test');
 insert into memberships (association_id,email,pid,active) values ('pdca','j1@x.test','pj1',false);
-select denied('a request waiting for approval cannot give availability', $$insert into availability (association_id,season_id,email) values ('pdca','s','j1@x.test')$$);
+select denied('AVL-1 a request waiting for approval cannot give availability', $$insert into availability (association_id,season_id,email) values ('pdca','s','j1@x.test')$$);
 reset role;
 select as_user('owner@x.test');
 update associations set config = '{"joining":{"membershipRequired":false}}' where id = 'pdca';
 set role authenticated;
 select as_user('j1@x.test');
 insert into availability (association_id,season_id,email) values ('pdca','s','j1@x.test');
-select expect('with membership not required, a request can give availability', rows_visible($$select 1 from availability where email='j1@x.test'$$) = 1);
+select expect('AVL-1 with membership not required, a request can give availability', rows_visible($$select 1 from availability where email='j1@x.test'$$) = 1);
 select as_user('off@x.test');
 update memberships set rejected = true where email = 'j1@x.test' and association_id = 'pdca';
 select as_user('j1@x.test');
 do $$ declare n int; begin
   update availability set data = '{"x":1}' where email = 'j1@x.test'; get diagnostics n = row_count;
-  perform expect('someone turned down cannot change their availability', n = 0); end $$;
+  perform expect('AVL-1 someone turned down cannot change their availability', n = 0); end $$;
 do $$ declare n int; begin
   delete from memberships where email = 'j1@x.test' and association_id = 'pdca'; get diagnostics n = row_count;
-  perform expect('someone turned down cannot delete the rejection and ask again', n = 0); end $$;
+  perform expect('MEM-1 someone turned down cannot delete the rejection and ask again', n = 0); end $$;
 select as_user('j2@x.test');
 insert into memberships (association_id,email,pid,active) values ('pdca','j2@x.test','pj2',false);
 delete from memberships where email='j2@x.test' and association_id='pdca';
-select expect('a waiting request can be taken back', rows_visible($$select 1 from memberships where email='j2@x.test'$$) = 0);
+select expect('MEM-2 a waiting request can be taken back', rows_visible($$select 1 from memberships where email='j2@x.test'$$) = 0);
 
 -- An admin adds a new member: the person record through officer_add_person (a plain insert is refused, since
 -- the admin cannot read a person who is not a member yet). Never for someone who is not an admin there.
 select as_user('off@x.test');
 select officer_add_person('pdca', '{"email":"Brand.New@x.test","first_name":"Brand","dob":"1990-01-02"}');
 insert into memberships (association_id,email,pid,active) values ('pdca','brand.new@x.test','p77',true);
-select expect('admin adds a new person, then sees them as a member', rows_visible($$select 1 from memberships m, member_card(m) c where m.email='brand.new@x.test' and c.first_name='Brand'$$) = 1);
+select expect('MEM-3 admin adds a new person, then sees them as a member', rows_visible($$select 1 from memberships m, member_card(m) c where m.email='brand.new@x.test' and c.first_name='Brand'$$) = 1);
 select officer_add_person('pdca', '{"email":"u1@x.test","first_name":"Changed"}');
-reset role; select expect('adding never changes an existing person', (select name from people where email='u1@x.test') = 'U One'); set role authenticated;
+reset role; select expect('PRO-5 adding never changes an existing person', (select name from people where email='u1@x.test') = 'U One'); set role authenticated;
 select as_user('u1@x.test');
-select denied('a member who is not an admin cannot add people', $$select officer_add_person('pdca', '{"email":"z@x.test"}')$$);
+select denied('MEM-3 a member who is not an admin cannot add people', $$select officer_add_person('pdca', '{"email":"z@x.test"}')$$);
 
 -- A membership file fills in what an existing member left blank, never what they have; an admin can delete a member.
 select as_user('off@x.test');
 select officer_add_person('pdca', '{"email":"u2@x.test","name":"Changed","phone":"0411"}');
 reset role;
 select as_user('owner@x.test');
-select expect('blank mobile filled in, name kept', (select phone = '0411' and name = 'U Two' from people where email='u2@x.test'));
+select expect('PRO-5 blank mobile filled in, name kept', (select phone = '0411' and name = 'U Two' from people where email='u2@x.test'));
 set role authenticated;
 select as_user('o2@x.test');
 select officer_add_person('other', '{"email":"off@x.test","address":"Elsewhere"}');
-reset role; select expect('an admin elsewhere cannot fill in a non-member', (select address is null from people where email='off@x.test')); set role authenticated;
+reset role; select expect('PRO-5 an admin elsewhere cannot fill in a non-member', (select address is null from people where email='off@x.test')); set role authenticated;
 select as_user('off@x.test');
 delete from memberships where association_id='pdca' and email='brand.new@x.test';
-reset role; select expect('admin deleted an approved member', not exists (select 1 from memberships where association_id='pdca' and email='brand.new@x.test')); set role authenticated;
+reset role; select expect('MEM-9 admin deleted an approved member', not exists (select 1 from memberships where association_id='pdca' and email='brand.new@x.test')); set role authenticated;
 select as_user('off@x.test');
-select denied('a member on a game cannot be deleted (their appointments stay)', $$delete from memberships where association_id='pdca' and email='u2@x.test'$$);
+select denied('MEM-9 a member on a game cannot be deleted (their appointments stay)', $$delete from memberships where association_id='pdca' and email='u2@x.test'$$);
 select as_user('o2@x.test');
 delete from memberships where association_id='pdca' and email='u1@x.test';
-reset role; select expect('an admin of another association cannot delete', exists (select 1 from memberships where association_id='pdca' and email='u1@x.test')); set role authenticated;
+reset role; select expect('MEM-9 an admin of another association cannot delete', exists (select 1 from memberships where association_id='pdca' and email='u1@x.test')); set role authenticated;
 
 -- Match reports (0011): an umpire writes only their own, only for a published game they were on; admins read them all.
 reset role;
@@ -179,24 +179,24 @@ insert into game_days (association_id,game_id,day_no,date) values ('pdca','g-rep
 set role authenticated;
 select as_user('u1@x.test');
 insert into match_reports (association_id,game_id,pid,email,game_date,data) values ('pdca','g-rep','p1','u1@x.test','2026-11-29','{"answers":{"attended":"yes"}}');
-select expect('an umpire sends a report for their game', rows_visible($$select 1 from match_reports$$) = 1);
+select expect('REP-1 an umpire sends a report for their game', rows_visible($$select 1 from match_reports$$) = 1);
 update match_reports set data = '{"answers":{"attended":"no"}}' where game_id = 'g-rep' and pid = 'p1';
-select expect('an umpire changes their own report', (select data #>> '{answers,attended}' from match_reports where pid='p1') = 'no');
-select denied('a report with answers of the wrong shape is refused', $$update match_reports set data = '{"answers":5}' where game_id = 'g-rep' and pid = 'p1'$$);
-select denied('or with questions that are not a list of questions', $$update match_reports set data = '{"questions":[null]}' where game_id = 'g-rep' and pid = 'p1'$$);
-select denied('an umpire cannot report as someone else', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rep','p2','u1@x.test')$$);
+select expect('REP-1 an umpire changes their own report', (select data #>> '{answers,attended}' from match_reports where pid='p1') = 'no');
+select denied('REP-1 a report with answers of the wrong shape is refused', $$update match_reports set data = '{"answers":5}' where game_id = 'g-rep' and pid = 'p1'$$);
+select denied('REP-1 or with questions that are not a list of questions', $$update match_reports set data = '{"questions":[null]}' where game_id = 'g-rep' and pid = 'p1'$$);
+select denied('REP-1 an umpire cannot report as someone else', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rep','p2','u1@x.test')$$);
 select as_user('u2@x.test');
-select denied('an umpire cannot report on a game they were not on', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rep','p2','u2@x.test')$$);
-select denied('nor on a round not yet published', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rdraft','p2','u2@x.test')$$);
-select expect('an umpire cannot read another umpire''s report', rows_visible($$select 1 from match_reports$$) = 0);
+select denied('REP-1 an umpire cannot report on a game they were not on', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rep','p2','u2@x.test')$$);
+select denied('REP-1 nor on a round not yet published', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rdraft','p2','u2@x.test')$$);
+select expect('REP-2 an umpire cannot read another umpire''s report', rows_visible($$select 1 from match_reports$$) = 0);
 do $$ declare n int; begin
   update match_reports set data = '{}' where pid = 'p1'; get diagnostics n = row_count;
-  perform expect('an umpire cannot change another umpire''s report', n = 0); end $$;
+  perform expect('REP-3 an umpire cannot change another umpire''s report', n = 0); end $$;
 select as_user('off@x.test');
-select expect('the admin reads every report', rows_visible($$select 1 from match_reports where association_id='pdca'$$) = 1);
-select denied('an admin cannot write a report for an umpire', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rep','p2','off@x.test')$$);
+select expect('REP-2 the admin reads every report', rows_visible($$select 1 from match_reports where association_id='pdca'$$) = 1);
+select denied('REP-3 an admin cannot write a report for an umpire', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rep','p2','off@x.test')$$);
 select as_user('o2@x.test');
-select expect('an admin of another association reads none', rows_visible($$select 1 from match_reports$$) = 0);
+select expect('REP-2 an admin of another association reads none', rows_visible($$select 1 from match_reports$$) = 0);
 
 -- Reports lock after the due date (0012): 2 days after the game's last day unless the form says otherwise; an admin can reopen one for 24 hours.
 reset role;
@@ -207,23 +207,23 @@ insert into game_days (association_id,game_id,day_no,date) values ('pdca','g-old
 insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-old','2026-11-01',0,'p1');
 set role authenticated;
 select as_user('u1@x.test');
-select denied('a report cannot be sent after its due date', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-old','p1','u1@x.test')$$);
+select denied('REP-1 a report cannot be sent after its due date', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-old','p1','u1@x.test')$$);
 select as_user('off@x.test');
-select denied('a reopening cannot run longer than a day', $$insert into report_reopens (association_id,game_id,pid,until) values ('pdca','g-old','p1', now() + interval '3 days')$$);
+select denied('REP-4 a reopening cannot run longer than a day', $$insert into report_reopens (association_id,game_id,pid,until) values ('pdca','g-old','p1', now() + interval '3 days')$$);
 insert into report_reopens (association_id,game_id,pid,until,by_email) values ('pdca','g-old','p1', now() + interval '24 hours', 'off@x.test');
 select as_user('u1@x.test');
-select expect('an umpire sees their own reopening', rows_visible($$select 1 from report_reopens$$) = 1);
+select expect('REP-4 an umpire sees their own reopening', rows_visible($$select 1 from report_reopens$$) = 1);
 insert into match_reports (association_id,game_id,pid,email,game_date,data) values ('pdca','g-old','p1','u1@x.test',(now() at time zone 'Australia/Sydney')::date - 30,'{"answers":{}}');
-select expect('a reopened report can be sent', exists (select 1 from match_reports where game_id='g-old'));
-select denied('an umpire cannot reopen their own report', $$insert into report_reopens (association_id,game_id,pid,until) values ('pdca','g-old','p1', now() + interval '1 hour')$$);
+select expect('REP-1 a reopened report can be sent', exists (select 1 from match_reports where game_id='g-old'));
+select denied('REP-4 an umpire cannot reopen their own report', $$insert into report_reopens (association_id,game_id,pid,until) values ('pdca','g-old','p1', now() + interval '1 hour')$$);
 select as_user('u2@x.test');
-select expect('another umpire cannot see it', rows_visible($$select 1 from report_reopens$$) = 0);
+select expect('REP-4 another umpire cannot see it', rows_visible($$select 1 from report_reopens$$) = 0);
 select as_user('off@x.test');
 update report_reopens set until = now() - interval '1 minute' where game_id = 'g-old';
 select as_user('u1@x.test');
 do $$ declare n int; begin
   update match_reports set data = '{"answers":{"attended":"yes"}}' where game_id = 'g-old'; get diagnostics n = row_count;
-  perform expect('once the 24 hours are up it is locked again', n = 0); end $$;
+  perform expect('REP-1 once the 24 hours are up it is locked again', n = 0); end $$;
 reset role;
 select as_user('owner@x.test');
 update associations set config = jsonb_set(config, '{reportForm}', '{"dueDays":null}') where id = 'pdca';
@@ -231,7 +231,7 @@ set role authenticated;
 select as_user('u1@x.test');
 do $$ declare n int; begin
   update match_reports set data = '{"answers":{"attended":"yes"}}' where game_id = 'g-old'; get diagnostics n = row_count;
-  perform expect('with no due date a report is never locked', n = 1); end $$;
+  perform expect('REP-1 with no due date a report is never locked', n = 1); end $$;
 reset role;
 select as_user('owner@x.test');
 update associations set config = config - 'reportForm' where id = 'pdca';
@@ -242,16 +242,16 @@ reset role;
 select as_user('owner@x.test');
 update associations set site = 'pdcua', config = config || '{"contact":{"name":"Jordan Mills","email":"sec@x.test"}}' where id = 'pdca';
 do $$ begin
-  begin update associations set site = 'www' where id = 'pdca'; perform expect('a reserved name is refused as an address', false); exception when check_violation then perform expect('a reserved name is refused as an address', true); end;
-  begin update associations set site = 'pdcua-staging' where id = 'pdca'; perform expect('a staging name is refused as an address', false); exception when check_violation then perform expect('a staging name is refused as an address', true); end;
+  begin update associations set site = 'www' where id = 'pdca'; perform expect('ASC-5 a reserved name is refused as an address', false); exception when check_violation then perform expect('ASC-5 a reserved name is refused as an address', true); end;
+  begin update associations set site = 'pdcua-staging' where id = 'pdca'; perform expect('ASC-5 a staging name is refused as an address', false); exception when check_violation then perform expect('ASC-5 a staging name is refused as an address', true); end;
 end $$;
 set role authenticated;
 select as_user('off@x.test');
-select denied('an admin cannot change their association''s address', $$update associations set site = 'other' where id = 'pdca'$$);
+select denied('ASC-5 an admin cannot change their association''s address', $$update associations set site = 'other' where id = 'pdca'$$);
 update associations set config = config || '{"contact":{"name":"Jo","email":"jo@x.test"}}' where id = 'pdca';
-select expect('a Full Admin can change the contact', (select config #>> '{contact,name}' from associations where id = 'pdca') = 'Jo');
+select expect('ASC-4 a Full Admin can change the contact', (select config #>> '{contact,name}' from associations where id = 'pdca') = 'Jo');
 update associations set config = config || jsonb_build_object('about', repeat('a', 1200)) where id = 'pdca';
-select expect('a Full Admin can write the About text', length(config ->> 'about') = 1200) from associations where id = 'pdca';
+select expect('ASC-4 a Full Admin can write the About text', length(config ->> 'about') = 1200) from associations where id = 'pdca';
 reset role;
 select as_user('owner@x.test');
 create temp table seen (what text); grant insert, select on seen to anon;
@@ -262,10 +262,10 @@ insert into seen select coalesce(association_site('nobody')::text, 'none');
 do $$ begin perform 1 from associations; insert into seen values ('READ'); exception when insufficient_privilege then insert into seen values ('refused'); end $$;
 reset role;
 select as_user('owner@x.test');
-select expect('a signed-out visitor reads the public page', (select what::jsonb = (select jsonb_build_object('id', id, 'name', name, 'logo', coalesce(config ->> 'logo', ''), 'about', repeat('a', 1000), 'contact', '{"name":"Jo","email":"jo@x.test"}'::jsonb, 'bearers', '[]'::jsonb, 'joining', '{"open":true}'::jsonb) from associations where id = 'pdca') from seen limit 1));
-select expect('the About text on the public page is at most 1,000 characters', (select length(what) = 1000 from seen offset 1 limit 1));
-select expect('an unknown address gives nothing', (select what = 'none' from seen offset 2 limit 1));
-select expect('the associations table stays closed to them', (select what = 'refused' from seen offset 3 limit 1));
+select expect('ASC-1 a signed-out visitor reads the public page', (select what::jsonb = (select jsonb_build_object('id', id, 'name', name, 'logo', coalesce(config ->> 'logo', ''), 'about', repeat('a', 1000), 'contact', '{"name":"Jo","email":"jo@x.test"}'::jsonb, 'bearers', '[]'::jsonb, 'joining', '{"open":true}'::jsonb) from associations where id = 'pdca') from seen limit 1));
+select expect('ASC-1 the About text on the public page is at most 1,000 characters', (select length(what) = 1000 from seen offset 1 limit 1));
+select expect('ASC-1 an unknown address gives nothing', (select what = 'none' from seen offset 2 limit 1));
+select expect('ASC-1 the associations table stays closed to them', (select what = 'refused' from seen offset 3 limit 1));
 set role authenticated;
 
 -- Past allocations lock a week after the round's last day (0030); a Full Admin can open one for 24 hours.
@@ -280,43 +280,43 @@ insert into appointments (association_id,game_id,date,slot_index,pid) values ('p
 set role authenticated;
 select as_user('off@x.test');
 insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-week',(now() at time zone 'Australia/Sydney')::date - 7,0,'p2');
-select expect('a round can be changed up to a week after its last day', exists (select 1 from appointments where game_id = 'g-week'));
-select denied('a locked round cannot get new umpires', $$insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-lock',(now() at time zone 'Australia/Sydney')::date - 8,1,'p2')$$);
-select denied('a locked round''s umpires cannot be changed', $$update appointments set pid = 'p2' where game_id = 'g-lock'$$);
-select denied('a locked round''s umpires cannot be taken off', $$delete from appointments where game_id = 'g-lock'$$);
-select denied('an opening cannot run longer than a day', $$insert into round_reopens (association_id,round_id,until) values ('pdca','r-lock', now() + interval '3 days')$$);
+select expect('ALC-6 a round can be changed up to a week after its last day', exists (select 1 from appointments where game_id = 'g-week'));
+select denied('ALC-6 a locked round cannot get new umpires', $$insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-lock',(now() at time zone 'Australia/Sydney')::date - 8,1,'p2')$$);
+select denied('ALC-6 a locked round''s umpires cannot be changed', $$update appointments set pid = 'p2' where game_id = 'g-lock'$$);
+select denied('ALC-6 a locked round''s umpires cannot be taken off', $$delete from appointments where game_id = 'g-lock'$$);
+select denied('ALC-7 an opening cannot run longer than a day', $$insert into round_reopens (association_id,round_id,until) values ('pdca','r-lock', now() + interval '3 days')$$);
 insert into round_reopens (association_id,round_id,until,by_email) values ('pdca','r-lock', now() + interval '24 hours', 'off@x.test');
 update appointments set pid = 'p2' where game_id = 'g-lock';
-select expect('an opened round can be changed', exists (select 1 from appointments where game_id = 'g-lock' and pid = 'p2'));
+select expect('ALC-6 an opened round can be changed', exists (select 1 from appointments where game_id = 'g-lock' and pid = 'p2'));
 select as_user('u1@x.test');
-select denied('an umpire cannot open a round', $$insert into round_reopens (association_id,round_id,until) values ('pdca','r-week', now() + interval '1 hour')$$);
-select expect('an umpire cannot see openings', rows_visible($$select 1 from round_reopens$$) = 0);
+select denied('ALC-7 an umpire cannot open a round', $$insert into round_reopens (association_id,round_id,until) values ('pdca','r-week', now() + interval '1 hour')$$);
+select expect('ALC-7 an umpire cannot see openings', rows_visible($$select 1 from round_reopens$$) = 0);
 select as_user('o2@x.test');
-select expect('another association''s admin cannot see them', rows_visible($$select 1 from round_reopens$$) = 0);
+select expect('ALC-7 another association''s admin cannot see them', rows_visible($$select 1 from round_reopens$$) = 0);
 select as_user('off@x.test');
 delete from round_reopens where round_id = 'r-lock';
-select denied('closed again, it is locked', $$update appointments set pid = 'p1' where game_id = 'g-lock'$$);
+select denied('ALC-6 closed again, it is locked', $$update appointments set pid = 'p1' where game_id = 'g-lock'$$);
 reset role;
 select as_user('owner@x.test');
 delete from games where id = 'g-lock';
-select expect('deleting a game still takes its appointments with it', not exists (select 1 from appointments where game_id = 'g-lock'));
+select expect('FIX-3 deleting a game still takes its appointments with it', not exists (select 1 from appointments where game_id = 'g-lock'));
 set role authenticated;
 -- the sign-in tick (0031): recorded once per person and version, and nobody reads or writes the record through the app
 select as_user('u1@x.test');
 select accept_terms('2026-12-23');
 select accept_terms('2026-12-23');
-select denied('a made-up version is refused', $$select accept_terms('latest')$$);
-select denied('nor a date no version was published on', $$select accept_terms('0000-00-01')$$);
+select denied('AUT-2 a made-up version is refused', $$select accept_terms('latest')$$);
+select denied('AUT-2 nor a date no version was published on', $$select accept_terms('0000-00-01')$$);
 do $$ declare n int; begin
   begin select count(*) into n from terms_acceptances; exception when others then n := 0; end;       -- refused, or no rows: either way nothing is read
   if n <> 0 then raise exception 'FAIL: the record can be read through the app'; end if;
   raise notice 'PASS: the record cannot be read through the app';
 end $$;
-select denied('the record cannot be written directly', $$insert into terms_acceptances (email, version) values ('u1@x.test','2026-12-24')$$);
+select denied('AUT-2 the record cannot be written directly', $$insert into terms_acceptances (email, version) values ('u1@x.test','2026-12-24')$$);
 select as_user('');
-select denied('someone not signed in cannot record a tick', $$select accept_terms('2026-12-23')$$);
+select denied('AUT-2 someone not signed in cannot record a tick', $$select accept_terms('2026-12-23')$$);
 reset role;
-select expect('the tick is written once for the person and version', (select count(*) from terms_acceptances where email = 'u1@x.test' and version = '2026-12-23') = 1);
+select expect('AUT-2 the tick is written once for the person and version', (select count(*) from terms_acceptances where email = 'u1@x.test' and version = '2026-12-23') = 1);
 set role authenticated;
 
 -- ===== Tighter access (0033) =====
@@ -338,70 +338,70 @@ set role authenticated;
 -- 1: someone from another association
 select as_user('s-full@x.test');
 insert into memberships (association_id,email,pid,active,approved) values ('sec','s-far@x.test','sf2',true,true);
-select expect('an added person''s private details stay hidden', (select dob is null and address is null and phone is null and name is not null from card('s-far@x.test')));
-select expect('...in the people table too', rows_visible($$select 1 from people where email='s-far@x.test'$$) = 0);
-select expect('...and so do their other memberships', rows_visible($$select 1 from memberships where email='s-far@x.test'$$) = 1);
+select expect('PRO-2 an added person''s private details stay hidden', (select dob is null and address is null and phone is null and name is not null from card('s-far@x.test')));
+select expect('PRO-2 ...in the people table too', rows_visible($$select 1 from people where email='s-far@x.test'$$) = 0);
+select expect('MEM-13 ...and so do their other memberships', rows_visible($$select 1 from memberships where email='s-far@x.test'$$) = 1);
 update memberships set details_shared = true where association_id='sec' and email='s-far@x.test';
-select expect('an admin cannot switch sharing on for them', (select not details_shared from memberships where association_id='sec' and email='s-far@x.test'));
+select expect('PRO-6 an admin cannot switch sharing on for them', (select not details_shared from memberships where association_id='sec' and email='s-far@x.test'));
 insert into memberships (association_id,email,pid,active,approved,details_shared) values ('sec','s-far@x.test','sf2',true,true,true) on conflict (association_id,email) do update set details_shared = excluded.details_shared;
-select expect('...nor by saving the member again', (select phone is null from card('s-far@x.test')));
-select expect('a made-up membership gives nothing', rows_visible($$select 1 from member_card(jsonb_populate_record(null::memberships, '{"association_id":"sec2","email":"s-far@x.test","details_shared":true}'))$$) = 0);
-select expect('a made-up sharing flag is not believed', (select phone is null from member_card(jsonb_populate_record(null::memberships, '{"association_id":"sec","email":"s-far@x.test","details_shared":true}'))));
+select expect('PRO-6 ...nor by saving the member again', (select phone is null from card('s-far@x.test')));
+select expect('PRO-2 a made-up membership gives nothing', rows_visible($$select 1 from member_card(jsonb_populate_record(null::memberships, '{"association_id":"sec2","email":"s-far@x.test","details_shared":true}'))$$) = 0);
+select expect('PRO-2 a made-up sharing flag is not believed', (select phone is null from member_card(jsonb_populate_record(null::memberships, '{"association_id":"sec","email":"s-far@x.test","details_shared":true}'))));
 select as_user('s-far@x.test');
 update memberships set details_shared = true where association_id='sec' and email='s-far@x.test';
 select as_user('s-full@x.test');
-select expect('once they share, their association sees them', (select phone = '0400' and dob is not null from card('s-far@x.test')));
+select expect('PRO-2 once they share, their association sees them', (select phone = '0400' and dob is not null from card('s-far@x.test')));
 select officer_add_person('sec', '{"email":"s-brand@x.test","name":"Brand","phone":"0411"}');
 insert into memberships (association_id,email,pid,active,approved) values ('sec','s-brand@x.test','sb',true,true);
-select expect('a new person an admin adds shows by name, and what the admin typed is not put on the person (0035)', (select name = 'Brand' and phone is null from card('s-brand@x.test')));
+select expect('PRO-5 a new person an admin adds shows by name, and what the admin typed is not put on the person (0035)', (select name = 'Brand' and phone is null from card('s-brand@x.test')));
 
 -- 2: asking to join
 select as_user('s-new@x.test');
-select denied('nobody joins as a former member', $$insert into memberships (association_id,email,pid,active,deactivated) values ('sec','s-new@x.test','sn',false,true)$$);
-select denied('nobody gives themselves a membership type', $$insert into memberships (association_id,email,pid,active,membership) values ('sec','s-new@x.test','sn',false,'life')$$);
-select denied('nobody gives themselves a membership year', $$insert into memberships (association_id,email,pid,active,approved) values ('sec','s-new@x.test','sn',false,true)$$);
+select denied('MEM-1 nobody joins as a former member', $$insert into memberships (association_id,email,pid,active,deactivated) values ('sec','s-new@x.test','sn',false,true)$$);
+select denied('MEM-8 nobody gives themselves a membership type', $$insert into memberships (association_id,email,pid,active,membership) values ('sec','s-new@x.test','sn',false,'life')$$);
+select denied('MEM-8 nobody gives themselves a membership year', $$insert into memberships (association_id,email,pid,active,approved) values ('sec','s-new@x.test','sn',false,true)$$);
 insert into memberships (association_id,email,pid,active,answers) values ('sec','s-new@x.test','sn',false,'{"q":"a"}');
-select expect('a plain request goes in', rows_visible($$select 1 from memberships where email='s-new@x.test'$$) = 1);
+select expect('MEM-1 a plain request goes in', rows_visible($$select 1 from memberships where email='s-new@x.test'$$) = 1);
 select as_user('s-av@x.test');
-select denied('a limited admin cannot change their own membership', $$update memberships set membership = 'life' where association_id='sec' and email='s-av@x.test'$$);
+select denied('MEM-6 a limited admin cannot change their own membership', $$update memberships set membership = 'life' where association_id='sec' and email='s-av@x.test'$$);
 reset role; select as_user('owner@x.test'); update associations set config = '{"joining":{"open":false}}' where id = 'sec2'; set role authenticated;
 select as_user('s-new@x.test');
-select denied('no request while joining is closed', $$insert into memberships (association_id,email,pid,active) values ('sec2','s-new@x.test','sn2',false)$$);
+select denied('MEM-1 no request while joining is closed', $$insert into memberships (association_id,email,pid,active) values ('sec2','s-new@x.test','sn2',false)$$);
 
 -- 4 and 6: fixtures and appointments
-select expect('waiting for approval: no games', rows_visible($$select 1 from games where association_id='sec'$$) = 0);
-select expect('waiting for approval: no rounds, days or appointments', rows_visible($$select 1 from rounds where association_id='sec' union all select 1 from game_days where association_id='sec' union all select 1 from appointments where association_id='sec'$$) = 0);
+select expect('FIX-1 waiting for approval: no games', rows_visible($$select 1 from games where association_id='sec'$$) = 0);
+select expect('ALC-1 waiting for approval: no rounds, days or appointments', rows_visible($$select 1 from rounds where association_id='sec' union all select 1 from game_days where association_id='sec' union all select 1 from appointments where association_id='sec'$$) = 0);
 select as_user('s-u@x.test');
-select expect('a member sees every game', rows_visible($$select 1 from games where association_id='sec'$$) = 3);
-select expect('a member sees published rounds only', (select array_agg(id) = array['sr-pub'] from rounds where association_id='sec'));
-select expect('a member sees published appointments only', rows_visible($$select 1 from appointments where association_id='sec'$$) = 2);
-select expect('the fixture list has every round, without who is on it', (select count(*) = 2 and bool_and(data - 'dates' = '{}') from fixture_rounds('sec', null)));
+select expect('FIX-1 a member sees every game', rows_visible($$select 1 from games where association_id='sec'$$) = 3);
+select expect('ALC-1 a member sees published rounds only', (select array_agg(id) = array['sr-pub'] from rounds where association_id='sec'));
+select expect('ALC-1 a member sees published appointments only', rows_visible($$select 1 from appointments where association_id='sec'$$) = 2);
+select expect('FIX-1 the fixture list has every round, without who is on it', (select count(*) = 2 and bool_and(data - 'dates' = '{}') from fixture_rounds('sec', null)));
 reset role; select as_user(''); update memberships set suspended = true where email = 's-out@x.test'; set role authenticated;
 select as_user('s-out@x.test');
-select expect('someone suspended keeps the game they were given', (select array_agg(id) = array['sg1'] from games where association_id='sec'));
-select expect('...with its round and appointment, and no others', rows_visible($$select 1 from former_rounds('sec')$$) = 1 and rows_visible($$select 1 from rounds where association_id='sec'$$) = 0 and rows_visible($$select 1 from appointments where association_id='sec'$$) = 1);
-select expect('...and no fixture list', rows_visible($$select 1 from fixture_rounds('sec', null)$$) = 0);
+select expect('ALC-5 someone suspended keeps the game they were given', (select array_agg(id) = array['sg1'] from games where association_id='sec'));
+select expect('ALC-5 ...with its round and appointment, and no others', rows_visible($$select 1 from former_rounds('sec')$$) = 1 and rows_visible($$select 1 from rounds where association_id='sec'$$) = 0 and rows_visible($$select 1 from appointments where association_id='sec'$$) = 1);
+select expect('FIX-1 ...and no fixture list', rows_visible($$select 1 from fixture_rounds('sec', null)$$) = 0);
 
 -- 3 and 5: limited admins
 select as_user('s-av@x.test');
-select expect('Availabilities cannot change allocations', changed($$update appointments set pid='sa' where association_id='sec'$$) = 0);
-select expect('...or delete games or rounds', changed($$delete from games where association_id='sec'$$) = 0 and changed($$delete from rounds where association_id='sec'$$) = 0);
-select expect('...or pull-outs', changed($$update withdrawals set handled=false where association_id='sec'$$) = 0);
-select denied('...or add a round', $$insert into rounds (association_id,id) values ('sec','x')$$);
+select expect('FIX-2 Availabilities cannot change allocations', changed($$update appointments set pid='sa' where association_id='sec'$$) = 0);
+select expect('FIX-3 ...or delete games or rounds', changed($$delete from games where association_id='sec'$$) = 0 and changed($$delete from rounds where association_id='sec'$$) = 0);
+select expect('WDR-4 ...or pull-outs', changed($$update withdrawals set handled=false where association_id='sec'$$) = 0);
+select denied('FIX-2 ...or add a round', $$insert into rounds (association_id,id) values ('sec','x')$$);
 insert into seasons (association_id,id,data) values ('sec','s1','{}');
 insert into availability (association_id,season_id,email,data) values ('sec','s1','s-u@x.test','{}');
-select expect('Availabilities saves dates and answers', rows_visible($$select 1 from availability where association_id='sec'$$) = 1);
-select expect('Availabilities sees a mobile, not a date of birth or address', (select phone = '0400' and dob is null and address is null from card('s-u@x.test')));
+select expect('AVL-5 Availabilities saves dates and answers', rows_visible($$select 1 from availability where association_id='sec'$$) = 1);
+select expect('PRO-2 Availabilities sees a mobile, not a date of birth or address', (select phone = '0400' and dob is null and address is null from card('s-u@x.test')));
 select as_user('s-rep@x.test');
-select expect('Match reports sees a name and email only', (select name is not null and phone is null and dob is null from card('s-u@x.test')));
-select expect('Match reports cannot change an answer', changed($$update availability set data='{"x":1}' where association_id='sec'$$) = 0);
+select expect('PRO-4 Match reports sees a name and email only', (select name is not null and phone is null and dob is null from card('s-u@x.test')));
+select expect('REP-3 Match reports cannot change an answer', changed($$update availability set data='{"x":1}' where association_id='sec'$$) = 0);
 select as_user('s-mem@x.test');
-select expect('Members sees everything', (select phone is not null and dob is not null and address is not null from card('s-u@x.test')));
-select expect('Members cannot delete a game', changed($$delete from games where association_id='sec'$$) = 0);
+select expect('PRO-3 Members sees everything', (select phone is not null and dob is not null and address is not null from card('s-u@x.test')));
+select expect('FIX-3 Members cannot delete a game', changed($$delete from games where association_id='sec'$$) = 0);
 select as_user('s-alloc@x.test');
-select expect('Allocate changes an allocation', changed($$update appointments set pid='su' where association_id='sec' and game_id='sg1'$$) = 1);
-select expect('Allocate cannot delete a published round', changed($$delete from rounds where association_id='sec' and id='sr-pub'$$) = 0);
-select expect('Allocate sees a mobile, not a date of birth or address', (select phone = '0400' and dob is null and address is null from card('s-u@x.test')));
+select expect('ALC-2 Allocate changes an allocation', changed($$update appointments set pid='su' where association_id='sec' and game_id='sg1'$$) = 1);
+select expect('FIX-3 Allocate cannot delete a published round', changed($$delete from rounds where association_id='sec' and id='sr-pub'$$) = 0);
+select expect('PRO-2 Allocate sees a mobile, not a date of birth or address', (select phone = '0400' and dob is null and address is null from card('s-u@x.test')));
 insert into association_settings (association_id,data) values ('sec','{}');
 
 -- 7: usage counts
@@ -410,13 +410,13 @@ insert into events (name, who) select 'app_open', '00000000-0000-4000-8000-00000
 set role authenticated;
 select set_config('request.jwt.claims', '{"email":"s-u@x.test","sub":"00000000-0000-4000-8000-000000000001"}', false);
 insert into events (name, association_id) values ('app_open', 'sec');
-select denied('at most 2,000 usage counts a day', $$insert into events (name) values ('app_open')$$);
-select denied('a usage count cannot be given an old date', $$insert into events (name, at) values ('app_open', '2000-01-01')$$);
+select denied('USE-1 at most 2,000 usage counts a day', $$insert into events (name) values ('app_open')$$);
+select denied('USE-1 a usage count cannot be given an old date', $$insert into events (name, at) values ('app_open', '2000-01-01')$$);
 reset role;
 delete from events;
 insert into events (name, who) select 'app_open', '00000000-0000-4000-8000-000000000001' from generate_series(1, 1999);
 set role authenticated;
-select denied('nor one request go past the limit', $$insert into events (name) values ('app_open'), ('app_open')$$);
+select denied('USE-1 nor one request go past the limit', $$insert into events (name) values ('app_open'), ('app_open')$$);
 reset role;
 
 -- 0034: the security scan of 25 December
@@ -428,27 +428,27 @@ insert into memberships (association_id,email,pid,active,approved,answers) value
   ('fix-a','f-u@x.test','fa1',true,true,'{}'), ('fix-b','f-u@x.test','fb1',true,true,'{"q":"private"}');
 set role authenticated;
 select as_user('f-u@x.test');
-select denied('a member cannot move their membership', $$update memberships set association_id='other' where association_id='fix-a'$$);
+select denied('MEM-14 a member cannot move their membership', $$update memberships set association_id='other' where association_id='fix-a'$$);
 select as_user('f-off@x.test');
-select denied('an admin cannot move one either', $$update memberships set association_id='other' where association_id='fix-a' and email='f-u@x.test'$$);
-select expect('another association''s answers are not readable', rows_visible($$select 1 from memberships where association_id='fix-b'$$) = 0);
+select denied('MEM-14 an admin cannot move one either', $$update memberships set association_id='other' where association_id='fix-a' and email='f-u@x.test'$$);
+select expect('PRO-8 another association''s answers are not readable', rows_visible($$select 1 from memberships where association_id='fix-b'$$) = 0);
 select as_user('f-s@x.test');
-select expect('nobody else learns where someone belongs', rows_visible($$select 1 from membership_lines('f-u@x.test')$$) = 0);
+select expect('MEM-13 nobody else learns where someone belongs', rows_visible($$select 1 from membership_lines('f-u@x.test')$$) = 0);
 insert into memberships (association_id,email,pid,active) values ('fix-a','f-s@x.test','fs1',false);
-select denied('someone only waiting cannot file a pull-out', $$insert into withdrawals (association_id,id,email,pid,data) values ('fix-a','x1','f-s@x.test','fs1','{"games":[]}')$$);
+select denied('WDR-1 someone only waiting cannot file a pull-out', $$insert into withdrawals (association_id,id,email,pid,data) values ('fix-a','x1','f-s@x.test','fs1','{"games":[]}')$$);
 select as_user('f-u@x.test');
-select denied('a pull-out must have games as a list', $$insert into withdrawals (association_id,id,email,pid,data) values ('fix-a','x2','f-u@x.test','fa1','{"games":5}')$$);
-select denied('...of games', $$insert into withdrawals (association_id,id,email,pid,data) values ('fix-a','x3','f-u@x.test','fa1','{"games":[null]}')$$);
+select denied('WDR-1 a pull-out must have games as a list', $$insert into withdrawals (association_id,id,email,pid,data) values ('fix-a','x2','f-u@x.test','fa1','{"games":5}')$$);
+select denied('WDR-1 ...of games', $$insert into withdrawals (association_id,id,email,pid,data) values ('fix-a','x3','f-u@x.test','fa1','{"games":[null]}')$$);
 insert into withdrawals (association_id,id,email,pid,data) values ('fix-a','x4','f-u@x.test','fa1','{"games":[{"roundId":"r","gameId":"g","date":"2027-01-09"}]}');
 reset role; select as_user('');
-select expect('a genuine pull-out is kept', (select count(*) = 1 from withdrawals where association_id='fix-a'));
-select denied('a member id cannot be a reserved word', $$insert into memberships (association_id,email,pid) values ('fix-b','f-s@x.test','constructor')$$);
+select expect('WDR-1 a genuine pull-out is kept', (select count(*) = 1 from withdrawals where association_id='fix-a'));
+select denied('MEM-14 a member id cannot be a reserved word', $$insert into memberships (association_id,email,pid) values ('fix-b','f-s@x.test','constructor')$$);
 insert into memberships (association_id,email,pid,active) values ('fix-b','f-s@x.test','fs2',false);
 set role authenticated; select as_user('f-s@x.test');
-select expect('a bad joining setting breaks no read', rows_visible($$select 1 from games where association_id='fix-a'$$) = 0 and can_give_availability('fix-b') = false and cardinality(reader_assocs()) = 0);
-select denied('one bulk insert cannot pass the feedback limit', $$insert into feedback (kind, message) select 'bug', 'spam' from generate_series(1, 11)$$);
+select expect('ASC-9 a bad joining setting breaks no read', rows_visible($$select 1 from games where association_id='fix-a'$$) = 0 and can_give_availability('fix-b') = false and cardinality(reader_assocs()) = 0);
+select denied('FBK-1 one bulk insert cannot pass the feedback limit', $$insert into feedback (kind, message) select 'bug', 'spam' from generate_series(1, 11)$$);
 insert into feedback (kind, message) select 'bug', 'fine' from generate_series(1, 10);
-select denied('nor an eleventh report', $$insert into feedback (kind, message) values ('bug', 'more')$$);
+select denied('FBK-1 nor an eleventh report', $$insert into feedback (kind, message) values ('bug', 'more')$$);
 reset role;
 
 -- ----- invitations (0035) -----
@@ -469,36 +469,36 @@ select officer_add_person('inv-a', '{"email":"i-new@x.test","first_name":"Nia","
 insert into memberships (association_id,email,pid,active,approved) values ('inv-a','i-new@x.test','ia2',true,true);
 insert into invite_details values ('inv-a','i-new@x.test','{"phone":"0422 UP","dob":"1990-02-03","address":"2 Sheet St"}');
 insert into memberships (association_id,email,pid,active,non_member) values ('inv-a','i-sheet@x.test','ia3',false,true) on conflict do nothing;
-select expect('an added person is invited', (select invite = 'pending' and not details_shared from memberships where association_id='inv-a' and email='i-old@x.test'));
-select expect('a bulk member is invited and on the list', (select invite = 'pending' and approved from memberships where association_id='inv-a' and email='i-new@x.test'));
-select expect('nothing of their own shows while invited', (select c.phone is null and c.address is null and c.name = 'Olly Old' from memberships m, member_card(m) c where m.association_id='inv-a' and m.email='i-old@x.test'));
-select expect('what was uploaded shows while invited', (select c.phone = '0422 UP' and c.address = '2 Sheet St' from memberships m, member_card(m) c where m.association_id='inv-a' and m.email='i-new@x.test'));
+select expect('MEM-3 an added person is invited', (select invite = 'pending' and not details_shared from memberships where association_id='inv-a' and email='i-old@x.test'));
+select expect('MEM-4 a bulk member is invited and on the list', (select invite = 'pending' and approved from memberships where association_id='inv-a' and email='i-new@x.test'));
+select expect('PRO-2 nothing of their own shows while invited', (select c.phone is null and c.address is null and c.name = 'Olly Old' from memberships m, member_card(m) c where m.association_id='inv-a' and m.email='i-old@x.test'));
+select expect('PRO-2 what was uploaded shows while invited', (select c.phone = '0422 UP' and c.address = '2 Sheet St' from memberships m, member_card(m) c where m.association_id='inv-a' and m.email='i-new@x.test'));
 update memberships set invite = null, details_shared = true where association_id='inv-a' and email='i-old@x.test';
-select expect('an admin cannot answer for them', (select invite = 'pending' and not details_shared from memberships where association_id='inv-a' and email='i-old@x.test'));
-select denied('nor call the answer for someone else', $$select answer_invitation('inv-a', true, '{}')$$);
+select expect('MEM-5 an admin cannot answer for them', (select invite = 'pending' and not details_shared from memberships where association_id='inv-a' and email='i-old@x.test'));
+select denied('MEM-5 nor call the answer for someone else', $$select answer_invitation('inv-a', true, '{}')$$);
 select as_user('i-old@x.test');
 update memberships set invite = null where association_id='inv-a' and email='i-old@x.test';
-select expect('their own row cannot just drop the invitation', (select invite = 'pending' from memberships where association_id='inv-a' and email='i-old@x.test'));
-select denied('nor approve themselves', $$update memberships set approved = true where association_id='inv-a' and email='i-old@x.test'$$);
+select expect('MEM-5 their own row cannot just drop the invitation', (select invite = 'pending' from memberships where association_id='inv-a' and email='i-old@x.test'));
+select denied('MEM-5 nor approve themselves', $$update memberships set approved = true where association_id='inv-a' and email='i-old@x.test'$$);
 select answer_invitation('inv-a', true, '{"phone":"0400 NOW","answers":{"q1":"yes"}}');
-select expect('accepting makes them a member who shares', (select invite is null and details_shared and approved and active and not non_member and renewed_year is not null and joined_year is not null from memberships where association_id='inv-a' and email='i-old@x.test'));
-select expect('...and their join answers are put away in member_answers (0044)', (select data->>'q1' = 'yes' from member_answers where association_id='inv-a' and email='i-old@x.test'));
-select denied('an answered invitation cannot be answered again', $$select answer_invitation('inv-a', false)$$);
+select expect('MEM-5 accepting makes them a member who shares', (select invite is null and details_shared and approved and active and not non_member and renewed_year is not null and joined_year is not null from memberships where association_id='inv-a' and email='i-old@x.test'));
+select expect('PRO-8 ...and their join answers are put away in member_answers (0044)', (select data->>'q1' = 'yes' from member_answers where association_id='inv-a' and email='i-old@x.test'));
+select denied('MEM-5 an answered invitation cannot be answered again', $$select answer_invitation('inv-a', false)$$);
 select as_user('i-off@x.test');
-select expect('the association then sees their latest details', (select c.phone = '0400 NOW' and c.address = '1 Own St' from memberships m, member_card(m) c where m.association_id='inv-a' and m.email='i-old@x.test'));
+select expect('PRO-2 the association then sees their latest details', (select c.phone = '0400 NOW' and c.address = '1 Own St' from memberships m, member_card(m) c where m.association_id='inv-a' and m.email='i-old@x.test'));
 select as_user('i-new@x.test');
-select expect('they can read what was uploaded about them', (select data->>'address' = '2 Sheet St' from invite_details where association_id='inv-a'));
+select expect('PRO-7 they can read what was uploaded about them', (select data->>'address' = '2 Sheet St' from invite_details where association_id='inv-a'));
 select answer_invitation('inv-a', false);
-select expect('declining ends the membership', (select invite = 'declined' and rejected and non_member and not approved and not active from memberships where association_id='inv-a' and email='i-new@x.test'));
-select expect('and gives no access', not 'inv-a' = any (reader_assocs()));
+select expect('MEM-5 declining ends the membership', (select invite = 'declined' and rejected and non_member and not approved and not active from memberships where association_id='inv-a' and email='i-new@x.test'));
+select expect('MEM-5 and gives no access', not 'inv-a' = any (reader_assocs()));
 select as_user('i-off@x.test');
 update memberships set non_member = true, rejected = false, invite = 'pending' where association_id='inv-a' and email='i-new@x.test';
-select expect('adding them again invites them again', (select invite = 'pending' from memberships where association_id='inv-a' and email='i-new@x.test'));
+select expect('MEM-5 adding them again invites them again', (select invite = 'pending' from memberships where association_id='inv-a' and email='i-new@x.test'));
 reset role; select as_user('');
 update memberships set invite = 'unsent' where association_id='inv-a' and email='i-sheet@x.test';
 set role authenticated; select as_user('i-off@x.test');
 update memberships set non_member = false, approved = true, active = true where association_id='inv-a' and email='i-sheet@x.test';
-select expect('making a sheet non-member a member invites them', (select invite = 'pending' from memberships where association_id='inv-a' and email='i-sheet@x.test'));
+select expect('MEM-5 making a sheet non-member a member invites them', (select invite = 'pending' from memberships where association_id='inv-a' and email='i-sheet@x.test'));
 -- a new name shows wherever it was copied, locked rounds included
 reset role; select as_user('owner@x.test');
 insert into rounds (association_id,id,published,data) values ('inv-a','r1',true,'{"publishedAlloc":{"g1":{"2020-01-04":[{"p":"ia1","n":"Olly Old"},null,{"p":"zz","n":"Zed"}]}}}'), ('inv-b','r1',false,'{}');
@@ -508,8 +508,8 @@ insert into appointments (association_id,game_id,date,slot_index,pid,name) value
 set role authenticated; select as_user('i-old@x.test');
 update people set name = 'Oliver Old', first_name = 'Oliver' where email = 'i-old@x.test';
 reset role; select as_user('');
-select expect('a new name reaches appointments in every association', (select count(*) = 2 from appointments where name = 'Oliver Old'));
-select expect('...and what was published', (select data #>> '{publishedAlloc,g1,2020-01-04,0,n}' = 'Oliver Old' and data #>> '{publishedAlloc,g1,2020-01-04,2,n}' = 'Zed' and jsonb_typeof(data #> '{publishedAlloc,g1,2020-01-04,1}') = 'null' from rounds where association_id='inv-a' and id='r1'));
+select expect('PRO-1 a new name reaches appointments in every association', (select count(*) = 2 from appointments where name = 'Oliver Old'));
+select expect('PRO-1 ...and what was published', (select data #>> '{publishedAlloc,g1,2020-01-04,0,n}' = 'Oliver Old' and data #>> '{publishedAlloc,g1,2020-01-04,2,n}' = 'Zed' and jsonb_typeof(data #> '{publishedAlloc,g1,2020-01-04,1}') = 'null' from rounds where association_id='inv-a' and id='r1'));
 
 -- ----- 0036: password sessions, and the notes members must not read (F26, F10, F12) -----
 reset role; select as_user('owner@x.test');
@@ -520,28 +520,28 @@ insert into memberships (association_id,email,pid,active) values ('nt','n-mem@x.
 insert into rounds (association_id,id,published) values ('nt','r1',false);
 set role authenticated; select as_user('n-off@x.test');
 select save_games('nt','r1','[{"game":{"id":"ng","extra":{"allocBy":{"email":"n-off@x.test"},"addedBy":{"email":"n-mem@x.test"},"changeNote":"Mem pulled out","homeOrg":"H"}}}]');
-select expect('the notes are not kept on the game', (select extra = '{"homeOrg":"H"}'::jsonb from games where association_id='nt' and id='ng'));
-select expect('an admin reads them beside it', (select change_note = 'Mem pulled out' and added_by->>'email' = 'n-mem@x.test' and alloc_by->>'email' = 'n-off@x.test' from game_notes where association_id='nt' and game_id='ng'));
+select expect('FIX-4 the notes are not kept on the game', (select extra = '{"homeOrg":"H"}'::jsonb from games where association_id='nt' and id='ng'));
+select expect('FIX-4 an admin reads them beside it', (select change_note = 'Mem pulled out' and added_by->>'email' = 'n-mem@x.test' and alloc_by->>'email' = 'n-off@x.test' from game_notes where association_id='nt' and game_id='ng'));
 select save_games('nt','r1','[{"game":{"id":"ng","extra":{"changeNote":""}}}]');
-select expect('a note can be cleared, and what is not sent stays', (select change_note = '' and added_by is not null and alloc_by is not null from game_notes where association_id='nt' and game_id='ng'));
+select expect('FIX-4 a note can be cleared, and what is not sent stays', (select change_note = '' and added_by is not null and alloc_by is not null from game_notes where association_id='nt' and game_id='ng'));
 select as_user('n-mem@x.test');
-select expect('a member still reads the game', rows_visible($$select 1 from games where association_id='nt'$$) = 1);
-select expect('but none of its notes', rows_visible($$select 1 from game_notes$$) = 0);
-select denied('nor writes one', $$insert into game_notes (association_id, game_id) values ('nt','ng')$$);
+select expect('FIX-4 a member still reads the game', rows_visible($$select 1 from games where association_id='nt'$$) = 1);
+select expect('FIX-4 but none of its notes', rows_visible($$select 1 from game_notes$$) = 0);
+select denied('FIX-4 nor writes one', $$insert into game_notes (association_id, game_id) values ('nt','ng')$$);
 reset role; select as_user('owner@x.test');
 delete from games where association_id='nt' and id='ng';
-select expect('the notes go with the game', not exists (select 1 from game_notes where association_id='nt'));
+select expect('FIX-4 the notes go with the game', not exists (select 1 from game_notes where association_id='nt'));
 
 select set_config('request.jwt.claims', '{"email":"n-off@x.test","amr":[{"method":"password","timestamp":1}]}', false);
 set role authenticated;
-select expect('a password session is nobody', jwt_email() = '' and not is_officer('nt'));
-select expect('and reads nothing of the person''s', rows_visible($$select 1 from people where email='n-off@x.test'$$) = 0);
+select expect('AUT-1 a password session is nobody', jwt_email() = '' and not is_officer('nt'));
+select expect('AUT-1 and reads nothing of the person''s', rows_visible($$select 1 from people where email='n-off@x.test'$$) = 0);
 select set_config('request.jwt.claims', '{"email":"n-off@x.test","amr":["password"]}', false);
-select expect('however the method is written', jwt_email() = '');
+select expect('AUT-1 however the method is written', jwt_email() = '');
 select set_config('request.jwt.claims', '{"email":"n-off@x.test","amr":[{"method":"otp","timestamp":1}]}', false);
-select expect('an emailed code is the person', jwt_email() = 'n-off@x.test' and is_officer('nt'));
+select expect('AUT-1 an emailed code is the person', jwt_email() = 'n-off@x.test' and is_officer('nt'));
 select set_config('request.jwt.claims', '{"email":"test-officer@thirdumpire.test","amr":[{"method":"password"}]}', false);
-select expect('the test accounts still sign in with a password', jwt_email() = 'test-officer@thirdumpire.test');
+select expect('AUT-1 the test accounts still sign in with a password', jwt_email() = 'test-officer@thirdumpire.test');
 reset role; select as_user('');
 
 -- ----- 0037: what one person can write is limited (F19, F22, F25) -----
@@ -553,34 +553,34 @@ insert into memberships (association_id,email,pid,active,approved) values ('lm',
 insert into seasons (association_id,id) values ('lm','s1');
 set role authenticated; select as_user('l-mem@x.test');
 insert into availability (association_id,season_id,email,data) values ('lm','s1','l-mem@x.test','{"a":1}');
-select expect('a member saves availability for the season', rows_visible($$select 1 from availability where association_id='lm'$$) = 1);
-select denied('not for a made-up season', $$insert into availability (association_id,season_id,email) values ('lm','made-up','l-mem@x.test')$$);
-select denied('nor a huge row', $$update availability set data = jsonb_build_object('a', repeat('x', 100001)) where association_id='lm'$$);
-select denied('join answers have a size', $$update memberships set answers = jsonb_build_object('q', repeat('x', 50001)) where association_id='lm' and email='l-mem@x.test'$$);
-select denied('a profile has a size', $$update people set phone = repeat('1', 20001) where email='l-mem@x.test'$$);
+select expect('AVL-1 a member saves availability for the season', rows_visible($$select 1 from availability where association_id='lm'$$) = 1);
+select denied('AVL-1 not for a made-up season', $$insert into availability (association_id,season_id,email) values ('lm','made-up','l-mem@x.test')$$);
+select denied('AVL-1 nor a huge row', $$update availability set data = jsonb_build_object('a', repeat('x', 100001)) where association_id='lm'$$);
+select denied('PRO-8 join answers have a size', $$update memberships set answers = jsonb_build_object('q', repeat('x', 50001)) where association_id='lm' and email='l-mem@x.test'$$);
+select denied('PRO-1 a profile has a size', $$update people set phone = repeat('1', 20001) where email='l-mem@x.test'$$);
 do $$ begin for i in 1..200 loop update memberships set answers = jsonb_build_object('q', i) where association_id='lm' and email='l-mem@x.test'; end loop; end $$;
-select denied('a person''s changes in a day are counted', $$update memberships set answers = '{}' where association_id='lm' and email='l-mem@x.test'$$);
-select denied('a mail message has a size', $$insert into mail_queue (association_id,to_email,message) values ('lm','box@x.test', jsonb_build_object('t', repeat('x', 20001)))$$);
+select denied('RC a person''s changes in a day are counted', $$update memberships set answers = '{}' where association_id='lm' and email='l-mem@x.test'$$);
+select denied('NOT-2 a mail message has a size', $$insert into mail_queue (association_id,to_email,message) values ('lm','box@x.test', jsonb_build_object('t', repeat('x', 20001)))$$);
 do $$ begin for i in 1..50 loop insert into mail_queue (association_id,to_email,message,created_at) values ('lm','box@x.test','{}', '2000-01-01'); end loop; end $$;
-select denied('and fifty a day is the most', $$insert into mail_queue (association_id,to_email,message) values ('lm','box@x.test','{}')$$);
+select denied('NOT-2 and fifty a day is the most', $$insert into mail_queue (association_id,to_email,message) values ('lm','box@x.test','{}')$$);
 select as_user('l-off@x.test');
 update memberships set membership = 'full' where association_id='lm' and email='l-mem@x.test';
-select expect('an admin is not counted', (select membership = 'full' from memberships where association_id='lm' and email='l-mem@x.test'));
+select expect('RC an admin is not counted', (select membership = 'full' from memberships where association_id='lm' and email='l-mem@x.test'));
 reset role; select as_user('');
 -- 0038: who may change the groups
 set role authenticated;
 select as_user('s-rep@x.test');
-select denied('a Match reports admin cannot change the groups', $$update associations set config = config || '{"groups":[]}' where id='sec'$$);
-select denied('...or how grades are grouped', $$update associations set config = config || '{"gradeGroups":{}}' where id='sec'$$);
-select denied('...or an unlisted setting', $$update associations set config = config || '{"anythingNew":1}' where id='sec'$$);
-select expect('...but still the report questions', changed($$update associations set config = config || '{"reportForm":{"enabled":true},"updatedAt":"x"}' where id='sec'$$) = 1);
+select denied('ASC-8 a Match reports admin cannot change the groups', $$update associations set config = config || '{"groups":[]}' where id='sec'$$);
+select denied('ASC-8 ...or how grades are grouped', $$update associations set config = config || '{"gradeGroups":{}}' where id='sec'$$);
+select denied('ASC-4 ...or an unlisted setting', $$update associations set config = config || '{"anythingNew":1}' where id='sec'$$);
+select expect('ASC-10 ...but still the report questions', changed($$update associations set config = config || '{"reportForm":{"enabled":true},"updatedAt":"x"}' where id='sec'$$) = 1);
 select as_user('s-mem@x.test');
-select denied('a Members admin cannot change the groups', $$update associations set config = config || '{"groups":[]}' where id='sec'$$);
-select expect('...but still how people join', changed($$update associations set config = config || '{"joining":{},"memberImport":{}}' where id='sec'$$) = 1);
+select denied('ASC-8 a Members admin cannot change the groups', $$update associations set config = config || '{"groups":[]}' where id='sec'$$);
+select expect('ASC-9 ...but still how people join', changed($$update associations set config = config || '{"joining":{},"memberImport":{}}' where id='sec'$$) = 1);
 select as_user('s-alloc@x.test');
-select expect('an Allocate admin changes the groups', changed($$update associations set config = config || '{"groups":[],"gradeGroups":{},"gradeComps":{},"groupChoices":[]}' where id='sec'$$) = 1);
+select expect('ASC-8 an Allocate admin changes the groups', changed($$update associations set config = config || '{"groups":[],"gradeGroups":{},"gradeComps":{},"groupChoices":[]}' where id='sec'$$) = 1);
 select as_user('s-av@x.test');
-select expect('...and so does an Availabilities admin', changed($$update associations set config = config || '{"groups":[{"key":"a"}],"availImport":{}}' where id='sec'$$) = 1);
+select expect('ASC-8 ...and so does an Availabilities admin', changed($$update associations set config = config || '{"groups":[{"key":"a"}],"availImport":{}}' where id='sec'$$) = 1);
 reset role; select as_user('');
 -- 0039: each admin does what their permissions cover
 reset role; select as_user('');
@@ -589,23 +589,23 @@ insert into memberships (association_id,email,pid,active,approved) values ('sec'
 update memberships set details_shared = true where association_id='sec' and email='s-blank@x.test';
 insert into availability (association_id,season_id,email,data) values ('sec','s1','s-u@x.test','{}') on conflict do nothing;
 set role authenticated; select as_user('s-av@x.test');
-select denied('Availabilities cannot make a member', $$insert into memberships (association_id,email,pid,active,approved,non_member) values ('sec','s-blank@x.test','x1',false,true,true)$$);
+select denied('MEM-3 Availabilities cannot make a member', $$insert into memberships (association_id,email,pid,active,approved,non_member) values ('sec','s-blank@x.test','x1',false,true,true)$$);
 select officer_add_person('sec', '{"email":"s-blank@x.test","phone":"0400","dob":"1990-01-01"}');
 select as_user('s-rep@x.test');
-select expect('a Match reports admin reads no availability', rows_visible($$select 1 from availability where association_id='sec' and email <> jwt_email()$$) = 0);
-select expect('...no past member lists', rows_visible($$select 1 from membership_years where association_id='sec' and email <> jwt_email()$$) = 0);
-select denied('...and adds no person directly', $$insert into people (email,name) values ('planted@x.test','P')$$);
+select expect('AVL-3 a Match reports admin reads no availability', rows_visible($$select 1 from availability where association_id='sec' and email <> jwt_email()$$) = 0);
+select expect('MEM-12 ...no past member lists', rows_visible($$select 1 from membership_years where association_id='sec' and email <> jwt_email()$$) = 0);
+select denied('MEM-3 ...and adds no person directly', $$insert into people (email,name) values ('planted@x.test','P')$$);
 reset role; select as_user('');
-select expect('Availabilities fills nothing on a profile', (select phone is null and dob is null from people where email='s-blank@x.test'));
+select expect('PRO-5 Availabilities fills nothing on a profile', (select phone is null and dob is null from people where email='s-blank@x.test'));
 update memberships set suspended = true where association_id='sec' and email='s-av@x.test';
 set role authenticated; select as_user('s-av@x.test');
-select expect('a suspended admin cannot delete that decision', changed($$delete from memberships where association_id='sec' and email='s-av@x.test'$$) = 0);
+select expect('MEM-7 a suspended admin cannot delete that decision', changed($$delete from memberships where association_id='sec' and email='s-av@x.test'$$) = 0);
 select as_user('s-alloc@x.test');
-select expect('no Publish: a published round keeps its games', changed($$delete from games where association_id='sec' and id='sg1'$$) = 0);
+select expect('FIX-3 no Publish: a published round keeps its games', changed($$delete from games where association_id='sec' and id='sg1'$$) = 0);
 reset role; select as_user(''); update associations set plan = 'suspended' where id = 'sec'; set role authenticated;
 select as_user('s-full@x.test');
-select expect('suspended: settings stay', changed($$update associations set config = config || '{"about":"x"}' where id='sec'$$) = 0);
-select denied('...and no new admin', $$insert into officers (association_id,email) values ('sec','s-new@x.test')$$);
+select expect('SUB-1 suspended: settings stay', changed($$update associations set config = config || '{"about":"x"}' where id='sec'$$) = 0);
+select denied('ADM-2 ...and no new admin', $$insert into officers (association_id,email) values ('sec','s-new@x.test')$$);
 reset role; select as_user(''); update associations set plan = 'trial' where id = 'sec';
 -- 0040: a lock cannot be moved by changing what it was worked out from
 reset role; select as_user('s-full@x.test');
@@ -614,27 +614,27 @@ insert into games (association_id,id,round_id) values ('sec','og','old-r'), ('se
 insert into game_days (association_id,game_id,day_no,date) values ('sec','og',1,'2020-01-01'), ('sec','ng',1,'2099-05-01');
 insert into appointments (association_id,game_id,date,slot_index,pid) values ('sec','og','2020-01-01',0,'su'), ('sec','ng','2099-05-01',0,'su');
 set role authenticated; select as_user('s-alloc@x.test');
-select denied('nobody moves an umpire out of a locked round', $$update appointments set game_id='ng', date='2099-05-01', slot_index=1 where association_id='sec' and game_id='og'$$);
-select denied('a locked round keeps its dates', $$update game_days set date = current_date where association_id='sec' and game_id='og'$$);
-select denied('...its grounds', $$update game_days set ground = 'Elsewhere' where association_id='sec' and game_id='og'$$);
-select denied('...and its times', $$update game_days set start_time = '09:00' where association_id='sec' and game_id='og'$$);
-select denied('no day is added to a game in it', $$insert into game_days (association_id,game_id,day_no,date) values ('sec','og',2,'2099-01-01')$$);
-select denied('...or moved to it', $$update game_days set game_id='og', day_no=3 where association_id='sec' and game_id='ng'$$);
-select denied('a locked round keeps its teams', $$update games set home_name='Others' where association_id='sec' and id='og'$$);
-select denied('...its places', $$update games set slots = 5 where association_id='sec' and id='og'$$);
-select denied('...and its games: none is hidden', $$update games set removed = true where association_id='sec' and id='og'$$);
-select denied('...none added', $$insert into games (association_id,id,round_id) values ('sec','og2','old-r')$$);
-select denied('...none moved in', $$update games set round_id='old-r' where association_id='sec' and id='ng'$$);
-select denied('and saving it from the board is refused', $$select save_games('sec','old-r','[{"game":{"id":"og","home_name":"Others","slots":0},"days":[{"day_no":1,"date":"2020-01-01","ground":"Elsewhere"}],"appts":[]}]')$$);
-select expect('a new date does not open a locked round', changed($$update rounds set end_date = '2099-01-01' where association_id='sec' and id='old-r'$$) = 1 and not round_editable('sec','old-r'));
-select expect('...or its match reports', not report_editable('sec','og','su'));
-select denied('...nor does removing the date', $$delete from game_days where association_id='sec' and game_id='og'$$);
+select denied('ALC-6 nobody moves an umpire out of a locked round', $$update appointments set game_id='ng', date='2099-05-01', slot_index=1 where association_id='sec' and game_id='og'$$);
+select denied('FIX-5 a locked round keeps its dates', $$update game_days set date = current_date where association_id='sec' and game_id='og'$$);
+select denied('FIX-5 ...its grounds', $$update game_days set ground = 'Elsewhere' where association_id='sec' and game_id='og'$$);
+select denied('FIX-5 ...and its times', $$update game_days set start_time = '09:00' where association_id='sec' and game_id='og'$$);
+select denied('FIX-5 no day is added to a game in it', $$insert into game_days (association_id,game_id,day_no,date) values ('sec','og',2,'2099-01-01')$$);
+select denied('FIX-5 ...or moved to it', $$update game_days set game_id='og', day_no=3 where association_id='sec' and game_id='ng'$$);
+select denied('FIX-5 a locked round keeps its teams', $$update games set home_name='Others' where association_id='sec' and id='og'$$);
+select denied('FIX-5 ...its places', $$update games set slots = 5 where association_id='sec' and id='og'$$);
+select denied('FIX-5 ...and its games: none is hidden', $$update games set removed = true where association_id='sec' and id='og'$$);
+select denied('FIX-5 ...none added', $$insert into games (association_id,id,round_id) values ('sec','og2','old-r')$$);
+select denied('FIX-5 ...none moved in', $$update games set round_id='old-r' where association_id='sec' and id='ng'$$);
+select denied('FIX-5 and saving it from the board is refused', $$select save_games('sec','old-r','[{"game":{"id":"og","home_name":"Others","slots":0},"days":[{"day_no":1,"date":"2020-01-01","ground":"Elsewhere"}],"appts":[]}]')$$);
+select expect('ALC-6 a new date does not open a locked round', changed($$update rounds set end_date = '2099-01-01' where association_id='sec' and id='old-r'$$) = 1 and not round_editable('sec','old-r'));
+select expect('REP-1 ...or its match reports', not report_editable('sec','og','su'));
+select denied('ALC-6 ...nor does removing the date', $$delete from game_days where association_id='sec' and game_id='og'$$);
 update games set round_id='new-r' where association_id='sec' and id='og';
-select expect('a game stays in its locked round', (select round_id = 'old-r' from games where association_id='sec' and id='og'));
-select expect('and Allocate alone does not delete it', changed($$delete from games where association_id='sec' and id='og'$$) = 0);
+select expect('ALC-6 a game stays in its locked round', (select round_id = 'old-r' from games where association_id='sec' and id='og'));
+select expect('ALC-6 and Allocate alone does not delete it', changed($$delete from games where association_id='sec' and id='og'$$) = 0);
 select as_user('s-full@x.test');
-select denied('nor a Full Admin while it is locked', $$delete from games where association_id='sec' and id='og'$$);
-select denied('...who changes no ground either', $$update game_days set ground = 'Elsewhere' where association_id='sec' and game_id='og'$$);
+select denied('ALC-6 nor a Full Admin while it is locked', $$delete from games where association_id='sec' and id='og'$$);
+select denied('FIX-5 ...who changes no ground either', $$update game_days set ground = 'Elsewhere' where association_id='sec' and game_id='og'$$);
 -- a save rewrites the days (old ones out, new ones in): a postponed game in a round with a played one is not locked by that
 reset role; select as_user('s-full@x.test');
 insert into rounds (association_id,id,published,start_date,end_date) values ('sec','mix-r',false,'2020-01-01','2020-01-01');
@@ -645,19 +645,19 @@ begin;
 delete from game_days where association_id='sec' and game_id='mg2';
 insert into game_days (association_id,game_id,day_no,date) values ('sec','mg2',1,'2099-06-01');
 commit;
-select expect('rewriting a future date locks nothing', round_editable('sec','mix-r'));
-select expect('...and a save with new grounds and teams goes through', save_games('sec','mix-r','[{"game":{"id":"mg2","home_name":"New","slots":2},"days":[{"day_no":1,"date":"2099-06-02","ground":"Elsewhere"}],"appts":[]},{"game":{"id":"mg3","slots":1},"days":[{"day_no":1,"date":"2099-06-02"}],"appts":[]}]') = 2);
+select expect('ALC-6 rewriting a future date locks nothing', round_editable('sec','mix-r'));
+select expect('FIX-5 ...and a save with new grounds and teams goes through', save_games('sec','mix-r','[{"game":{"id":"mg2","home_name":"New","slots":2},"days":[{"day_no":1,"date":"2099-06-02","ground":"Elsewhere"}],"appts":[]},{"game":{"id":"mg3","slots":1},"days":[{"day_no":1,"date":"2099-06-02"}],"appts":[]}]') = 2);
 -- opened again by a Full Admin, it can be cleared away, and its record goes with it
 select as_user('s-full@x.test');
 insert into round_reopens (association_id,round_id,until) values ('sec','old-r',now() + interval '1 hour');
 select as_user('s-alloc@x.test');
-select expect('opened by a Full Admin, its ground and teams change', changed($$update game_days set ground = 'Elsewhere' where association_id='sec' and game_id='og'$$) = 1 and changed($$update games set home_name='Others' where association_id='sec' and id='og'$$) = 1);
+select expect('FIX-5 opened by a Full Admin, its ground and teams change', changed($$update game_days set ground = 'Elsewhere' where association_id='sec' and game_id='og'$$) = 1 and changed($$update games set home_name='Others' where association_id='sec' and id='og'$$) = 1);
 select as_user('s-full@x.test');
-select expect('a reopened round''s games are deleted', changed($$delete from games where association_id='sec' and id='og'$$) = 1);
-select expect('...and the round', changed($$delete from rounds where association_id='sec' and id='old-r'$$) = 1);
-reset role; select expect('no record is left behind', not exists (select 1 from round_locked where round_id='old-r') and not exists (select 1 from report_locked where game_id='og'));
+select expect('ALC-6 a reopened round''s games are deleted', changed($$delete from games where association_id='sec' and id='og'$$) = 1);
+select expect('ALC-6 ...and the round', changed($$delete from rounds where association_id='sec' and id='old-r'$$) = 1);
+reset role; select expect('ALC-6 no record is left behind', not exists (select 1 from round_locked where round_id='old-r') and not exists (select 1 from report_locked where game_id='og'));
 set role authenticated; select as_user('s-alloc@x.test');
-select expect('an open round still changes', changed($$update game_days set date='2099-05-02' where association_id='sec' and game_id='ng'$$) = 1 and round_editable('sec','new-r'));
+select expect('ALC-6 an open round still changes', changed($$update game_days set date='2099-05-02' where association_id='sec' and game_id='ng'$$) = 1 and round_editable('sec','new-r'));
 reset role; select as_user('');
 -- 0050: what umpires see of a locked round is locked too (ALC-4, ALC-6)
 reset role; select as_user('s-full@x.test');
@@ -668,30 +668,30 @@ insert into rounds (association_id,id,published,start_date,end_date,data) values
 insert into games (association_id,id,round_id) values ('sec','lk','lk-r'), ('sec','lkd','lk-draft');
 insert into game_days (association_id,game_id,day_no,date) values ('sec','lk',1,'2020-02-01'), ('sec','lkd',1,'2020-02-01');
 set role authenticated; select as_user('s-pub@x.test');
-select denied('a locked round is not unpublished', $$update rounds set published=false where association_id='sec' and id='lk-r'$$);
-select denied('...nor its published copy changed', $$update rounds set data=jsonb_set(data,'{publishedAlloc}','{}') where association_id='sec' and id='lk-r'$$);
-select denied('...or removed', $$update rounds set data=data - 'publishedAlloc' where association_id='sec' and id='lk-r'$$);
-select denied('...or its time', $$update rounds set data=jsonb_set(data,'{publishedAt}','"2099-01-01"') where association_id='sec' and id='lk-r'$$);
-select denied('...not even with a new date in the same save', $$update rounds set published=false, end_date='2099-01-01' where association_id='sec' and id='lk-r'$$);
-select denied('a locked round is not published for the first time', $$update rounds set published=true where association_id='sec' and id='lk-draft'$$);
-select denied('nor by saving it as if it were new', $$insert into rounds (association_id,id,published,data) values ('sec','lk-r',false,'{}') on conflict (association_id,id) do update set published=excluded.published, data=excluded.data$$);
-select expect('its other notes still save', changed($$update rounds set data=data || '{"draftSavedAt":"x"}' where association_id='sec' and id='lk-r'$$) = 1);
-select expect('a round to come is published', changed($$update rounds set published=true, data='{"publishedAlloc":{}}' where association_id='sec' and id='lk-new'$$) = 1);
-select expect('...and unpublished', changed($$update rounds set published=false where association_id='sec' and id='lk-new'$$) = 1);
+select denied('ALC-6 a locked round is not unpublished', $$update rounds set published=false where association_id='sec' and id='lk-r'$$);
+select denied('ALC-6 ...nor its published copy changed', $$update rounds set data=jsonb_set(data,'{publishedAlloc}','{}') where association_id='sec' and id='lk-r'$$);
+select denied('ALC-6 ...or removed', $$update rounds set data=data - 'publishedAlloc' where association_id='sec' and id='lk-r'$$);
+select denied('ALC-6 ...or its time', $$update rounds set data=jsonb_set(data,'{publishedAt}','"2099-01-01"') where association_id='sec' and id='lk-r'$$);
+select denied('ALC-6 ...not even with a new date in the same save', $$update rounds set published=false, end_date='2099-01-01' where association_id='sec' and id='lk-r'$$);
+select denied('ALC-6 a locked round is not published for the first time', $$update rounds set published=true where association_id='sec' and id='lk-draft'$$);
+select denied('ALC-6 nor by saving it as if it were new', $$insert into rounds (association_id,id,published,data) values ('sec','lk-r',false,'{}') on conflict (association_id,id) do update set published=excluded.published, data=excluded.data$$);
+select expect('ALC-6 its other notes still save', changed($$update rounds set data=data || '{"draftSavedAt":"x"}' where association_id='sec' and id='lk-r'$$) = 1);
+select expect('ALC-4 a round to come is published', changed($$update rounds set published=true, data='{"publishedAlloc":{}}' where association_id='sec' and id='lk-new'$$) = 1);
+select expect('ALC-4 ...and unpublished', changed($$update rounds set published=false where association_id='sec' and id='lk-new'$$) = 1);
 select as_user('s-alloc@x.test');
-select denied('Allocate alone does not publish', $$update rounds set published=true where association_id='sec' and id='lk-new'$$);
+select denied('ALC-4 Allocate alone does not publish', $$update rounds set published=true where association_id='sec' and id='lk-new'$$);
 select as_user('s-only@x.test');
-select expect('Publish without Allocate publishes nothing', changed($$update rounds set published=true where association_id='sec' and id='lk-new'$$) = 0);
+select expect('ALC-4 Publish without Allocate publishes nothing', changed($$update rounds set published=true where association_id='sec' and id='lk-new'$$) = 0);
 select as_user('s-full@x.test');
-select denied('nor does a Full Admin while it is locked', $$update rounds set published=false where association_id='sec' and id='lk-r'$$);
+select denied('ALC-6 nor does a Full Admin while it is locked', $$update rounds set published=false where association_id='sec' and id='lk-r'$$);
 insert into round_reopens (association_id,round_id,until) values ('sec','lk-r',now() + interval '1 hour');
 select as_user('s-pub@x.test');
-select expect('opened by a Full Admin, it is published again', changed($$update rounds set data=jsonb_set(data,'{publishedAlloc}','{"lk":{"2020-02-01":[{"p":"su","n":"Una"}]}}') where association_id='sec' and id='lk-r'$$) = 1);
+select expect('ALC-6 opened by a Full Admin, it is published again', changed($$update rounds set data=jsonb_set(data,'{publishedAlloc}','{"lk":{"2020-02-01":[{"p":"su","n":"Una"}]}}') where association_id='sec' and id='lk-r'$$) = 1);
 reset role; delete from round_reopens where round_id='lk-r'; set role authenticated; select as_user('s-pub@x.test');
-select denied('closed again, what umpires see is locked', $$update rounds set published=false where association_id='sec' and id='lk-r'$$);
+select denied('ALC-6 closed again, what umpires see is locked', $$update rounds set published=false where association_id='sec' and id='lk-r'$$);
 reset role; select as_user('s-full@x.test');
 update people set name='Una New' where email=(select email from memberships where association_id='sec' and pid='su');
-select expect('a changed name still reaches a locked round (0035)', (select data #>> '{publishedAlloc,lk,2020-02-01,0,n}' = 'Una New' from rounds where association_id='sec' and id='lk-r'));
+select expect('PRO-1 a changed name still reaches a locked round (0035)', (select data #>> '{publishedAlloc,lk,2020-02-01,0,n}' = 'Una New' from rounds where association_id='sec' and id='lk-r'));
 select as_user('');
 -- 0052: a postponed game leaves its locked round for its new week by itself; nothing else gets out that way
 reset role; select as_user('s-full@x.test');
@@ -700,25 +700,25 @@ insert into games (association_id,id,round_id,slots,extra) values ('sec','pp1','
 insert into game_days (association_id,game_id,day_no,date) values ('sec','pp1',1,'2020-03-01'), ('sec','pp3',1,'2020-03-01'), ('sec','pp4',1,'2020-03-01');
 insert into appointments (association_id,game_id,date,slot_index,pid) values ('sec','pp1','2020-03-01',0,'su'), ('sec','pp3','2020-03-01',0,'su'), ('sec','pp4','2020-03-01',0,'su');
 set role authenticated; select as_user('s-alloc@x.test');
-select expect('a played game does not leave its locked round; the rest of the update is saved', save_games('sec','pp-b','[{"game":{"id":"pp3","slots":1},"days":[{"day_no":1,"date":"2020-03-02"},{"day_no":2,"date":"2099-03-01"}],"appts":[]},{"game":{"id":"pp2","slots":1},"days":[{"day_no":1,"date":"2099-03-01"}],"appts":[]}]') = 1);
-select expect('...nor one without a date', save_games('sec','pp-b','[{"game":{"id":"pp3","slots":1},"days":[],"appts":[]}]') = 0);
-select expect('...nor one added by hand', save_games('sec','pp-b','[{"game":{"id":"pp4","slots":1},"days":[{"day_no":1,"date":"2099-03-01"}],"appts":[]}]') = 0);
-select expect('...nor to a round that is not there', not take_postponed('sec','pp3','nowhere','[{"date":"2099-03-01"}]'));
-select expect('...nor within its own locked round', not take_postponed('sec','pp3','pp-a','[{"date":"2099-03-01"}]'));
-select expect('...and they keep their round, date and umpire', (select count(*) = 2 from games g join game_days d on d.association_id=g.association_id and d.game_id=g.id
+select expect('FIX-6 a played game does not leave its locked round; the rest of the update is saved', save_games('sec','pp-b','[{"game":{"id":"pp3","slots":1},"days":[{"day_no":1,"date":"2020-03-02"},{"day_no":2,"date":"2099-03-01"}],"appts":[]},{"game":{"id":"pp2","slots":1},"days":[{"day_no":1,"date":"2099-03-01"}],"appts":[]}]') = 1);
+select expect('FIX-6 ...nor one without a date', save_games('sec','pp-b','[{"game":{"id":"pp3","slots":1},"days":[],"appts":[]}]') = 0);
+select expect('FIX-6 ...nor one added by hand', save_games('sec','pp-b','[{"game":{"id":"pp4","slots":1},"days":[{"day_no":1,"date":"2099-03-01"}],"appts":[]}]') = 0);
+select expect('FIX-6 ...nor to a round that is not there', not take_postponed('sec','pp3','nowhere','[{"date":"2099-03-01"}]'));
+select expect('FIX-6 ...nor within its own locked round', not take_postponed('sec','pp3','pp-a','[{"date":"2099-03-01"}]'));
+select expect('FIX-6 ...and they keep their round, date and umpire', (select count(*) = 2 from games g join game_days d on d.association_id=g.association_id and d.game_id=g.id
   join appointments p on p.association_id=g.association_id and p.game_id=g.id where g.association_id='sec' and g.id in ('pp3','pp4') and g.round_id='pp-a' and d.date='2020-03-01' and p.pid='su'));
 select as_user('s-mem@x.test');
-select expect('an admin without Allocate moves no game', not take_postponed('sec','pp1','pp-b','[{"date":"2099-03-01"}]'));
+select expect('FIX-6 an admin without Allocate moves no game', not take_postponed('sec','pp1','pp-b','[{"date":"2099-03-01"}]'));
 select as_user('s-u@x.test');
-select expect('nor does an umpire', not take_postponed('sec','pp1','pp-b','[{"date":"2099-03-01"}]'));
+select expect('FIX-6 nor does an umpire', not take_postponed('sec','pp1','pp-b','[{"date":"2099-03-01"}]'));
 select as_user('off@x.test');
-select expect('nor another association''s admin', not take_postponed('sec','pp1','pp-b','[{"date":"2099-03-01"}]'));
+select expect('FIX-6 nor another association''s admin', not take_postponed('sec','pp1','pp-b','[{"date":"2099-03-01"}]'));
 select as_user('s-alloc@x.test');
-select expect('a postponed game is saved in its new week', save_games('sec','pp-b','[{"game":{"id":"pp1","slots":1},"days":[{"day_no":1,"date":"2099-03-01"}],"appts":[]}]') = 1);
-select expect('...with its new date and nobody on it', exists (select 1 from games g join game_days d on d.association_id=g.association_id and d.game_id=g.id
+select expect('FIX-6 a postponed game is saved in its new week', save_games('sec','pp-b','[{"game":{"id":"pp1","slots":1},"days":[{"day_no":1,"date":"2099-03-01"}],"appts":[]}]') = 1);
+select expect('FIX-6 ...with its new date and nobody on it', exists (select 1 from games g join game_days d on d.association_id=g.association_id and d.game_id=g.id
   where g.association_id='sec' and g.id='pp1' and g.round_id='pp-b' and d.date='2099-03-01') and not exists (select 1 from appointments where association_id='sec' and game_id='pp1'));
-select expect('...where umpires are allocated as usual', changed($$insert into appointments (association_id,game_id,date,slot_index,pid) values ('sec','pp1','2099-03-01',0,'su')$$) = 1);
-select expect('the round it left is still locked', not round_editable('sec','pp-a'));
+select expect('FIX-6 ...where umpires are allocated as usual', changed($$insert into appointments (association_id,game_id,date,slot_index,pid) values ('sec','pp1','2099-03-01',0,'su')$$) = 1);
+select expect('FIX-6 the round it left is still locked', not round_editable('sec','pp-a'));
 reset role; select as_user('');
 -- 0041, 0042: the published copy only, and only a card for outsiders
 reset role; select as_user('s-full@x.test');
@@ -727,15 +727,15 @@ insert into games (association_id,id,round_id) values ('sec','pcg','pc-r'), ('se
 insert into appointments (association_id,game_id,date,slot_index,pid) values ('sec','pcg','2099-07-01',0,'su'), ('sec','ncg','2099-07-01',0,'su');
 update associations set notify_email = 'alerts@x.test', config = config || '{"availImport":{"answers":{"away for surgery":"no","#abc":"yes"}}}' where id = 'sec';
 set role authenticated; select as_user('s-u@x.test');
-select expect('a member does not read the working board of a published round', not exists (select 1 from appointments where game_id='pcg'));
-select expect('a round with no published copy still shows', exists (select 1 from appointments where game_id='ncg'));
-select expect('a member reads their association', exists (select 1 from associations where id='sec'));
+select expect('ALC-1 a member does not read the working board of a published round', not exists (select 1 from appointments where game_id='pcg'));
+select expect('ALC-5 a round with no published copy still shows', exists (select 1 from appointments where game_id='ncg'));
+select expect('ASC-3 a member reads their association', exists (select 1 from associations where id='sec'));
 select as_user('nobody@x.test');
-select expect('an outsider reads no association row', not exists (select 1 from associations));
-select expect('but gets its card, without addresses or answers', (select c ->> 'name' = 'Sec' and c::text !~ 'alerts@x|surgery' from association_cards(array['sec']) c));
+select expect('ASC-3 an outsider reads no association row', not exists (select 1 from associations));
+select expect('ASC-2 but gets its card, without addresses or answers', (select c ->> 'name' = 'Sec' and c::text !~ 'alerts@x|surgery' from association_cards(array['sec']) c));
 reset role; select as_user('');
 \i migrations/0042_after_merge.sql
-select expect('old answers are removed, fingerprints kept', (select config #> '{availImport,answers}' = '{"#abc":"yes"}' from associations where id='sec'));
+select expect('EXP-1 old answers are removed, fingerprints kept', (select config #> '{availImport,answers}' = '{"#abc":"yes"}' from associations where id='sec'));
 -- 0043, 0044
 \i migrations/0044_after_merge.sql
 reset role; select as_user('s-full@x.test');
@@ -745,34 +745,34 @@ insert into games (association_id,id,round_id) values ('sec','fg','f-r');
 insert into appointments (association_id,game_id,date,slot_index,pid) values ('sec','fg','2099-08-01',0,'so'), ('sec','fg','2099-08-01',1,'su');
 update memberships set suspended = true where association_id='sec' and email='s-out@x.test';
 update memberships set answers = '{"q":"private"}' where association_id='sec' and email='s-u@x.test';
-select expect('answers leave the membership row', (select answers is null from memberships where association_id='sec' and email='s-u@x.test') and (select data ->> 'q' = 'private' from member_answers where association_id='sec' and email='s-u@x.test'));
+select expect('PRO-8 answers leave the membership row', (select answers is null from memberships where association_id='sec' and email='s-u@x.test') and (select data ->> 'q' = 'private' from member_answers where association_id='sec' and email='s-u@x.test'));
 insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode,link,created_by) values ('sec','mt1','M','2099-01-01','19:00','20:00','online','https://meet.test/abc','s-full@x.test');
-select expect('the link is put away and nobody is named', (select link = 'https://hidden.invalid' and created_by is null from meetings where id='mt1') and (select link = 'https://meet.test/abc' from meeting_links where meeting_id='mt1'));
+select expect('MTG-5 the link is put away and nobody is named', (select link = 'https://hidden.invalid' and created_by is null from meetings where id='mt1') and (select link = 'https://meet.test/abc' from meeting_links where meeting_id='mt1'));
 set role authenticated; select as_user('s-rep@x.test');
-select expect('Match Reports reads no join answers', not exists (select 1 from member_answers));
-select expect('...nor the meeting link', not exists (select 1 from meeting_links));
+select expect('PRO-8 Match Reports reads no join answers', not exists (select 1 from member_answers));
+select expect('MTG-5 ...nor the meeting link', not exists (select 1 from meeting_links));
 select as_user('s-mem@x.test');
-select expect('Members reads them', (select join_answers(m) ->> 'q' = 'private' from memberships m where association_id='sec' and email='s-u@x.test'));
+select expect('PRO-8 Members reads them', (select join_answers(m) ->> 'q' = 'private' from memberships m where association_id='sec' and email='s-u@x.test'));
 select as_user('s-out@x.test');
-select expect('a suspended member reads no whole round', not exists (select 1 from rounds where id='f-r'));
-select expect('only their own name in their past round', (select r::text ~ '"so"' and r::text !~ 'Secret' from former_rounds('sec') r where r ->> 'id' = 'f-r'));
-select expect('and no working board rows of others', not exists (select 1 from appointments where game_id='fg' and pid='su'));
-select expect('no season calendar', not exists (select 1 from seasons where association_id='sec'));
+select expect('ALC-5 a suspended member reads no whole round', not exists (select 1 from rounds where id='f-r'));
+select expect('ALC-5 only their own name in their past round', (select r::text ~ '"so"' and r::text !~ 'Secret' from former_rounds('sec') r where r ->> 'id' = 'f-r'));
+select expect('ALC-5 and no working board rows of others', not exists (select 1 from appointments where game_id='fg' and pid='su'));
+select expect('AVL-6 no season calendar', not exists (select 1 from seasons where association_id='sec'));
 select as_user('nobody@x.test');
-select expect('outsiders cannot ask who is on a game', not appointed_to('sec','fg','su'));
-select denied('...or whether a round is published', $$select round_published('sec','f-r')$$);
+select expect('TEN-1 outsiders cannot ask who is on a game', not appointed_to('sec','fg','su'));
+select denied('TEN-1 ...or whether a round is published', $$select round_published('sec','f-r')$$);
 reset role; select as_user('');
 -- 0045: bad entries are refused
 reset role; select as_user('s-full@x.test'); set role authenticated;
-select denied('an unknown time zone is refused', $$update associations set config = config || '{"timezone":"Mars/Base"}' where id='sec'$$);
-select expect('a real one is saved', changed($$update associations set config = config || '{"timezone":"Australia/Perth"}' where id='sec'$$) = 1);
-select denied('joining settings of the wrong shape are refused', $$update associations set config = config || '{"joining":{"order":[{"toString":1}]}}' where id='sec'$$);
-select expect('good ones are saved', changed($$update associations set config = config || '{"joining":{"order":["phone"],"custom":[{"key":"k","label":"L","type":"text","options":[],"level":"optional"}]}}' where id='sec'$$) = 1);
-select denied('huge settings are refused', $$update associations set config = config || jsonb_build_object('about', repeat('x', 100001)) where id='sec'$$);
-select denied('a huge name is refused', $$update associations set name = repeat('x', 201) where id='sec'$$);
+select denied('ASC-4 an unknown time zone is refused', $$update associations set config = config || '{"timezone":"Mars/Base"}' where id='sec'$$);
+select expect('ASC-4 a real one is saved', changed($$update associations set config = config || '{"timezone":"Australia/Perth"}' where id='sec'$$) = 1);
+select denied('ASC-9 joining settings of the wrong shape are refused', $$update associations set config = config || '{"joining":{"order":[{"toString":1}]}}' where id='sec'$$);
+select expect('ASC-9 good ones are saved', changed($$update associations set config = config || '{"joining":{"order":["phone"],"custom":[{"key":"k","label":"L","type":"text","options":[],"level":"optional"}]}}' where id='sec'$$) = 1);
+select denied('ASC-4 huge settings are refused', $$update associations set config = config || jsonb_build_object('about', repeat('x', 100001)) where id='sec'$$);
+select denied('ASC-4 a huge name is refused', $$update associations set name = repeat('x', 201) where id='sec'$$);
 reset role; select as_user('');
-select expect('a stored unknown zone reads as Sydney', safe_zone('Mars/Base') = 'Australia/Sydney' and membership_year_of('{"timezone":"Mars/Base"}') > 2000);
-select expect('the new helpers cannot be called from the app', not has_function_privilege('anon','safe_zone(text)','execute')
+select expect('ASC-4 a stored unknown zone reads as Sydney', safe_zone('Mars/Base') = 'Australia/Sydney' and membership_year_of('{"timezone":"Mars/Base"}') > 2000);
+select expect('PLT-1 the new helpers cannot be called from the app', not has_function_privilege('anon','safe_zone(text)','execute')
   and not has_function_privilege('authenticated','safe_zone(text)','execute') and not has_function_privilege('anon','joining_ok(jsonb)','execute'));
 
 -- 0047: meeting changes are logged, a round cannot be moved, feedback shows the sender's address
@@ -781,16 +781,16 @@ insert into meetings (association_id,id,title,meeting_date,start_time,end_time,m
 set role authenticated; select as_user('s-mem@x.test');
 insert into meeting_attendance (association_id,meeting_id,email,reply) values ('sec','mt7','s-mem@x.test','apology');
 reset role;
-select expect('a member''s own reply is not logged', not exists (select 1 from audit_log where table_name='meeting_attendance'));
+select expect('MTG-6 a member''s own reply is not logged', not exists (select 1 from audit_log where table_name='meeting_attendance'));
 set role authenticated; select as_user('s-full@x.test');
 update meeting_attendance set officer_status='absent' where meeting_id='mt7' and email='s-mem@x.test';
 delete from meetings where id='mt7';
 reset role;
-select expect('an admin''s correction and removal are logged', exists (select 1 from audit_log where table_name='meeting_attendance' and action='UPDATE' and actor='s-full@x.test' and new_row->>'officer_status'='absent')
+select expect('MTG-6 an admin''s correction and removal are logged', exists (select 1 from audit_log where table_name='meeting_attendance' and action='UPDATE' and actor='s-full@x.test' and new_row->>'officer_status'='absent')
   and exists (select 1 from audit_log where table_name='meeting_attendance' and action='DELETE') and exists (select 1 from audit_log where table_name='meetings' and action='DELETE'));
 set role authenticated; select as_user('s-full@x.test');
-select denied('a round cannot be moved to another association', $$update rounds set association_id='other' where association_id='sec' and id='f-r'$$);
-select denied('...or renamed', $$update rounds set id='f-r2' where association_id='sec' and id='f-r'$$);
+select denied('FIX-2 a round cannot be moved to another association', $$update rounds set association_id='other' where association_id='sec' and id='f-r'$$);
+select denied('FIX-2 ...or renamed', $$update rounds set id='f-r2' where association_id='sec' and id='f-r'$$);
 reset role; select as_user('');
 insert into feedback (email,name,kind,message) values ('real@x.test','Someone Official','bug','hello');
-select expect('the feedback email shows the address beside a typed name', feedback_email(array[(select max(id) from feedback)], 'https://x') ->> 'html' like '%Someone Official · real@x.test%');
+select expect('FBK-2 the feedback email shows the address beside a typed name', feedback_email(array[(select max(id) from feedback)], 'https://x') ->> 'html' like '%Someone Official · real@x.test%');
