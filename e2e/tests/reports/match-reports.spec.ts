@@ -115,7 +115,7 @@ test.describe('Feature: match reports', () => {
       await When('the officer sets no due date', () => settings.due.selectOption('none'));
       await Then('it is kept', async () => {
         await expect(settings.due).toHaveValue('none');
-        await expect.poll(async () => (await api<{ config: { reportForm?: { dueDays?: number | null } } }>(officer, 'GET', `associations?select=config&id=eq.${TEST_ORG.id}`)).body?.[0]?.config.reportForm?.dueDays, 'saved, not only on the screen').toBe(null);
+        await expect.poll(async () => (await api<{ config: { reportForm?: { dueDays?: number | null } } }[]>(officer, 'GET', `associations?select=config&id=eq.${TEST_ORG.id}`)).body?.[0]?.config.reportForm?.dueDays, 'saved, not only on the screen').toBe(null);
         await snap(officer, 'the questions');
       });
     } finally {
