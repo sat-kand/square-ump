@@ -51,6 +51,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     global: { fetch: disk.fetch } });
   let org = null;                                               // the association in use
   let me = '';
+  let savingOrg = Promise.resolve();                            // the settings saves under way (saveOrg)
   const A = () => { if (!org) throw new Error('No association selected'); return org.id; };
   const ok = async q => { const r = await q; fail(r); return r.data; };
   const track = (name, association_id) => { try { Promise.resolve(sb.from('events').insert({ name, association_id: association_id || null, device: deviceKind() })).catch(() => {}); } catch { /* not counted */ } };
@@ -419,12 +420,21 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       track('association_created', o.id);
       return rowToOrg(row);
     },
-    async saveOrg(patch) {
-      const next = { ...org, ...patch };
-      const { id, site, createdBy, plan, flags, playhqOrgId, playhqLinked, ...rest } = next;   // the address, plan, flags and PlayHQ link are not the admins' to write here
-      const row = orgToRow(rest); delete row.created_by;
-      await ok(sb.from('associations').update(row).eq('id', org.id));
-      org = next;
+    // All the settings are one value in the database. So saves go one after the other, in the order they were made, and each changes only
+    // its own part of what is stored at that moment: another admin's change, or the one just before, is never put back.
+    saveOrg(patch) {
+      const aid = A();
+      const mine = savingOrg.then(async () => {
+        const stored = rowToOrg(await ownOrg(aid)), was = org && org.id === aid ? org : null;
+        if (!stored && !was) throw new Error('The settings could not be read, so nothing was saved. Try again.');
+        const next = { ...(stored ? { ...stored, flags: (was || {}).flags } : was), ...patch };
+        const { id, site, createdBy, plan, flags, playhqOrgId, playhqLinked, ...rest } = next;   // the address, plan, flags and PlayHQ link are not the admins' to write here
+        const row = orgToRow(rest); delete row.created_by;
+        await ok(sb.from('associations').update(row).eq('id', aid));
+        if (org && org.id === aid) org = next;
+      });
+      savingOrg = mine.catch(() => {});
+      return mine;
     },
     // The association's logo: the picture goes to file storage under a new name, which saveOrg then keeps on the association.
     async uploadLogo(blob) {

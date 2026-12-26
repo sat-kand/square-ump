@@ -153,6 +153,7 @@ The business rules, row by row, are in [PERMISSION-MATRIX.md](PERMISSION-MATRIX.
 - **DI-8** Changes that belong together happen in one database function, so half is never saved (`save_games`). Checks followed by a write that two people could race take a lock or rely on a unique constraint.
 - **DI-9** Appointments, match reports, memberships and statistics are kept for good. No feature or clean-up removes them; only the audit log is trimmed.
 - **DI-10** When a name, status or membership changes, find every copy of it (`spread_name`) and every rule that depends on it.
+- **DI-11** A value several admins change parts of (the association's settings) is saved through one function that takes the saves in order and starts from what is stored at that moment (`saveOrg`, `js/store-supabase.js`). Never from the copy the page opened with.
 
 *ASVS V2.3, V8.2, V15.4*
 

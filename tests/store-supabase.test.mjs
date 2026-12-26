@@ -241,3 +241,19 @@ test('joining again after dropping off the list asks on the same record, and it 
   assert.equal(up.payload.non_member, false);
   assert.ok(!c.calls.some(x => x.table === 'memberships' && x.op === 'insert'));
 });
+
+test('two settings changed quickly are both kept, and another admin’s change meanwhile is not undone', async () => {
+  const db = { id: 'a', name: 'A', plan: 'active', config: { groups: [{ key: 'k' }], reportForm: { dueDays: 2 } } }; let slow = 40, fail = false;
+  const late = ms => new Promise(r => setTimeout(r, ms));
+  const client = fake(); client.rpc = async (fn, { ids } = {}) => ({ data: fn === 'own_associations' && ids[0] === 'a' ? [structuredClone(db)] : fn === 'own_associations' ? [{ id: ids[0], name: 'B', plan: 'active', config: {} }] : [], error: null });
+  const from = client.from; client.from = t => (t !== 'associations' ? from(t) : { update: row => ({ eq: (_, id) => ({ then: (ok, no) => (async () => {
+    const wait = slow; slow = 0; await late(wait); if (fail) { fail = false; return { data: null, error: { message: 'Failed to fetch' } }; } assert.equal(id, 'a'); Object.assign(db, structuredClone(row)); return { data: null, error: null }; })().then(ok, no) }) }) });
+  const s = await createSupabaseStore({ url: 'u', anonKey: 'k' }, { createClient: () => client }); await s.useOrg('a');
+  const first = s.saveOrg({ reportForm: { dueDays: 2, questions: ['new'] } });                 // the slower one, sent first
+  await Promise.all([first, s.saveOrg({ reportForm: { dueDays: null, questions: ['new'] } }), s.saveOrg({ joining: { x: 1 } })]);
+  assert.deepEqual([db.config.reportForm, db.config.joining, db.config.groups], [{ dueDays: null, questions: ['new'] }, { x: 1 }, [{ key: 'k' }]]);
+  db.config = { ...db.config, membership: { by: 'another admin' } };                            // saved on another device since
+  await s.saveOrg({ groups: [] }); assert.deepEqual(db.config.membership, { by: 'another admin' }); assert.deepEqual(s.org.membership, { by: 'another admin' }); assert.ok(s.org.flags);
+  fail = true; await assert.rejects(s.saveOrg({ name: 'Lost' })); await s.saveOrg({ name: 'Kept' }); assert.equal(db.name, 'Kept', 'one that fails does not hold up the next');
+  slow = 20; const mine = s.saveOrg({ name: 'Still A' }); await s.useOrg('b'); await mine; assert.equal(db.name, 'Still A'); assert.equal(s.org.id, 'b', 'a save under way stays in its own association');
+});
