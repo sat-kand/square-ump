@@ -30,6 +30,9 @@ const person = (who: Who, inTestAssociation = false, screen?: ViewportSize) =>
         if (location.origin === origin) try { localStorage.setItem('pdca-org', org); localStorage.setItem('pdca-org-picked', org); } catch { /* storage off */ }
       }, [new URL(BASE_URL).origin, TEST_ORG.id]);
     }
+    await context.addInitScript(origin => {             // the Privacy policy notice, closed: it floats over the foot of the page
+      if (location.origin === origin) try { localStorage.setItem('su-privacy-notice', '2027-01-10'); } catch { /* storage off */ }
+    }, new URL(BASE_URL).origin);
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(String(e)));

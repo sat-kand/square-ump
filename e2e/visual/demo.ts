@@ -13,6 +13,7 @@ export const DESKTOP = { width: 1280, height: 900 };
 export async function steady(context: BrowserContext) {
   await context.route(url => !/^https?:\/\/([a-z-]+\.)?localhost[:/]/.test(url.href), route => route.abort());      // nothing from outside (Google sign-in button and the like)
   await context.addInitScript(() => {
+    localStorage.setItem('su-privacy-notice', '2027-01-10');      // closed: the saved pictures are of the screens themselves
     let s = 20261216;
     Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32; };
   });

@@ -1,5 +1,13 @@
 # Building Square Ump
 
+## Every change (mandatory)
+
+1. **Level** by risk: 1 wording, docs, cosmetic · 2 display, navigation · 3 new or changed function, import, export, validation · 4 sign-in, permissions, RLS, migration, personal details, another service, money, backup. Levels 3 and 4: read `docs/security/SECURITY-CHECKLIST.md` first.
+2. **Ask only** for a new business rule, money, legal wording or what cannot be undone. Earlier decisions stand; decide the routine.
+3. **Test** in proportion: an acceptance test for a feature, a regression test for a fix, allowed and refused for a permission. Never weaken a test. Never call the untested verified.
+4. **Spend little:** read only the sections needed, run the tests concerned, reuse a passed result for the same commit, no extra agents or security scans, short reports.
+5. **Report** what applies: changed, level, tests, where deployed, SQL, what is left, what the owner must do.
+
 ## Speed, fresh data, low cost
 
 The goal for every page, old or new: it opens as fast as it can, shows the latest data, and costs no more to run.

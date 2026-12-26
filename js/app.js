@@ -1,4 +1,4 @@
-import { viewLegal, recordAccepted } from './legal.js';
+import { viewLegal, recordAccepted, privacyNotice } from './legal.js';
 import { plainError } from './errors.js';
 import { canOpen, adminHome } from './perms.js';
 const LEGAL_PATH = /^\/(terms|privacy)$/;
@@ -482,7 +482,7 @@ function offerRefresh(path, view) {
 }
 
 // The installed app's top bar (back arrow, logo or title) and the page change in the same moment, never the bar first.
-const paintBar = () => { if (isAppMode()) drawHeader(); afterRender(main, header, isLanding(routePath())); };
+const paintBar = () => { if (isAppMode()) drawHeader(); afterRender(main, header, isLanding(routePath())); privacyNotice(!!S.user, routePath()); };
 let typed = false;                                   // see busyHere in boot
 // Pages kept for coming back to: every page of the installed app except forms being filled in.
 // When the person last touched the screen or a key: a page they may be reading is not swapped under them.

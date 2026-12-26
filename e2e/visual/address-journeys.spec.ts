@@ -17,6 +17,7 @@ const MEMBER: Record<Person, string[]> = { umpire: ['hills', 'pdca'], elsewhere:
 const ADMIN_OF: Record<Person, string[]> = { umpire: [], elsewhere: [], nobody: [], admin: ['hills', 'pdca'] };
 
 async function standIn(context: BrowserContext) {
+  await context.addInitScript(() => localStorage.setItem('su-privacy-notice', '2027-01-10'));      // closed: it has its own check
   let signIns = 0;
   const asked: string[] = [];                                                   // requests to join made during the test
   await context.route(u => u.hostname.endsWith('.squareump.com.au'), route => {

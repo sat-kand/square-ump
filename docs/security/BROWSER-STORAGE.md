@@ -28,6 +28,7 @@ Every key, cache and cookie, whose it is and when it goes. `tests/browser-storag
 | `pdca-org-picked` | local | The one they chose themselves | js/app.js | Choice | The browser | Until another is chosen | Stays: as above |
 | `pdca-join-next` | local | A join link opened before signing in | js/app.js | Choice | The browser | Until signed in | Used once |
 | `su-checkin-next` | local | A meeting check-in opened before signing in | js/app.js | Personal | The browser | Until signed in | Used once |
+| `su-privacy-notice` | local | The Privacy policy notice was closed | js/legal.js | None | The browser | Until there is a newer notice | Stays: a date, nothing about anyone |
 | `su-terms-ticked` | local | The version of the Terms ticked at sign-in, until it is recorded | js/legal.js | None | The browser | Until recorded | Used once |
 | `su-side` | local | Side menu folded or open | js/app.js | Choice | The browser | Until changed | Stays: nothing about anyone |
 | `su-app-on-phone` | local | The app is installed here | js/install.js | None | The browser | Until removed | Stays: nothing about anyone |
