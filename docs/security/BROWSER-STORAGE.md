@@ -1,6 +1,6 @@
 # What the app keeps in the browser
 
-Every key, cache and cookie, whose it is and when it goes. `tests/browser-storage.test.mjs` reads the code and fails when this list and the code differ, so a new one gets its row in the same change. The rules are in [SECURITY-STANDARDS.md](SECURITY-STANDARDS.md), section 11.
+Every key, cache and cookie, whose it is and when it goes. `tests/browser-storage.test.mjs` reads the code and fails when this list and the code differ, so a new one gets its row in the same change. It cannot see what the sign-in library keeps (`sb-…`): after updating that library, compare this list with a real browser. The rules are in [SECURITY-STANDARDS.md](SECURITY-STANDARDS.md), section 11.
 
 **Adding one.** Prefer not to: a database read needs nothing here, the service worker already saves it under its reader. Otherwise start the key with `su-`, write it as a text or a constant in the same file, wrap it in `try`, and add its row. If it is about a person, clear it in `clearOfflineData` (`js/install.js`). Leaving it after sign-out needs the owner's yes and a line in the Privacy Policy.
 
@@ -15,6 +15,7 @@ Every key, cache and cookie, whose it is and when it goes. `tests/browser-storag
 | `tu-app-*` | cache | This build's code and styles | sw.js, js/boot.js | None | Everyone | Until the next build | The next build replaces it |
 | `tu-static-v1` | cache | Pictures, fonts, association logos | sw.js | None | Everyone | Until the browser clears it | Never needs to: public files |
 | `sb-*-auth-token` | local | The sign-in, main address only. Set by the sign-in library | js/shared-login.js, js/pre.js, js/store-supabase.js | Sign-in | The person | While signed in | Sign-out |
+| `sb-*-auth-token-*code-verifier` | local | One half of a sign-in under way; no use without the other half. Set by the sign-in library | js/store-supabase.js | Sign-in | The browser | Until that sign-in ends; one left half way stays | Sign-out |
 | `__Secure-su-login*` | cookie | The same sign-in for every squareump.com.au address | js/shared-login.js, js/pre.js | Sign-in | The person; one for each environment | 400 days at most | Sign-out |
 | `tu-person` | local | Who the offline copy belongs to | js/install.js | Personal | The person | While signed in | Sign-out |
 | `tu-member-filters:*` | local | Filters on Members | js/views-admin.js | Choice | Association | Until changed | Sign-out |

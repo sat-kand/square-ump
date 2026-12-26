@@ -9,13 +9,14 @@ const asBrowserStorage = m => { const o = {}; const proxy = new Proxy(o, { ownKe
 const fake = signOut => () => ({ auth: { signOut, onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) }, from() { return {}; } });
 
 test('sign-out removes the stored session even when the library cannot reach the server', async () => {
-  const m = asBrowserStorage(new Map([[KEY, '{"access_token":"old"}'], [KEY + '-code-verifier', 'v'], ['pdca-org', 'x'], ['sb-other-thing', 'keep']]));
+  const m = asBrowserStorage(new Map([[KEY, '{"access_token":"old"}'], [KEY + '-code-verifier', 'v'], [KEY + '-flow-0a1b-code-verifier', 'v'], ['pdca-org', 'x'], ['sb-other-thing', 'keep']]));
   const calls = [];
   const store = await createSupabaseStore({ url: 'https://abcdefgh.supabase.co', anonKey: 'k' }, { createClient: fake(async o => { calls.push(o); return { error: new Error('AuthRetryableFetchError') }; }) });
   await store.signOut();
   assert.equal(calls.length, 2, 'it tried the server, then this browser only');
   assert.equal(m.has(KEY), false, 'the session is gone');
   assert.equal(m.has(KEY + '-code-verifier'), false);
+  assert.equal(m.has(KEY + '-flow-0a1b-code-verifier'), false, 'a Google sign-in begun and left leaves one behind');
   assert.equal(m.get('pdca-org'), 'x', 'nothing else is touched');
   assert.equal(m.get('sb-other-thing'), 'keep');
 });
