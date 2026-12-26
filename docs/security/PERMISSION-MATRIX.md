@@ -85,8 +85,8 @@ Appointments, match reports, memberships and statistics are kept for good (O). O
 | MEM-3 | Add a person by hand | D | D | D | D | D | D | D | Members | They are Invited, not a member. Availabilities may add a non-member found in a sheet, nothing more | O R | same | yes |
 | MEM-4 | Upload a member list | D | D | D | D | D | D | D | Members | They are members at once and are asked to confirm | O | same | yes |
 | MEM-5 | Accept or decline an invitation | D | D | C | C | D | C | D | D | The person themselves only. R: only who *Declined* | O | same | yes |
-| MEM-6 | Approve or reject | D | D | D | D | D | D | D | Members | Never themselves, except that a Full Admin may approve themselves | O (26 Dec 2026) R L | same | yes |
-| MEM-7 | Suspend or lift a suspension | D | D | D | D | D | D | D | Members | Nobody lifts their own suspension: another Full Admin or Oxley Tech does | O (26 Dec 2026) R | same | yes |
+| MEM-6 | Approve or reject | D | D | D | D | D | D | D | Members | Never themselves, except that a Full Admin may approve themselves. Only a Full Admin turns down a Full Admin | O (26 Dec 2026) R L | same | yes |
+| MEM-7 | Suspend or lift a suspension | D | D | D | D | D | D | D | Members | Nobody lifts their own suspension: another Full Admin or Oxley Tech does. A Full Admin is suspended, or has it lifted, only by another Full Admin or Oxley Tech | O (26 Dec 2026) R | same | yes |
 | MEM-8 | Change type, or mark as renewed | D | D | D | D | D | D | D | Members | Members renewing themselves is planned, not built | O R | same | yes |
 | MEM-9 | Remove a member | D | D | D | D | D | D | D | Members | Not someone who is on a game | R L | same | yes |
 | MEM-10 | Leave the association | D | D | A | C | D | D | D | C | No published games to come. Past games stay, and so do admin rights, which are separate | O (26 Dec 2026) | same | yes |
@@ -235,7 +235,7 @@ Nowhere that is known. When they do, the newer decision is right and the older t
 
 ## 7. Decisions made
 
-The owner decided all 18 open questions on 26 December 2026. A new question gets the next number here and U in its row. **Built** names the migration, or why it is not.
+The owner decided all 18 open questions on 26 December 2026, and two that came up while building them. A new question gets the next number here and U in its row. **Built** names the migration, or why it is not.
 
 | # | Decided | Rule | Built |
 |---|---|---|---|
@@ -257,6 +257,8 @@ The owner decided all 18 open questions on 26 December 2026. A new question gets
 | 16 | Oxley Tech's access to an association's data is recorded | PLT-2 | Not yet: BACKLOG 12 |
 | 17 | An unpaid subscription becomes read-only after a period of grace, never deleted | SUB-2 | Not yet: BACKLOG 13 |
 | 18 | A rejection stands until an admin changes it, and the person is told whom to ask | MEM-1 | 0039; the message is on My availability |
+| 19 | A Members admin may suspend or turn down anyone but a Full Admin | MEM-6, MEM-7 | 0056 |
+| 20 | Declining a membership invitation leaves the person's admin rights as they are | ADM-3 | 0054 |
 
 ## 8. Where each rule stands
 
@@ -329,8 +331,8 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | MEM-3 | a person by hand; ...with a type: Availabilities adds a name and nothing more; sends an invitation; officer can create a person record, and sees them on their list; admin adds a new person, then sees them as a member; a member who is not an admin cannot add people; an added person is invited; Availabilities cannot make a member; ...and adds no person directly |
 | MEM-4 | a member straight away, from a list; a bulk member is invited and on the list |
 | MEM-5 | accepts their own invitation; declines it; an admin cannot answer for them; nor call the answer for someone else; their own row cannot just drop the invitation; nor approve themselves; accepting makes them a member who shares; an answered invitation cannot be answered again; declining ends the membership; and gives no access; adding them again invites them again; making a sheet non-member a member invites them |
-| MEM-6 | approves; rejects; an approved person is a member at once; a Full Admin may approve themselves; an admin without Members does not; not themselves, with Members or without; not by taking the request back and adding themselves as a member; umpire cannot approve themselves; officer can deactivate a member; a limited admin cannot change their own membership |
-| MEM-7 | suspends; lifts a suspension; a suspended admin without Members does not lift their own suspension; not their own: not with Members, nor a Full Admin; a suspended admin cannot delete that decision |
+| MEM-6 | approves; rejects; an approved person is a member at once; a Full Admin may approve themselves; an admin without Members does not; not themselves, with Members or without; not by taking the request back and adding themselves as a member; nor turns one down; umpire cannot approve themselves; officer can deactivate a member; a limited admin cannot change their own membership |
+| MEM-7 | suspends; lifts a suspension; a Members admin does not suspend a Full Admin; a Full Admin suspends another Full Admin; a Members admin does not lift a Full Admin's suspension; ...or remove the membership that carries it; another Full Admin lifts it; a suspended admin without Members does not lift their own suspension; not their own: not with Members, nor a Full Admin; a suspended admin cannot delete that decision |
 | MEM-8 | the type; renewed; umpire cannot change membership type; nobody gives themselves a membership type; nobody gives themselves a membership year |
 | MEM-9 | removes a member; not one who is on a game; admin deleted an approved member; a member on a game cannot be deleted (their appointments stay); an admin of another association cannot delete |
 | MEM-10 | leaves the association; a member with no games to come may, and becomes a former member; a published round with no copy of what was sent counts the board; not while the published copy still has them on a game to come; the past ones hold nobody, and stay; nobody who is waiting, suspended or former has a membership to leave; as MEM-2 |

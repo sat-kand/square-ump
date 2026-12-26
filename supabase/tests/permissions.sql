@@ -439,6 +439,20 @@ select expect('MEM-6 an admin without Members does not', pm_try('LA', $$update m
 select expect('MEM-6 not themselves, with Members or without', pm_try('LM', $$update memberships set approved = true, active = true where association_id = 'pm' and email = '{me}'$$) = 0
   and pm_try('LM', $$update memberships set approved = true where association_id = 'pm' and email = 'w@pm.test'$$) = 1);
 select expect('MEM-6 not by taking the request back and adding themselves as a member', pm_try('LM', $$with d as (delete from memberships where association_id = 'pm' and email = '{me}' returning 1) select 1 from d$$) = 1);
+insert into officers (association_id, email, perms) values ('pm', 'free@pm.test', null);      -- a second Full Admin, who is a member
+select expect('MEM-7 a Members admin does not suspend a Full Admin', pm_try('LM', $$update memberships set suspended = true, active = false where association_id = 'pm' and email = 'free@pm.test'$$) = 0);
+select expect('MEM-6 nor turns one down', pm_try('LM', $$update memberships set rejected = true, approved = false, active = false where association_id = 'pm' and email = 'free@pm.test'$$) = 0);
+select expect('MEM-7 a Full Admin suspends another Full Admin', pm_try('F', $$update memberships set suspended = true, active = false where association_id = 'pm' and email = 'free@pm.test'$$) = 1);
+set session_replication_role = replica;
+update memberships set suspended = true, active = false where association_id = 'pm' and email = 'free@pm.test';
+set session_replication_role = origin;
+select expect('MEM-7 a Members admin does not lift a Full Admin''s suspension', pm_try('LM', $$update memberships set suspended = false, active = true where association_id = 'pm' and email = 'free@pm.test'$$) = 0);
+select expect('MEM-7 ...or remove the membership that carries it', pm_try('LM', $$delete from memberships where association_id = 'pm' and email = 'free@pm.test'$$) = 0);
+select expect('MEM-7 another Full Admin lifts it', pm_try('F', $$update memberships set suspended = false, active = true where association_id = 'pm' and email = 'free@pm.test'$$) = 1);
+set session_replication_role = replica;
+update memberships set suspended = false, active = true where association_id = 'pm' and email = 'free@pm.test';
+set session_replication_role = origin;
+delete from officers where association_id = 'pm' and email = 'free@pm.test';
 select expect('ADM-3 an admin need not be a member', pm_try('LT', $$select 1 from meeting_keys where association_id = 'pm'$$) > 0);
 set session_replication_role = replica;
 update memberships set suspended = true where association_id = 'pm' and pid in ('pm_lm','pm_la','pm_f');

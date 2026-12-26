@@ -135,8 +135,10 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   // Membership status: approve or turn down someone who has just registered, suspend a member or lift it.
   const statusBox = h('div', { class: 'status-box' });
   const saveStatus = async (patch, msg) => {
+    const was = Object.fromEntries(Object.keys(patch).map(k => [k, u[k]]));
     Object.assign(u, patch);
-    await store.saveUmpire({ ...u, updatedAt: new Date().toISOString() });
+    try { await store.saveUmpire({ ...u, updatedAt: new Date().toISOString() }); }
+    catch (e) { Object.assign(u, was); throw e; }                  // refused: shown as it still is
     drawStatus(); drawHistory();
     toast(msg, 'ok');
   };
@@ -150,9 +152,8 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
     const go = h('button', { class: 'btn primary', type: 'submit' }, 'Mark as renewed');
     const pop = popup('rep-edit', `Mark ${u.name || u.email} as renewed?`, h('form', { class: 'rep-edit-form', onsubmit: busy(go, async e => {
       e.preventDefault();
-      const was = { renewedYear: u.renewedYear, membership: u.membership };
       try { await saveStatus({ renewedYear: year, ...(sel ? { membership: sel.value } : {}) }, `Renewed for ${yearName(year, store.org)}`); pop.close(); }
-      catch (err) { Object.assign(u, was); console.error(err); toast(err.message || String(err), 'err'); }
+      catch (err) { console.error(err); toast(err.message || String(err), 'err'); }
     }) },
       h('p', {}, `For ${yearName(year, store.org)}, ${yearRange(year, store.org)}. Use this when they have renewed outside Square Ump.`),
       sel && h('label', {}, 'Membership type', sel),
