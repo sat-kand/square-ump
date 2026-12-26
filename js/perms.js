@@ -29,6 +29,7 @@ export function pathPerm(path) {
   if (/^\/availability$/.test(path)) return 'availability';
   if (/^\/reports$/.test(path)) return 'reports';
   if (/^\/settings\/match-reports(\/|$)/.test(path)) return 'reports';
+  if (/^\/settings\/membership-form(\/|$)/.test(path)) return 'members';
   if (/^\/member\//.test(path)) return 'member';                  // a member's profile: also for Allocate and Availabilities (read-only)
   if (/^\/members$/.test(path)) return 'members';
   if (/^\/meetings?(\/|$)/.test(path)) return 'meetings';

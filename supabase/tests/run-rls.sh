@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 AT_LEAST=293                                  # checks in rls.sql. It goes up with new ones; fewer than this fails.
-PERMISSIONS=4162                              # the same for permissions.sql
+PERMISSIONS=4563                              # the same for permissions.sql
 IMAGE=postgres:17-alpine                      # the same main version as Supabase runs
 
 if [ -z "${PGHOST:-}" ]; then

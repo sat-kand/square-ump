@@ -1351,10 +1351,11 @@ export async function viewSeasonAvailability(ctx) {
         const v = st(u, d);
         td.className = 'av ' + KLASS[v] + (d < today ? ' past' : '');
         btn.textContent = ICON[v];
-        btn.title = `${u.name}, ${fmtDay(d)}: ${v === 'yes' ? 'Available' : v === 'no' ? 'Not available' : 'No answer'}${by[u.email] && by[u.email].edited && by[u.email].edited[availKey(ui.comp, d)] ? ' (set by the officer)' : ''}. Click to change.`;
+        btn.title = `${u.name}, ${fmtDay(d)}: ${v === 'yes' ? 'Available' : v === 'no' ? 'Not available' : 'No answer'}${by[u.email] && by[u.email].edited && by[u.email].edited[availKey(ui.comp, d)] ? ' (set by the officer)' : ''}${d < today ? '' : '. Click to change.'}`;
         btn.classList.toggle('edited', !!(by[u.email] && by[u.email].edited && by[u.email].edited[availKey(ui.comp, d)]));
       };
-      btn.onclick = async () => {
+      if (d < today) btn.disabled = true;                 // the day has passed: answers are fixed for everyone (the database keeps them)
+      else btn.onclick = async () => {
         try { await setCell(u, d, NEXT[st(u, d)]); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); }
         paint();
       };
@@ -1574,7 +1575,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
     stranger: ['chip warn', 'Not a member'], blank: ['chip muted-chip', 'No answers'] };
   const ORDER = { new: 0, updated: 1, stranger: 2, existing: 3, blank: 4, choose: 5 };
   const check = () => {
-    plan = planAvailability({ rows, choice, answers, comp: comp(), season, members: people(), availability: by(), picks, ticked });
+    plan = planAvailability({ rows, choice, answers, comp: comp(), season, members: people(), availability: by(), picks, ticked, today: todayLocal() });
     if (plan.error) { importBtn.disabled = true; setChildren(out, h('p', { class: 'notice warn' }, plan.error)); return; }
     drawPlan();
   };
@@ -2074,6 +2075,9 @@ export async function viewUmpires(ctx) {
     const requests = past ? [] : members.filter(u => membershipOf(u) === 'applied').sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || compareMembers(a, b));
     const needApproval = joinSettings(store.org).membershipRequired;
     const asked = joinFieldsFor(store.org);
+    // Only a Full Admin decides about their own request (the database refuses anyone else).
+    const decides = u => u.email !== (ctx.S.user || {}).email || isFullAdmin(ctx.S);
+    const notOwn = () => h('span', { class: 'muted small' }, 'Another admin decides about your own request.');
     const detail = (u, f) => (f.custom ? (u.answers || {})[f.key] : f.key === 'dob' && u.dob ? new Date(`${u.dob}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : u[f.key]);
     const asked_ = u => new Date(u.createdAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
     // Review: one pop-up for all the requests. The chosen one shows what they filled in (blank fields are left out),
@@ -2094,7 +2098,7 @@ export async function viewUmpires(ctx) {
             (() => { const filled = asked.filter(f => detail(u, f)); return filled.length
               ? h('dl', { class: 'request-details' }, filled.map(f => [h('dt', {}, f.label), h('dd', {}, detail(u, f))]))
               : h('p', { class: 'muted small' }, 'No other details given.'); })(),
-            h('div', { class: 'req-acts' },
+            !decides(u) ? notOwn() : h('div', { class: 'req-acts' },
               h('button', { type: 'button', class: 'btn danger', onclick: () => act(u, 'reject') }, 'Reject'),
               h('button', { type: 'button', class: 'btn primary', onclick: () => act(u, 'approve') }, 'Approve')))
         : h('button', { type: 'button', class: 'req-one', 'data-pid': u.pid, onclick: () => { at = u.pid; fill(); } },
@@ -2108,15 +2112,15 @@ export async function viewUmpires(ctx) {
         h('div', { class: 'request-main' }, h('strong', {}, u.name), h('div', { class: 'muted small' }, u.email, u.createdAt && ` \u00b7 asked ${asked_(u)}`)),
         h('div', { class: 'request-actions' },
           h('button', { type: 'button', class: 'btn small', onclick: () => openRequests(u.pid) }, 'Review'),
-          h('button', { type: 'button', class: 'btn small primary', onclick: () => change([u], 'approve') }, 'Approve'))))));
+          decides(u) && h('button', { type: 'button', class: 'btn small primary', onclick: () => change([u], 'approve') }, 'Approve'))))));
     // On a phone the requests fold into one bar that opens the same pop-up.
     const requestsBar = () => h('button', { type: 'button', class: 'join-bar', onclick: () => openRequests() },
       h('strong', {}, `${requests.length} join request${requests.length === 1 ? '' : 's'}`),
       h('span', { class: 'join-bar-names' }, requests.map(u => nameParts(u).firstName || u.name).join(', ')), h('span', { 'aria-hidden': 'true' }, '\u203a'));
-    // Downloading the list and emailing the members: Full Admins only. Side by side on a computer, under one button on a phone.
-    const listActions = () => (!isFullAdmin(ctx.S) ? [] : [
-      h('button', { type: 'button', class: 'btn', disabled: !shown.length, onclick: () => downloadCsv(`${store.org.name || 'Association'} members ${yearName(ui.year || thisYear, store.org).replace('/', '-')}.csv`.replace(/[^\w .-]+/g, ''),
-        membersCsv(shown.map(u => ({ ...nameParts(u), email: u.email, type: standing(u).label })))) }, 'Download'),
+    // Downloading the list (written down first) and emailing the members: Full Admins only. Another admin with Members gets the Membership form, which is in Settings for a Full Admin. Side by side on a computer, under one button on a phone.
+    const listActions = () => (!isFullAdmin(ctx.S) ? [h('a', { class: 'btn', href: '/settings/membership-form' }, 'Membership form')] : [
+      h('button', { type: 'button', class: 'btn', disabled: !shown.length, onclick: guard(async () => { await store.recordDownload(`members ${yearName(ui.year || thisYear, store.org)}`, shown.length); downloadCsv(`${store.org.name || 'Association'} members ${yearName(ui.year || thisYear, store.org).replace('/', '-')}.csv`.replace(/[^\w .-]+/g, ''),
+        membersCsv(shown.map(u => ({ ...nameParts(u), email: u.email, type: standing(u).label })))); }) }, 'Download'),
       !past && emailBtn('Email these', shown)].filter(Boolean));
     const wide = listActions();
     wide.forEach(b => b.classList.add('tools-wide'));

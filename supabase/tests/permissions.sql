@@ -83,7 +83,7 @@ update people set dob = '1991-01-01', address = '1 Free Street' where email = 'f
 insert into platform_admins values ('p@pm.test');
 insert into officers (association_id, email, perms)
   select a, pm_mail(code), p from (values ('LA','{allocate}'::text[]),('LP','{publish}'),('AP','{allocate,publish}'),('LV','{availability}'),('LM','{members}'),('LR','{reports}'),('LT','{meetings}'),('F',null)) v(code, p), unnest('{pm,ps}'::text[]) a;
-insert into officers (association_id, email, perms) values ('px','o@pm.test',null), ('pn','f@pm.test',null), ('px','dual@pm.test','{members}');
+insert into officers (association_id, email, perms) values ('px','o@pm.test',null), ('pn','f@pm.test',null), ('px','dual@pm.test','{members}'), ('pm','zero@pm.test','{}');       -- zero: an admin with nothing ticked
 
 set session_replication_role = replica;         -- the states themselves, whatever way each came about
 insert into memberships (association_id, email, pid, active, approved, non_member, rejected, suspended, invite, details_shared, renewed_year, joined_year, membership)
@@ -115,7 +115,7 @@ insert into groups (association_id, key, name) select a, 'k', 'Seniors' from unn
 insert into grades (association_id, name) select a, 'A' from unnest('{pm,ps}'::text[]) a;
 insert into association_settings select a, '{}' from unnest('{pm,ps}'::text[]) a;
 insert into association_flags select a, 'playhq', false from unnest('{pm,ps}'::text[]) a;
-insert into availability (association_id, season_id, email, data) select a, 's1', e, '{"answers":{}}' from unnest('{pm,ps}'::text[]) a, unnest('{free@pm.test,m@pm.test}'::text[]) e;
+insert into availability (association_id, season_id, email, data) select a, 's1', e, jsonb_build_object('days', jsonb_build_object('k:' || (current_date - 9), 'yes')) from unnest('{pm,ps}'::text[]) a, unnest('{free@pm.test,m@pm.test}'::text[]) e;
 insert into withdrawals (association_id, id, email, pid, data) select a, 'w1', 'free@pm.test', 'pm_free', '{"games":[]}' from unnest('{pm,ps}'::text[]) a;
 insert into match_reports (association_id, game_id, pid, email, round_id, game_date, data) select a, 'g-op', 'pm_m', 'm@pm.test', 'op', current_date - 40, '{"answers":{"a":1}}' from unnest('{pm,ps}'::text[]) a;
 insert into match_reports (association_id, game_id, pid, email, round_id, game_date, data) values ('pm','g-op','pm_r','r@pm.test','op',current_date - 40,'{"answers":{"a":1}}');
@@ -146,7 +146,7 @@ set session_replication_role = origin;
 update associations set plan = 'suspended' where id = 'ps';
 
 select expect('MEM the people are in the states they are named for', (select count(*) = 8 from memberships where association_id = 'pm' and pid in ('pm_w','pm_i','pm_m','pm_rn','pm_s','pm_r','pm_d','pm_x'))
-  and (select count(*) from officers where association_id = 'pm') = 8 and pm_try('F', $$select 1 where round_editable('pm','lk')$$) = 0 and pm_try('F', $$select 1 where round_editable('pm','op')$$) = 1);
+  and (select count(*) from officers where association_id = 'pm') = 9 and pm_try('F', $$select 1 where round_editable('pm','lk')$$) = 0 and pm_try('F', $$select 1 where round_editable('pm','op')$$) = 1);
 
 -- ===== Signing in =====
 select may('AUT-1','is the person they signed in as','SIGNED P',$$select 1 where jwt_email() = '{me}' and jwt_email() <> ''$$);
@@ -157,8 +157,12 @@ select may('ASC-1','the public page','V SIGNED',$$select 1 where association_sit
 select may('ASC-1','not of a suspended association','',$$select 1 where association_site('pmsusp') is not null$$, proof => $$select 1 from associations where site = 'pmsusp' and plan = 'suspended'$$);
 select may('ASC-2','the card of an association to join','SIGNED',$$select 1 from association_cards('{pm}') c where c ->> 'name' = 'Matrix' and not c ? 'notify_email'$$);
 select may('ASC-2','not of a suspended one','',$$select 1 from association_cards('{ps}')$$, proof => $$select 1 from associations where id = 'ps'$$);
-select may('ASC-3','the settings','M RN S X ADMINS P',$$select 1 from associations where id = 'pm' and config ? 'about'$$, 'W I R D');
-select not_yet('ASC-3','the settings are not for them','W I R D',true,$$select 1 from associations where id = 'pm'$$);
+select may('ASC-3','the settings','M RN ADMINS P',$$select 1 from associations where id = 'pm' and config ? 'about' and notify_email is not null$$);
+select may('ASC-3','...with the association','M RN ADMINS',$$select 1 from own_associations('{pm}') a where a ? 'notify_email' and a -> 'config' ? 'about'$$);
+select may('ASC-3','what showing their own past games needs, and no more','S X',$$select 1 from own_associations('{pm}') a where a -> 'config' ? 'reportForm' and not a ? 'notify_email' and not a -> 'config' ? 'about'$$);
+select may('ASC-3','the card alone, where they have asked or were turned down','W I R D',$$select 1 from own_associations('{pm}') a where a ->> 'name' = 'Matrix' and not a -> 'config' ? 'reportForm' and not a ? 'notify_email'$$);
+select may('ASC-3','...where membership is not required, waiting is enough','W M RN F',$$select 1 from associations where id = 'pn'$$);
+select may('ASC-3','nothing of an association they have no place in','LIST ADMINS',$$select 1 from own_associations('{pm}')$$);
 select may('ASC-4','the ' || k,'F P',format('update associations set %s where id = ''pm''', s), seen => format('select %s from associations where id = ''pm''', c)) from (values
   ('name', $$name = 'Changed'$$, $$name = 'Changed'$$), ('time zone', $$timezone = 'Australia/Perth'$$, $$timezone = 'Australia/Perth'$$), ('alerts address', $$notify_email = 'c@pm.test'$$, $$notify_email = 'c@pm.test'$$),
   ('logo, About, contact and office bearers', $$config = config || '{"logo":"l","about":"New","contact":{"name":"C"},"bearers":[{"name":"B","role":"r"}]}'$$, $$config ->> 'about' = 'New' and config ? 'bearers'$$),
@@ -168,7 +172,8 @@ select may('ASC-5','the features','P',$$update association_flags set enabled = t
 select may('ASC-6','a new association','P',$$insert into associations (id, name) values ('pmnew', 'New')$$);
 select may('ASC-8','groups and how grades are grouped','LA AP LV F',$$update associations set config = config || '{"groups":[{"key":"z","name":"Z"}],"gradeGroups":{"A":"z"}}' where id = 'pm'$$);
 select may('ASC-8','a group','LA AP LV F',$$insert into groups (association_id, key, name) values ('pm', 'new', 'New')$$);
-select may('ASC-9','how people join, the form and the types','LM F',$$update associations set config = config || '{"joining":{"open":false},"membership":{"default":"Umpire"}}' where id = 'pm'$$);
+select may('ASC-9','how people join, the form and the types','LM F',$$update associations set config = config || '{"joining":{"open":false},"membership":{"default":"Umpire","yearStart":7}}' where id = 'pm'$$);
+select may('ASC-9','not when the membership year starts','F',$$update associations set config = jsonb_set(config, '{membership,yearStart}', '1') where id = 'pm'$$);
 select may('ASC-10','the report questions and due days','LR F',$$update associations set config = config || '{"reportForm":{"questions":[],"dueDays":4}}' where id = 'pm'$$);
 
 -- ===== Joining and membership =====
@@ -217,15 +222,13 @@ select may('PRO-5','a blank','LM F',$$select officer_add_person('pm', '{"email":
 select may('PRO-6','switches sharing on for themselves','LIST',$$update memberships set details_shared = true where association_id = 'pm' and email = '{me}'$$, seen => $$select details_shared from memberships where association_id = 'pm' and email = '{me}'$$);
 select may('PRO-6','not for someone else','',$$update memberships set details_shared = true where association_id = 'pm' and email = 'hidden@pm.test'$$, seen => $$select details_shared from memberships where association_id = 'pm' and email = 'hidden@pm.test'$$, proof => $$select 1 from memberships where association_id = 'pm' and email = 'hidden@pm.test' and not details_shared$$);
 select may('PRO-7','what was entered about them','I LM F',$$select 1 from invite_details where association_id = 'pm' and email = 'i@pm.test' and data ->> 'phone' = '0411'$$);
-select may('PRO-8','a member''s join answers','LM F',$$select 1 from member_answers where association_id = 'pm' and email = 'x@pm.test'$$, 'X LA AP LV');
-select not_yet('PRO-8','join answers are not for them','LA LV',true,$$select 1 from member_answers where association_id = 'pm' and email = 'x@pm.test'$$);
+select may('PRO-8','a member''s join answers','LM F',$$select 1 from member_answers where association_id = 'pm' and email = 'x@pm.test'$$, 'X');
+select may('PRO-8','...nor beside the member''s line','LM F',$$select 1 from memberships m where m.association_id = 'pm' and m.email = 'x@pm.test' and join_answers(m) is not null$$, 'X');
 select may('PRO-8','their own','LIST',$$select 1 from member_answers where association_id = 'pm' and email = '{me}'$$);
 
 -- ===== Admins =====
 select may('ADM-1','their own permissions','ADMINS',$$select 1 from officers where association_id = 'pm' and email = '{me}'$$);
-select may('ADM-1','nobody but admins sees the list','F',$$select 1 from officers where association_id = 'pm' and email = 'lp@pm.test'$$, 'LA LP AP LV LM LR LT');
-select not_yet('ADM-1','the list is for a Full Admin','LA LP AP LV LM LR',true,$$select 1 from officers where association_id = 'pm' and email = 'lt@pm.test'$$);
-select not_yet('ADM-1','the list is for a Full Admin','LT',true,$$select 1 from officers where association_id = 'pm' and email = 'lp@pm.test'$$);
+select may('ADM-1','who the other admins are','F',$$select 1 from officers where association_id = 'pm' and email = 'zero@pm.test'$$);
 select may('ADM-2','adds an admin','F P',$$insert into officers (association_id, email, perms) values ('pm', 'free@pm.test', '{members}')$$);
 select may('ADM-2','changes what an admin may do','F',$$update officers set perms = '{members}' where association_id = 'pm' and email = 'lp@pm.test'$$);
 select may('ADM-2','removes an admin','F',$$delete from officers where association_id = 'pm' and email = 'lp@pm.test'$$);
@@ -234,14 +237,18 @@ select may('ADM-2','...nor adds themselves','',$$insert into officers (associati
 
 -- ===== Availability =====
 select may('AVL-1','their own answers','M RN',$$insert into availability (association_id, season_id, email, data) values ('pm', 's1', '{me}', '{"answers":{}}') on conflict (association_id, season_id, email) do update set data = excluded.data$$, 'ADMINS');
-select may('AVL-1','...where membership is not required','W I M RN F',$$insert into availability (association_id, season_id, email, data) values ('pn', 's1', '{me}', '{}')$$, 'X');
-select not_yet('AVL-1','a former member asks to join first','X',true,$$insert into availability (association_id, season_id, email, data) values ('pn', 's1', '{me}', '{}')$$);
+select may('AVL-1','...where membership is not required; a former member asks to join first','W I M RN F',$$insert into availability (association_id, season_id, email, data) values ('pn', 's1', '{me}', '{}')$$);
+select may('AVL-1','a former member who has asked again, where membership is not required','X',$$with a as (update memberships set non_member = false where association_id = 'pn' and email = '{me}' and non_member and renewed_year is not null returning 1) select 1 from a$$, 'I');
 select may('AVL-1','not for a season that is not there','',$$insert into availability (association_id, season_id, email, data) values ('pm', 'nope', '{me}', '{}')$$, 'ADMINS', proof => $$select 1 where not exists (select 1 from seasons where id = 'nope')$$);
-select may('AVL-2','...for a day that has passed','',format($$insert into availability (association_id, season_id, email, data) values ('pm', 's1', '{me}', '{"answers":{"k:%s":"yes"}}')$$, current_date - 9), 'M RN LA AP LV LM F', proof => $$select 1 from seasons where association_id = 'pm' and id = 's1'$$);
-select not_yet('AVL-2','a day that has passed is fixed','M RN LA AP LV LM F',true,format($$insert into availability (association_id, season_id, email, data) values ('pm', 's1', '{me}', '{"answers":{"k:%s":"yes"}}') on conflict (association_id, season_id, email) do update set data = excluded.data$$, current_date - 9));
+select may('AVL-2','...for a day that has passed','',format($$insert into availability (association_id, season_id, email, data) values ('pm', 's1', '{me}', '{"days":{"k:%s":"no"}}') on conflict (association_id, season_id, email) do update set data = excluded.data$$, current_date - 9),
+  seen => format($$select exists (select 1 from availability where association_id = 'pm' and email = '{me}' and data #>> '{days,k:%s}' = 'no')$$, current_date - 9), proof => $$select 1 from seasons where association_id = 'pm' and id = 's1'$$);
+select may('AVL-2','someone else''s, for a day that has passed','',format($$update availability set data = '{"days":{"k:%s":"no"}}' where association_id = 'pm' and email = 'free@pm.test'$$, current_date - 9),
+  seen => format($$select data #>> '{days,k:%s}' is distinct from 'yes' from availability where association_id = 'pm' and email = 'free@pm.test'$$, current_date - 9), proof => format($$select 1 from availability where association_id = 'pm' and email = 'free@pm.test' and data #>> '{days,k:%s}' = 'yes'$$, current_date - 9));
+select may('AVL-2','the days to come in the same save go through','LA AP LV F',format($$update availability set data = '{"days":{"k:%s":"no","k:%s":"yes"},"name":"kept"}' where association_id = 'pm' and email = 'free@pm.test'$$, current_date - 9, current_date + 9),
+  seen => format($$select data #>> '{days,k:%s}' = 'yes' and data #>> '{days,k:%s}' = 'yes' and data ->> 'name' = 'kept' from availability where association_id = 'pm' and email = 'free@pm.test'$$, current_date - 9, current_date + 9));
 select may('AVL-3','someone else''s answers','LA AP LV LM F',$$select 1 from availability where association_id = 'pm' and email = 'free@pm.test'$$);
-select may('AVL-4','someone else''s answers','LA AP LV F',$$update availability set data = '{"answers":{"x":"yes"}}' where association_id = 'pm' and email = 'free@pm.test'$$, 'LM');
-select not_yet('AVL-4','not for Members','LM',true,$$update availability set data = '{"answers":{"x":"yes"}}' where association_id = 'pm' and email = 'free@pm.test'$$);
+select may('AVL-4','someone else''s answers','LA AP LV F',$$update availability set data = '{"days":{"x":"yes"}}' where association_id = 'pm' and email = 'free@pm.test'$$);
+select may('AVL-4','...or gives them for someone','LA AP LV F',$$insert into availability (association_id, season_id, email, data) values ('pm', 's1', 'hidden@pm.test', '{}')$$);
 select may('AVL-5','seasons and dates','LA AP LV F',$$insert into seasons (association_id, id, name) values ('pm', 's2', 'Next')$$);
 select may('AVL-5','...changing them','LA AP LV F',$$update seasons set data = '{"added":{}}' where association_id = 'pm' and id = 's1'$$);
 select may('AVL-6','the season''s dates','M RN ADMINS',$$select 1 from seasons where association_id = 'pm' and id = 's1'$$);
@@ -276,9 +283,9 @@ select may('FIX-6','a postponed game to its new week','LA AP F',format($$select 
   seen => $$select round_id = 'dr' and not exists (select 1 from appointments where association_id = 'pm' and game_id = 'g-lk') from games where association_id = 'pm' and id = 'g-lk'$$);
 
 -- ===== Allocations, publishing and locking =====
-select may('ALC-1','a draft round','LA LP AP LV F',$$select 1 from rounds where association_id = 'pm' and id = 'dr' and data ? 'secretBoard'$$, 'LM LR LT');
-select may('ALC-1','who is on a draft','LA LP AP LV F',$$select 1 from appointments where association_id = 'pm' and game_id = 'g-dr'$$, 'LM LR LT');
-select not_yet('ALC-1','drafts are not for them','LM LR LT',true,$$select 1 from rounds where association_id = 'pm' and id = 'dr'$$);
+select may('ALC-1','a draft round','LA LP AP LV F',$$select 1 from rounds where association_id = 'pm' and id = 'dr' and data ? 'secretBoard'$$);
+select may('ALC-1','who is on a draft','LA LP AP LV F',$$select 1 from appointments where association_id = 'pm' and game_id = 'g-dr'$$);
+select may('ALC-1','...or that there is one','LA LP AP LV F',$$select 1 from rounds where association_id = 'pm' and not published$$);
 select may('ALC-2','allocates an umpire','LA AP F',$$insert into appointments (association_id, game_id, date, slot_index, pid) values ('pm', 'g-up2', current_date + 5, 0, 'pm_free')$$);
 select may('ALC-2','changes one','LA AP F',$$update appointments set pid = 'pm_free' where association_id = 'pm' and game_id = 'g-up' and pid = 'pm_m'$$);
 select may('ALC-2','takes one off','LA AP F',$$delete from appointments where association_id = 'pm' and game_id = 'g-up' and pid = 'pm_m'$$);
@@ -289,7 +296,7 @@ select may('ALC-4','unpublishes','AP F',$$update rounds set published = false wh
 select may('ALC-5','a published round','M RN ADMINS',$$select 1 from rounds where association_id = 'pm' and id = 'up' and published$$);
 select may('ALC-5','their own game only, with nobody else''s name','M RN S X',$$select 1 from former_rounds('pm') r where r ->> 'id' = 'up' and r -> 'data' ? 'dates' and (r::text ~ '{pid}' or '{pid}' = 'pm_rn') and r::text !~ case '{pid}' when 'pm_s' then 'pm_m|pm_x' when 'pm_x' then 'pm_m|pm_s' else 'pm_s"|pm_x"' end$$);
 select may('ALC-5','who else is on the games','M RN ADMINS',$$select 1 from rounds where association_id = 'pm' and id = 'up' and data #>> '{publishedAlloc,g-up,x,1,n}' = 'Name S'$$);
-select may('ALC-5','not the working board, which can be ahead of what was published','ADMINS',$$select 1 from appointments where association_id = 'pm' and game_id = 'g-up' and pid = 'pm_rn'$$);
+select may('ALC-5','not the working board, which can be ahead of what was published','LA LP AP LV F',$$select 1 from appointments where association_id = 'pm' and game_id = 'g-up' and pid = 'pm_rn'$$);
 select may('ALC-5','...where membership is not required','W M RN F',$$select 1 from rounds where association_id = 'pn' and id = 'up'$$, 'I');
 select may('ALC-6','a locked round''s umpires','',$$update appointments set pid = 'pm_free' where association_id = 'pm' and game_id = 'g-lk' and pid = 'pm_m'$$);
 select may('ALC-6','what was published of it','',$$update rounds set published = false where association_id = 'pm' and id = 'lk'$$, proof => $$select 1 from rounds where association_id = 'pm' and id = 'lk' and published$$);
@@ -302,8 +309,8 @@ select may('ALC-7','not for longer than a day','',$$insert into round_reopens (a
 select may('WDR-1','pulls out of their own game','M RN S X',format($$insert into withdrawals (association_id, id, email, pid, data) values ('pm', 'own', '{me}', '{pid}', '{"games":[{"roundId":"up","gameId":"g-up","date":"%s"}]}')$$, current_date + 5));
 select may('WDR-1','not for someone else','',format($$insert into withdrawals (association_id, id, email, pid, data) values ('pm', 'oth', 'free@pm.test', 'pm_free', '{"games":[{"roundId":"up","gameId":"g-up","date":"%s"}]}')$$, current_date + 5));
 select may('WDR-1','it stands: they cannot take it back','LA AP F',$$delete from withdrawals where association_id = 'pm' and id = 'w1'$$);
-select may('WDR-2','...once the day has passed','',format($$insert into withdrawals (association_id, id, email, pid, data) values ('pm', 'old', '{me}', '{pid}', '{"games":[{"roundId":"pa","gameId":"g-pa","date":"%s"}]}')$$, current_date - 2), 'M RN S X', proof => $$select 1 from games where association_id = 'pm' and id = 'g-pa'$$);
-select not_yet('WDR-2','a day that has passed is fixed','M RN S X',true,format($$insert into withdrawals (association_id, id, email, pid, data) values ('pm', 'old', '{me}', '{pid}', '{"games":[{"roundId":"pa","gameId":"g-pa","date":"%s"}]}')$$, current_date - 2));
+select may('WDR-2','...once the day has passed','',format($$insert into withdrawals (association_id, id, email, pid, data) values ('pm', 'old', '{me}', '{pid}', '{"games":[{"roundId":"pa","gameId":"g-pa","date":"%s"}]}')$$, current_date - 2), proof => $$select 1 from games where association_id = 'pm' and id = 'g-pa'$$);
+select may('WDR-2','...nor hidden among days to come','',format($$insert into withdrawals (association_id, id, email, pid, data) values ('pm', 'mix', '{me}', '{pid}', '{"games":[{"roundId":"up","gameId":"g-up","date":"%s"},{"roundId":"pa","gameId":"g-pa","date":"%s"}]}')$$, current_date + 5, current_date - 2), proof => $$select 1 from games where association_id = 'pm' and id = 'g-pa'$$);
 select may('WDR-3','pull-outs','LA AP LV LM F',$$select 1 from withdrawals where association_id = 'pm' and id = 'w1'$$);
 select may('WDR-4','marks one as dealt with','LA AP F',$$update withdrawals set handled = true where association_id = 'pm' and id = 'w1'$$);
 
@@ -318,8 +325,11 @@ select may('REP-3','someone else''s report','',$$update match_reports set data =
 select may('REP-3','...or writes it for them','',$$insert into match_reports (association_id, game_id, pid, email, data) values ('pm', 'g-pa', 'pm_x', 'x@pm.test', '{"answers":{}}')$$, 'X');
 select may('REP-4','opens a closed report','LR F',$$insert into report_reopens (association_id, game_id, pid, until) values ('pm', 'g-lk', 'pm_m', now() + interval '24 hours')$$);
 select may('REP-4','not for longer than a day','',$$insert into report_reopens (association_id, game_id, pid, until) values ('pm', 'g-lk', 'pm_m', now() + interval '3 days')$$);
-select may('REP-5','removes a report','F',$$delete from match_reports where association_id = 'pm' and game_id = 'g-op'$$, 'LR');
-select not_yet('REP-5','only a Full Admin','LR',true,$$delete from match_reports where association_id = 'pm' and game_id = 'g-op'$$);
+select may('REP-5','removes a report and says why','F',$$select remove_report('pm', 'g-op', 'pm_m', 'Sent for the wrong game')$$,
+  seen => $$select not exists (select 1 from match_reports where association_id = 'pm' and game_id = 'g-op' and pid = 'pm_m')
+    and exists (select 1 from audit_log where table_name = 'match_reports' and action = 'DELETE' and association_id = 'pm' and actor = '{me}' and old_row ->> 'pid' = 'pm_m' and new_row ->> 'reason' = 'Sent for the wrong game')$$);
+select may('REP-5','not without a reason','',$$select remove_report('pm', 'g-op', 'pm_m', '  ')$$, proof => $$select 1 from match_reports where association_id = 'pm' and game_id = 'g-op' and pid = 'pm_m'$$);
+select may('REP-5','not straight from the table','',$$delete from match_reports where association_id = 'pm' and game_id = 'g-op'$$);
 
 -- ===== Meetings =====
 select may('MTG-1','calls a meeting','LT F',$$insert into meetings (association_id, title, meeting_date, start_time, end_time) values ('pm', 'New', current_date + 9, '18:00', '19:00')$$);
@@ -344,15 +354,20 @@ select may('MTG-6','who attended','LT F',$$select 1 from meeting_attendance wher
 select may('MTG-6','corrects it','LT F',$$update meeting_attendance set officer_status = 'absent' where association_id = 'pm' and email = 'free@pm.test'$$);
 
 -- ===== Notifications, feedback, usage =====
-select may('NOT-2','an alert email to the association','M RN S X',$$insert into mail_queue (association_id, to_email, message) values ('pm', 'alerts@pm.test', '{}')$$, 'W I R D ADMINS');
-select not_yet('NOT-2','not for someone who cannot pull out','W I D',true,$$insert into mail_queue (association_id, to_email, message) values ('pm', 'alerts@pm.test', '{}')$$);
-select may('NOT-2','to no other address','',$$insert into mail_queue (association_id, to_email, message) values ('pm', 'someone@else.test', '{}')$$);
+select may('NOT-2','an alert email to the association, by pulling out','M RN S X',format($$with w as (insert into withdrawals (association_id, id, email, pid, data) values ('pm', 'nt', '{me}', '{pid}', '{"games":[{"roundId":"up","gameId":"g-up","date":"%s"}]}') returning 1) select 1 from w$$, current_date + 5));
+select may('NOT-2','without pulling out','',$$insert into mail_queue (association_id, to_email, message) values ('pm', 'alerts@pm.test', '{}')$$);
+insert into withdrawals (association_id, id, email, pid, data) select 'pm', 'nt-' || c, pm_mail(c), 'pm_' || lower(c), '{"games":[]}' from unnest('{M,S,X}'::text[]) c;
+select may('NOT-2','after pulling out','M S X',$$insert into mail_queue (association_id, to_email, message) values ('pm', 'alerts@pm.test', '{}')$$);
+select may('NOT-2','...without knowing the address','M S X',$$insert into mail_queue (association_id, to_email, message) values ('pm', '', '{}')$$, seen => $$select exists (select 1 from mail_queue where association_id = 'pm' and to_email = 'alerts@pm.test' and sender = '{me}')$$);
+delete from withdrawals where id like 'nt-%';
+select may('NOT-2','to no other address','',$$insert into mail_queue (association_id, to_email, message) values ('pm', 'someone@else.test', '{}')$$, proof => $$select 1 from associations where id = 'pm' and notify_email <> 'someone@else.test'$$);
 select may('FBK-1','a suggestion in their own name','SIGNED',$$insert into feedback (kind, message) values ('idea', 'Please add')$$, seen => $$select exists (select 1 from feedback where message = 'Please add' and email = '{me}')$$);
 select may('FBK-1','not in someone else''s','',$$insert into feedback (kind, message, email) values ('idea', 'Please add', 'free@pm.test')$$);
 select may('FBK-2','reads feedback','P',$$select 1 from feedback where message = 'Broken here'$$);
 select may('FBK-2','answers it','P',$$update feedback set status = 'fixed' where message = 'Broken here'$$);
 select may('USE-1','adds a count','SIGNED',$$insert into events (name) values ('app_open')$$);
 select may('USE-1','reads them','P',$$select 1 from events where name = 'app_open'$$);
+select may('EXP-2','downloads the members list, which is written down','F',$$select record_download('pm', 'members 2026/27', 40)$$, seen => $$select exists (select 1 from audit_log where association_id = 'pm' and action = 'DOWNLOAD' and actor = '{me}' and row_key = 'members 2026/27')$$);
 select may('EXP-1','what an import of members saves','LM F',$$insert into invite_details (association_id, email, data) values ('pm', 'free@pm.test', '{"phone":"1"}')$$);
 select may('EXP-1','what an import of availability saves','LV F',$$update associations set config = config || '{"availImport":{"by":"x"}}' where id = 'pm'$$);
 select may('EXP-1','what an import of fixtures saves','LA AP F',$$select save_games('pm', 'dr', '[{"game":{"id":"up1","slots":0},"days":[{"day_no":1,"date":"2099-01-01"}],"appts":[]}]')$$);
@@ -417,27 +432,45 @@ begin
 end $$;
 
 -- ===== Someone who is several things =====
--- An admin who is also a member. A Full Admin may approve themselves; nobody lifts their own suspension (to build).
+-- An admin who is also a member. A Full Admin may approve themselves; nobody lifts their own suspension.
 insert into memberships (association_id, email, pid, active) values ('pm', 'lm@pm.test', 'pm_lm', false), ('pm', 'la@pm.test', 'pm_la', false), ('pm', 'f@pm.test', 'pm_f', false);
 select expect('MEM-6 a Full Admin may approve themselves', pm_try('F', $$update memberships set approved = true, active = true where association_id = 'pm' and email = '{me}'$$) = 1);
 select expect('MEM-6 an admin without Members does not', pm_try('LA', $$update memberships set approved = true, active = true where association_id = 'pm' and email = '{me}'$$) = 0);
-select not_yet('MEM-6','not themselves','LM',true,$$update memberships set approved = true, active = true where association_id = 'pm' and email = '{me}'$$);
+select expect('MEM-6 not themselves, with Members or without', pm_try('LM', $$update memberships set approved = true, active = true where association_id = 'pm' and email = '{me}'$$) = 0
+  and pm_try('LM', $$update memberships set approved = true where association_id = 'pm' and email = 'w@pm.test'$$) = 1);
+select expect('MEM-6 not by taking the request back and adding themselves as a member', pm_try('LM', $$with d as (delete from memberships where association_id = 'pm' and email = '{me}' returning 1) select 1 from d$$) = 1);
 select expect('ADM-3 an admin need not be a member', pm_try('LT', $$select 1 from meeting_keys where association_id = 'pm'$$) > 0);
 set session_replication_role = replica;
 update memberships set suspended = true where association_id = 'pm' and pid in ('pm_lm','pm_la','pm_f');
 set session_replication_role = origin;
 select expect('MEM-7 a suspended admin without Members does not lift their own suspension', pm_try('LA', $$update memberships set suspended = false where association_id = 'pm' and email = '{me}'$$) = 0);
-select not_yet('MEM-7','not their own','LM F',true,$$update memberships set suspended = false where association_id = 'pm' and email = '{me}'$$);
-select not_yet('ADM-3','admin rights pause while suspended','LA LM',true,$$select 1 from memberships where association_id = 'pm' and email = 'w@pm.test'$$);
+select expect('MEM-7 not their own: not with Members, nor a Full Admin', pm_try('LM', $$update memberships set suspended = false where association_id = 'pm' and email = '{me}'$$) = 0
+  and pm_try('F', $$update memberships set suspended = false where association_id = 'pm' and email = '{me}'$$) = 0 and pm_try('F', $$delete from memberships where association_id = 'pm' and email = '{me}'$$) = 0);
+select expect('ADM-3 the only Full Admin keeps their rights while suspended', pm_try('F', $$select 1 from memberships where association_id = 'pm' and email = 'w@pm.test'$$) = 1);
+insert into officers (association_id, email, perms) values ('pm', 'both@pm.test', null);
+select expect('ADM-3 ...but not when there is another Full Admin', pm_try('F', $$select 1 from memberships where association_id = 'pm' and email = 'w@pm.test'$$) = 0
+  and pm_try('BOTH', $$update memberships set suspended = false where association_id = 'pm' and email = 'f@pm.test'$$) = 1);
+delete from officers where association_id = 'pm' and email = 'both@pm.test';
+select expect('ADM-3 no admin right is left while suspended: ' || c, pm_try(c, s) = 0 and pm_try(ok, s) > 0) from (values
+  ('LA', 'AP', $$update games set home_name = 'Z' where association_id = 'pm' and id = 'g-up'$$), ('LA', 'AP', $$select 1 from memberships where association_id = 'pm' and email = 'w@pm.test'$$), ('LA', 'AP', $$select 1 from rounds where association_id = 'pm' and id = 'dr'$$),
+  ('LM', 'F', $$update memberships set approved = true where association_id = 'pm' and email = 'w@pm.test'$$), ('LM', 'F', $$select 1 from invite_details where association_id = 'pm' and email = 'i@pm.test'$$), ('LM', 'F', $$select 1 from member_answers where association_id = 'pm' and email = 'x@pm.test'$$),
+  ('LM', 'LR', $$select 1 from officers where association_id = 'pm' and email = '{me}'$$)) v(c, ok, s);
 set session_replication_role = replica;
 update memberships set suspended = false, rejected = true where association_id = 'pm' and pid = 'pm_la';
 update memberships set suspended = false, non_member = true, approved = false, active = false, renewed_year = 2001 where association_id = 'pm' and pid = 'pm_lm';
 set session_replication_role = origin;
-select not_yet('ADM-3','...and while rejected','LA',true,$$select 1 from memberships where association_id = 'pm' and email = 'w@pm.test'$$);
+select expect('ADM-3 ...nor while rejected', pm_try('LA', $$select 1 from memberships where association_id = 'pm' and email = 'w@pm.test'$$) = 0);
 select expect('ADM-3 a former member who is an admin keeps their rights', pm_try('LM', $$update memberships set approved = true where association_id = 'pm' and email = 'w@pm.test'$$) = 1);
+set session_replication_role = replica; update memberships set invite = 'declined' where association_id = 'pm' and pid = 'pm_la'; set session_replication_role = origin;
+select expect('ADM-3 an admin who declined to be a member keeps their rights', pm_try('LA', $$select 1 from memberships where association_id = 'pm' and email = 'w@pm.test'$$) = 1);
 set session_replication_role = replica; delete from memberships where association_id = 'pm' and pid in ('pm_lm','pm_la','pm_f'); set session_replication_role = origin;
-select not_yet('MEM-10','leaves by themselves, with no games to come','FREE',false,$$delete from memberships where association_id = 'pm' and email = '{me}'$$);
-select expect('MEM-10 a member with a game to come cannot leave', pm_try('M', $$delete from memberships where association_id = 'pm' and email = '{me}'$$) = 0);
+select may('MEM-10','leaves the association','',$$select leave_association('pm')$$, proof => $$select 1 from appointments p join rounds r on r.association_id = p.association_id and r.id = 'up' where p.association_id = 'pm' and p.game_id = 'g-up' and p.pid = 'pm_m'$$);
+select expect('MEM-10 a member with no games to come may, and becomes a former member', pm_try('HIDDEN', $$select leave_association('pm')$$, $$select non_member and not approved and not active and renewed_year is not null from memberships where association_id = 'pm' and email = 'hidden@pm.test'$$) = 1);
+delete from appointments where association_id = 'pm' and game_id = 'g-up' and pid in ('pm_m', 'pm_rn', 'pm_s', 'pm_x');
+select expect('MEM-10 not while the published copy still has them on a game to come', pm_try('M', $$select leave_association('pm')$$) = 0);
+select expect('MEM-10 the past ones hold nobody, and stay', pm_try('RN', $$select leave_association('pm')$$, $$select non_member and exists (select 1 from appointments where association_id = 'pm' and game_id = 'g-lk' and pid = 'pm_rn') from memberships where association_id = 'pm' and email = 'rn@pm.test'$$) = 1);
+select expect('MEM-10 nobody who is waiting, suspended or former has a membership to leave', (select bool_and(pm_try(c, $$select leave_association('pm')$$) = 0) from unnest('{N,W,I,S,R,D,X,LA,F,O}'::text[]) c));
+insert into appointments (association_id, game_id, date, slot_index, pid, name, status) select 'pm', 'g-up', current_date + 5, n, 'pm_' || lower(c), 'Name ' || c, 'published' from unnest('{M,RN,S,X}'::text[]) with ordinality u(c, n);
 select denied('ADM-2 the last Full Admin is not made less', $$update officers set perms = '{members}' where association_id = 'px' and email = 'o@pm.test'$$);
 select denied('ADM-2 ...or removed', $$delete from officers where association_id = 'px' and email = 'o@pm.test'$$);
 

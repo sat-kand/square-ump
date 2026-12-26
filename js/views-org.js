@@ -526,12 +526,12 @@ export async function viewOrgSettings(ctx, section) {
 
   async function build() {
     const org = store.org;
-    // Admins and what each may do (perms null = Full Admin). Only a Full Admin sees Settings, except Match Reports.
+    // Admins and what each may do (perms null = Full Admin). Only a Full Admin sees Settings, except Match reports and Membership form.
     const [admins0] = await Promise.all([store.listOfficers(), section === 'groups' ? store.getSeason().catch(() => null) : null]);      // the season: the Availability Sheet asks for it next
     officers = sortAdmins(admins0);
     const admins = officers.map(o => o.email);
     const full = isFullAdmin(S);
-    const list = SECTIONS.filter(x => (x.key !== 'fixtures' || playhqOn(org)) && (full || (x.key === 'match-reports' && can(S, 'reports'))));
+    const list = SECTIONS.filter(x => (x.key !== 'fixtures' || playhqOn(org)) && (full || (x.key === 'match-reports' && can(S, 'reports')) || (x.key === 'membership-form' && can(S, 'members'))));
     const cur = list.find(x => x.key === section) || list[0];
     const join = joinSettings(org), pu = org.playerUmpire || {};
     const nGroups = Array.isArray(org.groups) ? org.groups.length : 0;

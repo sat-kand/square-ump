@@ -129,7 +129,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     async saveUmpire(u) { await saveUmpire(id, u); },
     async getSeason() { return seasonOf(id); },
-    async getOrg() { const o = rowToOrg(await one(sb.from('associations').select('*').eq('id', id))); if (o) o.flags = await flagsOf(id); return o; },
+    async getOrg() { const o = rowToOrg(await ownOrg(id)); if (o) o.flags = await flagsOf(id); return o; },
     async listRounds() { return roundsOr(id, await all(() => sb.from('rounds').select('*').eq('association_id', id).eq('published', true))); },
     async listGames(rid) { return gamesOf(id, rid); },
     async gamesOfPerson(pid, also) { return gamesOfPerson(id, pid, also); },
@@ -165,6 +165,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     ]);
     return mergeFlags(defs || [], own || []);
   };
+  // An association the person has a place in: whole for a member or an admin, otherwise only what their place needs (migration 0054).
+  const ownOrg = async id => (await ok(sb.rpc('own_associations', { ids: [id] })) || [])[0] || null;
   // Someone no longer a current member reads no whole round: their own past ones come from the database, their names only.
   const roundsOr = async (aid, rows) => (rows.length ? rows : (await ok(sb.rpc('former_rounds', { aid }))) || []).map(rowToRound);
   const seasonOf = async id => { const r = await one(sb.from('seasons').select('data').eq('association_id', id).order('updated_at', { ascending: false })); return r ? r.data : null; };
@@ -308,7 +310,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
         if (row) { org = rowToOrg(row); org.flags = flagsFrom(d, id); return org; }
       }
       // The association and its features (the platform owner's defaults, then its own) are read together.
-      const [row, flags] = id ? await Promise.all([one(sb.from('associations').select('*').eq('id', id)), flagsOf(id).catch(() => null)]) : [null, null];
+      const [row, flags] = id ? await Promise.all([ownOrg(id), flagsOf(id).catch(() => null)]) : [null, null];
       org = id ? rowToOrg(row) : null;
       if (org) org.flags = flags || await flagsOf(id);
       return org;
@@ -316,17 +318,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     // The association whose own address this is, as its public page shows it (null when there is none). Anyone may ask.
     async getSite(site) { return ok(sb.rpc('association_site', { p_site: site })); },
     // Someone not in the association yet reads only its card (what it takes to list it and join).
-    async getOrg(id) { return rowToOrg(await one(sb.from('associations').select('*').eq('id', id)) || (await ok(sb.rpc('association_cards', { ids: [id] })))[0]); },
+    async getOrg(id) { return rowToOrg(await ownOrg(id) || (await ok(sb.rpc('association_cards', { ids: [id] })))[0]); },
     async listMyOrgs(email) {
       const d = live(email);
       if (d) return d.associations.map(rowToOrg);
-      const [m, o] = await Promise.all([
-        ok(sb.from('memberships').select('association_id').eq('email', email)),
-        ok(sb.from('officers').select('association_id').eq('email', email)),
-      ]);
-      const ids = [...new Set([...m, ...o].map(r => r.association_id))];
-      if (!ids.length) return [];
-      return (await ok(sb.from('associations').select('*').in('id', ids))).map(rowToOrg);
+      return (await ok(sb.rpc('own_associations'))).map(rowToOrg);
     },
     // ----- joining: the associations on Square Ump, and a person's place in each -----
     // Every association that is open to the platform (not suspended). Each decides for itself whether it is listed for new umpires.
@@ -383,6 +379,10 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       if (back && back.length) return;
       await ok(sb.from('memberships').delete().eq('association_id', orgId).eq('email', email));
     },
+    // Leave an association: refused while they have a game to come (migration 0054).
+    async leaveOrg(orgId) { await ok(sb.rpc('leave_association', { aid: orgId })); track('association_left', orgId); },
+    // Written down before a list of members is downloaded: who, which list and when.
+    async recordDownload(list, people) { await ok(sb.rpc('record_download', { aid: A(), list, people })); },
     // Let an association that added them see their mobile, date of birth, address and accreditation (migration 0033).
     // Their invitation from one association: where it stands, their answers there, and what it uploaded about them.
     async getInvite(orgId, email) {
@@ -534,7 +534,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async reopenRound(rid, until, by) { await ok(sb.from('round_reopens').upsert({ association_id: A(), round_id: rid, until, by_email: by || null })); },
     async closeRound(rid) { await ok(sb.from('round_reopens').delete().eq('association_id', A()).eq('round_id', rid)); },
     async closeReport(gameId, pid) { await ok(sb.from('report_reopens').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
-    async deleteReport(gameId, pid) { await ok(sb.from('match_reports').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
+    async deleteReport(gameId, pid, reason) { await ok(sb.rpc('remove_report', { aid: A(), gid: gameId, p: String(pid), reason })); },
     // ----- meetings (migration 0018) -----
     async listMeetings() { return (await all(() => sb.from('meetings').select(MEETING).eq('association_id', A()).order('meeting_date', { ascending: false }))).map(rowToMeeting); },
     async getMeetingKey(mid) { const r = await one(sb.from('meeting_keys').select('token').eq('association_id', A()).eq('meeting_id', mid)); return r ? r.token : ''; },

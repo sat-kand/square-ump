@@ -211,17 +211,21 @@ const answersOf = (code, dates) => Object.fromEntries(dates.map((d, i) =>
 // `check` says why it is doubtful: 'app' (replaces what the member saved in the app), 'email' (matched by name, the
 // sheet's email is nobody's), 'repeat' (rows for them disagree), 'namesake' (more than one member has the name:
 // the admin picks, in `picks`). `ticked` holds the ids the admin accepts.
-export function planAvailability({ rows, choice, answers = {}, comp, season, members = [], availability = [], picks = {}, ticked = new Set() }) {
+export function planAvailability({ rows, choice, answers = {}, comp, season, members = [], availability = [], picks = {}, ticked = new Set(), today = '' }) {
   if (!rows || rows.length < 2) return { error: 'The sheet needs a heading row and at least one umpire.', columns: [], used: [], people: [] };
   const cal = calendarFor(season, comp);
   if (!cal.dates.length) return { error: 'This competition has no dates in the season calendar yet.', columns: [], used: [], people: [] };
   const head = rows[0].map(c => String(c == null ? '' : c).trim());
   const col = f => choice.indexOf(f);
   const [nameI, firstI, lastI, emailI] = ['name', 'firstName', 'lastName', 'email'].map(col);
-  const of_ = head.map((_, i) => choiceDates(choice[i], cal));
+  // Answers for a day that has passed are fixed (AVL-2): those columns, or those days of a round, are left out.
+  const ahead = c => (c && today ? (d => d.length ? { ...c, dates: d } : null)(c.dates.filter(x => x >= today)) : c);
+  const of_ = head.map((_, i) => ahead(choiceDates(choice[i], cal)));
+  const allPast = head.some((_, i) => choiceDates(choice[i], cal)) && !of_.some(Boolean);
   const used = head.map((heading, i) => of_[i] ? { i, heading, dates: of_[i].dates, label: of_[i].label } : null).filter(Boolean);
   const columns = head.map((heading, i) => ({ i, heading, dates: of_[i] ? of_[i].dates : [] }));
   if (nameI < 0 && firstI < 0 && lastI < 0 && emailI < 0) return { error: 'Choose which column has the name or the email address.', columns, used, people: [] };
+  if (allPast) return { error: 'Every date in this sheet has passed. Answers for past days can’t be changed.', columns, used, people: [] };
   if (!used.length) return { error: `Choose at least one column with answers for a ${comp ? 'round' : 'date'}.`, columns, used, people: [] };
 
   const byName = new Map();

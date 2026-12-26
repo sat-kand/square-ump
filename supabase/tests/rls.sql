@@ -561,6 +561,7 @@ select denied('PRO-1 a profile has a size', $$update people set phone = repeat('
 do $$ begin for i in 1..200 loop update memberships set answers = jsonb_build_object('q', i) where association_id='lm' and email='l-mem@x.test'; end loop; end $$;
 select denied('RC a person''s changes in a day are counted', $$update memberships set answers = '{}' where association_id='lm' and email='l-mem@x.test'$$);
 select denied('NOT-2 a mail message has a size', $$insert into mail_queue (association_id,to_email,message) values ('lm','box@x.test', jsonb_build_object('t', repeat('x', 20001)))$$);
+insert into withdrawals (association_id,id,email,pid,data) values ('lm','po','l-mem@x.test','lm1','{"games":[]}');       -- an alert goes with a pull-out (0054)
 do $$ begin for i in 1..50 loop insert into mail_queue (association_id,to_email,message,created_at) values ('lm','box@x.test','{}', '2000-01-01'); end loop; end $$;
 select denied('NOT-2 and fifty a day is the most', $$insert into mail_queue (association_id,to_email,message) values ('lm','box@x.test','{}')$$);
 select as_user('l-off@x.test');
@@ -738,6 +739,9 @@ reset role; select as_user('');
 select expect('EXP-1 old answers are removed, fingerprints kept', (select config #> '{availImport,answers}' = '{"#abc":"yes"}' from associations where id='sec'));
 -- 0043, 0044
 \i migrations/0044_after_merge.sql
+-- the rules as they are now again, which also shows both can be run twice
+\i migrations/0054_permission_decisions.sql
+\i migrations/0055_after_the_merge.sql
 reset role; select as_user('s-full@x.test');
 insert into rounds (association_id,id,published,start_date,end_date,data) values ('sec','f-r',true,'2099-08-01','2099-08-01',
   '{"dates":["2099-08-01"],"publishedAlloc":{"fg":{"2099-08-01":[{"p":"so","n":"Out"},{"p":"su","n":"Secret"}]},"fh":{"2099-08-01":[{"p":"su","n":"Secret"}]}}}');

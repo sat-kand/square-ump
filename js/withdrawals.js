@@ -65,10 +65,10 @@ export async function recordWithdrawal(store, { umpire, before, after, also = []
 
 async function queueEmail(store, w) {
   const org = store.org || {};
-  if (!org.notifyEmail || !store.queueMail) return;
+  if (!(org.notifyEmail || org.alerts) || !store.queueMail) return;       // alerts: there is an address, which this person does not see
   const lines = w.games.map(g => `  • ${fmtDay(g.date)} — ${compLabel(g.comp)} — ${g.label}`);
   await store.queueMail({
-    to: org.notifyEmail,
+    to: org.notifyEmail || '',
     orgId: org.id,
     createdAt: new Date().toISOString(),
     message: {

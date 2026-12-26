@@ -16,7 +16,7 @@ const FULL = null, member = { isAdmin: false, perms: null };
 // Each page, with the permissions that open it. Everyone else is kept out, a member included.
 const PAGES = {
   '/allocate': ['allocate'], '/allocate/past': ['allocate'], '/round/r1': ['allocate'], '/availability': ['availability'], '/members': ['members'],
-  '/reports': ['reports'], '/settings/match-reports': ['reports'], '/meetings': ['meetings'], '/meeting/m1': ['meetings'], '/member/p1': ['members', 'allocate', 'availability'], '/settings': [],
+  '/reports': ['reports'], '/settings/match-reports': ['reports'], '/settings/membership-form': ['members'], '/meetings': ['meetings'], '/meeting/m1': ['meetings'], '/member/p1': ['members', 'allocate', 'availability'], '/settings': [],
 };
 test('[EXP-2 may] [STA-2 may] a page, and the lists downloaded from it, opens for the permission it needs and for a Full Admin', () => {
   for (const [path, needs] of Object.entries(PAGES)) {
@@ -43,7 +43,7 @@ test('permissions that could not be read open nothing, and are never those of a 
   assert.equal(isFullAdmin(S(undefined)), false); assert.equal(isFullAdmin(S(null)), true);
   for (const answer of [{ data: null, error: { message: 'no network' } }, { data: null, error: null }]) {
     const table = a => { const q = new Proxy({}, { get: (_, k) => (k === 'then' ? (ok, no) => Promise.resolve(a).then(ok, no) : k === 'maybeSingle' ? async () => a : () => q) }); return q; };
-    const store = await createSupabaseStore({ url: 'u', anonKey: 'k' }, { createClient: () => ({ from: t => table(t === 'officers' ? answer : { data: t === 'associations' ? [{ id: 'a', name: 'A', config: {} }] : [], error: null }), rpc: async () => ({ data: null, error: null }),
+    const store = await createSupabaseStore({ url: 'u', anonKey: 'k' }, { createClient: () => ({ from: t => table(t === 'officers' ? answer : { data: [], error: null }), rpc: async fn => ({ data: fn === 'own_associations' ? [{ id: 'a', name: 'A', config: {} }] : null, error: null }),
       auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), getSession: async () => ({ data: { session: null } }) } }) });
     await store.useOrg('a');
     assert.deepEqual(await store.getMyPerms('p@x.test'), []);
@@ -56,6 +56,21 @@ const u = (pid, extra) => ({ pid, name: pid, email: pid + '@x.test', active: tru
 const PEOPLE = [u('member'), u('nonmember', { active: false, approved: false, nonMember: true }), u('suspended', { suspended: true }), u('rejected', { active: false, approved: false, rejected: true })];
 const offered = list => JSON.stringify(slotOptions({ game, date: '2026-11-21', slotIndex: 0, umpires: list.filter(x => !barred(x)), busy: new Map(), loads: {},
   availByEmail: Object.fromEntries(list.map(x => [x.email, answers.a])) }));
+test('[ALC-5 may] the admin is warned, in words, about someone suspended or former who is still on a game', async () => {
+  const { assignmentWarnings } = await import('../js/logic.js');
+  setMembershipRequired(true);
+  const warn = x => assignmentWarnings({ umpire: x, game, date: '2026-11-21', slotIndex: 0, availByEmail: {}, busy: {} });
+  assert.match(warn(u('s', { suspended: true })).join(), /suspended/i);
+  assert.match(warn(u('x', { active: false, approved: false, nonMember: true, renewedYear: 2024 })).join(), /member/i);
+});
+test('a sheet of answers never touches a day that has passed', async () => {
+  const { planAvailability } = await import('../js/import-availability.js');
+  const season = { id: 's', calendar: [{ comp: 'k', dates: ['2026-11-14'], label: 'R1' }, { comp: 'k', dates: ['2026-11-21'], label: 'R2' }] };
+  const rows = [['Email', 'R1', 'R2'], ['a@x.test', 'yes', 'yes']], choice = ['email', 'dates:2026-11-14', 'dates:2026-11-21'];
+  const days = plan => plan.people.flatMap(p => Object.keys(p.days));
+  assert.deepEqual(days(planAvailability({ rows, choice, comp: 'k', season, today: '2026-11-16' })), ['k:2026-11-21']);
+  assert.match(planAvailability({ rows, choice, comp: 'k', season, today: '2027-01-01' }).error, /has passed/);
+});
 test('[ALC-3 may] a member, and a non-member who gave availability, are offered for a game', () => {
   setMembershipRequired(true);
   const out = offered(PEOPLE);
@@ -88,7 +103,7 @@ test('[TEN-3 may] [TEN-3 may not] after switching association everything is aske
     if (k === 'eq') return (c, v) => { eq[c] = v; return q; };
     if (k === 'maybeSingle' || k === 'single') return () => { eq.single = true; return q; };
     return () => q; } }); return q; };
-  const client = { from, rpc: async () => ({ data: null, error: null }),
+  const client = { from, rpc: async (fn, args) => { if (fn !== 'own_associations') return { data: null, error: null }; asked.push([fn, args.ids[0]]); return { data: [{ id: args.ids[0], name: args.ids[0], config: {} }], error: null }; },
     auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), getSession: async () => ({ data: { session: { user: { email: 'p@x.test' } } } }) } };
   const store = await createSupabaseStore({ url: 'u', anonKey: 'k' }, { createClient: () => client });
   await store.useOrg('a');
@@ -115,7 +130,7 @@ async function playhq({ plan = 'active', on = true, linked = true } = {}) {
     const who = (auth.match(/^Bearer (.+)$/) || [])[1], officer = aid => aid === 'a' && who in PEOPLE_;
     return { auth: { getUser: async () => ({ data: { user: who ? { email: who + '@x.test' } : null } }) },
       from: () => table(eq => officer(eq.association_id) && eq.email === who + '@x.test' ? { email: eq.email } : null),
-      rpc: async (fn, { aid }) => ({ data: officer(aid) && PEOPLE_[who] === null, error: null }) };
+      rpc: async (fn, { aid, p }) => ({ data: officer(aid) && (PEOPLE_[who] === null || (fn === 'officer_can' && PEOPLE_[who].includes(p))), error: null }) };
   };
   const src = stripTypeScriptTypes(await readFile(new URL('../supabase/functions/playhq/index.ts', import.meta.url), 'utf8'))
     .replace(/^import \{ createClient \}.*$/m, 'const createClient = globalThis.testClient;')
@@ -160,6 +175,8 @@ test('[PHQ-1 may not] nobody reads the key back: only its last characters are sh
 test('[PHQ-3 may] an admin who allocates gets past the door; [PHQ-3 may not] nobody else does, nor anyone while it is off or suspended', async () => {
   const f = await playhq();
   assert.match((await f.ask('la', 'seasons')).error, /isn’t connected/);
+  assert.match((await f.ask('full', 'seasons')).error, /isn’t connected/);
+  assert.equal((await f.ask('lm', 'seasons')).status, 403, 'an admin without Allocate');
   assert.equal((await f.ask('nobody', 'seasons')).status, 403);
   assert.equal((await f.ask('', 'seasons')).status, 401);
   assert.equal((await f.ask('la', 'seasons', 'b')).status, 403);

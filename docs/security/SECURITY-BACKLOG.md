@@ -11,12 +11,16 @@ What is known to be missing, why it matters and what would close it. Rules are i
 | 1 | Database security tests are not automatic | High | Done |
 | 2 | Imports have no size limit | Medium | Open |
 | 3 | Admins have no second sign-in step | High | Open, owner to decide |
-| 4 | 12 tables do not force row-level security | Low | Built (0048). Waits for production |
-| 5 | Unused table rights given by Supabase's defaults | Medium | Built (0048). Waits for production |
+| 4 | 12 tables do not force row-level security | Low | Done (0048), run on production 26 December 2026 |
+| 5 | Unused table rights given by Supabase's defaults | Medium | Done (0048), run on production 26 December 2026 |
 | 6 | Real databases are not compared with the agreed rights | Medium | Open. Staging matched by hand |
 | 7 | Older functions fix their path to `public` | Low | Open |
 | 8 | Workflows use movable version tags | Medium | Open. New workflow is pinned |
 | 9 | Inline styles are allowed by the page's policy | Low | Open |
+| 10 | Deleting a person's account and details | Before commercial launch | Decided, not started: waits for the owner's go-ahead |
+| 11 | Closing an association | Before commercial launch | Decided, not started: with 10 |
+| 12 | Recording when Oxley Tech looks at an association's data | Before commercial launch | Decided, not started |
+| 13 | A subscription that is not paid | Before payments are switched on | Decided in part: the length of the grace period is open |
 
 ## 1. Database security tests are not automatic
 
@@ -110,3 +114,37 @@ What is known to be missing, why it matters and what would close it. Rules are i
 - **Priority.** Low.
 - **Implementation.** Not started.
 - **Verification.** Read from the code. No way to inject markup is known.
+
+# Agreed rules that are not built
+
+From the permission matrix. They are counted there as not built, and stay out of every "covered" figure until they are. Emailing members (NOT-3) is not here: it opens the admin's own mail program, which is outside the app's control; the app's part, which addresses an admin may see, is built and tested (MEM-11, PRO-4).
+
+## 10. Deleting a person's account and details (PRO-9)
+
+- **Class.** Required before commercial launch. The Privacy Policy already promises it within 30 days, so a request can come any day.
+- **Rule.** On request, Oxley Tech deletes the account, email address, mobile, date of birth, address, accreditation, answers, availability and meeting replies. The name stays on past games and match reports (owner, 26 December 2026).
+- **Depends on.** The owner's go-ahead: they chose the rule and asked that building it wait. Then a way to keep a name without the person (`appointments` and `memberships` refuse the deletion today, on purpose), and how a restored backup is cleaned again.
+- **Until then.** By hand in the SQL editor. That has not been rehearsed.
+- **Accepted when.** Rehearsed on made-up people: nothing personal is left in any table, the change history included; past games, reports and statistics show the same name and numbers; the person is told; other people's records are untouched; a second run changes nothing; only the platform owner can start it.
+
+## 11. Closing an association (ASC-7)
+
+- **Class.** Required before commercial launch as a written, rehearsed procedure; a tool before the first association actually closes.
+- **Rule.** Platform owner only. A copy if asked for, then deleted within 90 days. Past games and match reports stay, with the association's and the umpires' names (owner, 26 December 2026).
+- **Depends on.** Item 10, which does the same for one person. Deleting an association's row today deletes everything under it, so it must not be used for this.
+- **Until then.** Suspending it makes it read-only at once, which is safe and can be undone.
+- **Accepted when.** As item 10, for every member who belongs to no other association; members of others keep their account; the export opens in a spreadsheet; nothing of another association changes.
+
+## 12. Recording when Oxley Tech looks at an association's data (PLT-2)
+
+- **Class.** Required before commercial launch. The looking happens in the Supabase dashboard, outside the app, so the app cannot record it by itself.
+- **Rule.** Only for support, security or the law, and each time is recorded (owner, 26 December 2026).
+- **Depends on.** Nothing technical for the first step: a list kept by Oxley Tech with the date, the association, who asked and why. Supabase's own access logs could be added later; what the free plan keeps has not been checked.
+- **Accepted when.** The list exists and is used, is not in this public repository, and one real support request has been written in it from start to end.
+
+## 13. A subscription that is not paid (SUB-2)
+
+- **Class.** Required before a future feature: payments. Nothing to do for launch while the app is free.
+- **Rule.** Read-only after a period of grace, never deleted for it (owner, 26 December 2026).
+- **Depends on.** Payments, and the owner setting the length of the grace. Read-only already exists and is tested in every table (SUB-1).
+- **Accepted when.** The grace length is in the matrix; the state changes by itself on the day and back on payment; admins are warned before; tests cover the day before, the day and after.

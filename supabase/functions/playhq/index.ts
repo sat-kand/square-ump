@@ -84,7 +84,9 @@ Deno.serve(async (req: Request) => {
       return reply({ ...(await linkStatus(aid)), name: test.name, seasons: test.seasons });
     }
 
-    // ----- fixtures, with the association's own key -----
+    // ----- fixtures, with the association's own key: for whoever brings them in -----
+    const { data: allocates } = await sb.rpc('officer_can', { aid, p: 'allocate' });
+    if (!allocates) return reply({ error: 'Bringing in fixtures needs the Allocate permission.' }, 403);
     const no = await allowed(aid);
     if (no) return reply({ error: no });
     const { data: own } = await admin.rpc('playhq_link_get', { p_aid: aid }).maybeSingle();

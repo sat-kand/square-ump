@@ -14,7 +14,7 @@ table grades: rls forced; signed out: nothing; signed in: select insert update d
 table groups: rls forced; signed out: nothing; signed in: select insert update delete
 table invite_details: rls forced; signed out: nothing; signed in: select insert update
 table mail_queue: rls forced; signed out: nothing; signed in: insert
-table match_reports: rls forced; signed out: nothing; signed in: select insert update delete
+table match_reports: rls forced; signed out: nothing; signed in: select insert update
 table meeting_attendance: rls forced; signed out: nothing; signed in: select insert update delete
 table meeting_keys: rls forced; signed out: nothing; signed in: select
 table meeting_links: rls forced; signed out: nothing; signed in: select
@@ -42,12 +42,15 @@ table withdrawals: rls forced; signed out: nothing; signed in: select insert upd
 function accept_terms(v text): definer; for signed in
 function answer_invitation(aid text, accept boolean, details jsonb): definer; for signed in
 function appointed_to(aid text, gid text, p text): definer; for signed in
+function assoc_card(a associations): invoker; for the server only
 function assoc_open(aid text): definer; for signed in
+function assoc_today(aid text): definer; for signed in
 function association_cards(ids text[]): definer; for signed in
 function association_site(p_site text): definer; for everyone, signed out too
 function board_is_published(aid text, gid text): definer; for signed in
 function can_give_availability(aid text): definer; for signed in
 function check_feedback_email(): definer; for the server only
+function draft_assocs(): definer; for signed in
 function drop_lapsed_members(): definer; for the server only
 function edits_availability(aid text): definer; for signed in
 function events_today(): definer; for signed in
@@ -69,20 +72,25 @@ function joining_ok(j jsonb): invoker; for the server only
 function joining_open(aid text): definer; for signed in
 function jwt_email(): invoker; for signed in
 function keep_locks(aid text, rid text, gid text): definer; for signed in
+function leave_association(aid text): definer; for signed in
+function may_alert(aid text, address text): definer; for signed in
 function meeting_check_in(aid text, mid text, tok text): definer; for signed in
 function meeting_join_online(aid text, mid text): definer; for signed in
 function meeting_visible(aid text, mid text): definer; for signed in
 function meeting_window(aid text, mid text, OUT opens timestamp with time zone, OUT closes timestamp with time zone): definer; for signed in
 function member_card(m memberships): definer; for signed in
 function membership_lines(p text): definer; for signed in
+function membership_stopped(aid text, e text): definer; for the server only
 function membership_year_counts(aid text): invoker; for signed in
 function membership_year_of(config jsonb): invoker; for the server only
+function my_officers(): definer; for the server only
 function officer_add_person(aid text, p jsonb): definer; for signed in
 function officer_assocs(): definer; for signed in
 function officer_can(aid text, p text): definer; for signed in
 function officer_of_person(p text): definer; for signed in
 function officer_sees_members(aid text): definer; for signed in
 function on_members_list(m memberships): invoker; for the server only
+function own_associations(ids text[]): definer; for signed in
 function own_games(): definer; for signed in
 function own_pid(aid text, p text): definer; for signed in
 function own_rounds(): definer; for signed in
@@ -94,8 +102,11 @@ function platform_setup_association(p_id text, p_name text, p_playhq_org_id text
 function playhq_link_get(p_aid text): definer; for the server only
 function playhq_link_remove(p_aid text): definer; for the server only
 function playhq_link_save(p_aid text, p_org text, p_key text, p_by text): definer; for the server only
+function pull_out_ahead(aid text, d jsonb): invoker; for signed in
 function pull_out_ok(d jsonb): invoker; for signed in
 function reader_assocs(): definer; for signed in
+function record_download(aid text, list text, people integer): definer; for signed in
+function remove_report(aid text, gid text, p text, reason text): definer; for signed in
 function renew_automatic_members(): definer; for the server only
 function report_editable(aid text, gid text, p text): definer; for signed in
 function round_editable(aid text, rid text): definer; for signed in
