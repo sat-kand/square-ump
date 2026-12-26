@@ -5,6 +5,8 @@
 Without the owner's explicit approval of that exact change, never: push or merge to `main`; deploy the app or an Edge Function to production; run SQL there, or change, delete, restore, roll back or read its data; change its variables, sign-in, permissions, Cloudflare settings or secrets; change branch or release rules, or get round a required check.
 Being signed in is not approval. Nor is approval for staging, or for an earlier release. A changed release needs approval again. Not clear: leave production alone. Full rules: `docs/RELEASE-GOVERNANCE.md`.
 
+**Migrations** (`docs/DATABASE-MIGRATIONS.md`): never assume one ran, look with `npm run db:status`. Never change a file that has run: write a new one. Never run an old one again, reset a hosted database, or write its record by hand. A new one goes with `state.txt` and `npm run db:add`, and onto staging with `npm run db:apply`. In doubt, stop. Every report names what is pending on staging and on production.
+
 ## Every change (mandatory)
 
 1. **Level** by risk: 1 wording, docs, cosmetic · 2 display, navigation · 3 new or changed function, import, export, validation · 4 sign-in, permissions, RLS, migration, personal details, another service, money, backup. Levels 3 and 4: read `docs/security/SECURITY-CHECKLIST.md` first.

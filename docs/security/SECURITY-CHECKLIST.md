@@ -49,7 +49,7 @@ Ask the owner for what [RELEASE-GOVERNANCE.md](../RELEASE-GOVERNANCE.md), sectio
 | New feature or workflow | an acceptance test (`e2e/`, or `tests/` when it is only logic) | judgement |
 | Bug or security fix | a test that fails without the fix (RT-1); for security, numbered as SECURITY-REGRESSION.md says | judgement; `tests/regression-doc.test.mjs` for the numbers |
 | Permission | allowed **and** refused, in `permissions.sql` | Database security (`coverage.mjs`) |
-| Table, function, migration | `rls.sql`, raise `AT_LEAST`; `access.txt` if rights change | Database security |
+| Table, function, migration | `rls.sql`, raise `AT_LEAST`; `state.txt` and `npm run db:add`; `access.txt` if rights change | Database security |
 | Another service | answers, refusals, time-outs and bad shapes, all faked | `tests/integration-guard.test.mjs` for the shared shape |
 | Import | the shared reader | `tests/import-guard.test.mjs` |
 | Browser storage | a row in BROWSER-STORAGE.md | `tests/browser-storage.test.mjs` |
@@ -85,4 +85,4 @@ No target without a measurement.
 
 Only the lines that apply; level 1 and 2 in a few sentences.
 
-What changed · Risk level · Tests run and results · Where it is deployed · SQL to run · What is left or not checked · What you need to do
+Migrations pending on staging and production · What changed · Risk level · Tests run and results · Where it is deployed · SQL to run · What is left or not checked · What you need to do

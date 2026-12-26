@@ -105,7 +105,7 @@ An association is the tenant. All of them share one database and one deployment;
 - **DB-12** A row trigger sees rows added earlier by the same statement; a policy's count does not. Limits on how many therefore live in triggers.
 
 **Migrations**
-- **DB-13** One new numbered file; never edit one that has run. Safe to run twice. Its opening comment says what it does and when to run it against the app's release.
+- **DB-13** One new numbered file; never edit one that has run ([DATABASE-MIGRATIONS.md](../DATABASE-MIGRATIONS.md) has the steps, and the one exception). Safe to run twice. Its opening comment says what it does and when to run it against the app's release.
 - **DB-14** The app that is live must keep working. Tightening that the old app would break comes in two files: first add the new way, then, after the merge, remove the old (0041 and 0042; 0043 and 0044).
 - **DB-15** A migration that adds a nightly job or a storage rule also adds it to `supabase/after-restore.sql`.
 - **DB-16** The owner runs every production migration. Claude gives the file and the order, and never runs it there.
@@ -361,17 +361,17 @@ A push where every commit is marked `[text only]`, or that changes only `.md` fi
 
 1. every migration, in order;
 2. `access.sql`: row-level security on every table, fixed paths, nothing open to signed-out visitors but the public page;
-3. `access.txt`: the agreed list of who can reach each table, view and function. Any difference fails;
-4. `rls.sql`: what each person can and cannot do, run as `authenticated` and `anon`. Fewer checks than `AT_LEAST` in `run-rls.sh` fails;
-5. `isolation.sql`: every table against a visitor, someone in no association and another association's admin. New tables are included by themselves; one with no made-up row fails.
-
-6. `permissions.sql`: the permission matrix, each rule tried as every kind of person in it, and changes of status or permission;
-7. `npm test`, for the rules the app and the PlayHQ function keep;
-8. `coverage.mjs`: compares the tests with every cell of the matrix. A rule without a test of who may **and** who may not fails, as does a matrix that does not say what is tested.
+3. `state.txt`: what the migrations leave and which one set it, which real databases are compared with; and `tracking.sh`: the record of which migrations ran, tried on copies;
+4. `access.txt`: the agreed list of who can reach each table, view and function. Any difference fails;
+5. `rls.sql`: what each person can and cannot do, run as `authenticated` and `anon`. Fewer checks than `AT_LEAST` in `run-rls.sh` fails;
+6. `isolation.sql`: every table against a visitor, someone in no association and another association's admin. New tables are included by themselves; one with no made-up row fails.
+7. `permissions.sql`: the permission matrix, each rule tried as every kind of person in it, and changes of status or permission;
+8. `npm test`, for the rules the app and the PlayHQ function keep;
+9. `coverage.mjs`: compares the tests with every cell of the matrix. A rule without a test of who may **and** who may not fails, as does a matrix that does not say what is tested.
 
 **A new or changed rule:** its row in the matrix, one `may(…)` line in `permissions.sql` (or a test named `[RULE may]` and `[RULE may not]` when only the app keeps it), then `node supabase/tests/coverage.mjs --write`. When a rule marked *to build* is built, its `not_yet(…)` line fails: move it into the rule's `may(…)`.
 
-Steps 4 to 6 run twice: with the rights the app really has, and with every table opened, so row-level security has to hold alone.
+Steps 5 to 7 run twice: with the rights the app really has, and with every table opened, so row-level security has to hold alone.
 
 **On your own computer:** `supabase/tests/run-rls.sh` (needs Docker), or point `PGHOST`, `PGPORT` and `PGUSER` at a local Postgres. It takes seconds and refuses any address that is not this computer. After a change of rights that was meant: `supabase/tests/run-rls.sh --access > supabase/tests/access.txt`, and say why in the commit.
 

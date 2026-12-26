@@ -252,7 +252,7 @@ export function add(r) {
   }
   return { next, done };
 }
-const save = (p, o) => writeFileSync(p, JSON.stringify(o, null, 1).replace(/\{\n\s+"(file|is|version)": ([\s\S]*?)\n\s*\}/g, (_, k, x) => `{ "${k}": ${x.replace(/\n\s*/g, ' ')} }`) + '\n');
+const save = (p, o) => writeFileSync(p, JSON.stringify(o, null, 1).replace(/\[\n\s+"\d{4}"[^\]]*\]/g, x => x.replace(/\s+/g, ' ')).replace(/\{\n\s+"(file|is|version)": ([\s\S]*?)\n\s*\}/g, (_, k, x) => `{ "${k}": ${x.replace(/\n\s*/g, ' ')} }`) + '\n');
 
 // ----- SQL for tests/tracking.sh, which tries all this on a throwaway database
 export function samples(r, dir) {

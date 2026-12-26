@@ -93,7 +93,7 @@ The app holds many associations, each completely separate: its own officers, ump
 
 Do this once for staging and once for production, each with its own Supabase project (dev uses staging's).
 
-1. **Create the project** in Supabase (Sydney region). In the SQL Editor run `supabase/migrations/0001_schema.sql` to `0006_platform_setup.sql` in order.
+1. **Create the project** in Supabase (Sydney region). (How migrations are recorded and checked since: `docs/DATABASE-MIGRATIONS.md`.) In the SQL Editor run `supabase/migrations/0001_schema.sql` to `0006_platform_setup.sql` in order.
 2. **Put the project's URL and publishable key** (both public by design) in [`js/config.js`](js/config.js). Leave them blank for demo mode.
 3. **Authentication → URL Configuration:** set the Site URL and add the app's address (for local work `http://localhost:8000/**`) to Redirect URLs.
 4. **Email:** Supabase's built-in sender allows only 2 emails an hour per project. Set up custom SMTP (for example Resend) under Authentication → Emails → SMTP Settings, then raise the hourly email limit under Authentication → Rate Limits. Google sign-in is optional (Authentication → Sign In / Providers).

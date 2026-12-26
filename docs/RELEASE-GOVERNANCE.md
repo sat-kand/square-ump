@@ -65,11 +65,11 @@ be one more thing to trust. Never cache or upload keys, sessions, customer data 
 
 ## 4. Where releases are going
 
-Agreed direction. **None of it is built, and nothing here is permission to build it.** Each step waits for the owner.
+Agreed direction. **Nothing here is permission to build it or to touch production.** Each step waits for the owner.
 
 | Step | What |
 |---|---|
-| 6B | Record which migrations ran, and compare it with what is there (backlog 14) |
+| 6B | Record which migrations ran, and compare it with what is there. **Built, staging only** (27 December 2026): [DATABASE-MIGRATIONS.md](DATABASE-MIGRATIONS.md). Production's first record is proposed there, section 9, and waits for the owner |
 | 6C | Prepare database and Edge Function deployment that waits for approval |
 | 6D | Production's keys apart from AI's development access, a person's approval enforced, protected releases, steps to roll back |
 | 6E | A rehearsal on staging with made-up data |
