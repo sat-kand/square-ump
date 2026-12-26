@@ -43,7 +43,7 @@ test('permissions that could not be read open nothing, and are never those of a 
   assert.equal(isFullAdmin(S(undefined)), false); assert.equal(isFullAdmin(S(null)), true);
   for (const answer of [{ data: null, error: { message: 'no network' } }, { data: null, error: null }]) {
     const table = a => { const q = new Proxy({}, { get: (_, k) => (k === 'then' ? (ok, no) => Promise.resolve(a).then(ok, no) : k === 'maybeSingle' ? async () => a : () => q) }); return q; };
-    const store = await createSupabaseStore({ url: 'u', anonKey: 'k' }, { createClient: () => ({ from: t => table(t === 'officers' ? answer : { data: t === 'associations' ? { id: 'a', name: 'A', config: {} } : [], error: null }), rpc: async () => ({ data: null, error: null }),
+    const store = await createSupabaseStore({ url: 'u', anonKey: 'k' }, { createClient: () => ({ from: t => table(t === 'officers' ? answer : { data: t === 'associations' ? [{ id: 'a', name: 'A', config: {} }] : [], error: null }), rpc: async () => ({ data: null, error: null }),
       auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), getSession: async () => ({ data: { session: null } }) } }) });
     await store.useOrg('a');
     assert.deepEqual(await store.getMyPerms('p@x.test'), []);
