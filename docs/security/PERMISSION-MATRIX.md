@@ -296,7 +296,7 @@ Written by `node supabase/tests/coverage.mjs --write`; the **Database security**
 
 | File | What it proves |
 |---|---|
-| `permissions.sql` | each rule tried as 19 kinds of person, at least 5,084 tries, each undone; every pair of permissions; changes of status and permission taking effect at once; a new membership year; every table of a suspended association |
+| `permissions.sql` | each rule tried as 19 kinds of person, at least 5,122 tries, each undone; every pair of permissions; changes of status and permission taking effect at once; a new membership year; every table of a suspended association |
 | `rls.sql` | the conditions inside a rule, limits and locks |
 | `access.sql`, `access.txt` | every table is closed to visitors and has row-level security; nobody gains or loses a right without it showing in the commit |
 | `isolation.sql` | every table: nothing for a visitor, for someone in no association or for an admin of another one |
