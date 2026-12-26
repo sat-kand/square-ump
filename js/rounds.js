@@ -5,10 +5,12 @@
 import { fixtureApi, fetchSeasons, fetchCompetitions, loadFixtures, mergeFixtures, syncsFromPlayhq } from './fixtures.js';
 import { buildCalendar, mergeAdded, restamp, stampDates, compKeyOf, summarise, changedStamp, COMPS, groupOrder, suggestGroups, firstGroup } from './logic.js';
 import { applyOrg } from './org-setup.js';
+import { oneAtATime, staysIn } from './turns.js';
 
 // Bump when the information saved on each round changes shape, so stored rounds are rebuilt on the next visit.
 export const SCHEMA = 12;  // 12: every grade leaves dates and shows on Allocate (the per-grade None setting is gone); 11: the round on each start line; 10: stale 'No longer in the fixture list' warnings cleared; 6: rounds by calendar week and group; 7: every week of the season; 8: grades set to None leave no dates; 9: games filled on tiles
 export const STALE_MS = 12 * 60 * 60 * 1000;   // refetch the fixtures at most twice a day on its own
+export const UNFINISHED = '1970-01-01T00:00:00.000Z';   // updatedAt of a season whose last update did not finish: due at once
 export const PULL_GAP_MS = 2 * 60 * 1000;      // a pull to refresh on Allocate fetches from PlayHQ only if the last fetch was longer ago than this
 export const pullNeedsSync = (season, now = Date.now()) => !season || !season.updatedAt || now - Date.parse(season.updatedAt) >= PULL_GAP_MS;
 
@@ -135,7 +137,8 @@ export async function recountRound(store, rid) {
 export async function applyFresh(store, round, fresh, settings, postponed = new Set()) {
   const old = (await store.listGames(round.id)).filter(g => !postponed.has(g.id));
   const res = mergeFixtures(old, fresh, defaultSlotsFn(settings));
-  const n = res.games.length ? await store.saveGames(round.id, res.games) : 0;
+  // Games already here: only the fixture is saved. Their umpires are not sent, so nobody's change meanwhile is undone.
+  const n = res.games.length ? await store.saveGames(round.id, res.games, { keep: new Set(old.map(g => g.id)) }) : 0;
   const byId = new Map(old.map(g => [g.id, g]));
   for (const g of res.games) byId.set(g.id, g);
   // Fewer saved than sent: a game PlayHQ moved here stayed in the locked round it was in. Only then are the games read again.
@@ -157,16 +160,42 @@ function playhqOrgId(store) {
   return (store.org || {}).playhqOrgId || 'own';
 }
 
-// Fetch the whole season, rebuild the umpires' date list, and create / update each competition's next round.
-export async function syncFixtures(store, { today, onProgress } = {}) {
+// Fetch the whole season, rebuild the umpires' date list, and create / update each competition's next round. One at a time for each
+// association, on any device; a second one is refused with hint 'playhq_running'.
+// onLeft(n): this many games were left as they were, because PlayHQ sent them in a form that can't be read.
+export async function syncFixtures(store, { today, onProgress, onLeft = () => {} } = {}) {
   const pc = playhqOrgId(store);
-  const api = fixtureApi(store);
-  const seasons = await fetchSeasons(api, pc);
-  const cur = seasons.find(x => x.current) || seasons[0];
-  if (!cur) throw new Error('No season found');
-  const comps = await fetchCompetitions(api, pc, cur.id);
-  const games = await loadFixtures({ api, comps, from: '0000-01-01', to: '9999-12-31', onProgress });
-  return saveSeasonAndRounds(store, { season: { id: cur.id, name: cur.name }, games, comps, today });
+  const busy = () => Object.assign(new Error('The fixtures are being updated already. Try again in a minute.'), { hint: 'playhq_running' });
+  const aid = store.org.id;
+  return oneAtATime({ name: `su-sync-${aid}`, busy, ask: (token, done) => (store.playhqTurn ? store.playhqTurn(aid, token, done) : null) }, async token => {
+    const st = staysIn(store), api = fixtureApi(st, token);
+    const seasons = await fetchSeasons(api, pc);
+    const cur = seasons.find(x => x.current) || seasons[0];
+    if (!cur) throw new Error('No season found');
+    const comps = await fetchCompetitions(api, pc, cur.id);
+    const held = [];
+    const games = await loadFixtures({ api, comps, from: '0000-01-01', to: '9999-12-31', onProgress, onHeld: x => held.push(x) });
+    // Something that can't be read, or no games at all: looked at beside the copy already here, before anything is saved.
+    if (held.length || !games.length) {
+      const rec = seasonRecord(st.getSeason ? await st.getSeason() : null, cur);
+      const here = rec ? (await seasonGames(st, rec.id)).filter(g => !g.removed && !g.manual) : [];
+      if (!games.length && here.length) throw new Error('PlayHQ sent no games for this season, so nothing was changed. The games already here stay. Try again later.');
+      const ids = new Set(held.map(x => x.id)), grades = new Set(held.map(x => x.grade)), have = new Set(games.map(g => g.id));
+      const left = here.filter(g => !have.has(g.id) && (ids.has(g.id) || grades.has(g.grade))).map(({ roundId, ...g }) => g);
+      games.push(...left);
+      onLeft(Math.max(left.length, held.filter(x => x.id).length));
+    }
+    return saveSeasonAndRounds(st, { season: { id: cur.id, name: cur.name }, games, comps, today });
+  });
+}
+
+// The season's games as stored, each with the round it is in (round ids), from one read.
+export async function seasonGames(store, seasonId) {
+  const rounds = (await store.listRounds()).filter(r => r.season && r.season.id === seasonId);
+  if (!rounds.length) return [];
+  const by = await store.gamesByRound(rounds.map(r => r.id));          // the real store takes round ids
+  const ids = new Set(rounds.map(r => r.id));
+  return [...by].filter(([rid]) => ids.has(rid)).flatMap(([rid, gs]) => gs.map(g => ({ ...g, roundId: rid })));
 }
 
 // Keep the association's groups in step with its fixtures. The first time, groups are suggested from
@@ -250,7 +279,7 @@ export function seasonRecord(stored, season) {
 }
 
 export async function saveSeasonAndRounds(store, { season, games, groupGames = games, comps = [], today, source = undefined }) {
-  const stored = store.getSeason ? await store.getSeason().catch(() => null) : null;
+  const stored = store.getSeason ? await store.getSeason() : null;      // a read that fails stops here: taken for a new season, the dates an admin added would go
   await ensureGroups(store, groupGames, comps, stored && stored.added);
   const rec = seasonRecord(stored, season);
   const at = new Date().toISOString();
@@ -263,19 +292,25 @@ export async function saveSeasonAndRounds(store, { season, games, groupGames = g
   const cal = mergeAdded(buildCalendar(games), rec.added);
   // Dates new since the last fetch are stamped now; a season seen for the first time has all its dates stamped as old.
   const same = stored && rec.id === stored.id;
-  await store.saveSeason({ ...rec, ...(same ? { notices: stored.notices } : {}), calendar: cal, firstSeen: same ? restamp(stored, cal) : stampDates(cal), schema: SCHEMA, updatedAt: at });
+  const saveSeason = updatedAt => store.saveSeason({ ...rec, ...(same ? { notices: stored.notices } : {}), calendar: cal, firstSeen: same ? restamp(stored, cal) : stampDates(cal), schema: SCHEMA, updatedAt });
   season = { id: rec.id, name: rec.name, ...(rec.playhqId ? { playhqId: rec.playhqId } : {}) };
-  const settings = await store.getSettings();
-  const existing = await store.listRounds();
+  const [settings, existing] = await Promise.all([store.getSettings(), store.listRounds()]);
+  // What is stored, in one read: a round the fixtures have not changed in is not written, nor read again. Everything is written when
+  // the last update did not finish (UNFINISHED), or the information kept on a round has changed (SCHEMA).
+  const whole = !same || stored.schema !== SCHEMA || !(Date.parse(stored.updatedAt || 0) > 0);
+  const open = new Set(existing.filter(r => (r.end || '') >= today).map(r => r.id));
+  const before = !whole && store.fixturesByRound && open.size ? await store.fixturesByRound([...open]) : null;
   const made = [];
+  const after = [];                      // written once the round itself is
   const jobs = [];                       // the saves, done several at a time afterwards: one round trip each is slow when run in a line
   const startDay = (store.org && Number.isInteger(store.org.weekStart)) ? store.org.weekStart : 1;
   const ROUND_ID = /^[a-z0-9_-]+-(\d{4}-\d{2}-\d{2})$/;
   const weekById = new Map(games.filter(g => !g.removed && lastDay(g) >= today).map(g => [g.id, weekOf(g.days[0].date, startDay)]));
-  const update = async (r, fresh, week) => {
+  const update = (r, fresh, week) => {
     const postponed = new Set([...weekById].filter(([, w]) => w !== week).map(([id]) => id));
+    if (before && open.has(r.id) && !mergeFixtures((before.get(r.id) || []).filter(g => !postponed.has(g.id)), fresh).games.length) return;
     // A two-day game whose first day was played, in a locked round: the round stays as it is and the others are still updated.
-    try { await applyFresh(store, r, fresh, settings, postponed); } catch (e) { if (e.hint !== 'round_locked') throw e; }
+    jobs.push(async () => { try { await applyFresh(store, r, fresh, settings, postponed); } catch (e) { if (e.hint !== 'round_locked') throw e; } });
   };
   for (const { key } of COMPS) {
     const list = games.filter(g => compKeyOf(g) === key);
@@ -288,14 +323,12 @@ export async function saveSeasonAndRounds(store, { season, games, groupGames = g
         || existing.find(r => r.comp === key && !made.includes(r.id) && (r.end || '') >= today
           && ROUND_ID.test(r.id) && weekOf(r.start || r.id.match(ROUND_ID)[1], startDay) === win.from);
       if (have) {
-        jobs.push(async () => {
-          await update(have, win.games, win.from);
-          if (!source && isFixtureSource(have.source)) {            // a PlayHQ fetch; also moves rounds tagged 'playcricket' over to 'playhq'
-            const next = { ...have.source, type: 'playhq', comps: compIds, from: win.from, to: win.to };
-            const cur = have.source;
-            if (cur.type !== 'playhq' || cur.from !== win.from || cur.to !== win.to || JSON.stringify(cur.comps || []) !== JSON.stringify(compIds)) await store.saveRound({ id: have.id, source: next });
-          }
-        });
+        update(have, win.games, win.from);
+        if (!source && isFixtureSource(have.source)) {              // a PlayHQ fetch; also moves rounds tagged 'playcricket' over to 'playhq'
+          const next = { ...have.source, type: 'playhq', comps: compIds, from: win.from, to: win.to };
+          const cur = have.source;
+          if (cur.type !== 'playhq' || cur.from !== win.from || cur.to !== win.to || JSON.stringify(cur.comps || []) !== JSON.stringify(compIds)) after.push(() => store.saveRound({ id: have.id, source: next }));
+        }
         made.push(have.id);
         continue;
       }
@@ -315,9 +348,16 @@ export async function saveSeasonAndRounds(store, { season, games, groupGames = g
   // their games are marked as gone, so nothing is shown twice. Allocations stay with the games.
   for (const r of existing) {
     if (made.includes(r.id) || !ROUND_ID.test(r.id) || (r.end || '') < today) continue;
-    jobs.push(() => update(r, [], weekOf(r.start || r.id.match(ROUND_ID)[1], startDay)));
+    update(r, [], weekOf(r.start || r.id.match(ROUND_ID)[1], startDay));
   }
+  // Marked as not finished while the rounds are saved. If the tab is closed or the signal goes, the next visit sees it and does the
+  // whole update again; a game keeps its ID, so nothing comes in twice.
+  if (!jobs.length && !after.length) { await saveSeason(at); return made; }
+  await saveSeason(UNFINISHED);
   await runLimited(jobs, 8);
+  await runLimited(after, 8);
+  const now = store.getSeason ? await store.getSeason() : null;       // read again: an admin may have added dates meanwhile
+  if (now && now.id === rec.id) await store.saveSeason({ ...now, updatedAt: at }); else await saveSeason(at);
   return made;
 }
 
@@ -330,15 +370,4 @@ async function runLimited(jobs, limit) {
     }
   }));
   if (failed) throw failed;
-}
-
-// "Update fixtures" on one round: refetch its competition for the same week and merge.
-export async function refreshRound(store, round, settings) {
-  const src = round.source || {};
-  if (!isFixtureSource(src) || !syncsFromPlayhq(store)) return null;
-  const api = fixtureApi(store);
-  const comps = (await fetchCompetitions(api, playhqOrgId(store), src.seasonId)).filter(c => (src.comps || []).includes(c.id));
-  // Only this group's games: a competition can feed more than one group.
-  const fresh = (await loadFixtures({ api, comps, from: src.from, to: src.to })).filter(g => compKeyOf(g) === round.comp);
-  return applyFresh(store, round, fresh, settings);
 }

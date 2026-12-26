@@ -3,10 +3,10 @@
 
 import { h, toast, busy, setChildren, todayLocal, ask, popup, checkFields, pageHead, titleBar, sectionHead, emptyState, navigate, hasUnsaved } from './ui.js';
 import { openNewSeason, seasonIsOver } from './added-dates.js';
-import { syncFixtures } from './rounds.js';
+import { syncFixtures, UNFINISHED } from './rounds.js';
 import { regroupStored } from './own-fixtures.js';
 import { fixturesSection, fixturesSummary } from './views-fixtures.js';
-import { fixtureApi, fetchSeasons, fetchCompetitions, syncsFromPlayhq, playhqOn } from './fixtures.js';
+import { fixtureApi, fetchSeasons, fetchCompetitions, mayFetch, playhqOn } from './fixtures.js';
 import { playerUmpireAllowed } from './player-umpire.js';
 import { emailKey, joinSettings, COMPS, DEFAULT_GROUPS, firstGroup, guessGroup, groupKeyOf, suggestGroupName, suggestGroups, compareGrades, gradeShort } from './logic.js';
 import { applyOrg } from './org-setup.js';
@@ -300,7 +300,7 @@ export async function viewOrgSettings(ctx, section) {
         await store.saveSeason(season);
       }
       if (bgSync) await bgSync.catch(() => {});                 // let the background update finish first
-      if (syncsFromPlayhq(store) && store.mode !== 'demo') {     // the demo's made-up fixtures are rebuilt when Allocate opens
+      if (mayFetch(S) && store.mode !== 'demo') {     // the demo's made-up fixtures are rebuilt when Allocate opens
         // A status line that stays until the update finishes, so it never looks done while it is still working.
         const label = h('span', {}, 'Updating the availability dates from PlayHQ…');
         const status = h('p', { class: 'notice sync-status', role: 'status', 'aria-live': 'polite' }, h('span', { class: 'spin-dot', 'aria-hidden': 'true' }), label);
@@ -311,7 +311,8 @@ export async function viewOrgSettings(ctx, section) {
           toast('Availability dates and Allocate are up to date.', 'ok');
         } catch (err) {
           console.error(err);
-          if (season) await store.saveSeason({ ...season, updatedAt: '1970-01-01T00:00:00.000Z' });
+          const now = await store.getSeason();                      // as it is now: whoever is updating may have saved it since
+          if (now) await store.saveSeason({ ...now, updatedAt: UNFINISHED });
           toast('Saved, but the dates could not be updated now. They will be next time Allocate opens.', 'warn');
         } finally { status.remove(); }
       } else if (store.playhq && store.mode !== 'demo') {         // fixtures uploaded or added manually: regrouped from what is stored
@@ -319,7 +320,7 @@ export async function viewOrgSettings(ctx, section) {
         try { await regroupStored(store, todayLocal()); toast('Availability dates and Allocate are up to date.', 'ok'); }
         catch (err) { console.error(err); toast('Saved, but Allocate could not be regrouped just now. Save again to retry.', 'warn'); }
       } else {
-        if (season) await store.saveSeason({ ...season, updatedAt: '1970-01-01T00:00:00.000Z' });
+        if (season) await store.saveSeason({ ...season, updatedAt: UNFINISHED });
         toast('Saved. Allocate will regroup the fixtures next time it opens.', 'ok');
       }
     };
@@ -341,7 +342,7 @@ export async function viewOrgSettings(ctx, section) {
   // requests. Only when the grades or competitions have changed, or the fixtures are more than a few minutes old,
   // are all the fixtures read again; the list is then redrawn (or, if something has been changed here, a line says so).
   async function checkPlayhq(seen, line, card) {
-    if (!syncsFromPlayhq(store) || store.mode === 'demo') return;
+    if (!mayFetch(S) || store.mode === 'demo') return;
     const say = (t, spin) => { line.hidden = !t; setChildren(line, spin && h('span', { class: 'spin-dot', 'aria-hidden': 'true' }), t || ''); };
     say('Checking PlayHQ for the latest grades…', true);
     try {

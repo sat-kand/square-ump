@@ -122,15 +122,22 @@ async function playhq({ plan = 'active', on = true, linked = true } = {}) {
   let handler;
   const table = rows => ({ select: () => { const eq = {}; const q = { eq: (c, v) => { eq[c] = v; return q; }, maybeSingle: async () => ({ data: rows(eq) || null, error: null }) }; return q; } });
   const admin = {
-    from: t => table(eq => ({ associations: { plan }, association_flags: { enabled: on }, feature_flags: { enabled_by_default: false },
-      playhq_links: linked ? { org_end: 'abcd', key_end: '1234', added_by: 'full@x.test', added_at: 't' } : null })[t]),
+    from: t => table(eq => ({ playhq_links: linked ? { org_end: 'abcd', key_end: '1234', added_by: 'full@x.test', added_at: 't' } : null })[t]),
     rpc: (fn, args) => { if (fn !== 'playhq_link_get') saved.push([fn, args.p_aid]); const r = Promise.resolve({ data: null, error: null }); r.maybeSingle = async () => ({ data: null, error: null }); return r; },
   };
   const user = auth => {
     const who = (auth.match(/^Bearer (.+)$/) || [])[1], officer = aid => aid === 'a' && who in PEOPLE_;
     return { auth: { getUser: async () => ({ data: { user: who ? { email: who + '@x.test' } : null } }) },
-      from: () => table(eq => officer(eq.association_id) && eq.email === who + '@x.test' ? { email: eq.email } : null),
-      rpc: async (fn, { aid, p }) => ({ data: officer(aid) && (PEOPLE_[who] === null || (fn === 'officer_can' && PEOPLE_[who].includes(p))), error: null }) };
+      // ask_playhq as migration 0060 has it; the real one is tried as every kind of person in supabase/tests/permissions.sql
+      rpc: async (fn, { aid, what }) => {
+        const full = PEOPLE_[who] === null, no = (message, hint) => ({ data: null, error: { message, hint } });
+        if (fn !== 'ask_playhq' || !officer(aid)) return no('Only an admin of this association can do that.', 'playhq_permission');
+        if (['connect', 'remove'].includes(what) && !full) return no('Only a Full Admin can change how fixtures come in.', 'playhq_permission');
+        if (['look', 'games'].includes(what) && !full && !PEOPLE_[who].includes('allocate')) return no('Bringing in fixtures needs the Allocate permission.', 'playhq_permission');
+        if (['status', 'remove'].includes(what)) return { data: null, error: null };
+        if (plan !== 'active') return no('This association is read-only.', 'playhq_closed');
+        return on ? { data: null, error: null } : no('PlayHQ isn’t switched on for this association.', 'playhq_off');
+      } };
   };
   const src = stripTypeScriptTypes(await readFile(new URL('../supabase/functions/playhq/index.ts', import.meta.url), 'utf8'))
     .replace(/^import \{ createClient \}.*$/m, 'const createClient = globalThis.testClient;')

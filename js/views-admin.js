@@ -26,7 +26,7 @@ import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, match
 import { readSheet, oneImport, partWay } from './import-sheet.js';
 import { openAddDates, openNewSeason, openGroupChoice, seasonIsOver } from './added-dates.js';
 import { syncFixtures, visibleRounds, needsSync, pullNeedsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
-import { syncsFromPlayhq } from './fixtures.js';
+import { syncsFromPlayhq, mayFetch } from './fixtures.js';
 import { openUploadFixtures, openAddGames, FX_ICONS } from './views-fixtures.js';
 const homeMembers = { mship: [], openFilter: '', panel: false, draft: null, q: '', sort: null, year: null, yearShip: [], importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
 
@@ -230,10 +230,11 @@ export async function viewAdminHome(ctx) {
         h('span', { class: 'home-sync su-toolbar-note' }, state.syncing ? 'Updating fixtures…' : fixtureNote(state.season)),
         fixtureButtons()),
       state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync() }, 'Try again')),
+      state.note && h('p', { class: 'notice', role: 'status' }, state.note),
       // A new PlayHQ competition on the dates of more than one of the officer's own groups: which one it joins.
       ((store.org && store.org.groupChoices) || []).map(ch => h('div', { class: 'notice warn added-conflicts' },
         h('span', {}, `PlayHQ has a new competition, ${ch.comp}. Choose its group.`), ' ',
-        h('button', { class: 'btn small', type: 'button', onclick: () => openGroupChoice({ store, choice: ch, onSaved: () => (syncsFromPlayhq(store) ? sync() : draw()) }) }, 'Choose'))),
+        h('button', { class: 'btn small', type: 'button', onclick: () => openGroupChoice({ store, choice: ch, onSaved: () => (mayFetch(S) ? sync() : draw()) }) }, 'Choose'))),
       state.dropouts.length > 0 && h('section', { class: 'dropouts alert-bad' },
         h('button', { class: 'alert-head', type: 'button', 'aria-expanded': String(!!state.dropsOpen), onclick: () => { state.dropsOpen = !state.dropsOpen; draw(); } },
           h('strong', {}, `${state.dropouts.length} ${state.dropouts.length === 1 ? 'umpire has' : 'umpires have'} pulled out of published games`),
@@ -264,9 +265,16 @@ export async function viewAdminHome(ctx) {
 
   async function sync() {
     if (state.syncing) return;
-    state.syncing = true; state.error = ''; draw();
-    try { await syncFixtures(store, { today }); await load(); }
-    catch (e) { console.error(e); state.error = `Could not load the fixtures. ${plainError(e)}`; }
+    state.syncing = true; state.error = state.note = ''; draw();
+    try {
+      await syncFixtures(store, { today, onLeft: n => { state.note = n === 1 ? '1 game came from PlayHQ in a form Square Ump can’t read, so it was left as it is.' : `${n || 'Some'} games came from PlayHQ in a form Square Ump can’t read, so they were left as they are.`; } });
+      await load();
+    } catch (e) {
+      if (e.why === 'switched') return;                            // another association is on the screen now
+      console.error(e);
+      if (e.hint === 'playhq_running') state.note = 'The fixtures are being updated now, by you in another tab or by another admin. Open this page again in a minute to see them.';
+      else state.error = `Could not update the fixtures. ${plainError(e)}`;
+    }
     state.syncing = false; draw();
   }
 
@@ -275,7 +283,7 @@ export async function viewAdminHome(ctx) {
   // First visit, or fixtures more than half a day old, or a competition has no round yet: fetch in the background.
   // A pull to refresh on this page (set by the app, see app.js) also fetches, unless that was done a moment ago.
   const pulled = !!S.pulledAt && Date.now() - S.pulledAt < 10000; S.pulledAt = 0;
-  if (syncsFromPlayhq(store) && (needsSync(state.season, state.rounds, today, Date.now(), store.org) || (pulled && pullNeedsSync(state.season)))) sync();
+  if (mayFetch(S) && (needsSync(state.season, state.rounds, today, Date.now(), store.org) || (pulled && pullNeedsSync(state.season)))) sync();
   return wrap;
 }
 
@@ -1504,7 +1512,7 @@ function sheetReader({ out, clear, load }) {
   };
 }
 // Saving one: a Stop button beside the count while it runs, one at a time, and what is saved said plainly if it ends early.
-// work({ signal, onProgress }) -> its counts. -> the counts, or null when it did not finish (already said).
+// work({ store, signal, onProgress }) -> its counts. -> the counts, or null when it did not finish (already said).
 async function runImport(store, kind, btn, work) {
   const stop = new AbortController();
   const stopBtn = h('button', { class: 'btn', type: 'button', onclick: () => { stop.abort(); stopBtn.disabled = true; stopBtn.textContent = 'Stopping…'; } }, 'Stop');
@@ -1512,7 +1520,7 @@ async function runImport(store, kind, btn, work) {
   btn.disabled = true;                                    // checking the file again just before this enabled it
   btn.after(' ', stopBtn);
   try {
-    const res = await oneImport(store, kind, () => work({ signal: stop.signal, onProgress: (n, of, done) => { btn.textContent = `Importing… ${n} of ${of}`; saved = done; all = of; } }));
+    const res = await oneImport(store, kind, st => work({ store: st, signal: stop.signal, onProgress: (n, of, done) => { btn.textContent = `Importing… ${n} of ${of}`; saved = done; all = of; } }));
     if (!res.stopped) return res;
     toast('Stopped.' + partWay(saved, all), 'warn');
   } catch (e) { console.error(e); toast(plainError(e) + (e.why === 'busy' || e.hint === 'import_running' ? '' : partWay(saved, all)), 'err'); }
@@ -1688,7 +1696,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
     try {
       importBtn.textContent = `Importing… 0 of ${plan.people.length}`;
       await new Promise(r => requestAnimationFrame(() => setTimeout(r)));      // show it before the work starts
-      const res = await runImport(store, 'availability', importBtn, run => applyImport(store, plan, { comp: comp(), season, addStrangers: addNew.checked, newPid, ...run }));
+      const res = await runImport(store, 'availability', importBtn, ({ store: st, ...run }) => applyImport(st, plan, { comp: comp(), season, addStrangers: addNew.checked, newPid, ...run }));
       if (!res) { file.value = ''; rows = null; plan = null; setChildren(out); setChildren(mapOut); await reload(); return; }
       // Keep the column and answer choices for this association's next sheet.
       const sv = saved();
@@ -1929,13 +1937,13 @@ export async function viewUmpires(ctx) {
       // New fields from the sheet become the association's own fields (asked of new members too, optional). They are saved first:
       // if the association can't take them, no one has been added yet.
       const fresh = headless ? [] : customCols().filter(c => c.fresh && !ownQs().some(q => q.key === c.key));
-      const res = await runImport(store, 'members', importBtn, async run => {
+      const res = await runImport(store, 'members', importBtn, async ({ store: st, ...run }) => {
         if (fresh.length) {
           const joining = { ...((store.org && store.org.joining) || {}), custom: [...ownQs(), ...fresh.map(c => ({ key: c.key, label: c.label, type: 'text', options: [], level: 'optional' }))] };
-          await store.saveOrg({ joining });
+          await st.saveOrg({ joining });
           if (store.org) try { store.org.joining = joining; } catch (e) { /* a copy */ }
         }
-        return applyMembers(store, plan, { newPid, ...run });
+        return applyMembers(st, plan, { newPid, ...run });
       });
       if (!res) { importBtn.textContent = 'Import'; file.value = ''; rows = null; plan = null; setChildren(out); setChildren(mapOut); await reload(); return; }
       // Keep the column and answer choices for this association's next file.

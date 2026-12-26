@@ -116,6 +116,8 @@ insert into grades (association_id, name) select a, 'A' from unnest('{pm,ps}'::t
 insert into association_settings select a, '{}' from unnest('{pm,ps}'::text[]) a;
 insert into association_flags select a, 'playhq', false from unnest('{pm,ps}'::text[]) a;
 insert into daily_adds (email, association_id, kind, day, n) select 'zero@pm.test', a, 'grades', current_date, 1 from unnest('{pm,ps}'::text[]) a on conflict do nothing;
+insert into playhq_use (association_id, email, kind, day, n, since, lately) select a, 'zero@pm.test', 'games', current_date, 1, now(), 1 from unnest('{pm,ps}'::text[]) a;
+insert into playhq_turns (association_id, email, token, seen_at) select a, 'zero@pm.test', 'old-token', now() - interval '1 day' from unnest('{pm,ps}'::text[]) a;
 insert into availability (association_id, season_id, email, data) select a, 's1', e, jsonb_build_object('days', jsonb_build_object('k:' || (current_date - 9), 'yes')) from unnest('{pm,ps}'::text[]) a, unnest('{free@pm.test,m@pm.test}'::text[]) e;
 insert into withdrawals (association_id, id, email, pid, data) select a, 'w1', 'free@pm.test', 'pm_free', '{"games":[]}' from unnest('{pm,ps}'::text[]) a;
 insert into match_reports (association_id, game_id, pid, email, round_id, game_date, data) select a, 'g-op', 'pm_m', 'm@pm.test', 'op', current_date - 40, '{"answers":{"a":1}}' from unnest('{pm,ps}'::text[]) a;
@@ -386,6 +388,20 @@ select may('STA-2','not from the member''s other association','M O',$$select 1 f
 -- ===== PlayHQ, the platform, the change history =====
 select may('PHQ-1','the stored connection, or its key','',s, proof => p) from (values ($$select 1 from playhq_links$$, $$select 1$$), ($$select playhq_link_get('pm')$$, $$select 1$$), ($$select playhq_link_save('pm', 'o', 'k', 'x')$$, $$select 1$$), ($$update associations set playhq_linked = true where id = 'pm'$$, $$select 1$$)) v(s, p);
 select may('PHQ-2','removes it only through the server','',$$select playhq_link_remove('pm')$$, proof => $$select 1 from pg_proc where proname = 'playhq_link_remove'$$);
+-- The question the PlayHQ function asks before anything else (0060), as everyone. 'pm' has the feature off here, then on; 'ps' is suspended.
+select may('PHQ-2','is let through to remove it','F',$$select ask_playhq('pm', 'remove')$$);
+select may('PHQ-2','...in a suspended association too','F',$$select ask_playhq('ps', 'remove')$$);
+select may('PHQ-1','not while the feature is off','',$$select ask_playhq('pm', 'connect')$$, proof => $$select 1 where not assoc_feature('pm', 'playhq')$$);
+select may('PHQ-3','not while the feature is off','',$$select ask_playhq('pm', 'games')$$, proof => $$select 1 where not assoc_feature('pm', 'playhq')$$);
+reset role; update association_flags set enabled = true where association_id in ('pm','ps') and key = 'playhq';
+select may('PHQ-1','is let through to connect it','F',$$select ask_playhq('pm', 'connect')$$);
+select may('PHQ-3','is let through to the seasons','LA AP F',$$select ask_playhq('pm', 'look')$$);
+select may('PHQ-3','is let through to the games','LA AP F',$$select ask_playhq('pm', 'games')$$);
+select may('PHQ-3','takes the turn to update them','LA AP F',$$select ask_playhq('pm', 'turn', 'token-sync')$$);
+select may('PHQ-3','not in a suspended association','',$$select ask_playhq('ps', 'games')$$, proof => $$select 1 from associations where id = 'ps' and plan = 'suspended'$$);
+select may('PHQ-1','not in a suspended association','',$$select ask_playhq('ps', 'connect')$$, proof => $$select 1 from associations where id = 'ps' and plan = 'suspended'$$);
+select may('PHQ-3','cannot change how often','',$$update playhq_limits set assoc_day = 9999$$, proof => $$select 1 from playhq_limits$$);
+reset role; update association_flags set enabled = false where association_id in ('pm','ps') and key = 'playhq';
 select may('PLT-1','a first admin for a new association','P',$$insert into officers (association_id, email) values ('pn', 'new@pm.test')$$, 'F');
 select may('PLT-1','a feature for everyone','P',$$update feature_flags set enabled_by_default = true where key = 'playhq'$$);
 select may('AUD-1','the change history','',$$select 1 from audit_log where association_id = 'pm'$$);

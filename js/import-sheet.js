@@ -5,6 +5,7 @@
 // Reading here protects this browser. What is saved is checked again by the database, whoever sends it.
 
 import { LIMITS, LENGTHS } from './import-limits.js';
+import { oneAtATime, staysIn } from './turns.js';
 import { readXlsx, SheetError, damaged, stopped, breathe } from './xlsx-read.js';
 
 const many = n => n.toLocaleString('en-AU');
@@ -139,26 +140,12 @@ export function tooLong(rows, cols, { headings = true } = {}) {
 }
 
 export const BUSY = 'Another import of yours is still running. Wait for it to finish, then try again.';
-let running = false;
 /**
- * Runs one import: one at a time for each person, in this tab, this browser (its locks) and on every device (import_turn, which also
- * asks for the permission and an open association before the first row). The turn is renewed while it runs and given back at the end.
+ * Runs one import: one at a time for each person, in this tab, this browser and on every device (import_turn, which also asks for the
+ * permission and an open association before the first row). work gets the store to save with: it stops if they switch association.
  */
-export async function oneImport(store, kind, work) {
-  if (running) throw new SheetError(BUSY, 'busy');
-  running = true;
-  const turn = async () => {
-    const token = crypto.randomUUID(), ask = done => (store.importTurn ? store.importTurn(kind, token, done) : null);
-    await ask(false);
-    const again = setInterval(() => Promise.resolve(ask(false)).catch(e => console.warn('import turn', e)), 45000);
-    try { return await work(); } finally { clearInterval(again); await Promise.resolve(ask(true)).catch(e => console.warn('import turn', e)); }       // (it lapses by itself)
-  };
-  try {
-    const locks = typeof navigator !== 'undefined' && navigator.locks;
-    if (!locks) return await turn();
-    return await locks.request('su-import', { ifAvailable: true }, lock => { if (!lock) throw new SheetError(BUSY, 'busy'); return turn(); });
-  } finally { running = false; }
-}
+export const oneImport = (store, kind, work) => oneAtATime({ name: 'su-import', busy: () => new SheetError(BUSY, 'busy'),
+  ask: (token, done) => (store.importTurn ? store.importTurn(kind, token, done) : null) }, () => work(staysIn(store)));
 
 /** Why an import that was under way ended early, and what is saved. Bringing the same file in again carries on. */
 export const partWay = (done, of) => (done ? ` ${many(done)} of ${many(of)} were saved. Bring the same file in again to carry on: those are left as they are.` : ' Nothing was saved.');

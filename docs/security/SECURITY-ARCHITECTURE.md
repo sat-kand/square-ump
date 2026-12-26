@@ -31,7 +31,7 @@ Browser (js/, sw.js)          explains and hides. Trusted for nothing
 | Permission | `can`, `isFullAdmin`, `canOpen` (`js/perms.js`) | `officer_can`, `is_full_officer`, `officers_with` |
 | Membership | `membershipOf`, `canUmpire`, `barred` (`js/logic.js`) | `is_approved_member`, `can_give_availability`, `membership_stopped` |
 | Lock | `roundLocked` (`js/logic.js`), `isClosed` (`js/reports.js`) | `round_editable`, `report_editable`, `round_shut` |
-| Association open | none needed: the save is refused | `assoc_open`; `refused()` in the Edge Function |
+| Association open | none needed: the save is refused | `assoc_open`; the Edge Function asks it through `ask_playhq` |
 | Input | `markFields`, `checkFields` (`js/ui.js`) | constraints, check triggers |
 
 A feature with only the left column is not finished. The left column may be missing; the right may not.
@@ -196,7 +196,7 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 - **Pattern.** A new table that members write takes `limit_size` and `limit_own_changes`; one that admins write takes `limit_row` and `limit_adds`. A new kind of limit counts the database's own time and person, under `pg_advisory_xact_lock` where requests can race.
 - **Tests.** `rls.sql` (bulk inserts, oversized values), `tests/read-less.test.mjs`.
 - **Avoid.** A cap on an association's total. Polling.
-- **Known limits.** None open for the database. PlayHQ: R-6.
+- **Known limits.** None open. PlayHQ has its own limits: 2.16.
 
 ### 2.14 Offline storage and PWA security
 
@@ -248,12 +248,39 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 
 - **Responsible for.** Everything that leaves for another service.
 - **Today.** `playhq` is the only Edge Function and the only code that calls PlayHQ.
-- **Reuse.** The order of checks in `supabase/functions/playhq/index.ts`: signed in, admin of this association, exact permission through `officer_can` or `is_full_officer` as the caller, `allowed()`, and only then the service key. `makePhq` and `cachedPhq` for calls; `run` for the fixed list of actions.
-- **Enforced by.** The function itself: the service key skips row-level security.
-- **Pattern.** Permission questions are asked with the **caller's** client, so the database answers. Rules sit in a plain `.js` file beside `index.ts`, where tests can reach them.
-- **Tests.** `tests/playhq.test.mjs` (`PHQ-*`).
-- **Avoid.** Using the service client before the checks. Taking an address, path or header for the outside call from the request.
-- **Known limits.** Calls to PlayHQ have retries but no time limit (R-6).
+- **Reuse.** The database's answer: `ask_playhq` (0060). The function: `respond` (the order of one request), `makePhq` (time, tries, size), `checked` and `legacyMatches` (what was sent), `failure` and `logLine` (what is said), all in `supabase/functions/playhq/phq.js`. The app: `oneAtATime` and `staysIn` (`js/turns.js`), `mayFetch` (`js/fixtures.js`), `syncFixtures` (`js/rounds.js`).
+- **Enforced by.** `ask_playhq`, asked with the **caller's** sign-in before the service key is used: admin of this association, the exact permission, `assoc_open`, `assoc_feature`, the turn, how often. No answer, or an error, is a no.
+- **Pattern.** `index.ts` only connects things. Every rule sits in the plain `.js` file beside it, where tests can reach it.
+- **Tests.** `tests/playhq-limits.test.mjs` (slow, down, busy, odd answers, the key), `tests/playhq-sync.test.mjs` (from PlayHQ to the saved rounds), `tests/playhq.test.mjs`, `tests/permissions.test.mjs` (the function as deployed), `tests/integration-guard.test.mjs`, `e2e/visual/playhq.spec.ts`, `PHQ-*`. PlayHQ is made up in all of them; no test calls the real one.
+- **Avoid.** Using the service client before `ask_playhq`. Taking an address, path or header for the outside call from the request. Deciding a right in the function.
+- **Known limits.** The turn covers updates from PlayHQ. Uploads and games added by hand have their own (one import for each person).
+
+**Times** (`TIME` in `phq.js`): 10 seconds for one try, everything it sends included; 3 tries for a call, and 10 extra tries for a whole request; 45 seconds for the whole request, whatever happens. The app stops waiting at 60, so the reason always arrives first. PlayHQ asking for more than 5 seconds of patience ends it. The first grade that fails stops the others. Closing the page ends the calls. Only reading is ever tried again.
+
+**How often** (table `playhq_limits`), counted for each person and for each association, never across associations:
+
+| | One person a day | The association a day | The association in 10 minutes |
+|---|---|---|---|
+| `look`: the seasons, or a season's grades | 300 | 600 | 60 |
+| `games`: every game of a season | 100 | 200 | 12 |
+| `connect`: trying a key | 20 | 30 | 10 |
+
+An association updates by itself twice a day, and an admin can pull to refresh every 2 minutes, so this is far above real use. The owner changes a number in the SQL editor, with no release: `update playhq_limits set assoc_day = 300 where kind = 'games';`. No row for a kind means refused.
+
+**How much** (`SHAPE` in `phq.js`): 5 MB for an answer, 50 pages, 500 seasons, 300 grades in one, 1,000 games in a grade, 5,000 in a request (as an import), 200 characters for a name.
+
+**What an odd answer does:**
+
+| PlayHQ sends | Then |
+|---|---|
+| No answer, half an answer, too much, seasons or grades that aren't right, a grade missing from the answer, no games at all where there are some | Nothing is saved. The admin is told why |
+| One game that can't be read, or the same game twice | The copy already here stays, and the admin is told how many. The rest comes in |
+| One grade that can't be read | The same, for all its games |
+| A game that is no longer there | Marked as gone, umpires kept, as before. It comes back with them if PlayHQ sends it again |
+
+**One update at a time** for an association (`playhq_turns`), on any device. A turn not renewed for 3 minutes has lapsed. The season is marked unfinished until every round is saved, so an update cut off half way is done again at the next visit; games keep PlayHQ's ID, so none comes in twice. Rounds nothing changed in are not written. A game already in its round is saved without its umpires (`keep`, `save_games`), so nobody's allocation is undone. Switching association stops it.
+
+**A new integration** (after EX-8, the owner's yes): its own function folder with `index.ts` and a plain `.js` file; its rows in the matrix; its own `ask_…` in the database, modelled on `ask_playhq`; its times and sizes as constants, how often in a table; every answer checked before use; tests with a made-up service. `tests/integration-guard.test.mjs` fails otherwise.
 
 ### 2.17 Secrets and environment configuration
 
@@ -270,12 +297,12 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 
 - **Responsible for.** What an association has switched on, and whether it may change anything.
 - **Today.** `associations.plan` (`trial`, `active` or suspended) and feature flags (`feature_flags`, `association_flags`). Only the platform owner changes either.
-- **Reuse.** `assoc_open(aid)` for every write. Flags: `mergeFlags` (`js/flags.js`), `hasFlag` (`js/player-umpire.js`), `playhqOn` (`js/fixtures.js`), `refused` (Edge Function), `platform_set_flag`.
-- **Enforced by.** `assoc_open` in policies and functions; `guard_assoc` for the plan; the Edge Function for `playhq`. `player_umpire` only shows or hides a screen, and gives no right.
+- **Reuse.** `assoc_open(aid)` for every write. Flags: `mergeFlags` (`js/flags.js`), `hasFlag` (`js/player-umpire.js`), `playhqOn` (`js/fixtures.js`), `assoc_feature` (database, 0060), `platform_set_flag`.
+- **Enforced by.** `assoc_open` in policies and functions; `guard_assoc` for the plan; `ask_playhq` for `playhq`. `player_umpire` only shows or hides a screen, and gives no right.
 - **Pattern.** A flag that only shows a screen is read in the app. One that gives a right or costs money is also checked where the right is used.
 - **Tests.** `SUB-1`, `PLT-1`, `PLU-1`; `tests/flags.test.mjs`.
 - **Avoid.** Reading `plan` in a new place.
-- **Known limits.** Unpaid subscriptions are not built (backlog 13). The Edge Function reads `plan` itself (R-4).
+- **Known limits.** Unpaid subscriptions are not built (backlog 13).
 
 ### 2.19 Data retention and deletion
 
@@ -315,7 +342,8 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 | Permission not known | `getMyPerms` answers `[]` | `js/store-supabase.js` | start-up | App (DB refuses) | `permissions.test` | Reusable |
 | Settings by permission | `guard_assoc_perms` | database (0054) | a new key in `config` | DB | `ASC-*` | Reusable |
 | Membership status | the table in 2.10 | database; `js/logic.js` | any rule about members | DB (App explains) | `MEM-*` | Separate: each asks a different question |
-| Association open | `assoc_open` | database | every write | DB | `SUB-1` | Partly: the Edge Function has its own (R-4) |
+| Association open | `assoc_open` | database | every write, and every request to another service | DB | `SUB-1`, `PHQ-3` | Reusable |
+| Feature on | `assoc_feature` | database (0060) | a feature that gives a right or costs money | DB | `PHQ-3` | Reusable |
 | Own record | `own_pid`, `(select jwt_email())` | database | a member's own rows | DB | `rls.sql` | Reusable |
 | Who and when | `stamp_report`, `limit_mail` as models | database | a row that names its maker | DB | `rls.sql` | Reusable |
 | Private details | `member_card`, `join_answers` | database | any screen with a person's details | DB | `PRO-*` | Reusable |
@@ -332,7 +360,9 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 | Recording changes | `write_audit` | database (0003) | a table admins change | DB | `AUD-*` | Reusable |
 | Recording an action | `record_download` as the model | database (0054) | something that changes no row | DB | `EXP-2` | Partly (R-8) |
 | Plain refusals | `raise … using errcode`; `dataError`, `plainError`, `toast` | database; `js/errors.js`, `js/ui.js` | every refusal | DB, then App | `errors.test` | Reusable |
-| Time limits on requests | `makeTimedFetch` | `js/store-supabase.js` | automatic for the store | App | `signout.test` | Partly: PlayHQ has none (R-6) |
+| Time limits on requests | `makeTimedFetch` | `js/store-supabase.js` | automatic for the store | App | `signout.test` | Reusable. PlayHQ's: `TIME`, `makePhq` |
+| One at a time, in one association | `oneAtATime`, `staysIn` | `js/turns.js` | work that takes a while: an import, an update | App, then DB | `playhq-sync.test` | Reusable |
+| Asking another service | `ask_playhq` as the model, `respond`, `makePhq` | 0060, `supabase/functions/playhq/phq.js` | an integration | DB, then the function | `playhq*.test`, `PHQ-*` | Reusable as a model |
 | Clash with another's change | `merge3`, `GUARDED` | `js/merge.js`, `js/store-supabase.js` | records two people edit | App | `merge.test`, `read-cache.test` | Reusable |
 | Shared reads | `CACHED` | `js/store-supabase.js` | a read several pages share | App | `read-cache.test` | Reusable |
 | Offline copy | `sw.js`, `clearOfflineData` | `sw.js`, `js/install.js` | automatic for reads | App | `sw-data.test` | Reusable |
@@ -361,7 +391,7 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 
 ## 4. Improvement roadmap
 
-Order agreed by the owner on 26 December 2026: batches 1, 2 and 3 (R-1, R-2, R-3, R-5, R-9) are done; then batch 4 (R-4, R-6) and batch 5 (R-8). A second sign-in step for admins is a decision of its own. The rest waits for a change nearby. **Size:** S one or two files, M several files or a migration that replaces guards, L a feature. **P0** before commercial launch · **P1** important · **P2** easier upkeep · **P3** optional.
+Order agreed by the owner on 26 December 2026: batches 1 to 4 (R-1 to R-6, R-9) are done; then batch 5 (R-8). A second sign-in step for admins is a decision of its own. The rest waits for a change nearby. **Size:** S one or two files, M several files or a migration that replaces guards, L a feature. **P0** before commercial launch · **P1** important · **P2** easier upkeep · **P3** optional.
 
 ### R-1 One time zone for each association · Done (0058)
 
@@ -375,28 +405,17 @@ Order agreed by the owner on 26 December 2026: batches 1, 2 and 3 (R-1, R-2, R-3
 
 `js/import-sheet.js` reads every import within the limits in `js/import-limits.js` (2.15). With it, 0059 gives what admins write a size and a daily number (2.13), and lets each person run one import at a time.
 
-### R-4 One answer to "may this association change anything?" · P1, before payments · S · approved as batch 4
+### R-4 One answer to "may this association change anything?" · Done (0060)
 
-- **Now.** The database asks `assoc_open`. The Edge Function reads `plan` and compares it itself (`refused`).
-- **Instead.** The function calls `assoc_open` as the caller. `refused` keeps only the feature flag.
-- **With it** (owner, 26 December 2026). A time limit on calls (R-6), a limit on how often, no second copy of the same fetch at the same time, and no more calls to PlayHQ than needed. Bringing fixtures in goes on working as it does.
-- **Benefit.** The unpaid rule (SUB-2) is then added in one place.
-- **Affects.** `supabase/functions/playhq/`. The owner deploys it.
-- **Risk.** Low.
-- **Protected by.** `PHQ-1` to `PHQ-3`, `SUB-1`.
+The PlayHQ function asks the database one question (`ask_playhq`), which uses `is_officer`, `officer_can`, `is_full_officer`, `assoc_open` and `assoc_feature`. The function no longer reads `plan` or the feature itself, so the unpaid rule (SUB-2) is added in one place.
 
 ### R-5 A list of what is kept in the browser · Done
 
 [BROWSER-STORAGE.md](BROWSER-STORAGE.md), kept true by `tests/browser-storage.test.mjs`.
 
-### R-6 A time limit on calls to PlayHQ · P1, before PlayHQ is switched on · S
+### R-6 A time limit on calls to PlayHQ · Done
 
-- **Now.** `makePhq` retries a busy server but waits without limit for a silent one.
-- **Instead.** `AbortSignal.timeout` on each try, with the usual `PhqError` message.
-- **Benefit.** RE-5 holds; an admin gets an answer.
-- **Affects.** `supabase/functions/playhq/phq.js`. Goes with R-4 in one deploy.
-- **Risk.** Low.
-- **Protected by.** `tests/playhq.test.mjs`.
+`TIME` and `makePhq` in `supabase/functions/playhq/phq.js` (2.16).
 
 ### R-7 The association's day everywhere · P2 · M
 

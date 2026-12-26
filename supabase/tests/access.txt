@@ -27,7 +27,10 @@ table memberships: rls forced; signed out: nothing; signed in: select insert upd
 table officers: rls forced; signed out: nothing; signed in: select insert update delete
 table people: rls forced; signed out: nothing; signed in: select insert update delete
 table platform_admins: rls forced; signed out: nothing; signed in: select
+table playhq_limits: rls forced; signed out: nothing; signed in: nothing
 table playhq_links: rls forced; signed out: nothing; signed in: nothing
+table playhq_turns: rls forced; signed out: nothing; signed in: nothing
+table playhq_use: rls forced; signed out: nothing; signed in: nothing
 table report_locked: rls forced; signed out: nothing; signed in: nothing
 table report_reopens: rls forced; signed out: nothing; signed in: select insert update delete
 table round_locked: rls forced; signed out: nothing; signed in: nothing
@@ -44,7 +47,9 @@ table withdrawals: rls forced; signed out: nothing; signed in: select insert upd
 function accept_terms(v text): definer; for signed in
 function answer_invitation(aid text, accept boolean, details jsonb): definer; for signed in
 function appointed_to(aid text, gid text, p text): definer; for signed in
+function ask_playhq(aid text, what text, token text): definer; for signed in
 function assoc_card(a associations): invoker; for the server only
+function assoc_feature(aid text, feature text): definer; for the server only
 function assoc_open(aid text): definer; for signed in
 function assoc_today(aid text): definer; for signed in
 function assoc_zone(aid text): definer; for the server only

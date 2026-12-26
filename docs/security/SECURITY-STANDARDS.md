@@ -265,14 +265,16 @@ One account must not be able to fill the shared database, use up a quota or run 
 
 ## 14. External integrations and APIs
 
-- **EX-1** An Edge Function that uses the service key skips row-level security, so in this order it checks: signed in (`auth.getUser()`), admin of *this* association, the exact permission, the feature flag and `assoc_open`. Only then does it use the service key, with the association in every query.
+- **EX-1** An Edge Function that uses the service key skips row-level security. Before it does, it asks the database one question with the caller's own sign-in (`ask_playhq` is the model): signed in, admin of *this* association, the exact permission, `assoc_open`, the feature, how often. An error or no answer is a no. The function itself decides none of these.
 - **EX-2** The action is one of a fixed list. No address, path or header for the outside call comes from the request.
-- **EX-3** An outside answer is checked for shape and size before it is saved, and shown as text.
+- **EX-3** An outside answer is not trusted: shape, types, IDs, dates, lengths and how many are checked before it is used, and it is shown as text. One that is not whole changes nothing. One bad entry is left as it is here, and said. Never saved cut short: it would look like things taken away.
 - **EX-4** Each association uses its own PlayHQ key. There is no shared fallback. PlayHQ stays behind its feature flag, off by default.
 - **EX-5** Removing a connection always works, even when the feature is off or the association is suspended.
 - **EX-6** Errors tell the person what to do. The log has the technical part, without keys, tokens or personal details.
 - **EX-7** Connections verify the other side's certificate. Never `sslmode=require` alone, `-k` or `rejectUnauthorized: false`.
 - **EX-8** A new outside service needs the owner's yes: what it receives, where it is, what it costs, and whether the Privacy Policy covers it.
+- **EX-9** Every outside call has an end: a time for each try, a time for the whole request that is shorter than the app waits, a few tries, and only for reading. A failure stops the rest. Redirects are not followed, so the key goes nowhere else.
+- **EX-10** Every kind of request has a limit for a person and for an association, kept in a table. The heavy work runs once at a time (`oneAtATime`), gives its turn back or lets it lapse, and can be done again from the start with the same result.
 
 *ASVS V4.1, V12.2, V12.3, V13.2, V15.3*
 

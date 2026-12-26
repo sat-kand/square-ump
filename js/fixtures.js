@@ -1,6 +1,7 @@
 // Fixtures: from PlayHQ (through the app's `playhq` Edge Function), or from PlayHQ's fixture report uploaded as a file.
 
 import { sectionKey } from './logic.js';
+import { can } from './perms.js';
 import { readText, realDay, tooLong } from './import-sheet.js';
 import { LENGTHS } from './import-limits.js';
 
@@ -12,10 +13,14 @@ export const fixtureSource = org => !playhqOn(org) ? 'manual' : (org.fixtureSour
 // Whether this association's fixtures are fetched from PlayHQ (on Allocate, and when grades move in Settings).
 export const syncsFromPlayhq = store => !!(store && store.playhq && store.org && fixtureSource(store.org) === 'playhq'
   && store.org.playhqLinked);
+// ...and this admin may have that done now: with Allocate, in an association that is not read-only. Only so that nothing is asked for
+// that would be refused: the database decides (ask_playhq, migration 0060).
+export const mayFetch = S => syncsFromPlayhq(S && S.store) && can(S, 'allocate') && ['trial', 'active'].includes(S.store.org.plan);
 
 // Live back-end: the app asks the `playhq` Edge Function (which holds the PlayHQ key and reads the
 // association's organisation ID itself). The function answers in the same shape as the paths below.
-export function makePlayhqApi(store) {
+// turn: the token of the update this is part of (oneAtATime), so it is not taken for a second one.
+export function makePlayhqApi(store, turn) {
   const api = async function api(path) {
     const [p, qs = ''] = path.split('?');
     let m;
@@ -24,14 +29,14 @@ export function makePlayhqApi(store) {
     if ((m = /\/grades\/([^/]+)\/matches$/.exec(p))) return store.playhq('matches', { gradeId: decodeURIComponent(m[1]) });
     throw new Error('Unsupported fixture request: ' + p);
   };
-  api.many = async gradeIds => (await store.playhq('matchesMany', { gradeIds })).grades || {};   // all grades in one trip
+  api.many = async gradeIds => (await store.playhq('matchesMany', { gradeIds, ...(turn ? { turn } : {}) })).grades || {};   // all grades in one trip
   return api;
 }
 
 // Only the live store has `playhq`. Demo mode has no fixture service: its fixtures are made up when sample data is loaded.
-export function fixtureApi(store) {
+export function fixtureApi(store, turn) {
   if (!store || !store.playhq) throw new Error('Fixtures can only be loaded from PlayHQ once the app is set up with a database');
-  return makePlayhqApi(store);
+  return makePlayhqApi(store, turn);
 }
 
 export async function fetchSeasons(api, orgId) {
@@ -88,13 +93,17 @@ async function mapLimit(items, limit, fn) {
 }
 
 // All games for the chosen competitions whose FIRST day falls within [from, to].
-export async function loadFixtures({ api, comps, from, to, onProgress }) {
+// onHeld({ id } or { grade }): a game, or a whole grade, that PlayHQ has but sent in a form that can't be read (phq.js). A grade with no
+// answer at all stops everything: its games would be taken for gone.
+export async function loadFixtures({ api, comps, from, to, onProgress, onHeld = () => {} }) {
   const grades = comps.flatMap(c => c.grades.map(g => ({ grade: g, comp: c })));
   let done = 0;
   if (api.many && grades.length) {
     const byId = await api.many(grades.map(x => x.grade.id));
+    if (!byId || grades.some(x => !Array.isArray((byId[x.grade.id] || {}).matches))) throw new Error('The answer from PlayHQ was not complete. Nothing was changed. Try again in a few minutes.');
+    for (const { grade } of grades) { const r = byId[grade.id]; if (r.unread) onHeld({ grade: grade.name }); for (const id of r.held || []) onHeld({ id }); }
     onProgress && onProgress(grades.length, grades.length);
-    const out = grades.flatMap(({ grade, comp }) => ((byId[grade.id] || {}).matches || []).map(m => normaliseMatch(m, grade, comp)).filter(Boolean));
+    const out = grades.flatMap(({ grade, comp }) => byId[grade.id].matches.map(m => normaliseMatch(m, grade, comp)).filter(Boolean));
     return out.filter(g => g.days[0].date >= from && g.days[0].date <= to);
   }
   const lists = await mapLimit(grades, 4, async ({ grade, comp }) => {

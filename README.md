@@ -97,7 +97,7 @@ Do this once for staging and once for production, each with its own Supabase pro
 2. **Put the project's URL and publishable key** (both public by design) in [`js/config.js`](js/config.js). Leave them blank for demo mode.
 3. **Authentication → URL Configuration:** set the Site URL and add the app's address (for local work `http://localhost:8000/**`) to Redirect URLs.
 4. **Email:** Supabase's built-in sender allows only 2 emails an hour per project. Set up custom SMTP (for example Resend) under Authentication → Emails → SMTP Settings, then raise the hourly email limit under Authentication → Rate Limits. Google sign-in is optional (Authentication → Sign In / Providers).
-5. **Fixtures:** deploy `supabase/functions/playhq` (see its README) and add the secrets `PLAYHQ_API_KEY` and `PLAYHQ_TENANT` (`ca`) under Edge Functions → Secrets. The PlayHQ key is never put in the repo, in chat, or in the browser.
+5. **Fixtures:** deploy `supabase/functions/playhq` (see its README), after migration 0060. Each association adds its own PlayHQ key in Settings › Fixtures; there is no shared one. The key is never put in the repo or in chat.
 6. **Make yourself the product owner:** add your email to `platform_admins`. Then create the first association as described above, open the site, sign in, and send umpires the link from Settings.
 
 ## Match reports
@@ -200,7 +200,7 @@ GitHub holds only the key that locks. The key that opens is the owner's alone: *
 
 ## Notes
 
-- **Fixtures** come from the PlayHQ API, through the `playhq` Edge Function: it checks the caller is an officer of the association, reads the association's PlayHQ organisation ID from the database, and answers in the shape the app reads. The browser never sees the key. The app asks for all of an association's grades in one request, and the PlayHQ seasons and grades are cached for five minutes.
+- **Fixtures** come from the PlayHQ API, through the `playhq` Edge Function: it asks the database whether the caller may, uses the association's own key and organisation ID, and answers in the shape the app reads. Limits and times: `docs/security/SECURITY-ARCHITECTURE.md`, 2.16. The browser never sees the key. The app asks for all of an association's grades in one request, and the PlayHQ seasons and grades are cached for five minutes.
 - **Privacy:** other umpires see names on a published round (as on the emailed report) but never email addresses or mobiles. Unpublished allocations are only visible to officers. Umpires cannot approve themselves.
 - **Sending allocation emails automatically** is not built yet. For now the app prepares the report, the BCC list and a draft; you send it.
 - Published rounds update live: if you change an allocation after publishing, umpires see the change.

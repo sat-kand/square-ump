@@ -938,3 +938,82 @@ reset role; select expect('RC-2 ...from one', (select n = 1 and day = current_da
 select as_user('');
 select expect('EXP-1 signed out, no turn', not has_function_privilege('anon','import_turn(text,text,text,boolean)','execute'));
 delete from associations where id in ('lim','lim2'); drop function saves(text);
+
+-- 0060: who may ask PlayHQ, how often, and one update at a time (PHQ-1 to PHQ-3, standards EX-1 and RC-7)
+reset role; select as_user('');
+insert into associations (id,name,plan) values ('phq','PlayHQ one','active'), ('phq2','PlayHQ two','trial'), ('phq3','No switch','active');
+insert into officers (association_id,email,perms) values ('phq','q-a@x.test',null), ('phq','q-b@x.test','{allocate}'), ('phq2','q-a@x.test',null), ('phq2','q-c@x.test',null), ('phq3','q-a@x.test',null);
+insert into association_flags (association_id,key,enabled) values ('phq','playhq',true), ('phq2','playhq',true);
+create function asked(aid text, what text, token text default null) returns text language plpgsql as $$      -- the hint of the refusal, or 'yes'
+declare h text; begin perform ask_playhq(aid, what, token); return 'yes'; exception when others then get stacked diagnostics h = pg_exception_hint; return h; end $$;
+set role authenticated; select as_user('q-b@x.test');
+select expect('PHQ-3 a trial or active association may', asked('phq','games') = 'yes' and asked('phq','look') = 'yes');
+select expect('PHQ-3 each refusal says which', asked('phq','connect') = 'playhq_permission' and asked('phq2','games') = 'playhq_permission' and asked('nope','games') = 'playhq_permission' and asked(null,'games') = 'playhq_permission');
+select expect('PHQ-1 whether it is connected is for its admins', asked('phq','status') = 'yes' and asked('phq2','status') = 'playhq_permission');
+select expect('PHQ-3 an unknown request is refused', asked('phq','everything') = 'playhq_unknown' and asked('phq',null) = 'playhq_unknown');
+select as_user('q-a@x.test');
+select expect('PHQ-3 no switch of its own and off for everyone: off', asked('phq3','games') = 'playhq_off' and asked('phq3','connect') = 'playhq_off' and asked('phq3','remove') = 'yes' and asked('phq3','status') = 'yes');
+reset role; update feature_flags set enabled_by_default = true where key = 'playhq'; insert into association_flags values ('phq2','playhq',false) on conflict (association_id,key) do update set enabled = false; set role authenticated;
+select expect('PHQ-3 on for everyone, and off where it was switched off', asked('phq3','look') = 'yes' and asked('phq2','look') = 'playhq_off');
+reset role; update feature_flags set enabled_by_default = false where key = 'playhq'; update association_flags set enabled = true where association_id = 'phq2'; update associations set plan = 'suspended' where id = 'phq'; set role authenticated;
+select expect('SUB-1 suspended: nothing is fetched or connected, and no update starts', asked('phq','games') = 'playhq_closed' and asked('phq','look') = 'playhq_closed' and asked('phq','connect') = 'playhq_closed' and asked('phq','turn','sync-one-1') = 'playhq_closed');
+select expect('PHQ-2 ...but the connection can be removed, and an update ended', asked('phq','remove') = 'yes' and asked('phq','done','sync-one-1') = 'yes');
+reset role; update associations set plan = 'active' where id = 'phq'; set role authenticated;
+
+-- one update at a time for each association
+select expect('PHQ-3 a turn is taken, and renewed', asked('phq','turn','sync-one-1') = 'yes' and asked('phq','turn','sync-one-1') = 'yes');
+select expect('PHQ-3 a second tab waits', asked('phq','turn','sync-two-2') = 'playhq_running' and asked('phq','games','sync-two-2') = 'playhq_running' and asked('phq','games') = 'playhq_running');
+select expect('PHQ-3 the one with the turn goes on', asked('phq','games','sync-one-1') = 'yes');
+select expect('PHQ-3 another association is not held up', asked('phq2','turn','sync-two-2') = 'yes');
+select as_user('q-b@x.test');
+select expect('PHQ-3 another admin waits too, even with the same token', asked('phq','turn','sync-one-1') = 'playhq_running' and asked('phq','games','sync-one-1') = 'playhq_running');
+select expect('PHQ-3 ...and cannot end it', asked('phq','done','sync-one-1') = 'yes' and asked('phq','turn','sync-b-1') = 'playhq_running');
+select expect('PHQ-3 looking at the grades goes on meanwhile', asked('phq','look') = 'yes');
+reset role; update playhq_turns set seen_at = now() - interval '4 minutes' where association_id = 'phq'; set role authenticated;
+select expect('PHQ-3 one never finished lapses', asked('phq','turn','sync-b-1') = 'yes');
+select expect('PHQ-3 a finished one makes room', asked('phq','done','sync-b-1') = 'yes');
+select as_user('q-a@x.test');
+select expect('PHQ-3 ...for anyone', asked('phq','turn','sync-one-1') = 'yes' and asked('phq','done','sync-one-1') = 'yes');
+select expect('PHQ-3 a turn needs a real token', asked('phq','turn','') = 'playhq_unknown' and asked('phq','turn') = 'playhq_unknown' and asked('phq','turn',repeat('x',61)) = 'playhq_unknown');
+
+-- how often: at the limit is let through, one more is not, and only there
+reset role; delete from playhq_use; delete from playhq_turns; set role authenticated;
+select expect('RC-7 as many in a few minutes as agreed', (select bool_and(asked('phq','games') = 'yes') from generate_series(1,12)));
+select expect('RC-7 ...and not one more, whoever asks', asked('phq','games') = 'playhq_limit');
+select as_user('q-b@x.test'); select expect('RC-7 ...whoever asks', asked('phq','games') = 'playhq_limit');
+select as_user('q-a@x.test');
+select expect('RC-7 other requests, and other associations, go on', asked('phq','look') = 'yes' and asked('phq2','games') = 'yes');
+reset role; update playhq_use set since = now() - interval '11 minutes' where association_id = 'phq'; set role authenticated;
+select expect('RC-7 a few minutes later it goes on', asked('phq','games') = 'yes');
+reset role; update playhq_use set n = 99, lately = 1, since = now() where association_id = 'phq' and email = 'q-a@x.test' and kind = 'games'; set role authenticated;
+select expect('RC-7 one person''s day: the last one', asked('phq','games') = 'yes');
+select expect('RC-7 ...and no more', asked('phq','games') = 'playhq_limit');
+select as_user('q-b@x.test'); select expect('RC-7 ...while another admin still may', asked('phq','games') = 'yes');
+reset role; update playhq_use set n = 200, lately = 1 where association_id = 'phq' and email = '' and kind = 'games'; set role authenticated;
+select expect('RC-7 the association''s day holds for all its admins', asked('phq','games') = 'playhq_limit');
+reset role; update playhq_use set day = current_date - 1, since = now() - interval '1 hour' where association_id = 'phq'; set role authenticated;
+select expect('RC-7 tomorrow it starts again', asked('phq','games') = 'yes');
+reset role; select expect('RC-7 ...from one', (select n = 1 and lately = 1 from playhq_use where association_id = 'phq' and email = '' and kind = 'games'));
+select expect('RC-7 a refusal is not counted', (select n from playhq_use where association_id = 'phq' and email = 'q-b@x.test' and kind = 'games') = 1);
+delete from playhq_limits where kind = 'look'; set role authenticated;
+select expect('RC-7 no limit agreed: refused', asked('phq','look') = 'playhq_limit');
+reset role; insert into playhq_limits values ('look', 300, 600, 60, 10); set role authenticated;
+select expect('RC-7 the counts, turns and limits cannot be read', rows_visible('select * from playhq_use') = 0 and rows_visible('select * from playhq_turns') = 0 and rows_visible('select * from playhq_limits') = 0);
+select expect('PHQ-3 signed out, no question; the feature is not asked from the app', not has_function_privilege('anon','ask_playhq(text,text,text)','execute') and not has_function_privilege('authenticated','assoc_feature(text,text)','execute'));
+
+-- an update of the fixtures never touches umpires (FIX-2, ALC-2)
+reset role; select as_user('');
+insert into people (email,name) values ('q-u@x.test','Uma'); insert into memberships (association_id,email,pid,active,approved) values ('phq','q-u@x.test','qu',true,true);
+insert into rounds (association_id,id,published,start_date,end_date,data) values ('phq','k-1',false,'2099-01-05','2099-01-11','{}'), ('phq','k-2',false,'2099-01-12','2099-01-18','{}');
+set role authenticated; select as_user('q-b@x.test');
+select save_games('phq','k-1','[{"game":{"id":"kg","grade":"A","home_name":"H","slots":2,"extra":{"note":"mine","allocBy":{"name":"B"}}},"days":[{"day_no":1,"date":"2099-01-10","ground":"Old"}],"appts":[{"date":"2099-01-10","slot_index":0,"pid":"qu","name":"Uma"}]}]');
+select expect('FIX-2 an update saves the new ground and teams', save_games('phq','k-1','[{"keep":true,"game":{"id":"kg","grade":"A","home_name":"New","slots":0,"extra":{"homeOrg":"O"}},"days":[{"day_no":1,"date":"2099-01-10","ground":"New oval"}]}]') = 1);
+select expect('FIX-2 ...and the ground is there', (select g.home_name = 'New' and d.ground = 'New oval' from games g join game_days d on d.association_id = g.association_id and d.game_id = g.id where g.association_id = 'phq' and g.id = 'kg'));
+select expect('ALC-2 the umpire on it stays, whatever the update thought', (select count(*) = 1 from appointments where association_id = 'phq' and game_id = 'kg' and pid = 'qu'));
+select expect('ALC-2 ...and how many it needs, and its other details', (select slots = 2 and extra ->> 'note' = 'mine' and extra ->> 'homeOrg' = 'O' from games where association_id = 'phq' and id = 'kg'));
+select expect('ALC-2 ...and who allocated it', (select alloc_by ->> 'name' = 'B' from game_notes where association_id = 'phq' and game_id = 'kg'));
+select expect('FIX-2 a game new to a round starts with no one, as before', save_games('phq','k-2','[{"keep":true,"game":{"id":"kg","grade":"A","slots":1},"days":[{"day_no":1,"date":"2099-01-17"}]}]') = 1);
+select expect('FIX-2 ...so a game moved to another week is allocated again', (select count(*) = 0 from appointments where association_id = 'phq' and game_id = 'kg'));
+reset role; update associations set plan = 'suspended' where id = 'phq'; set role authenticated;
+select denied('SUB-1 no update is saved in a suspended association', $$select save_games('phq','k-2','[{"keep":true,"game":{"id":"kg","home_name":"X"},"days":[]}]')$$);
+reset role; drop function asked(text,text,text);

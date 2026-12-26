@@ -109,9 +109,10 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     return by;
   };
   // How many were saved: a game now in another week but kept in its locked round is left out.
-  const saveItems = async (aid, rid, games) => {
+  // keep: ids of games already in the round whose umpires are left as they are (an update of the fixtures).
+  const saveItems = async (aid, rid, games, { keep = null } = {}) => {
     let n = 0;
-    for (let i = 0; i < games.length; i += 100) n += await ok(sb.rpc('save_games', { aid, rid, items: games.slice(i, i + 100).map(gameToItem) }));
+    for (let i = 0; i < games.length; i += 100) n += await ok(sb.rpc('save_games', { aid, rid, items: games.slice(i, i + 100).map(g => gameToItem(g, !!keep && keep.has(g.id))) }));
     return n;
   };
 
@@ -483,19 +484,28 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     listGames(rid) { return gamesOf(A(), rid); },
     // Some rounds' games in two queries (not two per round), each round's list by its id.
     async gamesByRound(rounds) { return byRound(await gamesOf(A(), rounds)); },
+    // The same without who is on them, which is most of the rows: for telling whether the fixtures have changed.
+    async fixturesByRound(rounds) {
+      const aid = A();
+      return byRound(assemble(await all(() => sb.from('games').select(GAME).eq('association_id', aid).in('round_id', rounds).order('id')), []));
+    },
     async gamesOfPerson(pid, also) { return gamesOfPerson(A(), pid, also); },
     async gamesAppointed() { return gamesAppointed(A()); },
     async gamesWithIds(ids) { return gamesWithIds(A(), ids); },
     async saveGame(rid, g) { await saveItems(A(), rid, [g]); },
-    async saveGames(rid, games) { return saveItems(A(), rid, games); },
+    async saveGames(rid, games, how) { return saveItems(A(), rid, games, how); },
 
     // ----- PlayHQ fixtures: asked of the `playhq` Edge Function, which holds the key -----
     async playhq(action, params = {}) {
       const { data, error } = await sb.functions.invoke('playhq', { body: { action, associationId: A(), ...params } });
-      if (error) throw new Error('Could not reach the fixture service. Try again in a minute.');
-      if (data && data.error) throw new Error(data.error);
+      // A refusal comes with its reason, in our own words; without one there was no answer.
+      const said = error ? await Promise.resolve(error.context && error.context.json && error.context.json()).catch(() => null) : data;
+      if (said && said.error) throw Object.assign(new Error(said.error), { hint: said.hint });
+      if (error || !data) throw new Error('Could not reach the fixture service. Try again in a minute.');
       return data;
     },
+    // The turn to update this association's fixtures, one at a time (migration 0060; oneAtATime in turns.js).
+    async playhqTurn(aid, token, done) { await ok(sb.rpc('ask_playhq', { aid, what: done ? 'done' : 'turn', token })); },
 
     // ----- season calendar (the dates umpires answer for) -----
     getSeason() { return seasonOf(A()); },

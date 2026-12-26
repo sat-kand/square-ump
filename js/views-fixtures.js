@@ -5,7 +5,8 @@ import { h, toast, setChildren, busy, popup, ask, todayLocal, markFields } from 
 import { plainError } from './errors.js';
 import { gamesFromReport, fixtureSource } from './fixtures.js';
 import { readSheet, oneImport } from './import-sheet.js';
-import { planUpload, saveUpload, uploadSeason, seasonGames, gamesFromSections, saveHandGames, seasonIdOf, nameKey } from './own-fixtures.js';
+import { planUpload, saveUpload, uploadSeason, gamesFromSections, saveHandGames, seasonIdOf, nameKey } from './own-fixtures.js';
+import { seasonGames, UNFINISHED } from './rounds.js';
 import { COMPS, fmtDay, groupKeyOf, suggestGroupName, guessGroup } from './logic.js';
 import { seasonIsOver } from './added-dates.js';
 
@@ -56,7 +57,7 @@ export async function fixturesSection(ctx, { redraw }) {
   // After connecting, the next visit to Allocate fetches everything from PlayHQ at once.
   const fetchSoon = async () => {
     const season = store.getSeason ? await store.getSeason().catch(() => null) : null;
-    if (season) await store.saveSeason({ ...season, updatedAt: '1970-01-01T00:00:00.000Z' });
+    if (season) await store.saveSeason({ ...season, updatedAt: UNFINISHED });
   };
 
   function option(key, title, text) {
@@ -109,6 +110,7 @@ export async function fixturesSection(ctx, { redraw }) {
           'Remove it whenever you like and it’s deleted straight away.'].map(t => h('li', {}, FX_ICONS.check(), h('span', {}, t))))),
     h('div', { class: 'fx-actions' }, cancel, go),
     h('p', { class: 'muted small fx-right' }, 'We test the key with PlayHQ first and only save it if it works.'));
+    if (org.plan === 'suspended') go.disabled = true;           // read-only: the server refuses it too, and the page says so at the top
     if (!live) { go.disabled = true; form.append(h('p', { class: 'notice' }, 'PlayHQ can’t be connected in the demo.')); }
     return form;
   }
@@ -351,7 +353,7 @@ export function openUploadFixtures({ store, onSaved, by = '' }) {
     save.onclick = busy(save, async () => {
       const made = groups.length ? newGroupsFor(comps) : { compGroups: null, newGroups: [] };
       if (!made) return;
-      await oneImport(store, 'fixtures', () => saveUpload(store, state.plan, { season: state.season, compGroups: made.compGroups, newGroups: made.newGroups, today, by }));
+      await oneImport(store, 'fixtures', st => saveUpload(st, state.plan, { season: state.season, compGroups: made.compGroups, newGroups: made.newGroups, today, by }));
       p.close();
       const n = pl.added.length + pl.replaced.length;
       toast(n || pl.changed.length ? `Fixtures saved: ${plural(n, 'new game')}${pl.changed.length ? `, ${pl.changed.length} changed` : ''}` : 'Fixtures saved', 'ok');

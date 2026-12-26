@@ -57,8 +57,11 @@ export const rowToRound = r => r && { ...(r.data || {}), id: r.id, comp: r.comp 
 
 // ----- games: a game row, its day rows and its appointment rows -----
 const GAME_KEYS = new Set(['id', 'grade', 'comp', 'roundName', 'matchType', 'home', 'away', 'status', 'slots', 'removed', 'playhqId', 'lastSyncedAt', 'days', 'alloc', 'ground', 'address', 'lat', 'lng']);
-export function gameToItem(g) {
+// keep: a game already in its round, whose fixture alone changed. Its umpires, how many it needs and who allocated last are not sent,
+// so whatever an admin has changed meanwhile stays (save_games, migration 0060).
+export function gameToItem(g, keep = false) {
   const extra = Object.fromEntries(Object.entries(g).filter(([k]) => !GAME_KEYS.has(k)));
+  if (keep) { delete extra.allocBy; delete extra.addedBy; }
   if (g.home && g.home.org !== undefined) extra.homeOrg = g.home.org;
   if (g.away && g.away.org !== undefined) extra.awayOrg = g.away.org;
   const days = (g.days || []).map((d, i) => defined({
@@ -76,7 +79,7 @@ export function gameToItem(g) {
       home_name: g.home && g.home.name, away_name: g.away && g.away.name, status: g.status, slots: g.slots || 0,
       removed: !!g.removed, playhq_game_id: g.playhqId || null, last_synced_at: g.lastSyncedAt || null, extra,
     }),
-    days, appts,
+    days, ...(keep ? { keep: true } : { appts }),
   };
 }
 // g: games row (with its game_notes, for an admin); days: its game_days rows; appts: its appointments rows
