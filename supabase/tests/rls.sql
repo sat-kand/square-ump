@@ -645,6 +645,40 @@ reset role; select expect('no record is left behind', not exists (select 1 from 
 set role authenticated; select as_user('s-alloc@x.test');
 select expect('an open round still changes', changed($$update game_days set date='2099-05-02' where association_id='sec' and game_id='ng'$$) = 1 and round_editable('sec','new-r'));
 reset role; select as_user('');
+-- 0050: what umpires see of a locked round is locked too (ALC-4, ALC-6)
+reset role; select as_user('s-full@x.test');
+insert into officers (association_id, email, perms) values ('sec','s-pub@x.test','{allocate,publish}'), ('sec','s-only@x.test','{publish}');
+insert into rounds (association_id,id,published,start_date,end_date,data) values
+  ('sec','lk-r',true,'2020-02-01','2020-02-01','{"publishedAlloc":{"lk":{"2020-02-01":[{"p":"su","n":"U"}]}},"publishedAt":"2020-01-30"}'),
+  ('sec','lk-draft',false,'2020-02-01','2020-02-01','{}'), ('sec','lk-new',false,'2099-05-01','2099-05-01','{}');
+insert into games (association_id,id,round_id) values ('sec','lk','lk-r'), ('sec','lkd','lk-draft');
+insert into game_days (association_id,game_id,day_no,date) values ('sec','lk',1,'2020-02-01'), ('sec','lkd',1,'2020-02-01');
+set role authenticated; select as_user('s-pub@x.test');
+select denied('a locked round is not unpublished', $$update rounds set published=false where association_id='sec' and id='lk-r'$$);
+select denied('...nor its published copy changed', $$update rounds set data=jsonb_set(data,'{publishedAlloc}','{}') where association_id='sec' and id='lk-r'$$);
+select denied('...or removed', $$update rounds set data=data - 'publishedAlloc' where association_id='sec' and id='lk-r'$$);
+select denied('...or its time', $$update rounds set data=jsonb_set(data,'{publishedAt}','"2099-01-01"') where association_id='sec' and id='lk-r'$$);
+select denied('...not even with a new date in the same save', $$update rounds set published=false, end_date='2099-01-01' where association_id='sec' and id='lk-r'$$);
+select denied('a locked round is not published for the first time', $$update rounds set published=true where association_id='sec' and id='lk-draft'$$);
+select denied('nor by saving it as if it were new', $$insert into rounds (association_id,id,published,data) values ('sec','lk-r',false,'{}') on conflict (association_id,id) do update set published=excluded.published, data=excluded.data$$);
+select expect('its other notes still save', changed($$update rounds set data=data || '{"draftSavedAt":"x"}' where association_id='sec' and id='lk-r'$$) = 1);
+select expect('a round to come is published', changed($$update rounds set published=true, data='{"publishedAlloc":{}}' where association_id='sec' and id='lk-new'$$) = 1);
+select expect('...and unpublished', changed($$update rounds set published=false where association_id='sec' and id='lk-new'$$) = 1);
+select as_user('s-alloc@x.test');
+select denied('Allocate alone does not publish', $$update rounds set published=true where association_id='sec' and id='lk-new'$$);
+select as_user('s-only@x.test');
+select expect('Publish without Allocate publishes nothing', changed($$update rounds set published=true where association_id='sec' and id='lk-new'$$) = 0);
+select as_user('s-full@x.test');
+select denied('nor does a Full Admin while it is locked', $$update rounds set published=false where association_id='sec' and id='lk-r'$$);
+insert into round_reopens (association_id,round_id,until) values ('sec','lk-r',now() + interval '1 hour');
+select as_user('s-pub@x.test');
+select expect('opened by a Full Admin, it is published again', changed($$update rounds set data=jsonb_set(data,'{publishedAlloc}','{"lk":{"2020-02-01":[{"p":"su","n":"Una"}]}}') where association_id='sec' and id='lk-r'$$) = 1);
+reset role; delete from round_reopens where round_id='lk-r'; set role authenticated; select as_user('s-pub@x.test');
+select denied('closed again, what umpires see is locked', $$update rounds set published=false where association_id='sec' and id='lk-r'$$);
+reset role; select as_user('s-full@x.test');
+update people set name='Una New' where email=(select email from memberships where association_id='sec' and pid='su');
+select expect('a changed name still reaches a locked round (0035)', (select data #>> '{publishedAlloc,lk,2020-02-01,0,n}' = 'Una New' from rounds where association_id='sec' and id='lk-r'));
+select as_user('');
 -- 0041, 0042: the published copy only, and only a card for outsiders
 reset role; select as_user('s-full@x.test');
 insert into rounds (association_id,id,published,start_date,end_date,data) values ('sec','pc-r',true,'2099-07-01','2099-07-01','{"publishedAlloc":{}}'), ('sec','nc-r',true,'2099-07-01','2099-07-01','{}');

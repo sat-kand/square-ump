@@ -6,7 +6,7 @@ Who may do what in Square Ump. This is the agreed business rule book: code follo
 
 **This file is public.** It says what the rules are. A place where the app does not keep a rule and someone could use it goes to the owner directly, not here.
 
-First written 26 December 2026, from the owner's decisions, the README, the Privacy Policy, the permission labels in the app, the final database rules (migrations 0001 to 0048) and the tests.
+First written 26 December 2026, from the owner's decisions, the README, the Privacy Policy, the permission labels in the app, the final database rules (migrations 0001 to 0050) and the tests.
 
 ## 1. Who
 
@@ -148,9 +148,9 @@ Grounds, teams and clubs are not lists of their own. They are part of a game, so
 | ALC-1 | See unpublished rounds and allocations | D | D | D | D | D | D | D | Allocate, Publish or Availabilities |  | O (26 Dec 2026) | to build (today: any admin) | yes |
 | ALC-2 | Allocate umpires | D | D | D | D | D | D | D | Allocate | The round is not locked | O L | same | yes |
 | ALC-3 | Put a suspended or turned-down person on a game | D | D | D | D | D | D | D | D | Members and non-members with availability may be put on; non-members show a warning | R | app | app |
-| ALC-4 | Publish, publish again or unpublish | D | D | D | D | D | D | D | Allocate and Publish | | O L | same | part |
+| ALC-4 | Publish, publish again or unpublish | D | D | D | D | D | D | D | Allocate and Publish | Not a locked round (ALC-6) | O L | same | yes |
 | ALC-5 | See a published round | D | D | C | A | C | D | C | any | W: as FIX-1. S and X: only games they were given, past and to come, with nobody else's name. The admin is warned to replace them in games to come | O (26 Dec 2026) R | same; the warning is to build | yes |
-| ALC-6 | Change a round a week after its last day | D | D | D | D | D | D | D | C | Only while a Full Admin has opened it. Changing its dates does not open it | O | same for allocations | part |
+| ALC-6 | Change a round a week after its last day | D | D | D | D | D | D | D | C | Only while a Full Admin has opened it. Changing its dates does not open it | O | same | yes |
 | ALC-7 | Open a locked round | D | D | D | D | D | D | D | F only | For 24 hours. The platform owner may too | O | same | yes |
 
 ### Pulling out
@@ -232,9 +232,7 @@ There is no "accept": saying nothing means they are standing.
 
 Not business decisions: the newer one is right, and the older text needs correcting.
 
-1. README, "Past allocations: a finished round never locks". The owner decided on 23 December 2026 that rounds lock after a week (ALC-6).
-2. README, "Waiting for approval … can already give availability". That is true only where membership is not required (AVL-1).
-3. README, "it always opens … Publish or Re-publish it again", same as 1.
+1. README, "Waiting for approval … can already give availability". That is true only where membership is not required (AVL-1).
 
 ## 7. Decisions made
 
@@ -269,14 +267,13 @@ Besides everything marked *to build*, these rules are clear but their enforcemen
 |---|---|
 | ALC-3 | The app never offers a suspended or turned-down person. The database would accept one |
 | PLU-2 | Feature, group and place are checked by the app when the board opens, not by the database |
-| ALC-4, ALC-6 | More tests around publishing and locked rounds |
 | MTG-1 to MTG-4 | Hardly any database tests: who may call, see, reply, check in, and when. Covered on staging only |
 | ADM-2 | No test that an admin cannot change their own permissions, or remove the last Full Admin |
 | Section 7 | Each decision needs its database rule and its tests, allowed and refused |
 | SUB-1 | Checked for settings, admins, members and one write. Not for every table |
 | TEN-6, TEN-7, TEN-9 | No test of a year rolling over, or of rights ending when a permission is taken away |
 | STA-1, STA-2 | No tests of who sees whose statistics |
-| Combined permissions | Tested one at a time. No test of two ticked together, or of Publish without Allocate |
+| Combined permissions | Allocate with Publish, and each alone, are tested. No other pair is |
 
 ## 9. What this rests on
 
@@ -288,16 +285,16 @@ Besides everything marked *to build*, these rules are clear but their enforcemen
 
 ## 10. Which test proves which rule
 
-The database tests make 896 distinct checks (854 before migration 0048). They run on every push (*Database security*).
+The database tests make 912 distinct checks. They run on every push (*Database security*).
 
 | Checks | File | What they prove |
 |---|---|---|
-| 250 | `rls.sql` | one rule at a time; listed below |
+| 266 | `rls.sql` | one rule at a time; listed below |
 | 271 | `access.sql` | every table has row-level security, on and forced, and is closed to visitors (section 3; V in every row); a row stays in its association (TEN-1, MEM-14); only ASC-1 is open to a visitor; PLT-1 and PHQ-1 cannot be called from the app |
 | 108 | `access.txt` | nobody gains or loses a right on a table, view or function without it showing in the commit |
 | 267 | `isolation.sql` | every table: V sees nothing, N sees and deletes nothing, and an admin of another association sees, changes and removes nothing (TEN-1, TEN-2) |
 
-**Rules by coverage** (section 4): 55 covered, 14 in part, 10 by app or staging tests only, 13 not at all.
+**Rules by coverage** (section 4): 57 covered, 12 in part, 10 by app or staging tests only, 13 not at all.
 
 Staging tests (`e2e/tests`) and unit tests (`tests/`) add the *app* rows: meetings and check-in, player umpires, PlayHQ, imports, sign-out.
 
@@ -328,7 +325,7 @@ Staging tests (`e2e/tests`) and unit tests (`tests/`) add the *app* rows: meetin
 | MEM-12 | ...no past member lists |
 | MEM-13 | officer sees which other associations a member belongs to; ...and so do their other memberships; nobody else learns where someone belongs |
 | MEM-14 | a member cannot move their membership; an admin cannot move one either; a member id cannot be a reserved word |
-| PRO-1 | umpire may set own wish; umpire edits own details; a new name reaches appointments in every association; ...and what was published; a profile has a size |
+| PRO-1 | a changed name still reaches a locked round (0035); umpire may set own wish; umpire edits own details; a new name reaches appointments in every association; ...and what was published; a profile has a size |
 | PRO-2 | officer sees members profiles; an added person's private details stay hidden; ...in the people table too; a made-up membership gives nothing; a made-up sharing flag is not believed; once they share, their association sees them; Availabilities sees a mobile, not a date of birth or address; Allocate sees a mobile, not a date of birth or address; nothing of their own shows while invited; what was uploaded shows while invited; the association then sees their latest details |
 | PRO-3 | Members sees everything |
 | PRO-4 | umpire cannot see another umpire profile; Match reports sees a name and email only |
@@ -347,9 +344,9 @@ Staging tests (`e2e/tests`) and unit tests (`tests/`) add the *app* rows: meetin
 | FIX-4 | the notes are not kept on the game; an admin reads them beside it; a note can be cleared, and what is not sent stays; a member still reads the game; but none of its notes; nor writes one; the notes go with the game |
 | ALC-1 | umpire cannot see draft appointment; officer sees draft appointment; draft round appointments are draft; waiting for approval: no rounds, days or appointments; a member sees published rounds only; a member sees published appointments only; a member does not read the working board of a published round |
 | ALC-2 | umpire cannot add an appointment; Allocate changes an allocation |
-| ALC-4 | publishing a round publishes its appointments |
+| ALC-4 | a round to come is published; ...and unpublished; Allocate alone does not publish; Publish without Allocate publishes nothing; publishing a round publishes its appointments |
 | ALC-5 | umpire sees published appointment; someone suspended keeps the game they were given; ...with its round and appointment, and no others; a round with no published copy still shows; a suspended member reads no whole round; only their own name in their past round; and no working board rows of others |
-| ALC-6 | a round can be changed up to a week after its last day; a locked round cannot get new umpires; a locked round's umpires cannot be changed; a locked round's umpires cannot be taken off; an opened round can be changed; closed again, it is locked; nobody moves an umpire out of a locked round; a new date does not open a locked round; ...nor does removing the date; a game stays in its locked round; and Allocate alone does not delete it; nor a Full Admin while it is locked; rewriting a future date locks nothing; a reopened round's games are deleted; ...and the round; no record is left behind; an open round still changes |
+| ALC-6 | a locked round is not unpublished; ...nor its published copy changed; ...or removed; ...or its time; ...not even with a new date in the same save; a locked round is not published for the first time; nor by saving it as if it were new; its other notes still save; nor does a Full Admin while it is locked; opened by a Full Admin, it is published again; closed again, what umpires see is locked; a round can be changed up to a week after its last day; a locked round cannot get new umpires; a locked round's umpires cannot be changed; a locked round's umpires cannot be taken off; an opened round can be changed; closed again, it is locked; nobody moves an umpire out of a locked round; a new date does not open a locked round; ...nor does removing the date; a game stays in its locked round; and Allocate alone does not delete it; nor a Full Admin while it is locked; rewriting a future date locks nothing; a reopened round's games are deleted; ...and the round; no record is left behind; an open round still changes |
 | ALC-7 | an opening cannot run longer than a day; an umpire cannot open a round; an umpire cannot see openings; another association's admin cannot see them |
 | WDR-1 | cannot withdraw as someone else; someone only waiting cannot file a pull-out; a pull-out must have games as a list; ...of games; a genuine pull-out is kept |
 | WDR-3 | umpire cannot read withdrawals |

@@ -223,7 +223,7 @@ Signing up asks only for a first and last name; everything else (mobile, date of
 
 Members open **their own profile** by tapping their name at the top: their personal details once (with **Edit my details**), then a card for **each association they belong to** — status, games umpired, pull-outs, fulfilment rate and past appointments there. **Member since** is editable by the member for each association (lists loaded from a file may not have it); left alone, it stays the date the association approved them. Availability and upcoming games stay on their home page.
 
-**Past allocations:** a finished round never locks. It always opens on its Assign board, so an admin can change its umpires at any time (an umpire replaced on the morning, say) and Save, then Publish or Re-publish it again.
+**Past allocations:** a round opens on its Assign board and can still be changed, and published again, for a week after its last game (an umpire replaced on the morning, say). After that it is locked: its umpires and what was published stay as they are until a Full Admin opens it, for 24 hours. The database enforces this (0030, 0040, 0050).
 
 Officers click any member's name (Members page, the season Availability sheet, or a round's Availability tab) to open their profile: membership details (status, **Member since**, which is set when a member is added or approved and can be changed there), this season's availability (click a date to change it, as on the Availability sheet), status (approve or reject a new registration; suspend a member), upcoming and past appointments in this association, games umpired here, pull-outs and fulfilment rate (the share of their published games they kept).
 
