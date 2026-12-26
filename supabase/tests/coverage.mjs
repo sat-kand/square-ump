@@ -13,7 +13,7 @@ const FILE = 'docs/security/PERMISSION-MATRIX.md';
 // Agreed, but there is nothing to run yet, or nothing a test could run. Say why; a rule that is built may not stay here.
 const CANNOT = {
   'ASC-7': 'Planned (backlog 11). Done by hand by Oxley Tech until then',
-  'PRO-9': 'Planned (backlog 10). A request to Oxley Tech, done by hand within 30 days until then',
+  'PRO-9': 'Planned (backlog 10). No time is promised for it',
   'SUB-2': 'Planned (backlog 13). There are no payments yet',
   'PLT-2': 'Planned (backlog 12). The Supabase dashboard is outside the app; its use can be recorded, not tested here',
   'NOT-3': 'Outside the app: it opens the person\'s own mail program. The addresses in it are MEM-11 and PRO-4, which are tested',
