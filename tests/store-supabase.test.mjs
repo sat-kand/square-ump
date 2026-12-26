@@ -132,7 +132,7 @@ test('completeLink: an already-used emailed link comes back with error_code in t
   } finally { delete globalThis.location; delete globalThis.history; }
 });
 
-test('signOut: still ends the session in this browser when the server call fails', async () => {
+test('[SR-4] signOut: still ends the session in this browser when the server call fails', async () => {
   const c = fake(); const calls = [];
   c.auth.signOut = async o => { calls.push(o); if (!o) return { error: new Error('network') }; return { error: null }; };
   const s = await createSupabaseStore({ url: 'u', anonKey: 'k' }, { createClient: () => c });
@@ -153,7 +153,7 @@ test('saveWithdrawal: an officer handling a pull-out updates it (an upsert is ch
   assert.ok(ops2.includes('insert') && !ops2.includes('upsert'), `ops: ${ops2}`);
 });
 
-test('password sign-in is only for the @thirdumpire.test accounts', async () => {
+test('[SR-22] password sign-in is only for the @thirdumpire.test accounts', async () => {
   const c = fake();
   const seen = [];
   c.auth.signInWithPassword = async a => { seen.push(a); return { error: null }; };

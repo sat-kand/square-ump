@@ -102,6 +102,23 @@ test('availability: a sheet too large is refused, a good one is shown before it 
   expect(await stored(page), 'nothing was saved').toBe(before);
 });
 
+test('[SR-20] availability: what the import remembers of the answers holds none of their words', async ({ browser, baseURL }) => {
+  const page = await admin(browser, baseURL); await open(page, '/availability');
+  await page.getByRole('button', { name: /Bulk upload/ }).filter({ visible: true }).first().click();
+  const pop = page.locator('.avail-import-pop'), kept = () => page.evaluate(k => { const db = JSON.parse(localStorage.getItem(k)!); return (Object.values(db.orgs)[0] as any).org.availImport; }, DB);
+  const day = await page.evaluate(async () => { const cal = (await (window as any).__pdca.S.store.getSeason()).calendar; return (cal.find((c: any) => c.comp === 'senior') || cal[0]).dates.at(-1); });
+  const heading = new Date(day + 'T00:00:00Z').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  await pop.locator('input[type=file]').setInputFiles(asFile('answers.xlsx', xlsx([['Name', 'Email', heading], ['Sample', 'umpire1@demo.test', 'No, away for surgery'], ['Other', 'umpire2@demo.test', 'Yes']])));
+  await pop.getByRole('button', { name: 'Check it' }).click();
+  for (const box of await pop.locator('.import-check input[type=checkbox]').all()) await box.check();
+  await pop.getByRole('button', { name: /^Import/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^Import/ }).click();
+  await expect.poll(async () => Object.keys((await kept())?.answers || {}).length).toBeGreaterThan(1);
+  const now = await kept();
+  for (const k of Object.keys(now.answers)) expect(k).toMatch(/^#[0-9a-z]+$/);
+  expect(JSON.stringify(now)).not.toContain('surgery');
+});
+
 test('fixtures: another report, an Excel file and too many games are refused; a good one is shown before it is saved', async ({ browser, baseURL }) => {
   const page = await admin(browser, baseURL); await open(page, '/allocate');
   const before = await stored(page);

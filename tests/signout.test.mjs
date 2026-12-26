@@ -8,7 +8,7 @@ const asBrowserStorage = m => { const o = {}; const proxy = new Proxy(o, { ownKe
   get: (_, k) => k === 'removeItem' ? k2 => m.delete(k2) : k === 'getItem' ? k2 => m.get(k2) ?? null : k === 'setItem' ? (k2, v) => m.set(k2, String(v)) : m.get(k) }); globalThis.localStorage = proxy; return m; };
 const fake = signOut => () => ({ auth: { signOut, onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) }, from() { return {}; } });
 
-test('sign-out removes the stored session even when the library cannot reach the server', async () => {
+test('[SR-4] sign-out removes the stored session even when the library cannot reach the server', async () => {
   const m = asBrowserStorage(new Map([[KEY, '{"access_token":"old"}'], [KEY + '-code-verifier', 'v'], [KEY + '-flow-0a1b-code-verifier', 'v'], ['pdca-org', 'x'], ['sb-other-thing', 'keep']]));
   const calls = [];
   const store = await createSupabaseStore({ url: 'https://abcdefgh.supabase.co', anonKey: 'k' }, { createClient: fake(async o => { calls.push(o); return { error: new Error('AuthRetryableFetchError') }; }) });
@@ -21,7 +21,7 @@ test('sign-out removes the stored session even when the library cannot reach the
   assert.equal(m.get('sb-other-thing'), 'keep');
 });
 
-test('sign-out does not wait for ever on a server that never answers', async () => {
+test('[SR-4] sign-out does not wait for ever on a server that never answers', async () => {
   const m = asBrowserStorage(new Map([[KEY, '{}']]));
   const store = await createSupabaseStore({ url: 'https://abcdefgh.supabase.co', anonKey: 'k' }, { createClient: fake(() => new Promise(() => {})) });
   const t = Date.now(); await store.signOut();

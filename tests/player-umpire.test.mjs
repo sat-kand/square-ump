@@ -284,7 +284,7 @@ test('the likely match for a game a player umpire added comes first', () => {
 
 import { addedToPlace } from '../js/player-umpire.js';
 
-test('a game a player umpire added never takes another game\'s place or moves a grade', () => {
+test('[SR-19] a game a player umpire added never takes another game\'s place or moves a grade', () => {
   const u = { email: 'sk@x.test', name: 'S Renshaw' };
   const add = (gameId, grade, comp = 'senior') => ({ u, p: { gameId, comp, custom: { grade } } });
   const stored = [{ id: 'pu-taken', grade: 'Senior B2', comp: 'PDCA Senior Competition', roundId: 'r1' },
@@ -300,7 +300,7 @@ test('a game a player umpire added never takes another game\'s place or moves a 
   assert.deepEqual(run([add('pu-4', 'New grade', 'junior'), add('pu-5', 'New grade', 'senior')]).place.map(x => x.group), ['junior', 'junior'], 'a new grade goes into one group');
 });
 
-test('a choice dated in the future does not undo an officer\'s removal', async () => {
+test('[SR-19] a choice dated in the future does not undo an officer\'s removal', async () => {
   const day = '2026-11-21';
   const s = fakeStore({ picks: [{ ...pick('g1', [day]), at: '9999-01-01T00:00:00Z' }], games: [G('g1', 'Senior B09', [day])] });
   await applyPlayerUmpires(s, { today: TODAY });

@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 const at = p => new URL('../' + p, import.meta.url), read = p => readFileSync(at(p), 'utf8').replace(/^\s*(\/\/|\*|\/\*).*$/gm, '');
 const functions = readdirSync(at('supabase/functions'), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name);
 
-test('each Edge Function leaves its rules to the file the tests reach, and asks the database first', () => {
+test('[SR-24] each Edge Function leaves its rules to the file the tests reach, and asks the database first', () => {
   assert.ok(functions.includes('playhq'));
   for (const f of functions) {
     const index = read(`supabase/functions/${f}/index.ts`), rules = readdirSync(at(`supabase/functions/${f}`)).filter(x => x.endsWith('.js')).map(x => read(`supabase/functions/${f}/${x}`)).join('\n');
@@ -19,7 +19,7 @@ test('each Edge Function leaves its rules to the file the tests reach, and asks 
   }
 });
 
-test('the app itself asks no other service', () => {
+test('[SR-24] the app itself asks no other service', () => {
   for (const f of readdirSync(at('js')).filter(x => x.endsWith('.js') && !x.startsWith('vendor-'))) assert.doesNotMatch(read('js/' + f), /fetch\(\s*['"`]https?:|api\.playhq\.com/, f);
 });
 

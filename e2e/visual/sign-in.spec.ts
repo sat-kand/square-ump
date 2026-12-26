@@ -116,6 +116,44 @@ for (const [name, viewport] of [['computer', { width: 1440, height: 900 }], ['ph
   });
 }
 
+// A path that starts with two slashes is read by a browser as another site's name.
+for (const [how, address] of [['the path', '//evil.example/signin'], ['the part after #', '/#//staging.squareump.com.au//evil.example/signin']]) {
+  test(`[SR-7] signing in never leads to another site, whatever ${how} of the link says`, async ({ page, context }) => {
+    const service = await standIn(context), elsewhere: string[] = [];
+    await context.route(u => u.hostname === 'evil.example', route => { elsewhere.push(route.request().url()); return route.fulfill({ contentType: 'text/html', body: 'another site' }); });
+    await page.goto(MAIN + address);
+    if (!await page.getByLabel('Email address').isVisible().catch(() => false)) await page.getByRole('link', { name: 'Sign in' }).or(page.getByLabel('Email address')).first().click();
+    await page.getByLabel('Email address').fill('alex@example.test');
+    await page.getByRole('checkbox').check();
+    await button(page).click();
+    const restarted = page.waitForEvent('framenavigated');                    // the app starts afresh for whoever signed in
+    await page.locator('#login-code').fill(GOOD);
+    await restarted;
+    await expect.poll(() => page.locator('body').innerText()).not.toBe('');
+    expect(service.tried).toEqual([GOOD]);
+    expect(elsewhere).toEqual([]);
+    expect(new URL(page.url()).origin).toBe(MAIN);
+  });
+}
+
+test('[SR-5] a sign-out on an association’s address also clears the main address, and a link alone signs nobody out', async ({ page, context }) => {
+  await standIn(context);
+  await page.goto(MAIN + '/terms');
+  const kept = () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('sb-')));
+  const signIn = () => page.evaluate(() => localStorage.setItem('sb-made-up-auth-token', '{}'));
+  await signIn();
+  await page.goto(MAIN + '/signed-out?from=pdcua');
+  await page.waitForURL(OWN + '/**');
+  await page.goto(MAIN + '/terms');
+  expect(await kept(), 'only a link').toEqual(['sb-made-up-auth-token']);
+  await signIn();
+  await context.addCookies([{ name: '__Secure-su-login-staging-out', value: '1', domain: '.squareump.com.au', path: '/', secure: true }]);
+  await page.goto(MAIN + '/signed-out?from=pdcua');
+  await page.waitForURL(OWN + '/**');
+  await page.goto(MAIN + '/terms');
+  expect(await kept(), 'after a real sign-out').toEqual([]);
+});
+
 test.describe('Feature: the sign-in photo and form fit every screen', () => {
   for (const [w, h] of [[320, 568], [375, 667], [390, 844], [430, 932], [768, 1024], [844, 390], [1024, 768], [1440, 900], [1920, 1080]]) {
     test(`${w} x ${h}`, async ({ browser }) => {

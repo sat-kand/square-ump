@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 const js = readdirSync(new URL('../js/', import.meta.url)).filter(f => f.endsWith('.js') && !f.startsWith('vendor'));
 const src = Object.fromEntries(js.map(f => [f, readFileSync(new URL(`../js/${f}`, import.meta.url), 'utf8')]));
 
-test('every list made into a file is written down: a new download can\'t be added without it', () => {
+test('[SR-28] every list made into a file is written down: a new download can\'t be added without it', () => {
   let n = 0;
   for (const [f, s] of Object.entries(src)) for (const m of s.matchAll(/(?<!function )\b(downloadCsv|saveReportPdf)\(/g)) {
     const near = s.slice(Math.max(0, m.index - 250), m.index + 450), kind = near.match(/(?:store\.recordExport\(|noteList\(store, )'(members|attendance|allocations)'/);
@@ -17,7 +17,7 @@ test('every list made into a file is written down: a new download can\'t be adde
   assert.equal(n, 3, 'the downloads there are: members, attendance, allocations. A new one goes in AUDIT-LOGGING.md, section 2, too');
 });
 
-test('every list of members emailed or copied is written down too', () => {
+test('[SR-28] every list of members emailed or copied is written down too', () => {
   let n = 0;
   for (const [f, s] of Object.entries(src)) for (const m of s.matchAll(/mailto:\?bcc=|copyText\(emails/g)) {
     assert.match(s.slice(Math.max(0, m.index - 500), m.index + 700), /noteList\(store, '(members|allocations|availability|reports)', [^;]*'(email|copy)'\)/, `${f}: a list of addresses without noteList beside it`); n++;

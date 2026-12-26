@@ -9,7 +9,7 @@ test('a good report is left as it is', () => {
   assert.deepEqual(cleanReport(r), r);
 });
 
-test('a malformed report is marked and can still be read', () => {
+test('[SR-16] a malformed report is marked and can still be read', () => {
   for (const bad of [{ questions: 5 }, { questions: [null] }, { answers: 'x' }, { name: {} }, { answers: { a: { toString: 1 } } }, 7]) {
     const r = cleanReport(bad);
     assert.equal(r.damaged, true, JSON.stringify(bad));
@@ -17,7 +17,7 @@ test('a malformed report is marked and can still be read', () => {
   }
 });
 
-test('malformed joining settings are ignored', () => {
+test('[SR-16] malformed joining settings are ignored', () => {
   const s = joinSettings({ joining: { order: ['phone', { toString: 1 }], custom: [{ key: { toString: 1 }, label: 'x' }, { key: 'k', label: 'Club', type: 'choice', options: [{ toString: 1 }, 'A'] }] } });
   assert.deepEqual(s.order, ['phone']);
   assert.deepEqual(s.custom.map(q => [q.key, q.options]), [['k', ['A']]]);

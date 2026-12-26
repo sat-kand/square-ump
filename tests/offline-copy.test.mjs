@@ -17,7 +17,7 @@ test('kept for the same person, and offline when the sign-in cannot be renewed',
   assert.equal(await kept(null, true), true);
 });
 
-test('cleared when someone else is signed in, or nobody is', async () => {
+test('[SR-2] cleared when someone else is signed in, or nobody is', async () => {
   await kept({ email: 'a@x.test' });
   assert.equal(await kept({ email: 'b@x.test' }), false);
   assert.equal(await kept(null, false), false);

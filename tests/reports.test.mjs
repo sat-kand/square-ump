@@ -96,7 +96,7 @@ test('weeks run Monday to Sunday, and a two-day game belongs to the week it fini
   assert.equal(isOverdue(two, form, '2026-12-15'), true);
 });
 
-test('the detail table keeps columns for questions only older reports have, and CSV quotes what it must', () => {
+test('[SR-18] the detail table keeps columns for questions only older reports have, and CSV quotes what it must', () => {
   const old = { questions: [{ id: 'pitch', label: 'Pitch condition', type: 'rating' }] };
   assert.equal(detailColumns(form, [old]).at(-1).label, 'Pitch condition');
   assert.equal(csvOf([['a', 'b,c'], ['say "hi"', 'two\nlines']]), 'a,"b,c"\r\n"say ""hi""","two\nlines"');

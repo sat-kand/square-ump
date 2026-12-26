@@ -55,6 +55,7 @@ s3 mb s3://backups >/dev/null
 old=$(TZ=Australia/Sydney date -d '31 days ago' +%Y-%m-%d)-0200.tar.age; edge=$(TZ=Australia/Sydney date -d '30 days ago' +%Y-%m-%d)-0200.tar.age
 for n in "$old" "$edge" keep-me.txt; do echo x | s3 cp --quiet - "s3://backups/test/$n"; done
 bash "$here/backup.sh" | tee "$t/out"
+if grep -q '1 logo file(s) with an unexpected name were left out' "$t/out"; then pass "[SR-15] one odd logo file does not stop the backup"; else or_stop "the odd logo file is left out and said"; fi
 s3 ls s3://backups/test/ | awk '{print $4}' > "$t/list"
 if ! grep -qx "$old" "$t/list"; then pass "a 31-day-old copy is removed"; else or_stop "a 31-day-old copy is removed"; fi
 if grep -qx "$edge" "$t/list"; then pass "a 30-day-old copy is kept"; else or_stop "a 30-day-old copy is kept"; fi
@@ -81,15 +82,15 @@ if CHECK_DB=backup-check bash "$here/restore.sh" "$t/open" >/dev/null 2>&1; then
 
 say "Everything is lost: the backup goes into a new, empty Supabase project"
 new_project backup-new
-if TARGET_URL="postgresql://postgres:$DB_PASSWORD@backup-new:5432/postgres?sslmode=disable" bash "$here/restore.sh" "$t/open" >/dev/null 2>&1; then stop "it restored without checking the server"; else pass "a connection that skips the certificate check is refused"; fi
+if TARGET_URL="postgresql://postgres:$DB_PASSWORD@backup-new:5432/postgres?sslmode=disable" bash "$here/restore.sh" "$t/open" >/dev/null 2>&1; then stop "it restored without checking the server"; else pass "[SR-12] a connection that skips the certificate check is refused"; fi
 export TARGET_URL="postgresql://postgres:$DB_PASSWORD@backup-new:5432/postgres" TARGET_UNVERIFIED=1
 bash "$here/restore.sh" "$t/open"
 in_db backup-new supabase_admin < "$here/fingerprint.sql" > "$t/new.txt"
-if diff "$t/open/fingerprint.txt" "$t/new.txt" | cut -c1-150; then pass "the new project holds and allows exactly the same"; else or_stop "the new project is the same"; fi
+if diff "$t/open/fingerprint.txt" "$t/new.txt" | cut -c1-150; then pass "[SR-14] the new project holds and allows exactly the same"; else or_stop "the new project is the same"; fi
 in_db backup-new postgres < "$here/../../supabase/after-restore.sql" >/dev/null 2>"$t/err" || { cat "$t/err" >&2; stop "after-restore.sql failed"; }
 if [ "$(in_db backup-new postgres -c 'select count(*) from cron.job')" = 4 ]; then pass "the nightly jobs are back after after-restore.sql"; else or_stop "the nightly jobs are back"; fi
 in_db backup-new supabase_admin < "$here/fingerprint.sql" > "$t/after.txt"
-if cmp -s "$t/new.txt" "$t/after.txt"; then pass "and it changed none of the app's rules"; else or_stop "after-restore.sql changes none of the app's rules"; fi
+if cmp -s "$t/new.txt" "$t/after.txt"; then pass "[SR-14] and it changed none of the app's rules"; else or_stop "after-restore.sql changes none of the app's rules"; fi
 if bash "$here/restore.sh" "$t/open" >/dev/null 2>&1; then stop "it restored twice"; else pass "refuses to restore a second time"; fi
 unset TARGET_URL
 

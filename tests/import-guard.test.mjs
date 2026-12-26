@@ -8,13 +8,13 @@ const dir = new URL('../js/', import.meta.url);
 const src = Object.fromEntries(readdirSync(dir).filter(f => f.endsWith('.js') && !f.startsWith('vendor-')).map(f => [f, readFileSync(new URL(f, dir), 'utf8').replace(/^\s*\/\/.*$/gm, '')]));
 const using = re => Object.keys(src).filter(f => re.test(src[f])).sort();
 
-test('only the shared reader opens a spreadsheet', () => {
+test('[SR-23] only the shared reader opens a spreadsheet', () => {
   assert.deepEqual(using(/xlsx-read\.js|\breadXlsx\b/), ['import-sheet.js', 'xlsx-read.js']);
   assert.deepEqual(using(/\.arrayBuffer\(|readAsText|readAsArrayBuffer|readAsBinaryString|DecompressionStream/), ['import-sheet.js', 'xlsx-read.js']);
   assert.deepEqual(using(/new FileReader/), ['org-logo.js'], 'the logo is a picture, with limits of its own');
 });
 
-test('a page that lets a file be chosen reads it with readSheet, and saves it one import at a time', () => {
+test('[SR-23] a page that lets a file be chosen reads it with readSheet, and saves it one import at a time', () => {
   const pages = using(/type: 'file'/).filter(f => src[f].replace(/type: 'file'[^)]*accept: 'image\//g, '').includes("type: 'file'"));
   assert.deepEqual(pages, ['views-admin.js', 'views-fixtures.js']);
   for (const f of pages) { assert.match(src[f], /\breadSheet\(/, f); assert.match(src[f], /\boneImport\(/, f); assert.doesNotMatch(src[f], /\.files\[0\]\)?\.(text|stream|slice)\(/, f); }

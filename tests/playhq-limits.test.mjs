@@ -154,7 +154,7 @@ test('[PHQ-3 may not] one request, in order: size, who, a known action, the data
   await assert.rejects(go({ action: 'seasons', associationId: 'a' }, { ask: async () => { throw new Error('no network'); } }));
 });
 
-test('the key goes to PlayHQ only: not to where it redirects, nor in an answer, an error or the log', async () => {
+test('[SR-24] the key goes to PlayHQ only: not to where it redirects, nor in an answer, an error or the log', async () => {
   const { seen, phq } = fakePhq({ games: () => json({ message: KEY }, { status: 403 }) });
   const e = await fails(run('matches', { gradeId: all.gradeIds[0] }, phq, ORG), /key/);
   assert.ok(seen.signals.every(i => i.redirect === 'manual' && i.headers['x-api-key'] === KEY) && seen.calls.every(u => u.startsWith('https://api.playhq.com/') && !u.includes(KEY)));

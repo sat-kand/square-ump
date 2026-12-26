@@ -2,7 +2,7 @@
 
 For every feature, fix and refactor. `CLAUDE.md` has the short form: open this file for a level 3 or 4 change, a section at a time.
 It points to the detail and does not repeat it: [standards](SECURITY-STANDARDS.md), [reuse](SECURITY-ARCHITECTURE.md),
-[who may do what](PERMISSION-MATRIX.md), [browser storage](BROWSER-STORAGE.md), [audit](AUDIT-LOGGING.md), [gaps](SECURITY-BACKLOG.md).
+[who may do what](PERMISSION-MATRIX.md), [browser storage](BROWSER-STORAGE.md), [which test keeps what](SECURITY-REGRESSION.md), [audit](AUDIT-LOGGING.md), [gaps](SECURITY-BACKLOG.md).
 
 ## 1. Risk level
 
@@ -47,7 +47,7 @@ Ask the owner for: a new or changed business rule, anything UNDEFINED in the mat
 | Change | Needs | Checked by |
 |---|---|---|
 | New feature or workflow | an acceptance test (`e2e/`, or `tests/` when it is only logic) | judgement |
-| Bug or security fix | a test that fails without the fix (RT-1) | judgement |
+| Bug or security fix | a test that fails without the fix (RT-1); for security, numbered as SECURITY-REGRESSION.md says | judgement; `tests/regression-doc.test.mjs` for the numbers |
 | Permission | allowed **and** refused, in `permissions.sql` | Database security (`coverage.mjs`) |
 | Table, function, migration | `rls.sql`, raise `AT_LEAST`; `access.txt` if rights change | Database security |
 | Another service | answers, refusals, time-outs and bad shapes, all faked | `tests/integration-guard.test.mjs` for the shared shape |

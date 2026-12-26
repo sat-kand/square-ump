@@ -83,7 +83,7 @@ test('one cell: as much as Excel allows', async () => {
   assert.match(await refused(xlsx([['h'], ['x'.repeat(LENGTHS.any + 1)]]), 'x.xlsx', 'cell'), /^Row 2 /);
 });
 
-test('the file’s size is looked at before a byte of it is read', async () => {
+test('[SR-23] the file’s size is looked at before a byte of it is read', async () => {
   let opened = 0;
   const sized = size => ({ name: 'x.csv', size, arrayBuffer: async () => { opened++; return new TextEncoder().encode('a,b\n1,2').buffer; } });
   await readSheet(sized(LIMITS.fileBytes)); assert.equal(opened, 1);
@@ -92,7 +92,7 @@ test('the file’s size is looked at before a byte of it is read', async () => {
   await assert.rejects(readSheet({ name: 'x.csv', size: 0 }), e => e.why === 'empty');
 });
 
-test('a small file that unpacks without end is stopped on the way', async () => {
+test('[SR-23] a small file that unpacks without end is stopped on the way', async () => {
   const bomb = Buffer.alloc(300 * 1024 * 1024, 0x20);
   const body = xlsx([{ name: 'S', rows: [['a']] }], { parts: { 'xl/worksheets/sheet1.xml': bomb } });
   assert.ok(body.length < 400 * 1024, 'under 400 KB as a file');
@@ -121,7 +121,7 @@ test('damaged files, and files of another kind, are refused in plain words', asy
   assert.equal((await read(good, 'named-wrong.csv')).length, 51, 'what the file is counts, not its name');
 });
 
-test('nothing in a workbook but its cells is opened: no macro, formula or outside link', async () => {
+test('[SR-23] nothing in a workbook but its cells is opened: no macro, formula or outside link', async () => {
   const src = readFileSync(new URL('../js/xlsx-read.js', import.meta.url), 'utf8') + readFileSync(new URL('../js/import-sheet.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /\beval\b|new Function|innerHTML|DOMParser|\bfetch\(|import\(/);
   const r = await readSheet(file(xlsx([['=cmd|calc', '@SUM(1)']], { parts: { 'xl/vbaProject.bin': Buffer.alloc(100), 'xl/externalLinks/externalLink1.xml': '<x/>', 'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId1" Target="http://evil.example/sheet.xml" TargetMode="External"/><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>' } })));

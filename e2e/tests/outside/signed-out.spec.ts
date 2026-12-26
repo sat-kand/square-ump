@@ -34,7 +34,7 @@ const refused = (a: Answer) => [401, 403].includes(a.status) || (IS_PRODUCTION &
 test.describe('Feature: a signed-out visitor gets nothing from the database', () => {
   test.beforeEach(async ({ page }) => { await page.goto('/version.json'); });
 
-  test(`Scenario: every table (${TABLES.length}) refuses to be read`, async ({ page }) => {
+  test(`[SR-26] Scenario: every table (${TABLES.length}) refuses to be read`, async ({ page }) => {
     await Given('a visitor who is not signed in, with only the public key', () => {});
     const answers: Record<string, Answer> = {};
     await When('they ask for a row of every table', async () => {
@@ -46,7 +46,7 @@ test.describe('Feature: a signed-out visitor gets nothing from the database', ()
     });
   });
 
-  test('Scenario: tables refuse to be written to', async ({ page }) => {
+  test('[SR-26] Scenario: tables refuse to be written to', async ({ page }) => {
     await Given('a visitor who is not signed in', () => {});
     const writes: Record<string, Answer> = {};
     await When('they try to add a person, an admin and an association', async () => {
@@ -59,7 +59,7 @@ test.describe('Feature: a signed-out visitor gets nothing from the database', ()
     });
   });
 
-  test(`Scenario: every database function (${CLOSED.length}) refuses to run, except the public page's`, async ({ page }) => {
+  test(`[SR-26] Scenario: every database function (${CLOSED.length}) refuses to run, except the public page's`, async ({ page }) => {
     await Given('a visitor who is not signed in', () => {});
     const answers: Record<string, Answer> = {};
     await When('they call every database function, with arguments of the right kind', async () => {
@@ -89,7 +89,7 @@ test.describe('Feature: a signed-out visitor gets nothing from the database', ()
     });
   });
 
-  test('Scenario: nobody can sign in without proving their email, or anonymously', async ({ page }) => {
+  test('[SR-26] Scenario: nobody can sign in without proving their email, or anonymously', async ({ page }) => {
     let settings: any;
     await When('the sign-in settings are read (public, as every visitor can)', async () => { settings = (await ask(page, 'auth/v1/settings')).json; });
     await Then('a new account must confirm its email', () => expect(settings.mailer_autoconfirm, 'accounts confirmed without an email check').toBe(false));

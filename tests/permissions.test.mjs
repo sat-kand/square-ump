@@ -38,7 +38,7 @@ test('Publish counts only together with Allocate', () => {
   assert.equal(permsAllow(['allocate', 'publish'], 'publish'), true);
 });
 
-test('permissions that could not be read open nothing, and are never those of a Full Admin', async () => {
+test('[SR-21] permissions that could not be read open nothing, and are never those of a Full Admin', async () => {
   for (const perms of [undefined, [], '', 'allocate']) for (const path of Object.keys(PAGES)) assert.ok(!canOpen(S(perms), path), `${JSON.stringify(perms)} ${path}`);
   assert.equal(isFullAdmin(S(undefined)), false); assert.equal(isFullAdmin(S(null)), true);
   for (const answer of [{ data: null, error: { message: 'no network' } }, { data: null, error: null }]) {

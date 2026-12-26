@@ -182,6 +182,15 @@ insert into match_reports (association_id,game_id,pid,email,game_date,data) valu
 select expect('REP-1 an umpire sends a report for their game', rows_visible($$select 1 from match_reports$$) = 1);
 update match_reports set data = '{"answers":{"attended":"no"}}' where game_id = 'g-rep' and pid = 'p1';
 select expect('REP-1 an umpire changes their own report', (select data #>> '{answers,attended}' from match_reports where pid='p1') = 'no');
+-- when it was sent, which day it is for and how a question is worded are not the sender's to say (0040)
+reset role; select as_user('owner@x.test'); update associations set config = config || '{"reportForm":{"questions":[{"id":"attended","label":"Attended?","type":"yesno"}]}}' where id = 'pdca';
+set role authenticated; select as_user('u1@x.test');
+update match_reports set submitted_at = '2000-01-01', updated_at = '2000-01-01', game_date = '2000-01-01', round_id = 'made-up',
+  data = '{"answers":{"attended":"no"},"questions":[{"id":"attended","label":"My own wording"},{"id":"made-up","label":"Mine"}]}' where game_id = 'g-rep' and pid = 'p1';
+select expect('REP-1 when a report was sent, and for which game day and round, are the database''s to say', (select submitted_at > now() - interval '1 hour' and updated_at > now() - interval '1 hour'
+  and game_date = (now() at time zone 'Australia/Sydney')::date - 1 and round_id = 'r-pub' from match_reports where game_id = 'g-rep' and pid = 'p1'));
+select expect('REP-1 ...and its questions are worded as the association asked them', (select jsonb_array_length(data -> 'questions') = 1 and data #>> '{questions,0,label}' = 'Attended?' from match_reports where game_id = 'g-rep' and pid = 'p1'));
+reset role; select as_user('owner@x.test'); update associations set config = config - 'reportForm' where id = 'pdca'; set role authenticated; select as_user('u1@x.test');
 select denied('REP-1 a report with answers of the wrong shape is refused', $$update match_reports set data = '{"answers":5}' where game_id = 'g-rep' and pid = 'p1'$$);
 select denied('REP-1 or with questions that are not a list of questions', $$update match_reports set data = '{"questions":[null]}' where game_id = 'g-rep' and pid = 'p1'$$);
 select denied('REP-1 an umpire cannot report as someone else', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rep','p2','u1@x.test')$$);
@@ -801,6 +810,71 @@ select denied('FIX-2 ...or renamed', $$update rounds set id='f-r2' where associa
 reset role; select as_user('');
 insert into feedback (email,name,kind,message) values ('real@x.test','Someone Official','bug','hello');
 select expect('FBK-2 the feedback email shows the address beside a typed name', feedback_email(array[(select max(id) from feedback)], 'https://x') ->> 'html' like '%Someone Official · real@x.test%');
+
+-- Fixes that had no check of their own (SECURITY-REGRESSION.md)
+-- 0039: a line of attendance stays with its meeting and its association
+insert into associations (id, name) values ('sec3', 'Sec three');
+insert into people (email, name) values ('rg-u@x.test', 'Rae'), ('rg-w@x.test', 'Wim');
+insert into memberships (association_id,email,pid,active,approved) values ('sec','rg-u@x.test','rg1',true,true), ('sec3','rg-u@x.test','rg3',true,true), ('sec','rg-w@x.test','rgw',false,false);
+insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode) values ('sec','rm1','One','2099-01-02','19:00','20:00','in_person'), ('sec','rm2','Two','2099-01-03','19:00','20:00','in_person'), ('sec3','rm1','Theirs','2099-01-02','19:00','20:00','in_person');
+set role authenticated; select as_user('rg-u@x.test');
+insert into meeting_attendance (association_id,meeting_id,email,reply) values ('sec','rm1','rg-u@x.test','apology');
+select as_user('s-full@x.test'); update meeting_attendance set officer_status = 'absent' where association_id = 'sec' and meeting_id = 'rm1' and email = 'rg-u@x.test'; select as_user('rg-u@x.test');
+select denied('MTG-6 a member cannot move their line to another association', $$update meeting_attendance set association_id = 'sec3' where association_id = 'sec' and meeting_id = 'rm1' and email = 'rg-u@x.test'$$);
+select denied('MTG-6 ...or to another meeting', $$update meeting_attendance set meeting_id = 'rm2' where association_id = 'sec' and meeting_id = 'rm1' and email = 'rg-u@x.test'$$);
+select expect('MTG-3 ...but still changes their reply', changed($$update meeting_attendance set reply = 'in_person' where association_id = 'sec' and meeting_id = 'rm1' and email = 'rg-u@x.test'$$) = 1);
+select as_user('s-full@x.test');
+select denied('MTG-6 nor does an admin move it', $$update meeting_attendance set meeting_id = 'rm2' where association_id = 'sec' and meeting_id = 'rm1' and email = 'rg-u@x.test'$$);
+select expect('MTG-6 ...and the admin''s correction is still there', (select officer_status = 'absent' from meeting_attendance where association_id = 'sec' and meeting_id = 'rm1' and email = 'rg-u@x.test'));
+
+-- 0047: a published round is not brought into another association, by someone who is an admin of both (a round with no games, so nothing else holds it)
+reset role; select as_user('');
+insert into people (email, name) values ('rg-b@x.test', 'Bea'); insert into officers (association_id, email, perms) values ('sec','rg-b@x.test',null), ('sec3','rg-b@x.test','{allocate}');
+select as_user('s-full@x.test'); insert into rounds (association_id,id,published,start_date,end_date,data) values ('sec','rg-r',true,'2099-09-01','2099-09-01','{"publishedAlloc":{}}');
+set role authenticated; select as_user('rg-b@x.test');
+select expect('FIX-2 an admin of two associations changes a round in its own', changed($$update rounds set title = 'Renamed' where association_id = 'sec' and id = 'rg-r'$$) = 1);
+select denied('FIX-2 ...but does not move it to the other', $$update rounds set association_id = 'sec3' where association_id = 'sec' and id = 'rg-r'$$);
+select denied('FIX-2 ...or give it another id', $$update rounds set id = 'rg-r2' where association_id = 'sec' and id = 'rg-r'$$);
+
+-- 0024, 0039, 0045: logo files. Only a Full Admin, in their own association's folder, under a name the app makes, and not while it is suspended
+reset role; create function logo(store text, folder text, file text) returns text language sql as $$ select format('insert into storage.objects (bucket_id, name) values (%L, %L)', store, folder || '/' || file) $$;
+grant execute on function logo(text, text, text) to authenticated; set role authenticated; select as_user('s-full@x.test');
+select expect('ASC-4 a Full Admin adds a logo', changed(logo('association-logos', 'sec', '00000000-0000-4000-8000-000000000001.webp')) = 1);
+select denied('ASC-4 not under any other kind of name', logo('association-logos', 'sec', 'odd name;.webp'));
+select denied('ASC-4 not in another association''s folder', logo('association-logos', 'sec3', '00000000-0000-4000-8000-000000000001.webp'));
+select denied('ASC-4 not in another store', logo('something-else', 'sec', '00000000-0000-4000-8000-000000000001.webp'));
+select as_user('s-mem@x.test');
+select denied('ASC-4 a limited admin adds none', logo('association-logos', 'sec', '00000000-0000-4000-8000-000000000002.webp'));
+select expect('ASC-4 ...and removes none', changed($$delete from storage.objects where name like 'sec/%'$$) = 0);
+reset role; select as_user(''); update associations set plan = 'suspended' where id = 'sec'; set role authenticated; select as_user('s-full@x.test');
+select denied('SUB-1 suspended: no logo is added', logo('association-logos', 'sec', '00000000-0000-4000-8000-000000000003.webp'));
+select expect('SUB-1 ...or removed', changed($$delete from storage.objects where name like 'sec/%'$$) = 0);
+reset role; select as_user(''); update associations set plan = 'trial' where id = 'sec'; set role authenticated; select as_user('s-full@x.test');
+select expect('ASC-4 a Full Admin removes it', changed($$delete from storage.objects where name like 'sec/%'$$) = 1);
+reset role; drop function logo(text, text, text);
+
+-- 0043: groups and grades are for members, as the season's dates are, and whoever uploaded the fixtures is not named by email
+insert into groups (association_id, key, name) values ('sec', 'rg', 'Seniors'); insert into grades (association_id, name) values ('sec', 'RG');
+insert into seasons (association_id, id, data) values ('sec', 'rg-s', '{"uploaded":{"by":"s-full@x.test","at":"2026-12-01"}}');
+set role authenticated; select as_user('rg-u@x.test');
+select expect('AVL-6 a member reads the groups and grades', rows_visible($$select 1 from groups where association_id = 'sec' and key = 'rg'$$) = 1 and rows_visible($$select 1 from grades where association_id = 'sec' and name = 'RG'$$) = 1);
+select expect('AVL-6 ...and when the fixtures were uploaded, not the address of who did it', (select data #>> '{uploaded,at}' = '2026-12-01' and data #>> '{uploaded,by}' is null from seasons where association_id = 'sec' and id = 'rg-s'));
+select as_user('rg-w@x.test');
+select expect('AVL-6 someone waiting reads no groups, grades or dates', rows_visible($$select 1 from groups where association_id = 'sec'$$) + rows_visible($$select 1 from grades where association_id = 'sec'$$) + rows_visible($$select 1 from seasons where association_id = 'sec'$$) = 0);
+reset role; select as_user(''); update memberships set suspended = true where association_id = 'sec' and email = 'rg-u@x.test'; set role authenticated; select as_user('rg-u@x.test');
+select expect('AVL-6 ...nor does someone suspended', rows_visible($$select 1 from groups where association_id = 'sec'$$) + rows_visible($$select 1 from grades where association_id = 'sec'$$) + rows_visible($$select 1 from seasons where association_id = 'sec'$$) = 0);
+
+-- 0045: one association's unknown time zone, stored before it was refused, does not stop the nightly membership jobs for the others
+reset role; select as_user('');
+set session_replication_role = replica;
+update associations set config = '{"timezone":"Mars/Base"}' where id = 'sec2';
+update associations set config = '{"membership":{"types":[{"key":"life","auto":true}]}}' where id = 'sec3';
+update memberships set renewed_year = membership_year_of('{}') - 2 where association_id = 'sec3' and email = 'rg-u@x.test';
+insert into memberships (association_id,email,pid,active,approved,membership,renewed_year) values ('sec3','rg-w@x.test','rg4',true,true,'life',membership_year_of('{}') - 1);
+set session_replication_role = origin;
+select renew_automatic_members(); select drop_lapsed_members();
+select expect('TEN-6 the nightly jobs renew and drop as usual beside an unknown time zone', (select renewed_year = membership_year_of('{}') and approved from memberships where association_id = 'sec3' and email = 'rg-w@x.test')
+  and (select non_member and not approved from memberships where association_id = 'sec3' and email = 'rg-u@x.test'));
 
 -- 0058: a meeting opens and closes on its association's clock (MTG-4), whatever the server's or the device's says
 reset role; select as_user('');

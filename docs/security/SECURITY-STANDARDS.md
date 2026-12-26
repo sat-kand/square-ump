@@ -344,6 +344,8 @@ The nightly copy, how to get rows back and how to rebuild are in the README unde
 
 ## 19. Mandatory security regression testing
 
+Which requirement is kept by which test, by category, and the commands: [SECURITY-REGRESSION.md](SECURITY-REGRESSION.md).
+
 | Tests | Where | Runs |
 |---|---|---|
 | Database rules and rights | `supabase/tests/run-rls.sh` | **Database security**: every push to dev, staging and main. By hand before pushing a migration |
@@ -394,7 +396,7 @@ And where they apply: move the row to another association or parent; change the 
 - **RT-1** Every fixed security fault gets a test that fails without the fix.
 - **RT-2** `denied()` accepts only a refusal by a right, a rule or a constraint; a typing mistake fails. It can still be refused for a different reason than you meant, so pair it with the same statement succeeding for someone allowed.
 - **RT-3** An update or delete that row-level security filters out raises no error: it changes nothing. Check the row afterwards with `expect()`, not `denied()`.
-- **RT-4** `stub.sql` stands in for Supabase: sign-in, storage, the scheduler and the default rights. When Supabase changes one of those, change it there. Storage and Edge Function rules are tested on staging, not here.
+- **RT-4** `stub.sql` stands in for Supabase: sign-in, storage, the scheduler and the default rights. When Supabase changes one of those, change it there. Edge Function rules are tested in `tests/` and on staging. The rules on logo files are tested here, the storage service itself on staging.
 - **RT-5** Tests use made-up accounts and clean up after themselves. Tests against production only read, signed out.
 - **RT-6** Never delete, skip or loosen a security test to make a push pass. If a rule was meant to change, say so in the commit.
 

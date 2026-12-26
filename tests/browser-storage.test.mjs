@@ -42,7 +42,7 @@ const rows = read(DOC).split('\n').filter(l => /^\| `/.test(l)).map(l => {
 });
 const rowFor = (where, key) => rows.find(r => r.key === key && r.where === where);
 
-test('every key the code keeps in the browser is in the inventory', () => {
+test('[SR-25] every key the code keeps in the browser is in the inventory', () => {
   for (const f of files) {
     const { found, unread } = scan(read(f));
     assert.deepEqual(unread, [], `${f}: write the key as a text, or a constant in the same file, so it can be checked`);
@@ -54,7 +54,7 @@ test('every key the code keeps in the browser is in the inventory', () => {
   }
 });
 
-test('every cache, cookie and database too', () => {
+test('[SR-25] every cache, cookie and database too', () => {
   for (const f of files) {
     const src = read(f);
     assert.doesNotMatch(src, /\bindexedDB\b/, `${f}: IndexedDB is not used. Add it to ${DOC} and to this test first`);
@@ -77,7 +77,7 @@ test('nothing stays in the inventory once the code stops using it, and every row
   }
 });
 
-test('what the inventory says goes at sign-out does go', async () => {
+test('[SR-25] what the inventory says goes at sign-out does go', async () => {
   const kept = new Map(), saved = new Set();
   const store = new Proxy({ getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: k => kept.delete(k) },
     { ownKeys: () => [...kept.keys()], getOwnPropertyDescriptor: (_, k) => (kept.has(k) ? { enumerable: true, configurable: true } : undefined) });
