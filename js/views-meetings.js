@@ -8,7 +8,7 @@ import { downloadCsv, h, setChildren, toast, busy, popup, ask, markFields, pageB
 import { mainOrigin } from './sites.js';
 import { fmtDay } from './logic.js';
 import { nowIn, orgZone } from './reports.js';
-import { can, isFullAdmin } from './perms.js';
+import { can } from './perms.js';
 import { logo } from './brand.js';
 import { orgTile, orgLabel } from './org-logo.js';
 import { MODES, STATUS, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl, attendanceCsv,
@@ -93,14 +93,13 @@ function meetingForm(ctx, old) {
 // One meeting: who attended, the check-in sheet, and changing a member's line for exceptions.
 export async function viewMeeting(ctx, mid) {
   const { store, S, go } = ctx;
-  const [meetings, umpires, admins, rows] = await Promise.all([store.listMeetings(), store.listUmpires(), store.listAdmins(), store.listMeetingAttendance(mid)]);
+  const [meetings, umpires, admins, rows] = await Promise.all([store.listMeetings(), store.listUmpires(), store.listMeetingAdmins(), store.listMeetingAttendance(mid)]);
   const m = meetings.find(x => x.id === mid);
   if (!m) return h('div', { class: 'narrow-page meeting-page su-redesign' }, ...titleBar('Meeting'), h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
   const ph = phase(m, nowOf(S.org));
   const people = invitedMembers(m, umpires, admins);
   // Someone with a line who is no longer on the list (left, or the meeting became admins only) still shows.
   for (const r of rows) if (!people.some(u => String(u.email).toLowerCase() === r.email)) { const u = umpires.find(x => String(x.email).toLowerCase() === r.email); people.push(u || { email: r.email, name: r.email }); }
-  const someAdmins = m.audience === 'admins' && !isFullAdmin(S);        // the list of admins is for Full Admins (ADM-1)
   let lines = attendanceLines(people, rows, ph);
   let query = '';
 
@@ -166,7 +165,7 @@ export async function viewMeeting(ctx, mid) {
     h('div', { class: 'mt-cols' },
       h('section', { class: 'card mt-att' }, h('div', { class: 'row-between' }, h('h2', {}, 'Attendance'),
         h('input', { type: 'search', class: 'mt-search', placeholder: 'Search members', 'aria-label': 'Search members', oninput: e => { query = e.target.value; draw(); } })),
-        someAdmins && h('p', { class: 'muted small' }, 'Admins show here once they reply or check in. A Full Admin sees everyone invited.'), list),
+        list),
       side));
 }
 const tile = (label, n, sub, kind) => h('div', { class: `card mt-tile ${kind || ''}`.trim() }, h('span', { class: 'mt-tile-label' }, label), h('strong', {}, String(n)), sub ? h('span', { class: 'muted small' }, sub) : null);

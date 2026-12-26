@@ -157,7 +157,7 @@ export function createDemoStore() {
     async sendFeedback(f) { fresh(); (db.feedback ||= []).unshift({ ...clone(f), id: Date.now(), at: new Date().toISOString(), email: db.session, status: 'new', notes: '', orgName: cur ? o().org.name : '' }); save(); },
     async listFeedback() { fresh(); return clone(db.feedback || []); },
     async updateFeedback(id, patch) { Object.assign((db.feedback || []).find(f => f.id === id) || {}, clone(patch)); save(); },
-    async listAdmins() { return [...o().admins]; },
+    async listMeetingAdmins() { return [...o().admins]; },
     async listOfficers() { return o().admins.map(email => ({ email, perms: (o().perms || {})[email] || null })); },
     async getMyPerms(email) { return (o().perms || {})[email] || null; },
     async setAdminPerms(email, perms) {

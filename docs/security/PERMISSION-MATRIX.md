@@ -106,7 +106,7 @@ Appointments, match reports, memberships and statistics are kept for good (O). O
 | PRO-6 | Switch sharing on | D | C | C | C | C | C | C | D | For themselves only, by accepting or pressing Share | O | same | yes |
 | PRO-7 | See what an association entered about an invited person | D | D | C | C | D | D | D | Members | The person themselves | O P | same | yes |
 | PRO-8 | See join answers | D | D | C | C | C | C | C | Members | Everyone reads their own | O (26 Dec 2026) P | same | yes |
-| PRO-9 | Have their account and details deleted | D | C | C | C | C | C | C | D | On request to Oxley Tech, within 30 days. Details are deleted; the name stays on past games and match reports | O (26 Dec 2026) P | to build | none |
+| PRO-9 | Have their account and details deleted | D | C | C | C | C | C | C | D | On request to Oxley Tech; no time is promised. Details are deleted; the name stays on past games and match reports | O (26 Dec 2026) P | to build | none |
 
 ### Admins
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
@@ -182,6 +182,7 @@ There is no "accept": saying nothing means they are standing.
 | MTG-4 | Check in or join online | D | D | D | C | D | D | D | C | As MTG-3, from 30 minutes before until 30 minutes after. In person needs the code at the door | T | same | yes |
 | MTG-5 | See the check-in code and online link | D | D | D | D | D | D | D | Meetings | Others get the link only by joining | R | same | yes |
 | MTG-6 | See or correct attendance | D | D | D | D | D | D | D | Meetings | Everyone sees their own line. Corrections are logged | L P | same | yes |
+| MTG-7 | See who is invited to an admins' meeting | D | D | D | D | D | D | D | Meetings | Their addresses only. What each admin may do stays with ADM-1 | O (26 Dec 2026) | same | yes |
 
 ### Notifications, feedback and usage
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
@@ -208,7 +209,7 @@ There is no "accept": saying nothing means they are standing.
 | PHQ-2 | Remove the connection | D | D | D | D | D | D | D | F only | Always possible, even when suspended or switched off | S | same | yes, and app |
 | PHQ-3 | Fetch fixtures | D | D | D | D | D | D | D | Allocate | Feature on. Saving them is FIX-2 | R | same, once the function is deployed | app |
 | SUB-1 | Change anything in a suspended association | D | D | D | D | D | D | D | D | Reading goes on as before. Own profile, feedback and PHQ-2 still work | O R | same | yes |
-| SUB-2 | Use the app when a subscription is unpaid | – | – | – | – | – | – | – | C | Read-only after a period of grace, never deleted for it. How long the grace is must be set before payments are built | O (26 Dec 2026) | none | none |
+| SUB-2 | Use the app when a subscription is unpaid | – | – | – | – | – | – | – | C | Read-only from the day after a payment is missed, with no period of grace, never deleted for it | O (26 Dec 2026) | none | none |
 | PLT-1 | Set up associations, plans, features and first admins | D | D | D | D | D | D | D | D | Platform owner, in the SQL editor | O R | same | yes |
 | PLT-2 | Look at an association's data as Oxley Tech | D | D | D | D | D | D | D | D | Platform owner, only for support, security or the law. Each time is recorded | O (26 Dec 2026) P | to build (today: not recorded) | none |
 | AUD-1 | Read the change history | D | D | D | D | D | D | D | D | Platform owner, in the dashboard | R | same | yes |
@@ -235,7 +236,7 @@ Nowhere that is known. When they do, the newer decision is right and the older t
 
 ## 7. Decisions made
 
-The owner decided all 18 open questions on 26 December 2026, and two that came up while building them. A new question gets the next number here and U in its row. **Built** names the migration, or why it is not.
+The owner decided all 18 open questions on 26 December 2026, and more that came up while building them. A new question gets the next number here and U in its row. **Built** names the migration, or why it is not.
 
 | # | Decided | Rule | Built |
 |---|---|---|---|
@@ -255,10 +256,12 @@ The owner decided all 18 open questions on 26 December 2026, and two that came u
 | 14 | Where membership is not required, people waiting may give availability and choose games. Former members must ask to join first | AVL-1, PLU-2 | 0036, 0054 |
 | 15 | When a person asks to be deleted, or an association closes, details are deleted and names stay on past games and match reports | PRO-9, ASC-7 | Not yet: BACKLOG 10 |
 | 16 | Oxley Tech's access to an association's data is recorded | PLT-2 | Not yet: BACKLOG 12 |
-| 17 | An unpaid subscription becomes read-only after a period of grace, never deleted | SUB-2 | Not yet: BACKLOG 13 |
+| 17 | An unpaid subscription becomes read-only the day after the payment is missed, never deleted | SUB-2 | Not yet: BACKLOG 13 |
 | 18 | A rejection stands until an admin changes it, and the person is told whom to ask | MEM-1 | 0039; the message is on My availability |
 | 19 | A Members admin may suspend or turn down anyone but a Full Admin | MEM-6, MEM-7 | 0056 |
 | 20 | Declining a membership invitation leaves the person's admin rights as they are | ADM-3 | 0054 |
+| 21 | A Meetings admin sees who is invited to an admins' meeting | MTG-7 | 0057 |
+| 22 | The Privacy policy no longer promises to delete an account within 30 days | PRO-9 | The policy of 26 December 2026, second version |
 
 ## 8. Where each rule stands
 
@@ -284,9 +287,9 @@ The owner decided all 18 open questions on 26 December 2026, and two that came u
 
 Written by `node supabase/tests/coverage.mjs --write`; the **Database security** check fails when it is out of date or a rule has no test. Counted by rule, each cell of its row on its own.
 
-| Rules | 103 |
+| Rules | 104 |
 |---|---|
-| Covered: everyone the rule allows may, everyone it denies may not | 98 |
+| Covered: everyone the rule allows may, everyone it denies may not | 99 |
 | Covered as far as it is built; the rest is agreed and *to build*, and a test fails when it is | 0 |
 | Nothing that can be tested yet | 5 |
 | **Missing a test** | **0** |
@@ -387,6 +390,7 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | MTG-4 | checks in with the code; joins online and gets the link; to a meeting for admins; not …; not by writing it down themselves |
 | MTG-5 | the check-in code; the online link; the link is put away and nobody is named; ...nor the meeting link |
 | MTG-6 | who attended; corrects it; a member's own reply is not logged; an admin's correction and removal are logged |
+| MTG-7 | who is invited to a meeting for admins |
 | NOT-1 | (app) someone who can give availability is told about a date they have not answered; (app) someone the season is closed to (AVL-6) is told nothing |
 | NOT-2 | an alert email to the association, by pulling out; without pulling out; after pulling out; ...without knowing the address; to no other address; a mail message has a size; and fifty a day is the most |
 | FBK-1 | a suggestion in their own name; not in someone else's; one bulk insert cannot pass the feedback limit; nor an eleventh report |

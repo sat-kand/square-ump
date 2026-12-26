@@ -121,7 +121,7 @@ From the permission matrix. They are counted there as not built, and stay out of
 
 ## 10. Deleting a person's account and details (PRO-9)
 
-- **Class.** Required before commercial launch. The Privacy Policy already promises it within 30 days, so a request can come any day.
+- **Class.** Owner's choice. The Privacy Policy no longer promises a time (owner, 26 December 2026). A request can still come, and the database cannot yet meet it in full; whether the law requires it is for the owner to check.
 - **Rule.** On request, Oxley Tech deletes the account, email address, mobile, date of birth, address, accreditation, answers, availability and meeting replies. The name stays on past games and match reports (owner, 26 December 2026).
 - **Depends on.** The owner's go-ahead: they chose the rule and asked that building it wait. Then a way to keep a name without the person (`appointments` and `memberships` refuse the deletion today, on purpose), and how a restored backup is cleaned again.
 - **Until then.** By hand in the SQL editor. That has not been rehearsed.
@@ -145,6 +145,6 @@ From the permission matrix. They are counted there as not built, and stay out of
 ## 13. A subscription that is not paid (SUB-2)
 
 - **Class.** Required before a future feature: payments. Nothing to do for launch while the app is free.
-- **Rule.** Read-only after a period of grace, never deleted for it (owner, 26 December 2026).
-- **Depends on.** Payments, and the owner setting the length of the grace. Read-only already exists and is tested in every table (SUB-1).
-- **Accepted when.** The grace length is in the matrix; the state changes by itself on the day and back on payment; admins are warned before; tests cover the day before, the day and after.
+- **Rule.** Read-only from the day after a payment is missed, with no period of grace, never deleted for it (owner, 26 December 2026).
+- **Depends on.** Monthly subscription payments. Read-only already exists and is tested in every table (SUB-1).
+- **Accepted when.** The state changes by itself the day after the missed payment and back on payment; admins are warned before the due date; tests cover the due day, the day after and payment.

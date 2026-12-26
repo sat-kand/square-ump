@@ -191,7 +191,7 @@ const WARM = [[/^\/members$/, st => [st.listUmpires(), st.getSeason()]], [/^\/av
   [/^\/allocate$/, st => [st.listRounds(), st.getSeason()]], [/^\/reports$/, st => [warmReports(st)]], [/^\/(allocate\/)?past$/, st => [st.listRounds()]],
   [/^\/settings(\/[a-z-]+)?$/, st => [st.listOfficers(), st.getSeason()]],
   // Only what every meeting, or every member's page, shares: pointing along a list does not read each one.
-  [/^\/meetings?(\/[^/]+)?$/, st => [st.listMeetings(), st.listUmpires(), st.listAdmins()]], [/^\/member\/[^/]+$/, st => [st.getSeason(), st.listRounds(), st.listWithdrawals()]],
+  [/^\/meetings?(\/[^/]+)?$/, st => [st.listMeetings(), st.listUmpires(), st.listMeetingAdmins()]], [/^\/member\/[^/]+$/, st => [st.getSeason(), st.listRounds(), st.listWithdrawals()]],
   // A round's tabs: the reads all three make (its games, the people, the rounds), ready before the tap lands.
   [/^\/round\/[^/]+(\/(availability|report))?$/, (st, href) => { const rid = decodeURIComponent(href.split('/')[2]); return [st.listGames(rid), st.listUmpires(), st.listRounds(), st.getRound(rid)]; }]];
 // Pages that are tabs of one page (Allocate's Upcoming and Past, Settings' sections): moving between them swaps the

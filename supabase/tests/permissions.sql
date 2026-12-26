@@ -350,6 +350,7 @@ select may('MTG-4','not ' || k,'',s, proof => $$select 1 from meeting_keys k joi
 select may('MTG-4','not by writing it down themselves','LT F',$$insert into meeting_attendance (association_id, meeting_id, email, attended) values ('pm', 'later', '{me}', 'in_person')$$);
 select may('MTG-5','the check-in code','LT F',$$select 1 from meeting_keys where association_id = 'pm' and meeting_id = 'now'$$);
 select may('MTG-5','the online link','LT F',$$select 1 from meeting_links where association_id = 'pm' and meeting_id = 'now'$$);
+select may('MTG-7','who is invited to a meeting for admins','LT F',$$select 1 from meeting_admins('pm') m where m = 'zero@pm.test'$$);
 select may('MTG-6','who attended','LT F',$$select 1 from meeting_attendance where association_id = 'pm' and email = 'free@pm.test'$$);
 select may('MTG-6','corrects it','LT F',$$update meeting_attendance set officer_status = 'absent' where association_id = 'pm' and email = 'free@pm.test'$$);
 

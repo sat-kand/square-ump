@@ -430,11 +430,12 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       return path;
     },
     async removeLogo(path) { const { error } = await sb.storage.from(LOGO_BUCKET).remove([path]); if (error) throw error; },
-    async listAdmins() { return (await ok(sb.from('officers').select('email').eq('association_id', A()))).map(r => r.email); },
+    // Who is invited to an admins' meeting, for whoever runs meetings (migration 0057). Addresses only.
+    async listMeetingAdmins() { return await ok(sb.rpc('meeting_admins', { aid: A() })); },
     // Admins with what each may do (perms null = Full Admin). Before migration 0013 there are no permissions: all Full.
     async listOfficers() {
       const r = await sb.from('officers').select('email, perms').eq('association_id', A());
-      if (r.error && /perms/.test(r.error.message || '')) { store.permsReady = false; return (await this.listAdmins()).map(email => ({ email, perms: null })); }
+      if (r.error && /perms/.test(r.error.message || '')) { store.permsReady = false; return (await ok(sb.from('officers').select('email').eq('association_id', A()))).map(x => ({ email: x.email, perms: null })); }
       store.permsReady = true;
       return (await ok(r)).map(x => ({ email: x.email, perms: x.perms || null }));
     },
@@ -589,7 +590,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 // and identical reads in flight at the same moment share one request. Any write, sign-in or association switch
 // empties it, so the person's own changes always show straight away; other people's changes appear within TTL.
 // Each caller gets its own copy of every row, so a page that edits what it was given cannot change what is kept.
-const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'listAdmins', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
+const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'listMeetingAdmins', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
   'listGames', 'gamesByRound', 'gamesOfPerson', 'gamesAppointed', 'gamesWithIds', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists', 'listReports', 'listMyReports', 'listReopens', 'listMyReopens',
   'listOfficers', 'listMeetings', 'membershipYearCounts', 'listMembershipYear', 'listYearsOf'];      // who came to a meeting is not kept: people check in while the page is open
 // A read answered from a list already in memory (one member, or one umpire's availability, from the whole list).

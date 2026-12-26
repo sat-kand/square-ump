@@ -73,6 +73,7 @@ function jwt_email(): invoker; for signed in
 function keep_locks(aid text, rid text, gid text): definer; for signed in
 function leave_association(aid text): definer; for signed in
 function may_alert(aid text, address text): definer; for signed in
+function meeting_admins(aid text): definer; for signed in
 function meeting_check_in(aid text, mid text, tok text): definer; for signed in
 function meeting_join_online(aid text, mid text): definer; for signed in
 function meeting_visible(aid text, mid text): definer; for signed in
