@@ -12,14 +12,17 @@ as $$ select exists (select 1 from public.memberships m where m.association_id =
 revoke execute on function membership_stopped(text, text) from public, anon, authenticated;
 
 -- The admin rights of the person asking, as they stand now. Every check below goes through this one.
-create or replace function my_officers() returns setof public.officers language sql stable security definer set search_path = ''
+create or replace function my_officers() returns setof public.officers language plpgsql stable security definer set search_path = ''
 as $$
-  select o.* from public.officers o
-   where o.email = public.jwt_email() and o.email <> ''
+declare me text := public.jwt_email();
+begin
+  if me = '' then return; end if;
+  return query select o.* from public.officers o
+   where o.email = me
      and (not public.membership_stopped(o.association_id, o.email)
           or (o.perms is null and not exists (select 1 from public.officers x where x.association_id = o.association_id and x.perms is null
-                and x.email <> o.email and not public.membership_stopped(x.association_id, x.email))))
-$$;
+                and x.email <> o.email and not public.membership_stopped(x.association_id, x.email))));
+end $$;
 revoke execute on function my_officers() from public, anon, authenticated;
 
 create or replace function is_officer(aid text) returns boolean language sql stable security definer set search_path = ''
@@ -35,6 +38,12 @@ as $$ select exists (select 1 from public.my_officers() where association_id = a
 create or replace function officer_of_person(p text) returns boolean language sql stable security definer set search_path = ''
 as $$ select exists (select 1 from public.my_officers() o join public.memberships m on m.association_id = o.association_id
         where m.email = p and m.details_shared and (o.perms is null or 'members' = any (o.perms))) $$;
+-- The associations where the person asking is a Full Admin or has one of these permissions. For lists: asked once for the whole
+-- read, not once for each row.
+create or replace function officers_with(any_of text[]) returns text[] language sql stable security definer set search_path = ''
+as $$ select coalesce(array_agg(association_id), '{}') from public.my_officers() where perms is null or perms && any_of $$;
+revoke execute on function officers_with(text[]) from public, anon, authenticated;
+grant execute on function officers_with(text[]) to authenticated;
 -- AVL-4: someone else's answers are for Availabilities and Allocate; Members no longer.
 create or replace function edits_availability(aid text) returns boolean language sql stable security definer set search_path = ''
 as $$ select exists (select 1 from public.my_officers() where association_id = aid and (perms is null or perms && array['availability','allocate'])) $$;
@@ -73,21 +82,33 @@ create policy off_read on officers for select to authenticated using (
   (email = jwt_email() and association_id = any ((select officer_assocs())::text[])) or is_full_officer(association_id));
 
 -- ===== ALC-1: drafts, and the working board, are for Allocate, Publish and Availabilities =====
-create or replace function draft_assocs() returns text[] language sql stable security definer set search_path = ''
-as $$ select coalesce(array_agg(association_id), '{}') from public.my_officers() where perms is null or perms && array['allocate','publish','availability'] $$;
-revoke execute on function draft_assocs() from public, anon, authenticated;
-grant execute on function draft_assocs() to authenticated;
 drop policy if exists rounds_read on rounds;
-create policy rounds_read on rounds for select to authenticated using (association_id = any ((select draft_assocs())::text[])
+create policy rounds_read on rounds for select to authenticated using (association_id = any ((select officers_with('{allocate,publish,availability}'))::text[])
   or (published and association_id = any ((select reader_assocs())::text[])));
 drop policy if exists app_read on appointments;
-create policy app_read on appointments for select to authenticated using (association_id = any ((select draft_assocs())::text[])
+create policy app_read on appointments for select to authenticated using (association_id = any ((select officers_with('{allocate,publish,availability}'))::text[])
   or (association_id = any ((select reader_assocs())::text[]) and board_is_published(association_id, game_id))
   or ((association_id || '|' || game_id) = any ((select own_games())::text[]) and own_pid(association_id, pid) and board_is_published(association_id, game_id)));
 
 -- ===== PRO-8: join answers are for the person and for Members =====
 drop policy if exists mans_read on member_answers;
-create policy mans_read on member_answers for select to authenticated using (email = jwt_email() or officer_can(association_id, 'members'));
+create policy mans_read on member_answers for select to authenticated using (email = (select jwt_email()) or association_id = any ((select officers_with('{members}'))::text[]));
+
+-- ===== The long lists: the same people as before, asked once and not for every row =====
+drop policy if exists mem_read on memberships;
+create policy mem_read on memberships for select to authenticated using (email = (select jwt_email()) or association_id = any ((select officer_assocs())::text[]));
+drop policy if exists av_read on availability;
+create policy av_read on availability for select to authenticated using (email = (select jwt_email()) or association_id = any ((select officers_with('{members,allocate,availability}'))::text[]));
+drop policy if exists my_read on membership_years;
+create policy my_read on membership_years for select to authenticated using (email = (select jwt_email()) or association_id = any ((select officers_with('{members,allocate,availability}'))::text[]));
+drop policy if exists wd_read on withdrawals;
+create policy wd_read on withdrawals for select to authenticated using (association_id = any ((select officers_with('{members,allocate,availability}'))::text[]));
+drop policy if exists mr_read on match_reports;
+create policy mr_read on match_reports for select to authenticated using (email = (select jwt_email()) or association_id = any ((select officers_with('{reports}'))::text[]));
+drop policy if exists ma_read on meeting_attendance;
+create policy ma_read on meeting_attendance for select to authenticated using (email = (select jwt_email()) or association_id = any ((select officers_with('{meetings}'))::text[]));
+drop policy if exists game_notes_read on game_notes;
+create policy game_notes_read on game_notes for select to authenticated using (association_id = any ((select officer_assocs())::text[]));
 
 -- ===== ASC-3: the settings are for members and admins; the others get what their own place needs =====
 -- What anyone who may join sees of an association.

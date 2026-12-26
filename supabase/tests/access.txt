@@ -50,7 +50,6 @@ function association_site(p_site text): definer; for everyone, signed out too
 function board_is_published(aid text, gid text): definer; for signed in
 function can_give_availability(aid text): definer; for signed in
 function check_feedback_email(): definer; for the server only
-function draft_assocs(): definer; for signed in
 function drop_lapsed_members(): definer; for the server only
 function edits_availability(aid text): definer; for signed in
 function events_today(): definer; for signed in
@@ -89,6 +88,7 @@ function officer_assocs(): definer; for signed in
 function officer_can(aid text, p text): definer; for signed in
 function officer_of_person(p text): definer; for signed in
 function officer_sees_members(aid text): definer; for signed in
+function officers_with(any_of text[]): definer; for signed in
 function on_members_list(m memberships): invoker; for the server only
 function own_associations(ids text[]): definer; for signed in
 function own_games(): definer; for signed in
