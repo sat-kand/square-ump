@@ -10,7 +10,8 @@
 // Columns are matched to the season calendar by their round name, or by the dates written in
 // the heading. Rows are matched to members by name (or by an email column, if there is one).
 
-import { parseCsv } from './fixtures.js';
+import { readText, tooLong } from './import-sheet.js';
+import { LENGTHS } from './import-limits.js';
 import { availKey, nameParts, fullName, firstGroup } from './logic.js';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -85,11 +86,7 @@ const keyOf = u => {
 
 // A sheet pasted from Google Sheets or Excel is tab-separated, and its cells often contain commas
 // ("Day 1, Day 2"), so tabs win when there are any. Otherwise it is read as CSV.
-export function parseTable(text) {
-  const t = (text || '').replace(/^\ufeff/, '');
-  if (!t.includes('\t')) return parseCsv(t);
-  return t.split(/\r?\n/).map(line => line.split('\t')).filter(r => r.some(c => c.trim() !== ''));
-}
+export const parseTable = text => readText(text);
 
 // ---------------------------------------------------------------------------
 // The sheet's columns and answers, matched the same way as a membership list: each column is guessed from its
@@ -221,12 +218,18 @@ export function planAvailability({ rows, choice, answers = {}, comp, season, mem
   // Answers for a day that has passed are fixed (AVL-2): those columns, or those days of a round, are left out.
   const ahead = c => (c && today ? (d => d.length ? { ...c, dates: d } : null)(c.dates.filter(x => x >= today)) : c);
   const of_ = head.map((_, i) => ahead(choiceDates(choice[i], cal)));
+  // A field given to two columns would silently take the first.
+  const twice = AVAIL_FIELDS.find(([f]) => choice.filter(x => x === f).length > 1);
   const allPast = head.some((_, i) => choiceDates(choice[i], cal)) && !of_.some(Boolean);
   const used = head.map((heading, i) => of_[i] ? { i, heading, dates: of_[i].dates, label: of_[i].label } : null).filter(Boolean);
   const columns = head.map((heading, i) => ({ i, heading, dates: of_[i] ? of_[i].dates : [] }));
   if (nameI < 0 && firstI < 0 && lastI < 0 && emailI < 0) return { error: 'Choose which column has the name or the email address.', columns, used, people: [] };
+  if (twice) return { error: `Two columns are set to ${twice[1]}. Choose one of them, and set the other to Not brought in.`, columns, used, people: [] };
   if (allPast) return { error: 'Every date in this sheet has passed. Answers for past days can’t be changed.', columns, used, people: [] };
   if (!used.length) return { error: `Choose at least one column with answers for a ${comp ? 'round' : 'date'}.`, columns, used, people: [] };
+
+  const long = tooLong(rows, [...[[nameI, 'name'], [firstI, 'firstName'], [lastI, 'lastName'], [emailI, 'email']].filter(([i]) => i >= 0).map(([i, f]) => ({ i, label: head[i], max: LENGTHS[f] })), ...used.map(c => ({ i: c.i, label: c.heading, max: LENGTHS.availability }))]);
+  if (long) return { error: long, columns, used, people: [] };
 
   const byName = new Map();
   for (const u of members) byName.set(keyOf(u), [...(byName.get(keyOf(u)) || []), u]);
@@ -234,6 +237,8 @@ export function planAvailability({ rows, choice, answers = {}, comp, season, mem
   const existing = new Map(availability.map(a => [norm(a.email), a]));
   const cell = (row, i) => i < 0 ? '' : String(row[i] == null ? '' : row[i]).trim();
 
+  const codes = new Map();                                                  // the same few answers fill a sheet: each is worked out once
+  const codeOf = v => { if (!codes.has(v)) { const k = answerKey(v); codes.set(v, k in answers ? answers[k] : answerCode(v)); } return codes.get(v); };
   const entries = [];
   for (const row of rows.slice(1)) {
     const name = cell(row, nameI) || [cell(row, firstI), cell(row, lastI)].filter(Boolean).join(' ');
@@ -249,9 +254,8 @@ export function planAvailability({ rows, choice, answers = {}, comp, season, mem
     let yes = 0, no = 0, unknown = 0;
     for (const c of used) {
       const v = cell(row, c.i);
-      if (!norm(v)) continue;
-      const k = answerKey(v);
-      const code = k in answers ? answers[k] : answerCode(v);
+      if (!v) continue;
+      const code = codeOf(v);
       if (code === null) { unknown++; continue; }
       if (code === '') continue;
       for (const [d, a] of Object.entries(answersOf(code, c.dates))) { days[availKey(comp, d)] = a; if (a === 'yes') yes++; else no++; }
@@ -307,10 +311,12 @@ export function planImport({ text, comp, season, members = [], availability = []
 // Write the plan. People who are not members are added as inactive ones when `addStrangers` is set,
 // so their answers are kept and they show up as "Available Non-Member" when allocating. People whose answers
 // would not change are left as they are.
-export async function applyImport(store, plan, { comp, season, addStrangers = false, newPid, onProgress = () => {} }) {
+// signal: stops after the person being saved. Those saved stay, and the same sheet brought in again carries on (stopped: true).
+export async function applyImport(store, plan, { comp, season, addStrangers = false, newPid, onProgress = () => {}, signal }) {
   let saved = 0, added = 0, skipped = 0, noEmail = 0, unchanged = 0, held = 0, n = 0;
   for (const p of plan.people) {
-    onProgress(n++, plan.people.length);
+    if (signal && signal.aborted) return { saved, added, skipped, noEmail, unchanged, held, stopped: true };
+    onProgress(n++, plan.people.length, saved);
     if (p.status === 'existing') { unchanged++; continue; }
     if (!p.accepted) { held++; continue; }                      // doubtful and not ticked: what the app has stays
     if (!Object.keys(p.days).length) { skipped++; continue; }

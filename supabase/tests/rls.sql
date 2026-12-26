@@ -865,3 +865,76 @@ select expect('MTG-4 a second after it closes: over', check_in_at('-2 hours','-1
 select expect('MTG-4 the zone cannot be asked from the app', not has_function_privilege('authenticated','assoc_zone(text)','execute') and not has_function_privilege('anon','assoc_zone(text)','execute'));
 delete from meetings where association_id='tz'; delete from memberships where association_id='tz'; delete from people where email='tz-m@x.test'; delete from associations where id='tz';
 drop function zone_is(text); drop function window_of(date,time,time); drop function check_in_at(interval,interval);
+
+-- 0059: imports take turns, and what an admin writes is limited (EXP-1, standards RC-1 and RC-2)
+reset role; select as_user('');
+insert into associations (id,name,plan) values ('lim','Limits','active'), ('lim2','Limits two','active');
+insert into officers (association_id,email) values ('lim','l-a@x.test'), ('lim2','l-a@x.test'), ('lim','l-b@x.test');
+insert into rounds (association_id,id,published,data) values ('lim','r1',false,'{}');
+create function saves(sql text) returns boolean language plpgsql as $$ begin execute sql; return true; end $$;
+set role authenticated; select as_user('l-a@x.test');
+select expect('EXP-1 a turn is taken', saves($$select import_turn('lim','members','tab-one-1')$$));
+select expect('EXP-1 ...and renewed by the same import', saves($$select import_turn('lim','members','tab-one-1')$$));
+select denied('EXP-1 a second import of the same person waits', $$select import_turn('lim','availability','tab-two-2')$$);
+select denied('EXP-1 ...in another association too', $$select import_turn('lim2','members','tab-two-2')$$);
+select expect('EXP-1 ending someone else''s token ends nothing', saves($$select import_turn('lim','members','tab-two-2',true)$$));
+select denied('EXP-1 ...so the first still runs', $$select import_turn('lim','members','tab-two-2')$$);
+select as_user('l-b@x.test');
+select expect('EXP-1 another admin is not held up', saves($$select import_turn('lim','members','other-admin')$$));
+select denied('EXP-1 a kind that does not exist', $$select import_turn('lim','everything','other-admin')$$);
+select denied('EXP-1 no token', $$select import_turn('lim','members','')$$);
+select as_user('l-a@x.test');
+select expect('EXP-1 a finished one makes room', saves($$select import_turn('lim','members','tab-one-1',true)$$) and saves($$select import_turn('lim','fixtures','tab-two-2')$$));
+reset role; update import_turns set seen_at = now() - interval '4 minutes' where email='l-a@x.test'; set role authenticated;
+select expect('EXP-1 one that was never finished lapses', saves($$select import_turn('lim','members','tab-three')$$));
+select expect('EXP-1 the turns cannot be read, nor the daily counts', rows_visible('select * from import_turns') = 0 and rows_visible('select * from daily_adds') = 0);
+reset role; update associations set plan='suspended' where id='lim'; set role authenticated;
+select denied('SUB-1 no import starts in a suspended association', $$select import_turn('lim','members','tab-three')$$);
+select expect('SUB-1 ...but one under way can be ended', saves($$select import_turn('lim','members','tab-three',true)$$));
+reset role; update associations set plan='active' where id='lim'; set role authenticated;
+
+-- sizes: just under is saved, just over is refused
+select expect('ALC-2 a season''s settings within the limit', saves($$insert into seasons (association_id,id,data) values ('lim','s1',jsonb_build_object('x',repeat('a',490000)))$$));
+select denied('ALC-2 ...over it', $$insert into seasons (association_id,id,data) values ('lim','s2',jsonb_build_object('x',repeat('a',500001)))$$);
+select denied('ALC-2 a round over the size limit', $$update rounds set data=jsonb_build_object('x',repeat('a',500001)) where association_id='lim' and id='r1'$$);
+select denied('ALC-2 a title over the size limit', $$update rounds set title=repeat('a',500001) where association_id='lim' and id='r1'$$);
+select denied('ASC-4 the allocation settings over the size limit', $$insert into association_settings (association_id,data) values ('lim',jsonb_build_object('x',repeat('a',100001)))$$);
+select expect('ASC-4 ...and within it', saves($$insert into association_settings (association_id,data) values ('lim',jsonb_build_object('x',repeat('a',99000)))$$));
+select denied('ALC-2 a game over the size limit', $$select save_games('lim','r1',jsonb_build_array(jsonb_build_object('game',jsonb_build_object('id','big','home_name',repeat('a',10001)))))$$);
+select denied('ALC-2 a ground over the size limit', $$select save_games('lim','r1',jsonb_build_array(jsonb_build_object('game',jsonb_build_object('id','big'),'days',jsonb_build_array(jsonb_build_object('day_no',1,'date','2099-01-01','ground',repeat('a',4001))))))$$);
+select denied('ALC-2 game notes over the size limit', $$insert into game_notes (association_id,game_id,change_note) values ('lim','g',repeat('a',10001))$$);
+select denied('MEM-2 a membership over the size limit', $$insert into memberships (association_id,email,pid,membership) values ('lim','x@x.test',repeat('p',60001),'x')$$);
+select denied('MTG-1 a meeting id over the size limit', $$insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode) values ('lim',repeat('m',10001),'M','2099-01-01','19:00','20:00','in_person')$$);
+select denied('EXP-1 too many games at once', $$select save_games('lim','r1',(select jsonb_agg(jsonb_build_object('game',jsonb_build_object('id','n'||n))) from generate_series(1,501) n))$$);
+select expect('EXP-1 ...the most there may be', saves($$select save_games('lim','r1',(select jsonb_agg(jsonb_build_object('game',jsonb_build_object('id','n'||n))) from generate_series(1,500) n))$$));
+select expect('EXP-1 ...and all are there', (select count(*) = 500 from games where association_id='lim'));
+select denied('EXP-1 a game with too many days', $$select save_games('lim','r1',jsonb_build_array(jsonb_build_object('game',jsonb_build_object('id','n1'),'days',(select jsonb_agg('{}'::jsonb) from generate_series(1,32)))))$$);
+select denied('EXP-1 not a list', $$select save_games('lim','r1','{"a":1}')$$);
+select denied('ASC-8 too many groups', $$update associations set config = config || jsonb_build_object('groups',(select jsonb_agg('{}'::jsonb) from generate_series(1,201))) where id='lim'$$);
+select denied('ASC-10 too many questions on a report', $$update associations set config = config || jsonb_build_object('reportForm',jsonb_build_object('questions',(select jsonb_agg('{}'::jsonb) from generate_series(1,201)))) where id='lim'$$);
+select expect('ASC-4 as many as there may be', saves($$update associations set config = config || jsonb_build_object('bearers',(select jsonb_agg('{}'::jsonb) from generate_series(1,100))) where id='lim'$$));
+
+-- a row that was already over its limit is left alone: read, and saved again as long as it does not grow
+reset role; set session_replication_role = replica;
+insert into association_settings (association_id,data) values ('lim2',jsonb_build_object('x',repeat('a',150000)));
+update associations set config = jsonb_build_object('groups',(select jsonb_agg('{}'::jsonb) from generate_series(1,250))) where id='lim2';
+set session_replication_role = origin; set role authenticated;
+select expect('RC-1 an old large row can be made smaller', saves($$update association_settings set data=jsonb_build_object('x',repeat('a',140000)) where association_id='lim2'$$));
+select denied('RC-1 ...not larger', $$update association_settings set data=jsonb_build_object('x',repeat('a',140001)) where association_id='lim2'$$);
+select expect('RC-1 an old long list does not stop another setting', saves($$update associations set config = config || '{"about":"x"}' where id='lim2'$$) and (select jsonb_array_length(config->'groups') = 250 from associations where id='lim2'));
+
+-- how many in a day: counted once each, in one statement or many; saving again is not adding
+reset role; select expect('RC-2 what was added is counted', (select n = 500 from daily_adds where email='l-a@x.test' and association_id='lim' and kind='games'));
+update daily_adds set n = 19998 where email='l-a@x.test' and association_id='lim' and kind='games'; set role authenticated;
+select expect('RC-2 saving games again adds nothing', saves($$select save_games('lim','r1',(select jsonb_agg(jsonb_build_object('game',jsonb_build_object('id','n'||n))) from generate_series(1,100) n))$$));
+select denied('RC-2 one statement cannot go past the day''s limit', $$select save_games('lim','r1',(select jsonb_agg(jsonb_build_object('game',jsonb_build_object('id','m'||n))) from generate_series(1,3) n))$$);
+select expect('RC-2 ...and what was refused is not counted, nor saved', not exists (select 1 from games where association_id='lim' and id like 'm%'));
+select expect('RC-2 up to the limit', saves($$select save_games('lim','r1',(select jsonb_agg(jsonb_build_object('game',jsonb_build_object('id','m'||n))) from generate_series(1,2) n))$$));
+select as_user('l-b@x.test');
+select expect('RC-2 another admin has a count of their own', saves($$select save_games('lim','r1','[{"game":{"id":"b1"}}]')$$));
+reset role; update daily_adds set day = current_date - 1 where email='l-a@x.test'; set role authenticated; select as_user('l-a@x.test');
+select expect('RC-2 it starts again the next day', saves($$select save_games('lim','r1','[{"game":{"id":"next"}}]')$$));
+reset role; select expect('RC-2 ...from one', (select n = 1 and day = current_date from daily_adds where email='l-a@x.test' and association_id='lim' and kind='games'));
+select as_user('');
+select expect('EXP-1 signed out, no turn', not has_function_privilege('anon','import_turn(text,text,text,boolean)','execute'));
+delete from associations where id in ('lim','lim2'); drop function saves(text);

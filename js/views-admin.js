@@ -22,9 +22,8 @@ import { saveGameEdits } from './game-edits.js';
 const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.playerUmpire && store.org.playerUmpire.enabled);
 const profileLink = (u, text) => h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, title: 'Open profile' }, text === undefined ? u.name : text);
 import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey, answerPrint, calendarFor, choiceDates, roundOptions, AVAIL_FIELDS, ANSWER_CHOICES } from './import-availability.js';
-import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, notKept, providerGuess, headKey } from './import-members.js';
-import { readXlsx } from './xlsx-read.js';
-import { parseTable } from './import-availability.js';
+import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, fieldTwice, notKept, providerGuess, headKey } from './import-members.js';
+import { readSheet, oneImport, partWay } from './import-sheet.js';
 import { openAddDates, openNewSeason, openGroupChoice, seasonIsOver } from './added-dates.js';
 import { syncFixtures, visibleRounds, needsSync, pullNeedsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
 import { syncsFromPlayhq } from './fixtures.js';
@@ -1482,8 +1481,47 @@ export async function viewReport(ctx, rid) {
           h('td', {}, g.ground.toUpperCase()), h('td', { class: slotCount(g) && /—/.test(umpireText(g)) ? 'gap' : '' }, umpireText(g)))))))))));
 }
 
+// Choosing a file for an import: read within the limits, with how far it is on a large one. Another file chosen meanwhile stops the
+// first. load gets the rows; a file that cannot be used says why where the columns would be, and leaves nothing behind.
+function sheetReader({ out, clear, load }) {
+  let job = null;
+  return async f => {
+    if (job) job.abort();
+    if (!f) return;
+    const mine = job = new AbortController();
+    clear();
+    const words = h('p', { class: 'muted small', role: 'status' }, `Reading ${f.name}…`);
+    const slow = setTimeout(() => { if (job === mine) setChildren(out, words); }, 300);               // no flash for a quick one
+    try {
+      const { rows, sheet, sheets = [] } = await readSheet(f, { signal: mine.signal, onProgress: k => { words.textContent = `Reading ${f.name}… ${Math.round(k * 100)}%`; } });
+      if (job !== mine) return;
+      setChildren(out);
+      load(rows);
+      if (sheets.length > 1) out.prepend(h('p', { class: 'muted small' }, `Read from the sheet “${sheet}”, the first of ${sheets.length}. To use another, move it to the front or save it as a CSV file.`));
+    } catch (e) {
+      if (job === mine) setChildren(out, h('p', { class: 'notice warn', role: 'alert' }, plainError(e)));
+    } finally { clearTimeout(slow); if (job === mine) job = null; }
+  };
+}
+// Saving one: a Stop button beside the count while it runs, one at a time, and what is saved said plainly if it ends early.
+// work({ signal, onProgress }) -> its counts. -> the counts, or null when it did not finish (already said).
+async function runImport(store, kind, btn, work) {
+  const stop = new AbortController();
+  const stopBtn = h('button', { class: 'btn', type: 'button', onclick: () => { stop.abort(); stopBtn.disabled = true; stopBtn.textContent = 'Stopping…'; } }, 'Stop');
+  let saved = 0, all = 0;
+  btn.disabled = true;                                    // checking the file again just before this enabled it
+  btn.after(' ', stopBtn);
+  try {
+    const res = await oneImport(store, kind, () => work({ signal: stop.signal, onProgress: (n, of, done) => { btn.textContent = `Importing… ${n} of ${of}`; saved = done; all = of; } }));
+    if (!res.stopped) return res;
+    toast('Stopped.' + partWay(saved, all), 'warn');
+  } catch (e) { console.error(e); toast(plainError(e) + (e.why === 'busy' || e.hint === 'import_running' ? '' : partWay(saved, all)), 'err'); }
+  finally { stopBtn.remove(); }
+  return null;
+}
+
 // Bringing in the availability sheet an association already keeps for one group, so umpires do not answer twice.
-// The same way as the membership list: an Excel or CSV file (or rows pasted from a sheet); each column matched to a
+// The same way as the membership list: an Excel or CSV file; each column matched to a
 // field or a round (guessed, then whatever the admin chose last time); each different answer turned into Available,
 // Not Available, Day 1 only, Day 2 only or left blank; then a preview of who is new, updated, unchanged or not a
 // member before anything is written. The choices are kept for the association, so next season's sheet comes in the
@@ -1491,7 +1529,6 @@ export async function viewReport(ctx, rid) {
 export function availabilityImportCard({ store, season, comp, people, by, reload, ui, chooser = null, bare = false }) {
   const saved = () => (store.org && store.org.availImport) || { columns: {}, answers: {} };
   const file = h('input', { type: 'file', accept: '.xlsx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const box = h('textarea', { rows: 4, class: 'import-paste' });
   const mapOut = h('div', { class: 'import-map' });
   const out = h('div', { class: 'import-out' });
   const checkBtn = h('button', { class: 'btn', type: 'button', disabled: true }, 'Check it');
@@ -1638,16 +1675,8 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
         showAll ? 'Show fewer' : `… Show all ${list.length}`)));
   };
 
-  file.onchange = async () => {
-    const f = file.files && file.files[0];
-    if (!f) return;
-    box.value = '';
-    if (/\.xlsx$/i.test(f.name)) {
-      try { load(await readXlsx(await f.arrayBuffer())); } catch (e) { console.error(e); setChildren(mapOut, h('p', { class: 'notice warn' }, `Could not read ${f.name}. ${plainError(e)} Save it as CSV, or copy the rows and paste them.`)); }
-    } else load(parseTable(await f.text()));
-  };
-  let pasteT = 0;
-  box.oninput = () => { clearTimeout(pasteT); pasteT = setTimeout(() => { file.value = ''; if (box.value.trim()) load(parseTable(box.value)); else { rows = null; setChildren(mapOut); stale(); checkBtn.disabled = true; } }, 250); };
+  const readFile = sheetReader({ out: mapOut, load, clear: () => { rows = null; stale(); setChildren(mapOut); checkBtn.disabled = true; } });
+  file.onchange = () => readFile(file.files && file.files[0]);
   checkBtn.onclick = check;
 
   importBtn.onclick = busy(importBtn, async () => {
@@ -1659,8 +1688,8 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
     try {
       importBtn.textContent = `Importing… 0 of ${plan.people.length}`;
       await new Promise(r => requestAnimationFrame(() => setTimeout(r)));      // show it before the work starts
-      const res = await applyImport(store, plan, { comp: comp(), season, addStrangers: addNew.checked, newPid,
-        onProgress: (k, of) => { importBtn.textContent = `Importing… ${k} of ${of}`; } });
+      const res = await runImport(store, 'availability', importBtn, run => applyImport(store, plan, { comp: comp(), season, addStrangers: addNew.checked, newPid, ...run }));
+      if (!res) { file.value = ''; rows = null; plan = null; setChildren(out); setChildren(mapOut); await reload(); return; }
       // Keep the column and answer choices for this association's next sheet.
       const sv = saved();
       const columns = { ...(sv.columns || {}) };
@@ -1669,7 +1698,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
       await store.saveOrg({ availImport }).catch(e => console.error('import settings', e));
       if (store.org) try { store.org.availImport = availImport; } catch (e) { /* a copy in some stores */ }
       toast(`${res.saved} imported${res.added ? `, ${res.added} added as non-members` : ''}${res.unchanged ? `, ${res.unchanged} already up to date` : ''}${res.skipped ? `, ${res.skipped} skipped` : ''}${res.held ? `, ${res.held} left unticked` : ''}`, res.skipped ? 'warn' : 'ok');
-      file.value = ''; box.value = ''; rows = null; plan = null; setChildren(out); setChildren(mapOut);
+      file.value = ''; rows = null; plan = null; setChildren(out); setChildren(mapOut);
       await reload();
     } catch (e) { console.error(e); toast(e, 'err'); }
     finally { out.inert = false; checkBtn.disabled = !rows; if (!plan) importBtn.textContent = `Import ${compLabel(comp())}`; else drawPlan(); }
@@ -1852,7 +1881,8 @@ export async function viewUmpires(ctx) {
       drawMap();
     };
     const check = () => {
-      plan = planMembers({ rows, cols: headless ? undefined : cols(), values, members, memberTypes: memberTypes(store.org), custom: headless ? [] : customCols() });
+      const twice = headless ? '' : fieldTwice(choice);
+      plan = twice ? { error: twice, people: [] } : planMembers({ rows, cols: headless ? undefined : cols(), values, members, memberTypes: memberTypes(store.org), custom: headless ? [] : customCols() });
       importBtn.disabled = !!plan.error;
       const added = plan.error ? 0 : plan.added.length;
       importBtn.textContent = added ? `Add ${added} member${added === 1 ? '' : 's'} and invite` : 'Import';
@@ -1873,6 +1903,8 @@ export async function viewUmpires(ctx) {
         plan.added.length > 0 && h('p', { class: 'muted small' }, `${plan.added.length === 1 ? '1 person will be added as a member' : `${plan.added.length} people will be added as members`} and sent an invitation to confirm their details.`),
         plan.updated.length > 0 && h('p', { class: 'muted small' }, 'Updated: the file fills in details these members have left blank, or changes their membership type. Details they already have stay as they keep them.'),
         plan.unknownTypes.length > 0 && h('p', { class: 'notice' }, `Not one of your membership types, so ignored: ${plan.unknownTypes.join(', ')}. New members come in as ${memberTypes(store.org).default}. To use one, add it in Settings › Membership Form first.`),
+        plan.twice.length > 0 && h('p', { class: 'notice' }, `In the file more than once, so only the first row is used: ${plan.twice.slice(0, 3).join(', ')}${plan.twice.length > 3 ? ` and ${plan.twice.length - 3} more` : ''}.`),
+        plan.oddDates.length > 0 && h('p', { class: 'notice' }, `Date of birth not understood, so left blank: ${plan.oddDates.slice(0, 3).join(', ')}${plan.oddDates.length > 3 ? ` and ${plan.oddDates.length - 3} more` : ''}.`),
         plan.bad.length > 0 && h('p', { class: 'notice warn' }, `${plan.bad.length} row(s) skipped: they need an email address and a name. First: ${plan.bad[0]}`),
         h('ul', { class: 'plain import-preview' }, shownPeople.map(p => h('li', { class: 'row-between', 'data-status': p.status },
           h('span', {}, h('strong', {}, p.name || p.email), ' ', h('span', { class: 'muted small' }, [p.email, p.phone, p.typeName, p.accreditationProvider].filter(Boolean).join(' · ')),
@@ -1882,14 +1914,8 @@ export async function viewUmpires(ctx) {
         list.length > LIMIT && h('p', {}, h('button', { class: 'show-all', type: 'button', onclick: () => { showAll = !showAll; drawPlan(); } },
           showAll ? 'Show fewer' : `… Show all ${list.length}`)));
     };
-    file.onchange = guard(async () => {
-      const f = file.files && file.files[0];
-      if (!f) return;
-      showAll = false;
-      if (/\.xlsx$/i.test(f.name)) {
-        try { load(await readXlsx(await f.arrayBuffer())); } catch (e) { console.error(e); setChildren(mapOut, h('p', { class: 'notice warn' }, `Could not read ${f.name}. ${plainError(e)} Save it as CSV, or copy the rows and paste them.`)); }
-      } else load(parseTable(await f.text()));
-    });
+    const readFile = sheetReader({ out: mapOut, load, clear: () => { rows = null; plan = null; showAll = false; setChildren(out); setChildren(mapOut); importBtn.disabled = checkBtn.disabled = true; } });
+    file.onchange = () => readFile(file.files && file.files[0]);
     checkBtn.onclick = check;
     importBtn.onclick = busy(importBtn, guard(async () => {
       const label = importBtn.textContent;
@@ -1900,22 +1926,24 @@ export async function viewUmpires(ctx) {
       importBtn.textContent = 'Importing…';
       if (!plan || plan.error) { importBtn.textContent = label; checkBtn.disabled = false; return; }
       importBtn.textContent = `Importing… 0 of ${plan.people.length}`;
-      const res = await applyMembers(store, plan, { newPid, onProgress: (n, of) => { importBtn.textContent = `Importing… ${n} of ${of}`; } });
+      // New fields from the sheet become the association's own fields (asked of new members too, optional). They are saved first:
+      // if the association can't take them, no one has been added yet.
+      const fresh = headless ? [] : customCols().filter(c => c.fresh && !ownQs().some(q => q.key === c.key));
+      const res = await runImport(store, 'members', importBtn, async run => {
+        if (fresh.length) {
+          const joining = { ...((store.org && store.org.joining) || {}), custom: [...ownQs(), ...fresh.map(c => ({ key: c.key, label: c.label, type: 'text', options: [], level: 'optional' }))] };
+          await store.saveOrg({ joining });
+          if (store.org) try { store.org.joining = joining; } catch (e) { /* a copy */ }
+        }
+        return applyMembers(store, plan, { newPid, ...run });
+      });
+      if (!res) { importBtn.textContent = 'Import'; file.value = ''; rows = null; plan = null; setChildren(out); setChildren(mapOut); await reload(); return; }
       // Keep the column and answer choices for this association's next file.
       const columns = { ...(saved.columns || {}) };
-      if (!headless) head.forEach((hd, i) => { if (hd) columns[headKey(hd)] = choice[i] || ''; });
+      if (!headless) head.forEach((hd, i) => { if (hd) columns[headKey(hd)] = choice[i] === 'new' ? 'q:' + qKey(hd) : choice[i] || ''; });
       const vals = { ...(saved.values || {}) };
       for (const f of Object.keys(values)) vals[f] = { ...(vals[f] || {}), ...values[f] };
       const memberImport = { columns, values: vals };
-      // New fields from the sheet become the association's own fields (asked of new members too, optional).
-      const fresh = headless ? [] : customCols().filter(c => c.fresh && !ownQs().some(q => q.key === c.key));
-      if (fresh.length) {
-        const j = (store.org && store.org.joining) || {};
-        const all = [...ownQs(), ...fresh.map(c => ({ key: c.key, label: c.label, type: 'text', options: [], level: 'optional' }))];
-        await store.saveOrg({ joining: { ...j, custom: all } });
-        if (store.org) try { store.org.joining = { ...j, custom: all }; } catch (e) { /* a copy */ }
-        if (!headless) head.forEach((hd, i) => { if (choice[i] === 'new') columns[headKey(hd)] = 'q:' + qKey(hd); });
-      }
       await store.saveOrg({ memberImport }).catch(e => console.error('import settings', e));
       if (store.org) try { store.org.memberImport = memberImport; } catch (e) { /* a copy in some stores */ }
       toast(`${res.added} added, ${res.updated} updated, ${res.unchanged} already up to date`, 'ok');

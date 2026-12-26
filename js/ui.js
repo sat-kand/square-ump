@@ -66,7 +66,7 @@ export const spinner = (msg = 'Loading…') => h('div', { class: 'loading', role
 // Wrap an async click handler: disables the button, shows errors as toasts.
 export function busy(btn, fn) {
   return async (...a) => {
-    if (btn.disabled) return;
+    if (btn.disabled || btn.hasAttribute('aria-busy')) return;      // still at it, even if the page has enabled the button again meanwhile
     btn.disabled = true;
     btn.classList.add('is-busy');                          // a spinner on the button straight away, so the tap shows
     btn.setAttribute('aria-busy', 'true');

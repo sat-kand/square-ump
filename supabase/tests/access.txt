@@ -4,6 +4,7 @@ table association_settings: rls forced; signed out: nothing; signed in: select i
 table associations: rls forced; signed out: nothing; signed in: select insert update delete
 table audit_log: rls forced; signed out: nothing; signed in: nothing
 table availability: rls forced; signed out: nothing; signed in: select insert update delete
+table daily_adds: rls forced; signed out: nothing; signed in: nothing
 table events: rls forced; signed out: nothing; signed in: select insert(association_id,device,name)
 table feature_flags: rls forced; signed out: nothing; signed in: select insert update delete
 table feedback: rls forced; signed out: nothing; signed in: select insert(association_id,device,kind,message,name,page,version) update(notes,status)
@@ -12,6 +13,7 @@ table game_notes: rls forced; signed out: nothing; signed in: select insert upda
 table games: rls forced; signed out: nothing; signed in: select insert update delete
 table grades: rls forced; signed out: nothing; signed in: select insert update delete
 table groups: rls forced; signed out: nothing; signed in: select insert update delete
+table import_turns: rls forced; signed out: nothing; signed in: nothing
 table invite_details: rls forced; signed out: nothing; signed in: select insert update
 table mail_queue: rls forced; signed out: nothing; signed in: insert
 table match_reports: rls forced; signed out: nothing; signed in: select insert update
@@ -61,6 +63,7 @@ function fixture_rounds(aid text, since date): definer; for signed in
 function former_rounds(aid text): definer; for signed in
 function game_round_published(aid text, gid text): definer; for the server only
 function html_text(t text): invoker; for the server only
+function import_turn(aid text, kind text, token text, done boolean): definer; for signed in
 function in_assoc(aid text): invoker; for signed in
 function is_approved_member(aid text): definer; for signed in
 function is_full_officer(aid text): definer; for signed in

@@ -4,6 +4,7 @@
 import { h, toast, setChildren, busy, popup, ask, todayLocal, markFields } from './ui.js';
 import { plainError } from './errors.js';
 import { gamesFromReport, fixtureSource } from './fixtures.js';
+import { readSheet, oneImport } from './import-sheet.js';
 import { planUpload, saveUpload, uploadSeason, seasonGames, gamesFromSections, saveHandGames, seasonIdOf, nameKey } from './own-fixtures.js';
 import { COMPS, fmtDay, groupKeyOf, suggestGroupName, guessGroup } from './logic.js';
 import { seasonIsOver } from './added-dates.js';
@@ -187,16 +188,20 @@ export function openUploadFixtures({ store, onSaved, by = '' }) {
   };
   // Why a file can't be used stays in the pop-up, above the drop area, until another file is chosen.
   const failRead = err => { state.err = err; drawPick(); body.querySelector('.fx-err')?.scrollIntoView({ block: 'nearest' }); };
+  let job = null;
   const read = async file => {
     if (!file) return;
     const name = file.name || 'This file';
-    if (!/\.csv$/i.test(name) && !/csv/i.test(file.type || '')) { failRead({ file: name, kind: 'notcsv' }); return; }
-    if (file.size > 5 * 1024 * 1024) { failRead({ file: name, kind: 'big' }); return; }
+    if (job) job.abort();
+    const mine = job = new AbortController();
     state.err = null;
     reading(name);
     await new Promise(r => requestAnimationFrame(() => setTimeout(r)));     // let it show before the work starts
     let report;
-    try { report = gamesFromReport(await file.text()); } catch (e) { failRead(e.columns ? { file: name, kind: 'columns', ...e.columns } : { file: name, kind: 'other', text: plainError(e) }); return; }
+    try { report = gamesFromReport((await readSheet(file, { kinds: ['csv'], commas: true, signal: mine.signal })).rows); } catch (e) {
+      if (job !== mine) return;                                             // another file was chosen meanwhile
+      failRead(e.why === 'kind' ? { file: name, kind: 'notcsv' } : e.why === 'big' ? { file: name, kind: 'big' } : e.columns ? { file: name, kind: 'columns', ...e.columns } : { file: name, kind: 'other', text: plainError(e) }); return; }
+    if (job !== mine) return;
     if (!report.games.length) { failRead({ file: name, kind: 'nogames' }); return; }
     let stored;
     try {
@@ -346,7 +351,7 @@ export function openUploadFixtures({ store, onSaved, by = '' }) {
     save.onclick = busy(save, async () => {
       const made = groups.length ? newGroupsFor(comps) : { compGroups: null, newGroups: [] };
       if (!made) return;
-      await saveUpload(store, state.plan, { season: state.season, compGroups: made.compGroups, newGroups: made.newGroups, today, by });
+      await oneImport(store, 'fixtures', () => saveUpload(store, state.plan, { season: state.season, compGroups: made.compGroups, newGroups: made.newGroups, today, by }));
       p.close();
       const n = pl.added.length + pl.replaced.length;
       toast(n || pl.changed.length ? `Fixtures saved: ${plural(n, 'new game')}${pl.changed.length ? `, ${pl.changed.length} changed` : ''}` : 'Fixtures saved', 'ok');

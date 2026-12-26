@@ -240,8 +240,8 @@ People sign in with a code sent by email (behind Cloudflare Turnstile) or with G
 
 One account must not be able to fill the shared database, use up a quota or run up a bill.
 
-- **RC-1** Every text, list and JSON column people can write has a size limit in the database (`limit_size(column, bytes)`).
-- **RC-2** Anything a person can add many of has a limit per person per day, counted in a trigger with a lock where requests can run side by side, so bulk inserts count. The time and the person are the database's own.
+- **RC-1** Every text, list and JSON column people can write has a size limit in the database: `limit_size(column, bytes)`, or `limit_row` for a whole row that admins write. A limit never touches what is stored, and a row that is already larger can be saved if it does not grow.
+- **RC-2** Anything a person can add many of has a limit per person per day, counted in a trigger with a lock where requests can run side by side, so bulk inserts count. The time and the person are the database's own. Admins have high limits of their own (`limit_adds`).
 - **RC-3** Limits sit far above real use, measured on staging or by a count the owner runs. Never cap an association's *total*: it must not get stuck.
 - **RC-4** The key people choose is limited too. A free-text key, version or date allows endless rows: check it against a list (`real_season`, `terms_versions`).
 - **RC-5** Remember the copies: an audited row is stored up to twice more for each change.
@@ -255,7 +255,7 @@ One account must not be able to fill the shared database, use up a quota or run 
 
 - **FI-1** Uploads: the bucket sets the size and types; the policy checks the folder (association), the permission, `assoc_open` and the name's pattern. The app redraws a picture before sending it, which drops hidden data. SVG is never accepted.
 - **FI-2** A stored file is never changed: a new version has a new name.
-- **FI-3** Imports are read in the browser and never sent raw. Check the size first, both as chosen and once unzipped, and the number of rows and columns. Then treat every cell as untrusted text.
+- **FI-3** Every import, now and later, is read with `readSheet`, checked with `tooLong` and saved inside `oneImport` (`js/import-sheet.js`); `tests/import-guard.test.mjs` fails otherwise. They hold the agreed limits on size, unzipped size, rows, columns, cells and text ([SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md), 2.15), run nothing in the file, and send nothing raw. Treat every cell as untrusted text.
 - **FI-4** An import always shows what will change before anything is written. Anything doubtful starts unticked, with the reason.
 - **FI-5** An import never overwrites what a person entered themselves, unless the admin ticks that row.
 - **FI-6** Exports: every cell goes through `csvOf` (`js/reports.js`), which stops formulas and quotes line breaks. Never build a CSV by hand.

@@ -384,6 +384,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async leaveOrg(orgId) { await ok(sb.rpc('leave_association', { aid: orgId })); track('association_left', orgId); },
     // Written down before a list of members is downloaded: who, which list and when.
     async recordDownload(list, people) { await ok(sb.rpc('record_download', { aid: A(), list, people })); },
+    // An import's turn: one at a time for each person, on any device; also asks for the permission first (migration 0059, import-sheet.js).
+    async importTurn(kind, token, done) { await ok(sb.rpc('import_turn', { aid: A(), kind, token, done: !!done })); },
     // Let an association that added them see their mobile, date of birth, address and accreditation (migration 0033).
     // Their invitation from one association: where it stands, their answers there, and what it uploaded about them.
     async getInvite(orgId, email) {

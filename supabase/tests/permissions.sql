@@ -115,6 +115,7 @@ insert into groups (association_id, key, name) select a, 'k', 'Seniors' from unn
 insert into grades (association_id, name) select a, 'A' from unnest('{pm,ps}'::text[]) a;
 insert into association_settings select a, '{}' from unnest('{pm,ps}'::text[]) a;
 insert into association_flags select a, 'playhq', false from unnest('{pm,ps}'::text[]) a;
+insert into daily_adds (email, association_id, kind, day, n) select 'zero@pm.test', a, 'grades', current_date, 1 from unnest('{pm,ps}'::text[]) a on conflict do nothing;
 insert into availability (association_id, season_id, email, data) select a, 's1', e, jsonb_build_object('days', jsonb_build_object('k:' || (current_date - 9), 'yes')) from unnest('{pm,ps}'::text[]) a, unnest('{free@pm.test,m@pm.test}'::text[]) e;
 insert into withdrawals (association_id, id, email, pid, data) select a, 'w1', 'free@pm.test', 'pm_free', '{"games":[]}' from unnest('{pm,ps}'::text[]) a;
 insert into match_reports (association_id, game_id, pid, email, round_id, game_date, data) select a, 'g-op', 'pm_m', 'm@pm.test', 'op', current_date - 40, '{"answers":{"a":1}}' from unnest('{pm,ps}'::text[]) a;
@@ -369,6 +370,9 @@ select may('FBK-2','answers it','P',$$update feedback set status = 'fixed' where
 select may('USE-1','adds a count','SIGNED',$$insert into events (name) values ('app_open')$$);
 select may('USE-1','reads them','P',$$select 1 from events where name = 'app_open'$$);
 select may('EXP-2','downloads the members list, which is written down','F',$$select record_download('pm', 'members 2026/27', 40)$$, seen => $$select exists (select 1 from audit_log where association_id = 'pm' and action = 'DOWNLOAD' and actor = '{me}' and row_key = 'members 2026/27')$$);
+select may('EXP-1','starts an import of members','LM F',$$select import_turn('pm', 'members', 'token-members')$$);
+select may('EXP-1','starts an import of availability','LV F',$$select import_turn('pm', 'availability', 'token-availability')$$);
+select may('EXP-1','starts an import of fixtures','LA AP F',$$select import_turn('pm', 'fixtures', 'token-fixtures')$$);
 select may('EXP-1','what an import of members saves','LM F',$$insert into invite_details (association_id, email, data) values ('pm', 'free@pm.test', '{"phone":"1"}')$$);
 select may('EXP-1','what an import of availability saves','LV F',$$update associations set config = config || '{"availImport":{"by":"x"}}' where id = 'pm'$$);
 select may('EXP-1','what an import of fixtures saves','LA AP F',$$select save_games('pm', 'dr', '[{"game":{"id":"up1","slots":0},"days":[{"day_no":1,"date":"2099-01-01"}],"appts":[]}]')$$);

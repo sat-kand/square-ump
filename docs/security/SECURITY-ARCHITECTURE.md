@@ -190,13 +190,13 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 ### 2.13 Resource consumption and rate limits
 
 - **Responsible for.** One account not filling the database or a quota.
-- **Today.** Sizes: `limit_size(column, bytes)` on what members write, `check_association` for settings. Numbers a day: `limit_own_changes` (200), `limit_mail` (50), `feedback_limit` (10), `events_today` (2,000), `record_download` (200).
-- **Reuse.** `limit_size` and `limit_own_changes` as triggers. In the app: `store.gamesByRound(ids)`, `gamesOfMember`, `appointedGames`.
+- **Today.** Sizes: `limit_size(column, bytes)` on one column, `limit_row` on a whole row (every table admins write), `check_association` and `check_lists` for settings. A row that was already larger can still be saved, as long as it does not grow. Numbers a day: `limit_own_changes` (200), `limit_adds` for admins (15,000 members, 20,000 games and so on, for each person and association), `limit_mail` (50), `feedback_limit` (10), `events_today` (2,000), `record_download` (200). One request: `save_games` takes 500 games. Spreadsheets: 2.15.
+- **Reuse.** `limit_size`, `limit_own_changes` and `limit_adds` as triggers. In the app: `store.gamesByRound(ids)`, `gamesOfMember`, `appointedGames`.
 - **Enforced by.** Triggers: a policy cannot see rows added earlier in the same statement (DB-12).
-- **Pattern.** A new table that members write takes both triggers. A new kind of limit counts the database's own time and person, under `pg_advisory_xact_lock` where requests can race.
+- **Pattern.** A new table that members write takes `limit_size` and `limit_own_changes`; one that admins write takes `limit_row` and `limit_adds`. A new kind of limit counts the database's own time and person, under `pg_advisory_xact_lock` where requests can race.
 - **Tests.** `rls.sql` (bulk inserts, oversized values), `tests/read-less.test.mjs`.
 - **Avoid.** A cap on an association's total. Polling.
-- **Known limits.** Admins are left out of the daily limits on purpose (backlog 2 asks for a high one).
+- **Known limits.** None open for the database. PlayHQ: R-6.
 
 ### 2.14 Offline storage and PWA security
 
@@ -220,12 +220,29 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 
 - **Responsible for.** Files from outside, and files we hand out.
 - **Today.** One upload (the logo). Three imports, read in the browser: members, availability, fixtures. CSV exports.
-- **Reuse.** Logo: `js/org-logo.js`, policies on the `association-logos` bucket. Imports: `readXlsx` (`js/xlsx-read.js`), then plan and apply: `planMembers`/`applyMembers`, `planAvailability`/`applyImport`, `planUpload`/`saveUpload` (`js/own-fixtures.js`). Exports: `csvOf` (`js/reports.js`), `downloadCsv` (`js/ui.js`), `store.recordDownload`.
-- **Enforced by.** Storage policies for uploads. Imports have no rights of their own: each row is saved under the admin's rules.
-- **Pattern.** *Plan, show, then apply.* A new export: `csvOf`, then `downloadCsv`; a list of members calls `recordDownload` first.
-- **Tests.** `tests/import.test.mjs`, `tests/import-members.test.mjs`, `tests/own-fixtures.test.mjs`, `tests/org-logo.test.mjs`, `EXP-*`.
-- **Avoid.** Building a CSV by hand. Writing before the plan is shown. A new file reader.
-- **Known limits.** Members and availability imports have no size limit (backlog 2, R-3).
+- **Reuse.** Logo: `js/org-logo.js`, policies on the `association-logos` bucket. Every import: `readSheet` to read the file, `tooLong` for text that does not fit its field, `oneImport` to save, `partWay` for one that ended early (`js/import-sheet.js`); limits in `js/import-limits.js`. The import's own rules stay in its own file, as plan and apply: `planMembers`/`applyMembers`, `planAvailability`/`applyImport`, `gamesFromReport` then `planUpload`/`saveUpload`. Exports: `csvOf` (`js/reports.js`), `downloadCsv` (`js/ui.js`), `store.recordDownload`.
+- **Enforced by.** Storage policies for uploads. An import has no rights of its own: each row is saved under the admin's rules, sizes and daily limits (2.13), and `import_turn` (0059) asks for the permission, an open association and one import at a time before the first row. The reader's limits protect the admin's browser only.
+- **Pattern.** *Plan, show, then apply.* One wrong cell length refuses the file before anything is saved. A save that is stopped or loses the signal keeps what it saved and says how many; the same file brought in again carries on. A new export: `csvOf`, then `downloadCsv`; a list of members calls `recordDownload` first.
+- **Tests.** `tests/import-sheet.test.mjs` (every limit at its edge and one past it, damaged and hostile files), `tests/import-modules.test.mjs` (each import from file to saved rows), `tests/import-guard.test.mjs` (nothing goes round the shared reader), `e2e/visual/imports.spec.ts` (all three in a real browser: refused files, Stop, pressing twice), `tests/import.test.mjs`, `tests/import-members.test.mjs`, `tests/own-fixtures.test.mjs`, `tests/org-logo.test.mjs`, `EXP-*`. Files are made up by `tests/make-xlsx.mjs`; never add a real one.
+- **Avoid.** Building a CSV by hand. Writing before the plan is shown. A new file reader. A limit written anywhere but `js/import-limits.js`.
+- **Known limits.** Saving goes row by row for members and availability, so a very large list takes a while (not measured on a real connection); it shows its progress and can be stopped.
+
+**How each limit is counted** (agreed with the owner, 26 December 2026):
+
+| Limit | Counted as |
+|---|---|
+| File, 5 MB | The file as chosen, before any of it is read |
+| Unzipped, 50 MB | Bytes that come out of the Excel file, added up over every part that is opened and counted while they come out. What the file says about its own size is not believed |
+| Rows, 5,000 | Rows with something in them, below the heading row. The heading row is one more. Empty rows are skipped and not counted, wherever they are |
+| Columns, 100 | Up to the last column with something in it. Empty columns after it do not count; an empty one between two others does |
+| Filled cells, 250,000 | Cells with something in them, headings included. Spaces alone are empty |
+| Text in a cell | 32,767 characters anywhere (Excel's own limit); shorter for each field that is kept (`LENGTHS`) |
+| Imports at once, 1 | For each person, in every tab and on every device. A turn not renewed for three minutes has lapsed |
+
+- **Sheets.** The first sheet a person can see is read. Hidden sheets are passed over. The others are not opened and count towards nothing; the page names the sheet it read.
+- **Cells.** The value Excel last saved is read as text. A formula is never run, and one without a saved value is empty, as is an error such as `#REF!`. Macros, links to other files and pictures are never opened. A workbook with macros (`.xlsm`) or from before 2007 (`.xls`) is refused.
+- **Changing a limit.** Change the number in `js/import-limits.js` and this table, then run `tests/import-sheet.test.mjs`. A longer field must fit the database: `limit_row` and `limit_size` (2.13), and 45,000 bytes for one member's answers together. A bigger number of rows must fit `limit_adds`. The owner agrees to it first.
+- **A new import.** Write its plan and apply in its own file, give it a kind in `import_turn` with the permission it needs, and use the four shared functions. `tests/import-guard.test.mjs` fails otherwise.
 
 ### 2.16 External integrations and Edge Functions
 
@@ -307,7 +324,8 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 | Text on the page | `h()` | `js/ui.js` | all output | App | review | Reusable |
 | Cleaning stored JSON | `cleanReport`, `customQuestions` | `js/reports.js`, `js/logic.js` | reading that shape | App | `bad-entries.test` | Reusable |
 | Size | `limit_size(column, bytes)` | database | text or JSON that people write | DB | `rls.sql` | Reusable |
-| Number a day | `limit_own_changes` | database (0037) | rows members can add | DB | `rls.sql` | Partly: others count on their own, agreed below |
+| Number a day | `limit_own_changes`, `limit_adds` | database (0037, 0059) | rows members, and admins, can add | DB | `rls.sql` | Reusable |
+| Size of a whole row | `limit_row` (runs `limit_size`) | database (0059) | every table admins write | DB | `rls.sql` | Reusable |
 | Round lock | `round_editable`, `guard_round_lock` | database (0040) | anything under a round | DB (App explains) | `FIX-5`, `ALC-6`, `round-lock.test` | Reusable |
 | Report lock | `report_editable` | database (0040) | anything under a report | DB (App explains) | `REP-*` | Reusable |
 | The association's day and clock | `assoc_today`, `assoc_zone`, `meeting_window`; `nowIn(orgZone(org))` | database (0058); `js/reports.js` | any rule with "today" or a time of day | DB (App explains) | `MTG-4`, `MEM-10`, `meetings.test` | Partly: the lock functions (R-7) |
@@ -319,7 +337,7 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 | Shared reads | `CACHED` | `js/store-supabase.js` | a read several pages share | App | `read-cache.test` | Reusable |
 | Offline copy | `sw.js`, `clearOfflineData` | `sw.js`, `js/install.js` | automatic for reads | App | `sw-data.test` | Reusable |
 | Browser storage | a key in the file that uses it, and its row in the inventory | [BROWSER-STORAGE.md](BROWSER-STORAGE.md) | choices and drafts | App | `browser-storage.test` | Reusable |
-| Spreadsheet in | `readXlsx`, then plan and apply | `js/xlsx-read.js`, `js/import-*.js` | an import | App, then DB | `import*.test` | Partly: no size limit (R-3) |
+| Spreadsheet in | `readSheet`, `tooLong`, `oneImport`, `import_turn` | `js/import-sheet.js`, `js/import-limits.js`, 0059 | every import | App, then DB | `import*.test`, `EXP-1` | Reusable |
 | Spreadsheet out | `csvOf`, `downloadCsv` | `js/reports.js`, `js/ui.js` | an export | App | `EXP-2` | Reusable |
 | Picture upload | `js/org-logo.js` and the bucket's policies | also `0024` | an upload | Storage policy | `org-logo.test` | Reusable |
 | Outside service | the check order in `playhq` | `supabase/functions/playhq/` | a new Edge Function | EF | `playhq.test` | Reusable |
@@ -343,7 +361,7 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 
 ## 4. Improvement roadmap
 
-Order agreed by the owner on 26 December 2026: batches 1 and 2 (R-1, R-2, R-5, R-9) are done; then batch 3 (R-3), batch 4 (R-4, R-6) and batch 5 (R-8). A second sign-in step for admins is a decision of its own. The rest waits for a change nearby. **Size:** S one or two files, M several files or a migration that replaces guards, L a feature. **P0** before commercial launch · **P1** important · **P2** easier upkeep · **P3** optional.
+Order agreed by the owner on 26 December 2026: batches 1, 2 and 3 (R-1, R-2, R-3, R-5, R-9) are done; then batch 4 (R-4, R-6) and batch 5 (R-8). A second sign-in step for admins is a decision of its own. The rest waits for a change nearby. **Size:** S one or two files, M several files or a migration that replaces guards, L a feature. **P0** before commercial launch · **P1** important · **P2** easier upkeep · **P3** optional.
 
 ### R-1 One time zone for each association · Done (0058)
 
@@ -353,15 +371,9 @@ Order agreed by the owner on 26 December 2026: batches 1 and 2 (R-1, R-2, R-5, R
 
 `js/errors.js` sorts an error into sign-in, permission, validation, connection, our own sentence, or unexpected, and words it. The store uses it for every answer (`dataError`), `toast` and `busy` for whatever reaches a person. The original stays on the error (`detail`) for the console. A test reads every sentence raised in the migrations, so none can be mistaken for Postgres's own.
 
-### R-3 One guarded way to read a spreadsheet · P1 · M · approved as batch 3
+### R-3 One guarded way to read a spreadsheet · Done (0059)
 
-- **Now.** Fixtures stop at 5 MB. Members and availability do not (backlog 2).
-- **Agreed limits** (owner, 26 December 2026): file 5 MB; 5,000 data rows; 100 columns; at first 50 MB once unzipped and 250,000 filled cells; one import at a time for each person; a length for each field.
-- **How.** One shared reader for all three imports. Each limit is checked before the memory is used: the size before reading, the unzipped size while unzipping, rows, columns and cells while reading. Clear messages. First compare the limits with real files associations use.
-- **With it.** Size limits in the database for what admins may write and that has none yet.
-- **Affects.** `js/xlsx-read.js`, two screens in `js/views-admin.js`, `js/views-fixtures.js`, one migration.
-- **Risk.** Low to medium: limits must sit above real files.
-- **Protected by.** `tests/import*.test.mjs`, `tests/own-fixtures.test.mjs`.
+`js/import-sheet.js` reads every import within the limits in `js/import-limits.js` (2.15). With it, 0059 gives what admins write a size and a daily number (2.13), and lets each person run one import at a time.
 
 ### R-4 One answer to "may this association change anything?" · P1, before payments · S · approved as batch 4
 

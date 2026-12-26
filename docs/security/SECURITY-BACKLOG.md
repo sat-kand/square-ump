@@ -9,7 +9,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 | # | Item | Priority | Status |
 |---|---|---|---|
 | 1 | Database security tests are not automatic | High | Done |
-| 2 | Imports have no size limit | Medium | Open |
+| 2 | Imports have no size limit | Medium | Done (0059); to run on production |
 | 3 | Admins have no second sign-in step | High | Open, owner to decide |
 | 4 | 12 tables do not force row-level security | Low | Done (0048), run on production 26 December 2026 |
 | 5 | Unused table rights given by Supabase's defaults | Medium | Done (0048), run on production 26 December 2026 |
@@ -21,6 +21,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 | 11 | Closing an association | Before commercial launch | Decided, not started: with 10 |
 | 12 | Recording when Oxley Tech looks at an association's data | Before commercial launch | Decided, not started |
 | 13 | A subscription that is not paid | Before payments are switched on | Decided: read-only from the day after a missed payment. Not started |
+| 14 | No record of which migrations ran on production | Medium | Open: for Step 6 (CI/CD and deployment) |
 
 ## 1. Database security tests are not automatic
 
@@ -34,13 +35,13 @@ What is known to be missing, why it matters and what would close it. Rules are i
 
 ## 2. Imports have no size limit
 
-- **Description.** Members and Availability imports read an `.xlsx`, `.csv` or `.tsv` file of any size, and any number of rows. An `.xlsx` is unzipped in full before anything looks at it. The fixtures upload already stops at 5 MB.
-- **Affected.** `js/xlsx-read.js`; both import screens in `js/views-admin.js`.
-- **Business impact.** A file can come from someone other than the admin, such as an exported form. A 1.3 MB file that unzips to 520 MB was easy to make, and would likely freeze or crash the admin's tab. The file is read only in the browser, so the server and other people are not reached that way. Separately, an admin's import can add any number of people: the daily limits leave admins out on purpose, so a careless or hostile admin could grow the shared database.
-- **Remediation.** Agreed by the owner on 26 December 2026: 5 MB, 5,000 data rows, 100 columns, at first 50 MB unzipped and 250,000 filled cells, one import at a time, a length for each field. How: [SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md), R-3.
-- **Priority.** Medium: it needs an admin to choose the file, and the harm is a lost tab. The growth part is less certain, and the shared database makes it worth settling before many associations join.
-- **Implementation.** Not started.
-- **Verification.** Read from the code, and the 520 MB file was made. Opening it in the app has not been tried.
+- **Description.** Members and Availability imports read a file of any size, and an `.xlsx` was unzipped in full before anything looked at it. What admins write had no size or daily limit in the database.
+- **Affected.** `js/xlsx-read.js`; the import screens; tables admins write.
+- **Business impact.** A small file made to do harm could freeze the admin's tab, and a careless or taken-over admin account could fill the database all associations share.
+- **Remediation.** One shared reader with the limits agreed on 26 December 2026, one import at a time, and limits in the database for admins ([SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md), 2.13 and 2.15).
+- **Priority.** Medium.
+- **Implementation.** Done 26 December 2026: `js/import-sheet.js` and `0059_import_and_admin_limits.sql`. **The owner runs 0059 on production, before the app that comes with it.**
+- **Verification.** A 1 MB file that unzips to 1 GB is refused in 50 milliseconds. Each limit is tested at its edge and one past it. Taking away nine of the database rules one by one made the tests fail each time. The largest real season on staging has 2,548 games and the largest member list 114 people.
 
 ## 3. Admins have no second sign-in step
 
@@ -115,6 +116,16 @@ What is known to be missing, why it matters and what would close it. Rules are i
 - **Implementation.** Not started.
 - **Verification.** Read from the code. No way to inject markup is known.
 
+## 14. No record of which migrations ran on production
+
+- **Description.** Migrations are pasted into the Supabase SQL editor by hand. Nothing in the database says which ones ran, when, or by whom, on staging or production. Found during batches 1 and 2.
+- **Affected.** `supabase/migrations`; every release.
+- **Business impact.** One can be missed, or run in the wrong order, and nobody sees it until something fails. An app that needs a migration can reach people before it. Finding out today means comparing the whole structure (item 6) or asking the owner.
+- **Remediation.** With the CI/CD and deployment improvements of Step 6: a table of the migrations that ran (number, fingerprint, time), written by each migration, and a check before a release that production has all of them. Which tool, and whether it may write to production, is for the owner to decide then.
+- **Priority.** Medium: every migration can be run twice safely, and the structure was compared at 0057 and matched.
+- **Implementation.** Not started, on purpose (owner, 26 December 2026).
+- **Verification.** Read from the migrations and the release steps.
+
 # Agreed rules that are not built
 
 From the permission matrix. They are counted there as not built, and stay out of every "covered" figure until they are. Emailing members (NOT-3) is not here: it opens the admin's own mail program, which is outside the app's control; the app's part, which addresses an admin may see, is built and tested (MEM-11, PRO-4).
@@ -125,7 +136,7 @@ From the permission matrix. They are counted there as not built, and stay out of
 - **Rule.** On request, Oxley Tech deletes the account, email address, mobile, date of birth, address, accreditation, answers, availability and meeting replies. The name stays on past games and match reports (owner, 26 December 2026).
 - **Depends on.** The owner's go-ahead: they chose the rule and asked that building it wait. Then a way to keep a name without the person (`appointments` and `memberships` refuse the deletion today, on purpose), and how a restored backup is cleaned again.
 - **Until then.** By hand in the SQL editor. That has not been rehearsed.
-- **Accepted when.** Rehearsed on made-up people: nothing personal is left in any table, the change history included; past games, reports and statistics show the same name and numbers; the person is told; other people's records are untouched; a second run changes nothing; only the platform owner can start it.
+- **Accepted when.** Rehearsed on made-up people: nothing personal is left in any table, the change history, `daily_adds` and `import_turns` included; past games, reports and statistics show the same name and numbers; the person is told; other people's records are untouched; a second run changes nothing; only the platform owner can start it.
 
 ## 11. Closing an association (ASC-7)
 
