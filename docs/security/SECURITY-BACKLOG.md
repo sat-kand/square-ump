@@ -21,7 +21,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 | 11 | Closing an association | Before commercial launch | Decided, not started: with 10 |
 | 12 | Recording when Oxley Tech looks at an association's data | Before commercial launch | Built (0061), run on production 26 December 2026. Open: the first real use in the dashboard |
 | 13 | A subscription that is not paid | Before payments are switched on | Decided: read-only from the day after a missed payment. Not started |
-| 14 | No record of which migrations ran on production | Medium | Open: for Step 6 (CI/CD and deployment) |
+| 14 | No record of which migrations ran on production | Medium | Open: Step 6B ([RELEASE-GOVERNANCE.md](../RELEASE-GOVERNANCE.md), section 4) |
 | 15 | An Activity history page for an association | Future feature | Not started, on purpose |
 
 ## 1. Database security tests are not automatic
@@ -122,7 +122,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 - **Description.** Migrations are pasted into the Supabase SQL editor by hand. Nothing in the database says which ones ran, when, or by whom, on staging or production. Found during batches 1 and 2.
 - **Affected.** `supabase/migrations`; every release.
 - **Business impact.** One can be missed, or run in the wrong order, and nobody sees it until something fails. An app that needs a migration can reach people before it. Finding out today means comparing the whole structure (item 6) or asking the owner. It has happened: 0058 was reported as run, and was not there when the catalogue was read on 26 December 2026. It was run after that: 0058, 0059 and 0060 were read from production the same day and match.
-- **Remediation.** With the CI/CD and deployment improvements of Step 6: a table of the migrations that ran (number, fingerprint, time), written by each migration, and a check before a release that production has all of them. Which tool, and whether it may write to production, is for the owner to decide then.
+- **Remediation.** With Step 6B: a table of the migrations that ran (number, fingerprint, time), written by each migration, and a check before a release that production has all of them. Which tool, and whether it may write to production, is for the owner to decide then.
 - **Priority.** Medium: every migration can be run twice safely, and the structure was compared at 0057, and what 0058 to 0060 define after them, and matched.
 - **Implementation.** Not started, on purpose (owner, 26 December 2026).
 - **Verification.** Read from the migrations and the release steps.
