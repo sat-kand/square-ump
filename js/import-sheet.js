@@ -145,7 +145,7 @@ export const BUSY = 'Another import of yours is still running. Wait for it to fi
  * permission and an open association before the first row). work gets the store to save with: it stops if they switch association.
  */
 export const oneImport = (store, kind, work) => oneAtATime({ name: 'su-import', busy: () => new SheetError(BUSY, 'busy'),
-  ask: (token, done) => (store.importTurn ? store.importTurn(kind, token, done) : null) }, () => work(staysIn(store)));
+  ask: (token, done, how) => (store.importTurn ? store.importTurn(kind, token, done, how) : null) }, () => work(staysIn(store)));
 
 /** Why an import that was under way ended early, and what is saved. Bringing the same file in again carries on. */
 export const partWay = (done, of) => (done ? ` ${many(done)} of ${many(of)} were saved. Bring the same file in again to carry on: those are left as they are.` : ' Nothing was saved.');

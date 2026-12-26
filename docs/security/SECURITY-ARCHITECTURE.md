@@ -9,6 +9,7 @@ Which parts Square Ump already has for security, where they are, and how a new f
 | Who may do what? | [PERMISSION-MATRIX.md](PERMISSION-MATRIX.md). Where anything here differs, the matrix is right |
 | Which rules must code follow? | [SECURITY-STANDARDS.md](SECURITY-STANDARDS.md) (ids such as `DB-5`) |
 | What is missing? | [SECURITY-BACKLOG.md](SECURITY-BACKLOG.md) ("backlog 3") |
+| What is written down, and how do I add to it? | [AUDIT-LOGGING.md](AUDIT-LOGGING.md) |
 | **Which existing part do I use?** | This one |
 
 A database function is changed by a new migration, so its newest version counts: `grep -ln "function officer_can" supabase/migrations/* | tail -1`. Written 26 December 2026; its names are checked by `tests/architecture-doc.test.mjs`. This file is public: no unfixed weakness that someone could use is written here.
@@ -178,14 +179,14 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 
 ### 2.12 Audit logging
 
-- **Responsible for.** Who changed what.
-- **Today.** `write_audit()` on 15 tables. Nobody signed in can read `audit_log`; it is trimmed after 400 days.
-- **Reuse.** `write_audit` as an `after insert or update or delete` trigger. For an action that changes no row, `record_download` is the model.
-- **Enforced by.** Triggers and definer functions; no grants on the table.
-- **Pattern.** A new table that admins change gets the trigger in its first migration.
-- **Tests.** `AUD-*` in `permissions.sql`; `rls.sql` ("audit log records changes").
-- **Avoid.** Logging from the app. Secrets or private free text in an audited table.
-- **Known limits.** Looking at data in the Supabase dashboard is not recorded (backlog 12).
+- **Responsible for.** Who changed what, who took a list out of the app, and when Oxley Tech looked. The whole of it, event by event: [AUDIT-LOGGING.md](AUDIT-LOGGING.md).
+- **Today.** `write_audit()` on 21 tables, keeping only what changed. `note_action()` for what changes no row: downloads, access, imports, PlayHQ. Nobody signed in can read `audit_log`; it is trimmed after 400 days.
+- **Reuse.** A table: `write_audit` as an `after insert or update or delete` trigger. An action: a definer function that checks the person, then calls `note_action(aid, what, about, ref, details)`. A download: `store.recordExport`. A long job: `note_turn`, through `oneAtATime`. Oxley Tech's own reading: `owner_access`, then `owner_reads(aid)` in the policy.
+- **Enforced by.** Triggers and definer functions; no grants on the table; who and when are set by the database.
+- **Pattern.** The record is part of the change: when it can't be written, the change isn't made.
+- **Tests.** `AUD-*`, `EXP-2`, `PLT-2`; `rls.sql` from "0061"; `access.sql` (every table is in the history or on the list of those that are not); `tests/audit.test.mjs` (every download is written down).
+- **Avoid.** Logging from the app. Secrets or private free text in an audited table. Names, addresses or whole lists in a record.
+- **Known limits.** The Supabase dashboard can't be made to record (backlog 12).
 
 ### 2.13 Resource consumption and rate limits
 
@@ -220,9 +221,9 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 
 - **Responsible for.** Files from outside, and files we hand out.
 - **Today.** One upload (the logo). Three imports, read in the browser: members, availability, fixtures. CSV exports.
-- **Reuse.** Logo: `js/org-logo.js`, policies on the `association-logos` bucket. Every import: `readSheet` to read the file, `tooLong` for text that does not fit its field, `oneImport` to save, `partWay` for one that ended early (`js/import-sheet.js`); limits in `js/import-limits.js`. The import's own rules stay in its own file, as plan and apply: `planMembers`/`applyMembers`, `planAvailability`/`applyImport`, `gamesFromReport` then `planUpload`/`saveUpload`. Exports: `csvOf` (`js/reports.js`), `downloadCsv` (`js/ui.js`), `store.recordDownload`.
+- **Reuse.** Logo: `js/org-logo.js`, policies on the `association-logos` bucket. Every import: `readSheet` to read the file, `tooLong` for text that does not fit its field, `oneImport` to save, `partWay` for one that ended early (`js/import-sheet.js`); limits in `js/import-limits.js`. The import's own rules stay in its own file, as plan and apply: `planMembers`/`applyMembers`, `planAvailability`/`applyImport`, `gamesFromReport` then `planUpload`/`saveUpload`. Exports: `csvOf` (`js/reports.js`), `downloadCsv` (`js/ui.js`), `store.recordExport`.
 - **Enforced by.** Storage policies for uploads. An import has no rights of its own: each row is saved under the admin's rules, sizes and daily limits (2.13), and `import_turn` (0059) asks for the permission, an open association and one import at a time before the first row. The reader's limits protect the admin's browser only.
-- **Pattern.** *Plan, show, then apply.* One wrong cell length refuses the file before anything is saved. A save that is stopped or loses the signal keeps what it saved and says how many; the same file brought in again carries on. A new export: `csvOf`, then `downloadCsv`; a list of members calls `recordDownload` first.
+- **Pattern.** *Plan, show, then apply.* One wrong cell length refuses the file before anything is saved. A save that is stopped or loses the signal keeps what it saved and says how many; the same file brought in again carries on. A new export: `csvOf`, then `downloadCsv`; `await store.recordExport(…)` comes first, so no record means no file.
 - **Tests.** `tests/import-sheet.test.mjs` (every limit at its edge and one past it, damaged and hostile files), `tests/import-modules.test.mjs` (each import from file to saved rows), `tests/import-guard.test.mjs` (nothing goes round the shared reader), `e2e/visual/imports.spec.ts` (all three in a real browser: refused files, Stop, pressing twice), `tests/import.test.mjs`, `tests/import-members.test.mjs`, `tests/own-fixtures.test.mjs`, `tests/org-logo.test.mjs`, `EXP-*`. Files are made up by `tests/make-xlsx.mjs`; never add a real one.
 - **Avoid.** Building a CSV by hand. Writing before the plan is shown. A new file reader. A limit written anywhere but `js/import-limits.js`.
 - **Known limits.** Saving goes row by row for members and availability, so a very large list takes a while (not measured on a real connection); it shows its progress and can be stopped.
@@ -358,7 +359,7 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 | Report lock | `report_editable` | database (0040) | anything under a report | DB (App explains) | `REP-*` | Reusable |
 | The association's day and clock | `assoc_today`, `assoc_zone`, `meeting_window`; `nowIn(orgZone(org))` | database (0058); `js/reports.js` | any rule with "today" or a time of day | DB (App explains) | `MTG-4`, `MEM-10`, `meetings.test` | Partly: the lock functions (R-7) |
 | Recording changes | `write_audit` | database (0003) | a table admins change | DB | `AUD-*` | Reusable |
-| Recording an action | `record_download` as the model | database (0054) | something that changes no row | DB | `EXP-2` | Partly (R-8) |
+| Recording an action | `note_action`; for a download `store.recordExport` | database (0061) | something that changes no row | DB | `EXP-2`, `PLT-2` | Reusable |
 | Plain refusals | `raise … using errcode`; `dataError`, `plainError`, `toast` | database; `js/errors.js`, `js/ui.js` | every refusal | DB, then App | `errors.test` | Reusable |
 | Time limits on requests | `makeTimedFetch` | `js/store-supabase.js` | automatic for the store | App | `signout.test` | Reusable. PlayHQ's: `TIME`, `makePhq` |
 | One at a time, in one association | `oneAtATime`, `staysIn` | `js/turns.js` | work that takes a while: an import, an update | App, then DB | `playhq-sync.test` | Reusable |
@@ -385,13 +386,14 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 | Several membership checks | Each answers a different question (2.10). One with options would be easier to misuse |
 | `mem_insert` and `mem_delete` spell out every flag | They say what a new or removable row looks like, not what status someone has |
 | `feedback_limit`, `limit_mail` and `limit_own_changes` count separately | Different tables, clocks and messages. Three short functions are clearer than one with settings |
-| `record_download` and `remove_report` write to `audit_log` themselves | No trigger can know about a download or a reason. Only definer functions may (AL-2) |
+| `remove_report` adds its reason to `audit_log` itself | The trigger has the row and the function the reason; both are needed (AL-2) |
+| Who the actor is: `audit_actor` for the history, `jwt_email` for rights | One names the server and the SQL editor, which have no rights of a person |
 | The demo store (`js/store-demo.js`) enforces nothing | It holds made-up data in one browser |
 | `addDays` and `weekOf` exist in `js/reports.js` and `js/rounds.js` | Same answers, no rule depends on the difference, and rounds and reports count weeks in their own way |
 
 ## 4. Improvement roadmap
 
-Order agreed by the owner on 26 December 2026: batches 1 to 4 (R-1 to R-6, R-9) are done; then batch 5 (R-8). A second sign-in step for admins is a decision of its own. The rest waits for a change nearby. **Size:** S one or two files, M several files or a migration that replaces guards, L a feature. **P0** before commercial launch · **P1** important · **P2** easier upkeep · **P3** optional.
+Order agreed by the owner on 26 December 2026: batches 1 to 5 (R-1 to R-6, R-8, R-9) are done. A second sign-in step for admins is a decision of its own. The rest waits for a change nearby. **Size:** S one or two files, M several files or a migration that replaces guards, L a feature. **P0** before commercial launch · **P1** important · **P2** easier upkeep · **P3** optional.
 
 ### R-1 One time zone for each association · Done (0058)
 
@@ -426,13 +428,11 @@ The PlayHQ function asks the database one question (`ask_playhq`), which uses `i
 - **Risk.** Medium: these functions hold the locks. Not worth a release of its own.
 - **Protected by.** `FIX-*`, `ALC-*`, `REP-*`, `AVL-*`, `tests/round-lock.test.mjs`.
 
-### R-8 One way to record an action · P1 · M · approved as batch 5
+### R-8 One way to record an action · P1 · M · done (batch 5, 0061)
 
-- **Now.** Two functions write to `audit_log` by hand. A meeting's attendance export is not recorded.
-- **Agreed** (owner, 26 December 2026). Record attendance exports, and exports of members lists the same way; build the record of Oxley Tech looking at data (PLT-2, backlog 12). Each says who, which association, what, when, how many records, and how it ended where that applies. Never the exported details themselves.
-- **How.** A server-side `note_action(aid, action, key, details)` that all of them use, on the same `audit_log`.
-- **Risk.** Low.
-- **Protected by.** `AUD-*`, `EXP-2`.
+- **Was.** Two functions wrote to `audit_log` by hand. Attendance and allocation downloads, feature switches, imports and Oxley Tech's reading were not recorded.
+- **Now.** `note_action` for all of them, `write_audit` with only what changed. [AUDIT-LOGGING.md](AUDIT-LOGGING.md).
+- **Protected by.** `AUD-*`, `EXP-2`, `PLT-2`, `tests/audit.test.mjs`.
 
 ### R-9 Keep this document true · Done
 
@@ -458,9 +458,9 @@ None of these is built here. This says where each one goes, so it joins what exi
 
 | | Belongs in | Uses | Must not |
 |---|---|---|---|
-| **Delete a person** (PRO-9, backlog 10) | One server-only function, run by the platform owner | `platform_*` functions as the model; `write_audit` paused for it, or its rows cleaned; R-8 to record it without the details | delete the `people` row while appointments point to the membership: keep the membership's `pid` and a name, empty the rest. Forget the sign-in account, the change history, or that a restored backup brings the person back (keep a list to run again) |
+| **Delete a person** (PRO-9, backlog 10) | One server-only function, run by the platform owner | `platform_*` functions as the model; `write_audit` paused for it, or its rows cleaned; `note_action` to record it without the details | delete the `people` row while appointments point to the membership: keep the membership's `pid` and a name, empty the rest. Forget the sign-in account, the change history, or that a restored backup brings the person back (keep a list to run again) |
 | **Close an association** (ASC-7, backlog 11) | The same, for one association | suspend first (`plan`), export, then the person function for members who belong nowhere else | `delete from associations`: it removes games and reports that must stay |
-| **Oxley Tech looking at data** (PLT-2, backlog 12) | Outside the app: a private list kept by Oxley Tech | later, if a support screen is built: definer functions that record with R-8 before they answer | be added to this public repository |
+| **Oxley Tech looking at data** (PLT-2, backlog 12) | `owner_access` (0061), asked before looking | later, if a support screen is built: definer functions that ask `owner_reads` before they answer | be added to this public repository |
 | **Unpaid subscription** (SUB-2, backlog 13) | Inside `assoc_open(aid)` | a `paid_until` date only the platform owner or the payment function may set (`guard_assoc`), compared with `assoc_today(aid)`: read-only starts the next day by itself, with no nightly job | be checked anywhere else, or hide data: reading goes on. Do R-4 first |
 | **Email to members** (NOT-3) | The admin's own mail program | addresses the admin may already see (`MEM-11`, `PRO-4`) | become a mail service without the owner's yes (EX-8) and a limit like `limit_mail` |
 | **Second sign-in step for admins** (backlog 3) | Inside `my_officers()` and `is_platform_admin()` | Supabase's authenticator apps; `aal2` in the token. Every admin right already passes through these two, so no policy changes | be only a screen. Lock out an association whose only Full Admin lost their phone: decide the way back in first. Leave the app unable to tell "needs a second step" from "not an admin" |
@@ -469,7 +469,8 @@ None of these is built here. This says where each one goes, so it joins what exi
 
 1. **Matrix.** Add its rows (who, in which states). UNDEFINED means refused: ask the owner.
 2. **Reuse table.** Find a part for each responsibility. None fits? Say why before writing a new one, and add it here in the same change.
-3. **Database.** Table, rights, policies (`officers_with` to read, `officer_can … and assoc_open` to write), guards, limits, `write_audit`.
+3. **Database.** Table, rights, policies (`officers_with` to read, `officer_can … and assoc_open` to write), guards, limits.
+   **Change history:** `write_audit` on the table, `note_action` for an action that changes no row, or a line in AUDIT-LOGGING.md, section 3, saying why not.
 4. **Tests.** Allowed and refused, then `coverage.mjs --write`.
 5. **Store.** One method for each read or action in `js/store-supabase.js`, and in `js/store-demo.js`. Shared reads go in `CACHED`.
 6. **Page.** `pathPerm` for the address, `can` for buttons, `h`, `busy`, `markFields`.

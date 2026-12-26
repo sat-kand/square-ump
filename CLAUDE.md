@@ -30,11 +30,12 @@ Security is designed in before coding, not checked afterwards. Assume a signed-i
 6. **Limit and check every input:** shape, size and how many. One bad entry never breaks a page or a job for others. A spreadsheet always comes in through `readSheet`, `tooLong` and `oneImport` (js/import-sheet.js), and a table admins write takes `limit_row` and `limit_adds`. Another service is only ever asked as SECURITY-ARCHITECTURE.md 2.16 says.
 7. **Least data.** Private values sit in a table of their own, not on a row others read. Nothing private stays on the device after sign-out.
 8. **Test who may and who may not**, for every rule: `supabase/tests/permissions.sql` (conditions and limits in `rls.sql`), then `node supabase/tests/coverage.mjs --write`. Run `supabase/tests/run-rls.sh` before pushing a migration. GitHub runs it on every push (Database security): push to dev, wait for it to pass, then push the same commit to staging. Never loosen a test to make it pass.
-9. **No secrets, real people's data or unfixed weaknesses** in this public repo, its commits or its logs. Tell the owner directly.
+9. **Write it down.** A new sensitive action (a change admins make, a download, an import, reading someone's data) is recorded with `write_audit` or `note_action`, or `docs/security/AUDIT-LOGGING.md` says why not. Never names, addresses or file contents in a record.
+10. **No secrets, real people's data or unfixed weaknesses** in this public repo, its commits or its logs. Tell the owner directly.
 
 **Reuse before you build.** `docs/security/SECURITY-ARCHITECTURE.md` lists the shared part for each job.
 - Find the job in its section 3 table and read that one section (`grep -n '^### '`), before writing security-sensitive code.
-- Use the part named there: `officer_can`, `officers_with`, `assoc_open`, `assoc_today`, `member_card`, `limit_size`, `write_audit`; in the app `can`, `h`, `busy`, `csvOf` and the store. `js/perms.js` only hides and explains: it never replaces the database's check.
+- Use the part named there: `officer_can`, `officers_with`, `assoc_open`, `assoc_today`, `member_card`, `limit_size`, `write_audit`, `note_action`; in the app `can`, `h`, `busy`, `csvOf` and the store. `js/perms.js` only hides and explains: it never replaces the database's check.
 - One business rule lives in one place. Needed elsewhere: call it, do not copy it.
 - A new shared part, or a reason to stay separate, is added to that document in the same change.
 - Refactoring keeps every existing security test passing, unchanged. Never weaken a control to make code simpler.

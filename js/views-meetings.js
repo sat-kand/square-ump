@@ -156,7 +156,8 @@ export async function viewMeeting(ctx, mid) {
   return h('div', { class: 'meeting-page su-redesign' },
     ...titleBar({ title: m.title,
       actions: [h('button', { type: 'button', class: 'btn', onclick: () => meetingForm(ctx, m) }, 'Edit'),
-        h('button', { type: 'button', class: 'btn', onclick: () => downloadCsv(`${m.title} ${m.date}.csv`.replace(/[^\w .-]+/g, ''), attendanceCsv(m, lines)) }, 'Export'),
+        h('button', { type: 'button', class: 'btn', onclick: e => busy(e.currentTarget, async () => {
+          await store.recordExport('attendance', mid, lines.length); downloadCsv(`${m.title} ${m.date}.csv`.replace(/[^\w .-]+/g, ''), attendanceCsv(m, lines)); })() }, 'Export'),
         h('button', { type: 'button', class: 'btn danger-text', onclick: del }, 'Delete')] }),
     h('section', { class: 'card mt-facts' },
       kv('When', whenLine(m)), kv('Where', whereLine(m)), kv('Who', m.audience === 'admins' ? 'Admins only' : 'All members'),

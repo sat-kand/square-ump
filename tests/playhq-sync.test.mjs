@@ -151,6 +151,14 @@ test('[TEN-3 may not] switched to another association meanwhile: it stops, and n
   const s = staysIn({ org: { id: 'a' }, n: 1, f() { return this.n; } }); assert.equal(s.f(), 1); assert.equal(s.n, 1);
 });
 
+test('how a long job ended goes with its turn, for the change history: finished, stopped by the person, or failed', async () => {
+  const how = async work => { let said; await oneAtATime({ name: 'how', busy: () => new Error('busy'), ask: async (t, done, h) => { if (done) said = h; } }, work).catch(() => {}); return said; };
+  assert.equal(await how(async () => ({ saved: 2 })), 'finished'); assert.equal(await how(async () => undefined), 'finished');
+  assert.equal(await how(async () => ({ saved: 1, stopped: true })), 'stopped');
+  assert.equal(await how(async () => { throw Object.assign(new Error('x'), { why: 'switched' }); }), 'stopped');
+  assert.equal(await how(async () => { throw new Error('no signal'); }), 'failed');
+});
+
 test('what runs one at a time gives its turn back whatever happens, and refuses when the database does', async () => {
   const said = [], o = { name: 't', busy: () => new Error('busy'), ask: async (t, done) => { said.push(done); } };
   await assert.rejects(oneAtATime(o, async () => { throw new Error('x'); }), /x/); assert.deepEqual(said, [false, true]);

@@ -1453,7 +1453,11 @@ export async function viewReport(ctx, rid) {
 
   const heading = roundHeading(round);
   const save = h('button', { class: 'btn primary', type: 'button', onclick: () => {
-    try { saveReportPdf({ heading, dates: round.dates || [], sections }); toast('PDF saved to your downloads', 'ok'); }
+    try {
+      saveReportPdf({ heading, dates: round.dates || [], sections }); toast('PDF saved to your downloads', 'ok');
+      // Written down beside it, not before it: this page works without a connection, and what is in the file is on the screen already.
+      store.recordExport('allocations', rid, games.length, 'pdf').catch(e => console.warn('download not recorded', e));
+    }
     catch (e) { console.error(e); toast('Could not make the PDF. ' + plainError(e), 'err'); }
   } }, 'Download PDF');
   const copyEmails = h('button', { class: 'btn', type: 'button', onclick: async () => { const ok = (await copyText(emails.join(', '))); toast(ok ? `${emails.length} email addresses copied` : 'Could not copy', ok ? 'ok' : 'err'); } }, `Copy umpire emails (${emails.length})`);
@@ -2156,7 +2160,7 @@ export async function viewUmpires(ctx) {
       h('span', { class: 'join-bar-names' }, requests.map(u => nameParts(u).firstName || u.name).join(', ')), h('span', { 'aria-hidden': 'true' }, '\u203a'));
     // Downloading the list (written down first) and emailing the members: Full Admins only. Another admin with Members gets the Membership form, which is in Settings for a Full Admin. Side by side on a computer, under one button on a phone.
     const listActions = () => (!isFullAdmin(ctx.S) ? [h('a', { class: 'btn', href: '/settings/membership-form' }, 'Membership form')] : [
-      h('button', { type: 'button', class: 'btn', disabled: !shown.length, onclick: guard(async () => { await store.recordDownload(`members ${yearName(ui.year || thisYear, store.org)}`, shown.length); downloadCsv(`${store.org.name || 'Association'} members ${yearName(ui.year || thisYear, store.org).replace('/', '-')}.csv`.replace(/[^\w .-]+/g, ''),
+      h('button', { type: 'button', class: 'btn', disabled: !shown.length, onclick: guard(async () => { await store.recordExport('members', `members ${yearName(ui.year || thisYear, store.org)}`, shown.length); downloadCsv(`${store.org.name || 'Association'} members ${yearName(ui.year || thisYear, store.org).replace('/', '-')}.csv`.replace(/[^\w .-]+/g, ''),
         membersCsv(shown.map(u => ({ ...nameParts(u), email: u.email, type: standing(u).label })))); }) }, 'Download'),
       !past && emailBtn('Email these', shown)].filter(Boolean));
     const wide = listActions();

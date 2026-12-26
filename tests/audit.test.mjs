@@ -1,0 +1,24 @@
+// What the app does for the change history (docs/security/AUDIT-LOGGING.md). Who may, and what is written, is tested in supabase/tests.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+
+const js = readdirSync(new URL('../js/', import.meta.url)).filter(f => f.endsWith('.js') && !f.startsWith('vendor'));
+const src = Object.fromEntries(js.map(f => [f, readFileSync(new URL(`../js/${f}`, import.meta.url), 'utf8')]));
+
+test('every list made into a file is written down: a new download can\'t be added without it', () => {
+  let n = 0;
+  for (const [f, s] of Object.entries(src)) for (const m of s.matchAll(/(?<!function )\b(downloadCsv|saveReportPdf)\(/g)) {
+    const near = s.slice(Math.max(0, m.index - 250), m.index + 450), kind = near.match(/store\.recordExport\('(members|attendance|allocations)'/);
+    assert.ok(kind, `${f}: ${m[1]} without store.recordExport beside it`); n++;
+    // A list in a spreadsheet: first the record, then the file. No record, no file.
+    if (m[1] === 'downloadCsv') assert.match(s.slice(Math.max(0, m.index - 160), m.index), /await store\.recordExport\([^;]*\); $/, `${f}: the record comes first`);
+  }
+  assert.equal(n, 3, 'the downloads there are: members, attendance, allocations. A new one goes in AUDIT-LOGGING.md, section 2, too');
+});
+
+test('what is sent about a download is which list, how many and the format, never what is in it', () => {
+  const said = src['store-supabase.js'].match(/rpc\('record_export', \{([^}]*)\}/)[1];
+  assert.deepEqual(said.split(',').map(x => x.split(':')[0].trim()), ['aid', 'list', 'ref', 'how_many', 'format', 'token']);
+  assert.doesNotMatch(src['store-supabase.js'], /from\('audit_log'\)/, 'the app never reads or writes the change history itself');
+});

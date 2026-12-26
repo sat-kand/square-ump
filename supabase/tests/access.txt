@@ -55,6 +55,8 @@ function assoc_today(aid text): definer; for signed in
 function assoc_zone(aid text): definer; for the server only
 function association_cards(ids text[]): definer; for signed in
 function association_site(p_site text): definer; for everyone, signed out too
+function audit_actor(): invoker; for the server only
+function audit_part(mine jsonb, theirs jsonb): invoker; for the server only
 function board_is_published(aid text, gid text): definer; for signed in
 function can_give_availability(aid text): definer; for signed in
 function check_feedback_email(): definer; for the server only
@@ -68,7 +70,7 @@ function fixture_rounds(aid text, since date): definer; for signed in
 function former_rounds(aid text): definer; for signed in
 function game_round_published(aid text, gid text): definer; for the server only
 function html_text(t text): invoker; for the server only
-function import_turn(aid text, kind text, token text, done boolean): definer; for signed in
+function import_turn(aid text, kind text, token text, done boolean, how text): definer; for signed in
 function in_assoc(aid text): invoker; for signed in
 function is_approved_member(aid text): definer; for signed in
 function is_full_officer(aid text): definer; for signed in
@@ -93,6 +95,8 @@ function membership_stopped(aid text, e text): definer; for the server only
 function membership_year_counts(aid text): invoker; for signed in
 function membership_year_of(config jsonb): invoker; for the server only
 function my_officers(): definer; for the server only
+function note_action(aid text, what text, about text, ref text, details jsonb, who text): definer; for the server only
+function note_turn(aid text, who text, what text, about text, started timestamp with time zone, ended timestamp with time zone, how text): definer; for the server only
 function officer_add_person(aid text, p jsonb): definer; for signed in
 function officer_assocs(): definer; for signed in
 function officer_can(aid text, p text): definer; for signed in
@@ -104,6 +108,8 @@ function own_associations(ids text[]): definer; for signed in
 function own_games(): definer; for signed in
 function own_pid(aid text, p text): definer; for signed in
 function own_rounds(): definer; for signed in
+function owner_access(aid text, category text, reason text): definer; for signed in
+function owner_reads(aid text): definer; for signed in
 function person_name(p people): invoker; for the server only
 function platform_add_officer(p_id text, p_email text): definer; for the server only
 function platform_remove_officer(p_id text, p_email text): definer; for the server only
@@ -116,6 +122,7 @@ function pull_out_ahead(aid text, d jsonb): invoker; for signed in
 function pull_out_ok(d jsonb): invoker; for signed in
 function reader_assocs(): definer; for signed in
 function record_download(aid text, list text, people integer): definer; for signed in
+function record_export(aid text, list text, ref text, how_many integer, format text, token text): definer; for signed in
 function remove_report(aid text, gid text, p text, reason text): definer; for signed in
 function renew_automatic_members(): definer; for the server only
 function report_editable(aid text, gid text, p text): definer; for signed in

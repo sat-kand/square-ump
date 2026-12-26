@@ -4,8 +4,8 @@
 const RENEW_MS = 45000;                                           // the database lets a turn lapse after 3 minutes
 const running = new Set();
 /**
- * Runs work alone. name: what may not run twice here. ask(token, done): takes the turn in the database, renews it, or gives it back
- * (done); it refuses by throwing. busy(): the error when it is running here already. The turn is given back however the work ends.
+ * Runs work alone. name: what may not run twice here. ask(token, done, how): takes the turn in the database, renews it, or gives it back
+ * (done) with how the work ended, which the database writes down: finished, stopped (by the person) or failed. It refuses by throwing. busy(): the error when it is running here already. The turn is given back however the work ends.
  */
 export async function oneAtATime({ name, ask, busy }, work) {
   if (running.has(name)) throw busy();
@@ -14,7 +14,9 @@ export async function oneAtATime({ name, ask, busy }, work) {
     const token = crypto.randomUUID();
     await ask(token, false);
     const again = setInterval(() => Promise.resolve(ask(token, false)).catch(e => console.warn('turn', name, e)), RENEW_MS);
-    try { return await work(token); } finally { clearInterval(again); await Promise.resolve(ask(token, true)).catch(e => console.warn('turn', name, e)); }       // (it lapses by itself)
+    let how = 'failed';
+    try { const r = await work(token); how = r && r.stopped ? 'stopped' : 'finished'; return r; } catch (e) { if (e && (e.why === 'switched' || e.quiet)) how = 'stopped'; throw e; }
+    finally { clearInterval(again); await Promise.resolve(ask(token, true, how)).catch(e => console.warn('turn', name, e)); }       // (it lapses by itself)
   };
   try {
     const locks = typeof navigator !== 'undefined' && navigator.locks;

@@ -86,7 +86,7 @@ export function createDemoStore() {
       fresh();
       Object.assign(db.orgs[orgId].umpires[db.session], { approved: false, active: false, deactivated: false, nonMember: true }); save();
     },
-    async recordDownload() {},
+    async recordExport() {},
     async getInvite(orgId, email) {
       fresh();
       const u = db.orgs[orgId] && db.orgs[orgId].umpires[email];

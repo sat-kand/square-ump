@@ -936,7 +936,7 @@ reset role; update daily_adds set day = current_date - 1 where email='l-a@x.test
 select expect('RC-2 it starts again the next day', saves($$select save_games('lim','r1','[{"game":{"id":"next"}}]')$$));
 reset role; select expect('RC-2 ...from one', (select n = 1 and day = current_date from daily_adds where email='l-a@x.test' and association_id='lim' and kind='games'));
 select as_user('');
-select expect('EXP-1 signed out, no turn', not has_function_privilege('anon','import_turn(text,text,text,boolean)','execute'));
+select expect('EXP-1 signed out, no turn', not has_function_privilege('anon','import_turn(text,text,text,boolean,text)','execute'));
 delete from associations where id in ('lim','lim2'); drop function saves(text);
 
 -- 0060: who may ask PlayHQ, how often, and one update at a time (PHQ-1 to PHQ-3, standards EX-1 and RC-7)
@@ -1031,3 +1031,121 @@ select expect('PHQ-1 the server reads what Settings shows of a connection', has_
 select expect('PHQ-1 ...not where the key is, and writes it only through its functions', not has_column_privilege('service_role','playhq_links','secret_id','select') and not has_table_privilege('service_role','playhq_links','insert') and not has_table_privilege('service_role','playhq_links','update'));
 select expect('PHQ-1 ...which are the server''s alone', has_function_privilege('service_role','playhq_link_get(text)','execute') and has_function_privilege('service_role','playhq_link_save(text,text,text,text)','execute') and has_function_privilege('service_role','playhq_link_remove(text)','execute') and not has_function_privilege('authenticated','playhq_link_get(text)','execute'));
 delete from playhq_links where association_id = 'phq'; set role authenticated;
+
+-- 0061: records of actions, Oxley Tech's own access, downloads, and a change history that holds only changes (AUD-1, AUD-2, EXP-2, PLT-2, standards AL)
+reset role; select as_user('');
+\i migrations/0061_audit_records.sql
+-- (run a second time: it can be, and 0054 above put its older record_download back)
+insert into associations (id,name,plan,notify_email,config) values ('au','Audit','active','secret@x.test','{"about":"Private words","groups":[1],"reportForm":{"dueDays":2,"questions":["a"]}}'), ('au2','Audit two','active',null,'{}');
+insert into officers (association_id,email,perms) values ('au','u-f@x.test',null), ('au','u-t@x.test','{meetings}'), ('au','u-m@x.test','{members}'), ('au2','u-f@x.test',null);
+insert into platform_admins (email) values ('u-own@x.test');
+insert into seasons (association_id,id) values ('au','s'); insert into grades (association_id,name) values ('au','A');
+insert into people (email,name) values ('u-1@x.test','Una'), ('u-2@x.test','Ugo'); insert into memberships (association_id,email,pid,active,approved) values ('au','u-1@x.test','u1',true,true), ('au','u-2@x.test','u2',true,true);
+insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode) values ('au','mt','Meet','2099-01-02','19:00','20:00','in_person');
+insert into rounds (association_id,id,published,start_date,end_date,data) values ('au','r',false,'2099-01-05','2099-01-11','{}');
+create function logged(what text) returns integer language sql security definer as $$ select count(*)::int from audit_log where association_id in ('au','au2') and action = what $$;      -- how many, without being able to read them
+create function last_log() returns audit_log language sql security definer as $$ select * from audit_log order by id desc limit 1 $$;
+create function told(sql text) returns text language plpgsql as $$ declare m text; begin execute sql; return 'yes'; exception when others then get stacked diagnostics m = message_text; return m; end $$;
+
+-- who: a person by their sign-in, whatever is sent; without one, where it came from
+select expect('AUD-2 a change in the SQL editor says so', (select actor from audit_log where association_id = 'au' and table_name = 'associations') in ('(SQL editor)', '(server)'));
+set role authenticated; select as_user('u-f@x.test');
+update memberships set suspended = true where association_id = 'au' and email = 'u-1@x.test';
+select expect('AUD-2 who, which association, what and when are the database''s own', (select l.actor = 'u-f@x.test' and l.association_id = 'au' and l.table_name = 'memberships' and l.action = 'UPDATE' and l.row_key = 'u1' and l.at between now() - interval '1 minute' and now() from last_log() l));
+select expect('AUD-2 only what changed is kept, before and after, with which row it is', (select (l.new_row ->> 'suspended')::boolean and l.old_row ? 'suspended' and l.new_row ->> 'email' = 'u-1@x.test' and not l.new_row ? 'approved' and not l.new_row ? 'updated_at' from last_log() l));
+update associations set config = config || '{"reportForm":{"dueDays":5,"questions":["a"]}}' where id = 'au';
+select expect('AUD-2 a setting inside the settings: only that one', (select l.new_row -> 'config' = '{"reportForm":{"dueDays":5,"questions":["a"]}}' and l.old_row #>> '{config,reportForm,dueDays}' = '2' and not l.new_row ? 'notify_email' from last_log() l));
+create temp table was as select id from last_log(); update memberships set suspended = suspended where association_id = 'au' and email = 'u-1@x.test';
+select expect('AUD-2 a save that changes nothing is not a change', (select l.id = was.id from last_log() l, was)); drop table was;
+delete from officers where association_id = 'au' and email = 'u-m@x.test';
+select expect('ADM-2 taking an admin off keeps what they could do', (select l.action = 'DELETE' and l.old_row ->> 'email' = 'u-m@x.test' and l.old_row -> 'perms' = '["members"]' from last_log() l));
+
+-- a board saved again: nothing written; one umpire changed: that one
+select save_games('au','r','[{"game":{"id":"g","slots":2,"home_name":"H"},"days":[{"day_no":1,"date":"2099-01-10","ground":"O"}],"appts":[{"date":"2099-01-10","slot_index":0,"pid":"u1","name":"Una"},{"date":"2099-01-10","slot_index":1,"pid":"u2"}]}]');
+create temp table was as select id from last_log();
+select save_games('au','r','[{"game":{"id":"g","slots":2,"home_name":"H"},"days":[{"day_no":1,"date":"2099-01-10","ground":"O"}],"appts":[{"date":"2099-01-10","slot_index":0,"pid":"u1","name":"Una"},{"date":"2099-01-10","slot_index":1,"pid":"u2"}]}]');
+select expect('AUD-2 a board saved again writes nothing', (select l.id = was.id from last_log() l, was));
+select save_games('au','r','[{"game":{"id":"g","slots":2,"home_name":"H"},"days":[{"day_no":1,"date":"2099-01-10","ground":"O"}],"appts":[{"date":"2099-01-10","slot_index":0,"pid":"u2","name":"Ugo"},{"date":"2099-01-10","slot_index":1,"pid":"u1"}]}]');
+select expect('ALC-2 two umpires swap places', (select string_agg(pid, ',' order by slot_index) = 'u2,u1' and count(*) = 2 from appointments where association_id = 'au'));
+select save_games('au','r','[{"game":{"id":"g","slots":2,"home_name":"H"},"days":[{"day_no":1,"date":"2099-01-10","ground":"New"},{"day_no":2,"date":"2099-01-11","ground":"O"}],"appts":[{"date":"2099-01-10","slot_index":1,"pid":"u1"}]}]');
+select expect('ALC-2 ...one comes off, a ground changes and a day is added', (select count(*) = 1 from appointments where association_id = 'au') and (select string_agg(ground, ',' order by day_no) = 'New,O' from game_days where association_id = 'au'));
+reset role; select expect('ALC-2 ...and only those are in the history', (select count(*) = 1 from audit_log where association_id = 'au' and table_name = 'appointments' and action = 'DELETE' and old_row ->> 'pid' = 'u2' and old_row ->> 'slot_index' = '0' and id > (select max(id) from audit_log where table_name = 'appointments' and action = 'INSERT' and association_id = 'au')));
+drop table was; set role authenticated;
+
+-- downloads: allowed is what is written, once for one press, and never what was in them
+select record_export('au','attendance','mt',2,'csv','press-one-1'); select record_export('au','attendance','mt',2,'csv','press-one-1');
+select expect('EXP-2 a download is written down once, however often the same press asks', logged('DOWNLOAD') = 1);
+select record_export('au','attendance','mt',2,'csv','press-two-2'); select expect('EXP-2 ...another press is another download', logged('DOWNLOAD') = 2);
+select expect('EXP-2 it says who, as what, which, how many and how', (select l.actor = 'u-f@x.test' and l.association_id = 'au' and l.table_name = 'meetings' and l.row_key = 'mt' and l.old_row is null and l.new_row = '{"outcome":"allowed","records":2,"format":"csv","token":"press-two-2","role":"Full Admin"}' from last_log() l));
+select denied('EXP-2 not of a meeting of another association', $$select record_export('au2','attendance','mt',2,'csv')$$);
+select denied('EXP-2 not a round that is not there', $$select record_export('au','allocations','nope',2,'pdf')$$);
+select denied('EXP-2 an unknown list', $$select record_export('au','everything','x',2,'csv')$$);
+select denied('EXP-2 a made-up number', $$select record_export('au','members','m',-1,'csv')$$);
+select denied('EXP-2 an address does not get in', $$select record_export('au','members','una@x.test',1,'csv')$$);
+select record_download('au','members 2026/27',4); select expect('EXP-2 the way the app did it until now is the same thing', (select l.action = 'DOWNLOAD' and l.table_name = 'memberships' and l.new_row ->> 'records' = '4' from last_log() l));
+select as_user('u-t@x.test'); select denied('EXP-2 Meetings is not Members', $$select record_export('au','members','m',1,'csv')$$); select record_export('au','attendance','mt',1,'csv'); select expect('EXP-2 a limited admin''s role is written', (select l.new_row ->> 'role' = 'admin' and l.actor = 'u-t@x.test' from last_log() l));
+select as_user('u-1@x.test'); select expect('EXP-2 a member, or a visitor''s try, leaves no record', told($$select record_export('au','attendance','mt',1,'csv')$$) like 'You don%' and logged('DOWNLOAD') = 4);
+
+reset role; insert into audit_log (association_id, table_name, action, actor) select 'au', 'x', 'DOWNLOAD', 'u-t@x.test' from generate_series(1, 199); set role authenticated; select as_user('u-t@x.test');
+select denied('EXP-2 two hundred downloads in a day is the most', $$select record_export('au','attendance','mt',1,'csv')$$); reset role; delete from audit_log where association_id = 'au' and table_name = 'x'; set role authenticated;
+
+-- Oxley Tech: nothing before saying why; then that association only, for an hour
+select as_user('u-own@x.test');
+select expect('PLT-2 signed in is not enough to read an association', rows_visible($$select 1 from associations where id = 'au'$$) = 0 and rows_visible($$select 1 from seasons where association_id = 'au'$$) = 0 and rows_visible($$select 1 from grades where association_id = 'au'$$) = 0
+  and not exists (select 1 from own_associations('{au}') a where a::text like '%Private words%' or a::text like '%secret@%'));
+select denied('PLT-2 not without a reason', $$select owner_access('au','support','')$$); select denied('PLT-2 ...or a kind that is not agreed', $$select owner_access('au','curious','Ticket 12')$$);
+select denied('PLT-2 ...or with someone''s address in it', $$select owner_access('au','support','una@x.test asked')$$); select denied('PLT-2 ...or an association that is not there', $$select owner_access('nope','support','Ticket 12')$$);
+select expect('PLT-2 none of which is written as access', logged('ACCESS') = 0);
+select expect('PLT-2 with a reason it opens for an hour', owner_access('au','support','Ticket 12') between now() + interval '59 minutes' and now() + interval '61 minutes');
+select expect('PLT-2 ...and is written down', (select l.actor = 'u-own@x.test' and l.association_id = 'au' and l.action = 'ACCESS' and l.new_row = '{"outcome":"opened","category":"support","reason":"Ticket 12","role":"platform owner"}' from last_log() l));
+select expect('PLT-2 ...then the settings, dates and grades can be read', rows_visible($$select 1 from associations where id = 'au'$$) = 1 and rows_visible($$select 1 from seasons where association_id = 'au'$$) = 1 and exists (select 1 from own_associations('{au}') a where a::text like '%Private words%'));
+select expect('PLT-2 ...of that association only, and never its members', rows_visible($$select 1 from associations where id = 'au2'$$) = 0 and rows_visible($$select 1 from memberships where association_id = 'au'$$) = 0);
+select expect('PLT-2 the same reason again is the same visit', owner_access('au','support',' Ticket 12 ') between now() + interval '59 minutes' and now() + interval '61 minutes'); select expect('PLT-2 ...written once', logged('ACCESS') = 1);
+select expect('PLT-2 another reason is another', owner_access('au','security','Ticket 13') is not null); select expect('PLT-2 ...written too', logged('ACCESS') = 2);
+reset role; update audit_log set at = now() - interval '61 minutes' where association_id = 'au' and action = 'ACCESS'; set role authenticated;
+select expect('PLT-2 after an hour it is closed again', rows_visible($$select 1 from associations where id = 'au'$$) = 0);
+reset role; insert into platform_admins (email) values ('u-own2@x.test'); update audit_log set at = now() where association_id = 'au' and action = 'ACCESS'; set role authenticated; select as_user('u-own2@x.test');
+select expect('PLT-2 what one of us opened, another has not', rows_visible($$select 1 from associations where id = 'au'$$) = 0); select as_user('u-own@x.test');
+reset role; delete from platform_admins where email like 'u-own%'; update audit_log set at = now() where association_id = 'au' and action = 'ACCESS'; set role authenticated;
+select expect('PLT-2 a record alone opens nothing', rows_visible($$select 1 from associations where id = 'au'$$) = 0 and not owner_reads('au'));
+select as_user('u-f@x.test'); select denied('PLT-2 a Full Admin cannot say they are Oxley Tech', $$select owner_access('au','support','Ticket 12')$$);
+reset role; select expect('PLT-1 who the platform owner is, is in the history', exists (select 1 from audit_log where table_name = 'platform_admins' and action = 'DELETE' and old_row ->> 'email' = 'u-own@x.test'));
+select platform_set_flag('au','player_umpire',true); select expect('ASC-5 so is a feature switched on', exists (select 1 from audit_log where table_name = 'association_flags' and association_id = 'au' and row_key = 'player_umpire' and new_row ->> 'enabled' = 'true'));
+select set_config('request.jwt.claims', '', false); set application_name = 'supabase/dashboard-query-editor';
+select owner_access('au','support','By hand'); select expect('PLT-2 the SQL editor writes its own down, as itself', (select l.actor = '(SQL editor)' and l.action = 'ACCESS' and l.new_row ->> 'reason' = 'By hand' from last_log() l));
+reset application_name; select set_config('request.jwt.claims', '{"role":"service_role"}', false); select denied('PLT-2 the server''s own functions do not', $$select owner_access('au','support','By hand 2')$$);
+
+-- imports and updates: one line when they end, counted by the database
+set role authenticated; select as_user('u-f@x.test');
+select import_turn('au','members','imp-one-1'); update memberships set suspended = false where association_id = 'au' and email = 'u-1@x.test'; update memberships set deactivated = true where association_id = 'au' and email = 'u-1@x.test'; update memberships set deactivated = true where association_id = 'au' and email = 'u-2@x.test';
+select import_turn('au','members','imp-one-1'); select expect('EXP-1 nothing is said while an import runs', logged('IMPORT') = 0);
+select import_turn('au','members','imp-one-1',true,'stopped');
+select expect('EXP-1 an import that ends is written down, its people counted once each', (select l.actor = 'u-f@x.test' and l.table_name = 'members' and l.association_id = 'au' and l.new_row ->> 'outcome' = 'stopped' and l.new_row ->> 'records' = '2' and l.new_row ? 'started' from last_log() l));
+select import_turn('au','members','imp-one-1',true,'finished'); select expect('EXP-1 ending it again says nothing more', logged('IMPORT') = 1);
+select import_turn('au','availability','imp-two-2'); select import_turn('au','availability','imp-two-2',true,'made up'); select expect('EXP-1 availability is not copied to the history, so not counted; an unknown ending is a plain one', (select l.new_row ->> 'outcome' = 'finished' and not l.new_row ? 'records' from last_log() l));
+select import_turn('au','fixtures','imp-lost'); reset role; update import_turns set seen_at = now() - interval '4 minutes', started_at = now() - interval '9 minutes' where token = 'imp-lost'; set role authenticated;
+select import_turn('au2','members','imp-next'); select expect('EXP-1 one never ended is written as not finished, where it was', (select l.association_id = 'au' and l.table_name = 'fixtures' and l.new_row ->> 'outcome' = 'not finished' from last_log() l)); select import_turn('au2','members','imp-next',true);
+reset role; update association_flags set enabled = true where association_id = 'au'; insert into association_flags values ('au','playhq',true); set role authenticated;
+select ask_playhq('au','turn','sync-aa-1'); select ask_playhq('au','done','sync-aa-1'); select expect('PHQ-3 an update that found nothing new is not written', logged('SYNC') = 0);
+select ask_playhq('au','turn','sync-aa-2'); reset role; update playhq_turns set started_at = now() - interval '1 minute' where association_id = 'au'; set role authenticated;
+select save_games('au','r','[{"game":{"id":"g9","slots":0},"days":[{"day_no":1,"date":"2099-01-10"}]}]'); select ask_playhq('au','failed','sync-aa-2');
+select expect('PHQ-3 one that failed is, with how many games it had saved', (select l.action = 'SYNC' and l.new_row ->> 'outcome' = 'failed' and (l.new_row ->> 'records')::int >= 1 from last_log() l));
+
+-- who connected PlayHQ, without the key
+reset role; insert into playhq_links (association_id, secret_id, org_end, key_end, added_by) values ('au', gen_random_uuid(), 'abcd', 'wxyz', 'u-f@x.test');
+select expect('PHQ-1 who connected it is written down, and nothing of the key', (select l.action = 'CONNECT' and l.actor = 'u-f@x.test' and l.new_row ->> 'outcome' = 'connected' and l::text not like '%wxyz%' and l::text not like '%abcd%' from last_log() l));
+set role authenticated; select ask_playhq('au','remove'); select expect('PHQ-2 so is who asked to remove it', (select l.action = 'DISCONNECT' and l.actor = 'u-f@x.test' and l.new_row ->> 'outcome' = 'asked' from last_log() l));
+reset role; delete from playhq_links where association_id = 'au';
+
+-- what may not get in, the time it is kept, and what happens when it can't be written
+select expect('AL-3 a record takes no address, no other field and nothing long', told($$select note_action('au','DOWNLOAD','x','x','{"names":"Una"}')$$) like 'That can%' and told($$select note_action('au','DOWNLOAD','x','x','{"reason":"una@x.test"}')$$) like 'That can%'
+  and told($$select note_action('au','DOWNLOAD','x','x',jsonb_build_object('reason', repeat('x', 700)))$$) like 'That can%' and told($$select note_action('au','LOOKED','x','x')$$) like 'Unknown%');
+insert into audit_log (at, table_name, action, actor) values (now() - interval '399 days', 'keep', 'X', 'x'), (now() - interval '401 days', 'go', 'X', 'x');
+insert into import_turns (association_id,email,kind,token,started_at,seen_at) values ('au','u-t@x.test','members','night-one', now() - interval '3 hours', now() - interval '2 hours');
+select expect('AL-5 the nightly trim takes what is over 400 days', trim_audit_log(400) = 1); select expect('AL-5 ...and leaves what is not', exists (select 1 from audit_log where table_name = 'keep') and not exists (select 1 from audit_log where table_name = 'go'));
+select expect('AL-5 ...and writes down an import that was left', (select l.new_row ->> 'outcome' = 'not finished' and l.actor = 'u-t@x.test' from last_log() l) and not exists (select 1 from import_turns where token = 'night-one'));
+select expect('AL-5 never less than a week', told('select trim_audit_log(6)') like 'Keep%' and told('select trim_audit_log(null)') like 'Keep%');
+alter table audit_log add constraint broken check (association_id is distinct from 'au') not valid; set role authenticated; select as_user('u-f@x.test');
+select denied('AL-2 a change that can''t be written down is not made', $$update memberships set suspended = true where association_id = 'au' and email = 'u-2@x.test'$$); select denied('EXP-2 ...nor a download allowed', $$select record_export('au','attendance','mt',2,'csv')$$);
+reset role; select expect('AL-2 ...so nothing changed', (select not coalesce(suspended, false) from memberships where association_id = 'au' and email = 'u-2@x.test')); alter table audit_log drop constraint broken;
+delete from audit_log where table_name = 'keep'; drop function logged(text); drop function last_log(); drop function told(text); set role authenticated;

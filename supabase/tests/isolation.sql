@@ -16,7 +16,7 @@ insert into report_locked (association_id, game_id, day) values ('iso', 'g', cur
 insert into round_locked (association_id, round_id, day) values ('iso', 'r', current_date);
 insert into sync_runs (association_id) values ('iso');
 insert into daily_adds (email, association_id, kind, day, n) values ('iso@x.test', 'iso', 'games', current_date, 1);
-insert into import_turns (email, token) values ('iso@x.test', 'iso-token');
+insert into import_turns (association_id, email, kind, token) values ('iso', 'iso@x.test', 'members', 'iso-token');
 insert into playhq_use (association_id, email, kind, day, n, since, lately) values ('iso', '', 'games', current_date, 1, now(), 1);
 insert into playhq_turns (association_id, email, token) values ('iso', 'iso@x.test', 'iso-token');
 set session_replication_role = origin;

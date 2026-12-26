@@ -301,12 +301,15 @@ One account must not be able to fill the shared database, use up a quota or run 
 
 ## 16. Audit logging
 
-- **AL-1** Changes to memberships, admins, settings, rounds, games, appointments, pull-outs, reports, reopenings and meetings are written to `audit_log` by `write_audit()`. A new table that admins change joins them, for insert, update and delete.
-- **AL-2** Only triggers write to it, and the two definer functions named in SECURITY-ARCHITECTURE.md. Nobody edits it, and signed-in people cannot read it (0019). A page that shows history needs a function returning one association's rows to a Full Admin, without private fields.
-- **AL-3** It copies whole rows. Keep secrets and private free text out of audited tables, and when private data moves elsewhere, clean its old copies (0044).
-- **AL-4** If the app or the Privacy Policy says something is recorded, a test proves it.
+What is recorded and how to add to it: [AUDIT-LOGGING.md](AUDIT-LOGGING.md).
+
+- **AL-1** Every new sensitive action is recorded, or AUDIT-LOGGING.md says why not. A table that admins or the platform owner change gets `write_audit()`, for insert, update and delete; a download, an import, or reading someone's data by Oxley Tech goes through `note_action()`. A new table fails the database tests until this is decided.
+- **AL-2** Only triggers and definer functions write to it. Who, when and which association come from the database, never from the app. Nobody edits it, and signed-in people cannot read it (0019). A page that shows history needs a function returning one association's rows to a Full Admin, without private fields.
+- **AL-3** A change keeps only what differs; an added or removed row is kept whole. A record of an action holds a reference, a number and an outcome: never a name, an address or what was in a file. Keep secrets and private free text out of audited tables, and when private data moves elsewhere, clean its old copies (0044).
+- **AL-4** If the app or the Privacy Policy says something is recorded, a test proves it. Never write that something was finished when only its start is known.
 - **AL-5** It is kept 400 days on production and 7 on staging. `trim_audit_log` is the only thing that removes from it.
 - **AL-6** Console and function logs never hold tokens, keys, email addresses or answers. Workflow logs are public.
+- **AL-7** The record is part of the change: if it can't be written, the change isn't made. An exception is named in AUDIT-LOGGING.md, section 6.
 
 *ASVS V16.1 to V16.4*
 

@@ -117,6 +117,7 @@ insert into association_settings select a, '{}' from unnest('{pm,ps}'::text[]) a
 insert into association_flags select a, 'playhq', false from unnest('{pm,ps}'::text[]) a;
 insert into daily_adds (email, association_id, kind, day, n) select 'zero@pm.test', a, 'grades', current_date, 1 from unnest('{pm,ps}'::text[]) a on conflict do nothing;
 insert into playhq_use (association_id, email, kind, day, n, since, lately) select a, 'zero@pm.test', 'games', current_date, 1, now(), 1 from unnest('{pm,ps}'::text[]) a;
+insert into import_turns (association_id, email, kind, token, seen_at) select 'ps', 'zero@pm.test', 'members', 'old-token', now() - interval '1 day';
 insert into playhq_turns (association_id, email, token, seen_at) select a, 'zero@pm.test', 'old-token', now() - interval '1 day' from unnest('{pm,ps}'::text[]) a;
 insert into availability (association_id, season_id, email, data) select a, 's1', e, jsonb_build_object('days', jsonb_build_object('k:' || (current_date - 9), 'yes')) from unnest('{pm,ps}'::text[]) a, unnest('{free@pm.test,m@pm.test}'::text[]) e;
 insert into withdrawals (association_id, id, email, pid, data) select a, 'w1', 'free@pm.test', 'pm_free', '{"games":[]}' from unnest('{pm,ps}'::text[]) a;
@@ -150,6 +151,10 @@ update associations set plan = 'suspended' where id = 'ps';
 
 select expect('MEM the people are in the states they are named for', (select count(*) = 8 from memberships where association_id = 'pm' and pid in ('pm_w','pm_i','pm_m','pm_rn','pm_s','pm_r','pm_d','pm_x'))
   and (select count(*) from officers where association_id = 'pm') = 9 and pm_try('F', $$select 1 where round_editable('pm','lk')$$) = 0 and pm_try('F', $$select 1 where round_editable('pm','op')$$) = 1);
+
+-- The platform owner reads an association's settings only after saying why (PLT-2, 0061): said here, once, for the rules below.
+select may('PLT-2','opens an association''s settings, which is written down','P',$$select owner_access('pm', 'support', 'Permission tests')$$, seen => $$select exists (select 1 from audit_log where association_id = 'pm' and action = 'ACCESS' and actor = '{me}' and new_row ->> 'reason' = 'Permission tests' and new_row ->> 'role' = 'platform owner' and new_row ->> 'outcome' = 'opened')$$);
+reset role; select as_user(pm_mail('P')); select owner_access('pm', 'support', 'Permission tests'); select as_user('');
 
 -- ===== Signing in =====
 select may('AUT-1','is the person they signed in as','SIGNED P',$$select 1 where jwt_email() = '{me}' and jwt_email() <> ''$$);
@@ -372,6 +377,9 @@ select may('FBK-2','answers it','P',$$update feedback set status = 'fixed' where
 select may('USE-1','adds a count','SIGNED',$$insert into events (name) values ('app_open')$$);
 select may('USE-1','reads them','P',$$select 1 from events where name = 'app_open'$$);
 select may('EXP-2','downloads the members list, which is written down','F',$$select record_download('pm', 'members 2026/27', 40)$$, seen => $$select exists (select 1 from audit_log where association_id = 'pm' and action = 'DOWNLOAD' and actor = '{me}' and row_key = 'members 2026/27')$$);
+select may('EXP-2','downloads a meeting''s attendance, which is written down','LT F',$$select record_export('pm', 'attendance', 'over', 3, 'csv')$$, seen => $$select exists (select 1 from audit_log where association_id = 'pm' and action = 'DOWNLOAD' and actor = '{me}' and table_name = 'meetings' and row_key = 'over' and new_row ->> 'records' = '3' and new_row ->> 'format' = 'csv' and new_row ->> 'outcome' = 'allowed')$$);
+select may('EXP-2','downloads the allocations of a round, which is written down','LA AP F',$$select record_export('pm', 'allocations', 'up', 2, 'pdf')$$, seen => $$select exists (select 1 from audit_log where association_id = 'pm' and action = 'DOWNLOAD' and actor = '{me}' and table_name = 'rounds' and row_key = 'up')$$);
+select may('EXP-2','downloads the members list, the new way','F',$$select record_export('pm', 'members', 'members 2026/27', 40, 'csv')$$);
 select may('EXP-1','starts an import of members','LM F',$$select import_turn('pm', 'members', 'token-members')$$);
 select may('EXP-1','starts an import of availability','LV F',$$select import_turn('pm', 'availability', 'token-availability')$$);
 select may('EXP-1','starts an import of fixtures','LA AP F',$$select import_turn('pm', 'fixtures', 'token-fixtures')$$);
@@ -406,6 +414,8 @@ select may('PLT-1','a first admin for a new association','P',$$insert into offic
 select may('PLT-1','a feature for everyone','P',$$update feature_flags set enabled_by_default = true where key = 'playhq'$$);
 select may('AUD-1','the change history','',$$select 1 from audit_log where association_id = 'pm'$$);
 select may('AUD-2',k || ' the change history','',s) from (values ('changes', $$update audit_log set actor = 'x' where association_id = 'pm'$$), ('deletes', $$delete from audit_log where association_id = 'pm'$$)) v(k, s);
+select may('AUD-2','writes in the change history','',s) from (values ($$insert into audit_log (association_id, actor, table_name, action) values ('pm', 'x', 'x', 'x')$$), ($$select note_action('pm', 'DOWNLOAD', 'x', 'x')$$), ($$select note_turn('pm', 'x', 'IMPORT', 'members', now(), now(), 'finished')$$)) v(s);
+select may('PLT-2','says they looked','',$$select owner_access('pm', 'support', 'Not mine to say')$$, proof => $$select 1$$);
 
 -- ===== A suspended association is read-only, in every table (SUB-1, TEN-10) =====
 do $$

@@ -167,7 +167,7 @@ export async function syncFixtures(store, { today, onProgress, onLeft = () => {}
   const pc = playhqOrgId(store);
   const busy = () => Object.assign(new Error('The fixtures are being updated already. Try again in a minute.'), { hint: 'playhq_running' });
   const aid = store.org.id;
-  return oneAtATime({ name: `su-sync-${aid}`, busy, ask: (token, done) => (store.playhqTurn ? store.playhqTurn(aid, token, done) : null) }, async token => {
+  return oneAtATime({ name: `su-sync-${aid}`, busy, ask: (token, done, how) => (store.playhqTurn ? store.playhqTurn(aid, token, done, how) : null) }, async token => {
     const st = staysIn(store), api = fixtureApi(st, token);
     const seasons = await fetchSeasons(api, pc);
     const cur = seasons.find(x => x.current) || seasons[0];

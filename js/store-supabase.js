@@ -384,10 +384,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     // Leave an association: refused while they have a game to come (migration 0054).
     async leaveOrg(orgId) { await ok(sb.rpc('leave_association', { aid: orgId })); track('association_left', orgId); },
-    // Written down before a list of members is downloaded: who, which list and when.
-    async recordDownload(list, people) { await ok(sb.rpc('record_download', { aid: A(), list, people })); },
+    // Written down before a list with people in it is made into a file (migration 0061): who, which list, how many and when, never what is in it.
+    // list: members, attendance (ref: the meeting) or allocations (ref: the round). It throws when it may not, or can't, be written down: then there is no file.
+    async recordExport(list, ref, records, format = 'csv') { await ok(sb.rpc('record_export', { aid: A(), list, ref, how_many: records, format, token: crypto.randomUUID() })); },
     // An import's turn: one at a time for each person, on any device; also asks for the permission first (migration 0059, import-sheet.js).
-    async importTurn(kind, token, done) { await ok(sb.rpc('import_turn', { aid: A(), kind, token, done: !!done })); },
+    async importTurn(kind, token, done, how) { await ok(sb.rpc('import_turn', { aid: A(), kind, token, done: !!done, ...(done && { how }) })); },
     // Let an association that added them see their mobile, date of birth, address and accreditation (migration 0033).
     // Their invitation from one association: where it stands, their answers there, and what it uploaded about them.
     async getInvite(orgId, email) {
@@ -515,7 +516,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       return data;
     },
     // The turn to update this association's fixtures, one at a time (migration 0060; oneAtATime in turns.js).
-    async playhqTurn(aid, token, done) { await ok(sb.rpc('ask_playhq', { aid, what: done ? 'done' : 'turn', token })); },
+    async playhqTurn(aid, token, done, how) { await ok(sb.rpc('ask_playhq', { aid, what: !done ? 'turn' : how === 'finished' ? 'done' : 'failed', token })); },
 
     // ----- season calendar (the dates umpires answer for) -----
     getSeason() { return seasonOf(A()); },
