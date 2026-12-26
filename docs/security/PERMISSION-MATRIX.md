@@ -350,7 +350,7 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | ADM-2 | adds an admin; changes what an admin may do; removes an admin; never their own permissions; ...nor adds themselves; the last Full Admin is not made less; ...or removed; umpire cannot add an officer; officer still present; ...and no new admin |
 | ADM-3 | an admin need not be a member; the only Full Admin keeps their rights while suspended; ...but not when there is another Full Admin; no admin right is left while suspended: ; ...nor while rejected; a former member who is an admin keeps their rights; an admin who declined to be a member keeps their rights |
 | AVL-1 | their own answers; ...where membership is not required; a former member asks to join first; a former member who has asked again, where membership is not required; not for a season that is not there; umpire cannot write availability for someone else; own availability saved; a request waiting for approval cannot give availability; with membership not required, a request can give availability; someone turned down cannot change their availability; a member saves availability for the season; not for a made-up season; nor a huge row |
-| AVL-2 | ...for a day that has passed; someone else's, for a day that has passed; the days to come in the same save go through |
+| AVL-2 | ...for a day that has passed; someone else's, for a day that has passed; the days to come in the same save go through; a sheet cleared of its days to come is left as it was sent |
 | AVL-3 | someone else's answers; a Match reports admin reads no availability |
 | AVL-4 | someone else's answers; ...or gives them for someone |
 | AVL-5 | seasons and dates; ...changing them; Availabilities saves dates and answers |

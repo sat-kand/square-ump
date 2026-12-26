@@ -183,9 +183,9 @@ begin
   was := case when tg_op = 'UPDATE' and jsonb_typeof(old.data -> 'days') = 'object' then old.data -> 'days' else '{}' end;
   now_ := case when jsonb_typeof(new.data -> 'days') = 'object' then new.data -> 'days' else '{}' end;
   if was = now_ then return new; end if;
-  new.data := jsonb_set(new.data, '{days}',
-    coalesce((select jsonb_object_agg(k, v) from jsonb_each(now_) d(k, v) where not (k ~ ':\d{4}-\d{2}-\d{2}$' and right(k, 10) < today)), '{}'::jsonb)
-    || coalesce((select jsonb_object_agg(k, v) from jsonb_each(was) d(k, v) where k ~ ':\d{4}-\d{2}-\d{2}$' and right(k, 10) < today), '{}'::jsonb));
+  now_ := coalesce((select jsonb_object_agg(k, v) from jsonb_each(now_) d(k, v) where not (k ~ ':\d{4}-\d{2}-\d{2}$' and right(k, 10) < today)), '{}'::jsonb)
+       || coalesce((select jsonb_object_agg(k, v) from jsonb_each(was) d(k, v) where k ~ ':\d{4}-\d{2}-\d{2}$' and right(k, 10) < today), '{}'::jsonb);
+  if now_ <> '{}' or new.data ? 'days' then new.data := new.data || jsonb_build_object('days', now_); end if;      -- a sheet emptied of its days stays as it was sent
   return new;
 end $$;
 revoke execute on function keep_past_answers() from public, anon, authenticated;

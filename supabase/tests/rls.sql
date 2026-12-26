@@ -556,6 +556,9 @@ insert into availability (association_id,season_id,email,data) values ('lm','s1'
 select expect('AVL-1 a member saves availability for the season', rows_visible($$select 1 from availability where association_id='lm'$$) = 1);
 select denied('AVL-1 not for a made-up season', $$insert into availability (association_id,season_id,email) values ('lm','made-up','l-mem@x.test')$$);
 select denied('AVL-1 nor a huge row', $$update availability set data = jsonb_build_object('a', repeat('x', 100001)) where association_id='lm'$$);
+update availability set data = jsonb_build_object('a', 1, 'days', jsonb_build_object('k:' || (current_date + 9), 'yes')) where association_id='lm';
+update availability set data = '{}' where association_id='lm';
+select expect('AVL-2 a sheet cleared of its days to come is left as it was sent', rows_visible($$select 1 from availability where association_id='lm' and data = '{}'$$) = 1);
 select denied('PRO-8 join answers have a size', $$update memberships set answers = jsonb_build_object('q', repeat('x', 50001)) where association_id='lm' and email='l-mem@x.test'$$);
 select denied('PRO-1 a profile has a size', $$update people set phone = repeat('1', 20001) where email='l-mem@x.test'$$);
 do $$ begin for i in 1..200 loop update memberships set answers = jsonb_build_object('q', i) where association_id='lm' and email='l-mem@x.test'; end loop; end $$;
