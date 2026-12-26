@@ -14,13 +14,14 @@ export const PERM_KEYS = PERMS.map(p => p.key);
 
 // perms: null = Full Admin; an array = only those. Publish only counts together with Allocate.
 export function permsAllow(perms, p) {
-  if (perms === null || perms === undefined) return true;
+  if (perms === null) return true;
+  if (!Array.isArray(perms)) return false;                          // not known: refused
   if (p === 'full') return false;
   if (p === 'publish') return perms.includes('publish') && perms.includes('allocate');
   return perms.includes(p);
 }
 export const can = (S, p) => !!(S && S.isAdmin) && permsAllow(S.perms, p);
-export const isFullAdmin = S => !!(S && S.isAdmin) && (S.perms === null || S.perms === undefined);
+export const isFullAdmin = S => !!(S && S.isAdmin) && S.perms === null;
 
 // Which permission a page of the officer's side needs ('' = any admin).
 export function pathPerm(path) {
@@ -28,6 +29,7 @@ export function pathPerm(path) {
   if (/^\/availability$/.test(path)) return 'availability';
   if (/^\/reports$/.test(path)) return 'reports';
   if (/^\/settings\/match-reports(\/|$)/.test(path)) return 'reports';
+  if (/^\/settings\/membership-form(\/|$)/.test(path)) return 'members';
   if (/^\/member\//.test(path)) return 'member';                  // a member's profile: also for Allocate and Availabilities (read-only)
   if (/^\/members$/.test(path)) return 'members';
   if (/^\/meetings?(\/|$)/.test(path)) return 'meetings';

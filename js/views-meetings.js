@@ -8,7 +8,7 @@ import { downloadCsv, h, setChildren, toast, busy, popup, ask, markFields, pageB
 import { mainOrigin } from './sites.js';
 import { fmtDay } from './logic.js';
 import { nowIn, orgZone } from './reports.js';
-import { can } from './perms.js';
+import { can, isFullAdmin } from './perms.js';
 import { logo } from './brand.js';
 import { orgTile, orgLabel } from './org-logo.js';
 import { MODES, STATUS, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl, attendanceCsv,
@@ -100,6 +100,7 @@ export async function viewMeeting(ctx, mid) {
   const people = invitedMembers(m, umpires, admins);
   // Someone with a line who is no longer on the list (left, or the meeting became admins only) still shows.
   for (const r of rows) if (!people.some(u => String(u.email).toLowerCase() === r.email)) { const u = umpires.find(x => String(x.email).toLowerCase() === r.email); people.push(u || { email: r.email, name: r.email }); }
+  const someAdmins = m.audience === 'admins' && !isFullAdmin(S);        // the list of admins is for Full Admins (ADM-1)
   let lines = attendanceLines(people, rows, ph);
   let query = '';
 
@@ -164,7 +165,8 @@ export async function viewMeeting(ctx, mid) {
     tiles,
     h('div', { class: 'mt-cols' },
       h('section', { class: 'card mt-att' }, h('div', { class: 'row-between' }, h('h2', {}, 'Attendance'),
-        h('input', { type: 'search', class: 'mt-search', placeholder: 'Search members', 'aria-label': 'Search members', oninput: e => { query = e.target.value; draw(); } })), list),
+        h('input', { type: 'search', class: 'mt-search', placeholder: 'Search members', 'aria-label': 'Search members', oninput: e => { query = e.target.value; draw(); } })),
+        someAdmins && h('p', { class: 'muted small' }, 'Admins show here once they reply or check in. A Full Admin sees everyone invited.'), list),
       side));
 }
 const tile = (label, n, sub, kind) => h('div', { class: `card mt-tile ${kind || ''}`.trim() }, h('span', { class: 'mt-tile-label' }, label), h('strong', {}, String(n)), sub ? h('span', { class: 'muted small' }, sub) : null);
@@ -244,6 +246,7 @@ function meetingCard(ctx, { x, m, ph, row }, email) {
   };
   const join = btn => busy(btn, async () => {
     const win = window.open('', '_blank');                  // opened now, while the tap counts, so it is not blocked
+    if (win) win.opener = null;                              // the meeting's site gets no hold on this tab
     try {
       const link = await x.sv.joinMeetingOnline(m.id);
       if (win) win.location = link; else location.href = link;
@@ -312,17 +315,34 @@ export async function viewCheckIn(ctx, aid, mid, token) {
   const page = (...kids) => h('div', { class: 'narrow-page mt-checkin su-redesign' }, h('section', { class: 'card mt-checkin-card' }, ...kids));
   if (!org || !m) return page(h('div', { class: 'mt-big bad', 'aria-hidden': 'true' }, '!'), h('h1', {}, 'This meeting is not on your list'),
     h('p', { class: 'muted' }, 'Check you are signed in with the email your association knows. If you should be on the list, ask an admin.'), h('a', { class: 'btn primary block', href: '/appointments' }, 'My appointments'));
-  try { await sv.checkInMeeting(mid, token); }
-  catch (e) {
-    console.warn('check in', e);
-    return page(h('div', { class: 'mt-big bad', 'aria-hidden': 'true' }, '!'), h('h1', {}, 'You are not checked in'), h('p', { class: 'muted' }, errText(e, m)),
-      h('button', { type: 'button', class: 'btn primary block', onclick: () => location.reload() }, 'Try again'), h('a', { class: 'btn block', href: '/appointments' }, 'My appointments'));
-  }
-  let rec = null;
-  try { const { meetings, rows } = await sv.listMyMeetings(String(S.user.email).toLowerCase()); rec = record(meetings, rows, nowOf(org)); } catch { /* the count is extra */ }
-  return page(h('div', { class: 'mt-big', 'aria-hidden': 'true' }, '✓'), h('h1', {}, 'You are checked in'),
-    h('p', { class: 'muted' }, m.title, h('br'), `${fmtDay(m.date)} · ${org.name}`),
-    rec && rec.of ? h('section', { class: 'card mt-rec' }, h('span', { class: 'mt-tile-label' }, 'Last 12 months'),
-      h('div', { class: 'row-between' }, h('span', {}, 'Meetings attended before this one'), h('strong', {}, `${rec.attended} of ${rec.of}`))) : null,
-    h('a', { class: 'btn primary block', href: '/appointments' }, 'Done'));
+  // Opening the link records nothing: the person says they are here. (A link can be sent to anyone, or be waiting from
+  // someone who scanned the sheet on this phone before signing in.)
+  const done = async () => {
+    try { await sv.checkInMeeting(mid, token); }
+    catch (e) {
+      console.warn('check in', e);
+      return page(h('div', { class: 'mt-big bad', 'aria-hidden': 'true' }, '!'), h('h1', {}, 'You are not checked in'), h('p', { class: 'muted' }, errText(e, m)),
+        asking('Try again'), h('a', { class: 'btn block', href: '/appointments' }, 'My appointments'));
+    }
+    let rec = null;
+    try { const { meetings, rows } = await sv.listMyMeetings(String(S.user.email).toLowerCase()); rec = record(meetings, rows, nowOf(org)); } catch { /* the count is extra */ }
+    return page(h('div', { class: 'mt-big', 'aria-hidden': 'true' }, '✓'), h('h1', {}, 'You are checked in'),
+      h('p', { class: 'muted' }, m.title, h('br'), `${fmtDay(m.date)} · ${org.name}`),
+      rec && rec.of ? h('section', { class: 'card mt-rec' }, h('span', { class: 'mt-tile-label' }, 'Last 12 months'),
+        h('div', { class: 'row-between' }, h('span', {}, 'Meetings attended before this one'), h('strong', {}, `${rec.attended} of ${rec.of}`))) : null,
+      h('a', { class: 'btn primary block', href: '/appointments' }, 'Done'));
+  };
+  // Both buttons ask again in place: reloading would start the installed app afresh, behind its launch screen. The
+  // spinner stays at least half a second, so a quick "no" again is seen to have been asked.
+  const asking = label => {
+    const btn = h('button', { type: 'button', class: 'btn primary block' }, label);
+    btn.addEventListener('click', busy(btn, async () => {
+      const [next] = await Promise.all([done(), new Promise(r => setTimeout(r, 500))]);
+      setChildren(shown, next);
+    }));
+    return btn;
+  };
+  const mark = asking('Mark my attendance');
+  const shown = h('div', {}, page(h('h1', {}, m.title), h('p', { class: 'muted' }, `${fmtDay(m.date)} · ${org.name}`), mark, h('a', { class: 'btn block', href: '/appointments' }, 'My appointments')));
+  return shown;
 }

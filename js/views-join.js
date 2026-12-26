@@ -41,6 +41,20 @@ export function cancelButton(ctx, org) {
   return b;
 }
 
+// Leave an association they are a member of. The database refuses while they have a game to come, and the message says so.
+function leaveButton(ctx, org) {
+  const b = h('button', { class: 'link', type: 'button', 'aria-label': `Leave ${org.name}` }, 'Leave');
+  b.onclick = busy(b, async () => {
+    if (!await ask(`Leave ${org.name}?\n\nYou come off its members list and can no longer give availability there. Your past games and match reports stay. You can ask to join again.`, { ok: 'Leave', danger: true })) return;
+    try { await ctx.store.leaveOrg(org.id); }
+    catch (e) { console.error(e); toast(e.message || String(e), 'err'); return; }
+    toast(`You have left ${org.name}`, 'ok');
+    await ctx.refreshUser();
+    ctx.go(routePath());
+  });
+  return b;
+}
+
 export const joinBtn = org => h('a', { class: 'btn small primary', href: `/join/${encodeURIComponent(org.id)}`, 'aria-label': `Join ${org.name}` }, 'Join');
 
 // Added by an association while already using Square Ump: it sees their name and email, and the rest once they share it.
@@ -82,7 +96,7 @@ export async function shareNotices(ctx, { invites = false } = {}) {
 
 // ---------- the associations someone is in ----------
 // One row each: the name, where they stand (Admin, Member, Waiting for approval...) and Cancel for a request still waiting.
-// Shown on their profile. Null when they are in none.
+// Leave for one they are a member of. Shown on their profile. Null when they are in none.
 export async function myAssociationsList(ctx) {
   const { store, S } = ctx;
   const [orgs, standings] = await Promise.all([store.listJoinableOrgs(), store.listStandings(S.user.email)]);
@@ -93,7 +107,8 @@ export async function myAssociationsList(ctx) {
     const s = statusOf(st);
     return h('li', { class: 'org-row', 'data-org': org.id },
       h('div', { class: 'org-main' }, h('strong', { class: 'assoc-name' }, orgLabel(org, 40)), standingChip(st, org)),
-      s === 'applied' && joinSettings(org).membershipRequired && h('div', { class: 'org-actions' }, cancelButton(ctx, org)));
+      s === 'applied' && joinSettings(org).membershipRequired && h('div', { class: 'org-actions' }, cancelButton(ctx, org)),
+      s === 'member' && h('div', { class: 'org-actions' }, leaveButton(ctx, org)));
   };
   return h('ul', { class: 'plain org-list' }, mine.map(mineRow));
 }

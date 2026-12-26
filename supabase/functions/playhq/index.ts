@@ -8,7 +8,7 @@
 // (Dashboard -> Edge Functions -> Secrets), optional:
 //   PLAYHQ_TENANT    ca (Cricket Australia; the default)
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
-import { makePhq, cachedPhq, run, PhqError, pickCreds, cleanLink, tryLink } from './phq.js';
+import { makePhq, cachedPhq, run, PhqError, pickCreds, cleanLink, tryLink, refused } from './phq.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -33,6 +33,17 @@ async function linkStatus(aid: string) {
   return data
     ? { linked: true, orgEnd: data.org_end, keyEnd: data.key_end, addedBy: data.added_by, addedAt: data.added_at }
     : { linked: false };
+}
+
+// What the platform owner decides: the 'playhq' feature, and whether the association is suspended (read-only).
+async function allowed(aid: string) {
+  const [a, mine, all] = await Promise.all([
+    admin.from('associations').select('plan').eq('id', aid).maybeSingle(),
+    admin.from('association_flags').select('enabled').eq('association_id', aid).eq('key', 'playhq').maybeSingle(),
+    admin.from('feature_flags').select('enabled_by_default').eq('key', 'playhq').maybeSingle()]);
+  const error = a.error || mine.error || all.error;
+  if (error) throw error;
+  return refused({ plan: a.data?.plan, on: mine.data?.enabled ?? all.data?.enabled_by_default });
 }
 
 Deno.serve(async (req: Request) => {
@@ -62,6 +73,8 @@ Deno.serve(async (req: Request) => {
         if (error) throw error;
         return reply(await linkStatus(aid));
       }
+      const no = await allowed(aid);                                  // removing a key stays possible
+      if (no) return reply({ error: no });
       const link = cleanLink(body.orgId, body.key);
       if (link.error) return reply({ error: link.error });
       const test = await tryLink(makePhq({ key: link.key, tenant: TENANT }), link.org);   // nothing is saved unless PlayHQ accepts it
@@ -71,7 +84,11 @@ Deno.serve(async (req: Request) => {
       return reply({ ...(await linkStatus(aid)), name: test.name, seasons: test.seasons });
     }
 
-    // ----- fixtures, with the association's own key -----
+    // ----- fixtures, with the association's own key: for whoever brings them in -----
+    const { data: allocates } = await sb.rpc('officer_can', { aid, p: 'allocate' });
+    if (!allocates) return reply({ error: 'Bringing in fixtures needs the Allocate permission.' }, 403);
+    const no = await allowed(aid);
+    if (no) return reply({ error: no });
     const { data: own } = await admin.rpc('playhq_link_get', { p_aid: aid }).maybeSingle();
     const creds = pickCreds({ own, tenant: TENANT });
     if (!creds) return reply({ error: 'This association isn’t connected to PlayHQ. A Full Admin can connect it in Settings › Fixtures, or upload fixtures on Allocate.' });

@@ -33,6 +33,7 @@ test('an odd or refused pull-out does not stop the others', async () => {
   const game = { id: 'g', slots: 1, days: [{ date: '2027-01-09' }], alloc: { '2027-01-09': [{ p: 'p1' }] } };
   const ref = { roundId: 'locked', gameId: 'g', date: '2027-01-09' };
   const store = {
+    listUmpires: async () => [{ pid: 'p1', name: 'N' }],
     listWithdrawals: async () => [{ id: 'odd', games: 5 }, { id: 'w', pid: 'p1', name: 'N', games: [null, ref], createdAt: 3 }],
     listGames: async () => [structuredClone(game)],
     saveGame: async () => { throw new Error('This round is locked'); },

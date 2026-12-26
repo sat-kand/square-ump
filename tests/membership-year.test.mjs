@@ -46,7 +46,7 @@ test('the download: a name that looks like a formula stays text', () => {
   assert.equal(membersCsv([{ firstName: '=1+1', lastName: 'Lee, Jr', email: 'a@example.com', type: 'Member' }]).split('\r\n')[1], '\'=1+1,"Lee, Jr",a@example.com,Member');
 });
 
-test('someone suspended does not carry over to the next year; lifting it leaves them to renew', () => {
+test('[TEN-8 may not] someone suspended does not carry over to the next year; lifting it leaves them to renew', () => {
   const life = { ...member, membership: 'life', suspended: true };
   assert.equal(suspendedBefore(org, { ...life, renewedYear: now }), false);
   assert.equal(suspendedBefore(org, { ...life, renewedYear: now - 1 }), true, 'even a type that renews by itself');

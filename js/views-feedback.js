@@ -76,7 +76,7 @@ export async function viewFeedback(ctx) {
       : emptyState(tab === 'new' ? 'Nothing new' : 'Nothing here', tab === 'new' ? 'Bug reports and suggestions people send will show here.' : 'Reports you give this status will show here.'));
   };
   const row = f => h('li', {}, h('button', { type: 'button', class: 'rep-row', onclick: () => openReport(f) },
-    h('span', { class: 'rep-who' }, h('strong', { class: 'fb-line' }, f.message), h('span', { class: 'muted small' }, [f.name || f.email, f.orgName, fmtWhen(f.at)].filter(Boolean).join(' · '))),
+    h('span', { class: 'rep-who' }, h('strong', { class: 'fb-line' }, f.message), h('span', { class: 'muted small' }, [f.name !== f.email && f.name, f.email, f.orgName, fmtWhen(f.at)].filter(Boolean).join(' · '))),
     h('span', { class: `fb-type ${f.kind}` }, KIND[f.kind])));
   const openReport = f => {
     const status = h('select', {}, STATUS.map(([k, label]) => h('option', { value: k, selected: k === f.status }, label)));

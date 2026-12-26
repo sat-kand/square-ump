@@ -212,6 +212,12 @@ async function pool(items, limit, fn) {
 
 // ---------- the association's own PlayHQ link ----------
 
+/** Why this association may not use PlayHQ now, or ''. */
+export function refused({ plan, on }) {
+  if (plan !== 'trial' && plan !== 'active') return 'This association is read-only.';
+  return on ? '' : 'PlayHQ isn’t switched on for this association.';
+}
+
 // The key and organisation to call PlayHQ with: only the association's own link (Settings › Fixtures). null without one:
 // there is no shared key to fall back on.
 export function pickCreds({ own, tenant = 'ca' }) {

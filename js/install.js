@@ -71,6 +71,18 @@ export async function clearOfflineData() {
   try { if ('caches' in window) await Promise.all((await caches.keys()).filter(k => k.startsWith('tu-data-')).map(k => caches.delete(k))); } catch { /* nothing kept */ }
 }
 
+// A session can end without the Sign out button (it expired, or the person signed out on another device or address), and
+// the copy saved here must not outlive it. Run at start-up and whenever who is signed in changes. `stillStored`: the
+// sign-in is kept but could not be renewed (no signal at a ground), so the offline copy stays.
+export async function keepOfflineFor(user, stillStored = false) {
+  const who = user ? user.email : '';
+  if (!who && stillStored) return;
+  let was = '';
+  try { was = localStorage.getItem('tu-person') || ''; } catch { /* private mode */ }
+  if (!who || (was && was !== who)) await clearOfflineData();
+  try { if (who) localStorage.setItem('tu-person', who); else localStorage.removeItem('tu-person'); } catch { /* private mode */ }
+}
+
 export async function install() {
   if (SITE) { location.assign(`${mainOrigin()}/appointments?install=1`); return; }
   // Not ready yet: give the browser a moment. (It only allows its prompt within a few seconds of the tap.)

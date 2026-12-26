@@ -3,6 +3,7 @@
 // nothing here relies on the browser being honest.
 // Loaded lazily from a CDN so demo mode needs no network at all.
 
+import { cleanReport } from './reports.js';
 import { mergeFlags } from './flags.js';
 import { merge3 } from './merge.js';
 import { SUPABASE_SDK } from './config.js';
@@ -18,7 +19,7 @@ import { newPid, hasLapsed } from './logic.js';
 
 const PAGE = 1000;
 // A match report row (migration 0011) as the app reads it.
-const rowToReport = r => ({ ...(r.data || {}), gameId: r.game_id, pid: r.pid, email: r.email, roundId: r.round_id || '', date: r.game_date || '', submittedAt: r.submitted_at, updatedAt: r.updated_at });
+const rowToReport = r => ({ ...cleanReport(r.data || {}), gameId: r.game_id, pid: r.pid, email: r.email, roundId: r.round_id || '', date: r.game_date || '', submittedAt: r.submitted_at, updatedAt: r.updated_at });
 const rowToReopen = r => ({ gameId: r.game_id, pid: r.pid, until: r.until });
 const reportRow = (aid, r) => { const { gameId, pid, email, roundId, date, submittedAt, updatedAt, ...data } = r; return { association_id: aid, game_id: gameId, pid: String(pid), email: String(email).toLowerCase(), round_id: roundId || null, game_date: date || null, data, submitted_at: submittedAt || new Date().toISOString(), updated_at: new Date().toISOString() }; };                                              // PostgREST returns at most 1000 rows a call
 
@@ -32,7 +33,7 @@ const rowToAttendance = r => ({ meetingId: r.meeting_id, email: r.email, reply: 
 const yearAgo = () => { const d = new Date(); d.setDate(d.getDate() - 400); return d.toISOString().slice(0, 10); };// Usage counts (migration 0015): one small row per key action, sent in the background. It never waits, never throws and
 // never carries a name or an email: a missing table or a lost connection simply means one count is not kept.
 const deviceKind = () => (typeof matchMedia !== 'function' ? 'desktop' : matchMedia('(display-mode: standalone)').matches ? 'app' : matchMedia('(max-width: 640px)').matches ? 'phone' : 'desktop');
-const fail = ({ error }) => { if (error) throw Object.assign(new Error(error.message), { code: error.code }); };
+const fail = ({ error }) => { if (error) throw Object.assign(new Error(error.message), { code: error.code, hint: error.hint }); };
 
 const LINK_MESSAGE = 'This sign-in link cannot be used. It may have been used already, be more than an hour old, or have been opened in a different browser from the one you asked for it in. Get a new link below and open it in this same browser.';
 
@@ -106,8 +107,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     for (const g of games) { const k = games.roundOf.get(g.id); (by.get(k) || by.set(k, []).get(k)).push(g); }
     return by;
   };
+  // How many were saved: a game now in another week but kept in its locked round is left out.
   const saveItems = async (aid, rid, games) => {
-    for (let i = 0; i < games.length; i += 100) await ok(sb.rpc('save_games', { aid, rid, items: games.slice(i, i + 100).map(gameToItem) }));
+    let n = 0;
+    for (let i = 0; i < games.length; i += 100) n += await ok(sb.rpc('save_games', { aid, rid, items: games.slice(i, i + 100).map(gameToItem) }));
+    return n;
   };
 
   // Start-up in one request (migration 0014): the memberships, officer roles, associations and features of the person signing in,
@@ -125,7 +129,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     async saveUmpire(u) { await saveUmpire(id, u); },
     async getSeason() { return seasonOf(id); },
-    async getOrg() { const o = rowToOrg(await one(sb.from('associations').select('*').eq('id', id))); if (o) o.flags = await flagsOf(id); return o; },
+    async getOrg() { const o = rowToOrg(await ownOrg(id)); if (o) o.flags = await flagsOf(id); return o; },
     async listRounds() { return roundsOr(id, await all(() => sb.from('rounds').select('*').eq('association_id', id).eq('published', true))); },
     async listGames(rid) { return gamesOf(id, rid); },
     async gamesOfPerson(pid, also) { return gamesOfPerson(id, pid, also); },
@@ -161,6 +165,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     ]);
     return mergeFlags(defs || [], own || []);
   };
+  // An association the person has a place in: whole for a member or an admin, otherwise only what their place needs (migration 0054).
+  const ownOrg = async id => (await ok(sb.rpc('own_associations', { ids: [id] })) || [])[0] || null;
   // Someone no longer a current member reads no whole round: their own past ones come from the database, their names only.
   const roundsOr = async (aid, rows) => (rows.length ? rows : (await ok(sb.rpc('former_rounds', { aid }))) || []).map(rowToRound);
   const seasonOf = async id => { const r = await one(sb.from('seasons').select('data').eq('association_id', id).order('updated_at', { ascending: false })); return r ? r.data : null; };
@@ -261,6 +267,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     // The person ticked the Terms of use and Privacy policy box at sign-in (js/legal.js): write down which version (migration 0031).
     async acceptTerms(version) { await ok(sb.rpc('accept_terms', { v: version })); },
     async signInGoogle() { fail(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } })); },
+    // Is a sign-in still kept in this browser? (It can be while the library reports nobody: an old one it cannot renew offline.)
+    storedSession() {
+      const key = `sb-${new URL(cfg.url).hostname.split('.')[0]}-auth-token`;
+      try { return !!(login || localStorage).getItem(key); } catch { return false; }
+    },
     async signOut() {
       // Ending the session must work even when the auth library cannot reach the server. A phone just woken from sleep often
       // cannot: the library then fails to refresh its old token, refuses to sign out, and leaves the session stored, so the
@@ -271,6 +282,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       if (login) login.removeItem(`sb-${new URL(cfg.url).hostname.split('.')[0]}-auth-token`);
       try { Object.keys(localStorage).filter(k => /^sb-.+-auth-token(-code-verifier)?$/.test(k)).forEach(k => localStorage.removeItem(k)); } catch { /* no storage */ }
       me = '';
+      return (r && r.error && login && login.signedOutPage) || '';        // where the app goes next, when not to '/'
     },
     track,
     async isPlatformAdmin(email) { return !!(await one(sb.from('platform_admins').select('email').eq('email', email))); },
@@ -298,7 +310,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
         if (row) { org = rowToOrg(row); org.flags = flagsFrom(d, id); return org; }
       }
       // The association and its features (the platform owner's defaults, then its own) are read together.
-      const [row, flags] = id ? await Promise.all([one(sb.from('associations').select('*').eq('id', id)), flagsOf(id).catch(() => null)]) : [null, null];
+      const [row, flags] = id ? await Promise.all([ownOrg(id), flagsOf(id).catch(() => null)]) : [null, null];
       org = id ? rowToOrg(row) : null;
       if (org) org.flags = flags || await flagsOf(id);
       return org;
@@ -306,17 +318,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     // The association whose own address this is, as its public page shows it (null when there is none). Anyone may ask.
     async getSite(site) { return ok(sb.rpc('association_site', { p_site: site })); },
     // Someone not in the association yet reads only its card (what it takes to list it and join).
-    async getOrg(id) { return rowToOrg(await one(sb.from('associations').select('*').eq('id', id)) || (await ok(sb.rpc('association_cards', { ids: [id] })))[0]); },
+    async getOrg(id) { return rowToOrg(await ownOrg(id) || (await ok(sb.rpc('association_cards', { ids: [id] })))[0]); },
     async listMyOrgs(email) {
       const d = live(email);
       if (d) return d.associations.map(rowToOrg);
-      const [m, o] = await Promise.all([
-        ok(sb.from('memberships').select('association_id').eq('email', email)),
-        ok(sb.from('officers').select('association_id').eq('email', email)),
-      ]);
-      const ids = [...new Set([...m, ...o].map(r => r.association_id))];
-      if (!ids.length) return [];
-      return (await ok(sb.from('associations').select('*').in('id', ids))).map(rowToOrg);
+      return (await ok(sb.rpc('own_associations'))).map(rowToOrg);
     },
     // ----- joining: the associations on Square Ump, and a person's place in each -----
     // Every association that is open to the platform (not suspended). Each decides for itself whether it is listed for new umpires.
@@ -373,6 +379,10 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       if (back && back.length) return;
       await ok(sb.from('memberships').delete().eq('association_id', orgId).eq('email', email));
     },
+    // Leave an association: refused while they have a game to come (migration 0054).
+    async leaveOrg(orgId) { await ok(sb.rpc('leave_association', { aid: orgId })); track('association_left', orgId); },
+    // Written down before a list of members is downloaded: who, which list and when.
+    async recordDownload(list, people) { await ok(sb.rpc('record_download', { aid: A(), list, people })); },
     // Let an association that added them see their mobile, date of birth, address and accreditation (migration 0033).
     // Their invitation from one association: where it stands, their answers there, and what it uploaded about them.
     async getInvite(orgId, email) {
@@ -430,10 +440,9 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     async getMyPerms(email) {
       const d = live(email);
-      if (d) { const o = d.officers.find(x => x.association_id === A()); return o ? o.perms || null : null; }
+      if (d) { const o = d.officers.find(x => x.association_id === A()); return o ? o.perms || null : []; }
       const r = await sb.from('officers').select('perms').eq('association_id', A()).eq('email', email).maybeSingle();
-      if (r.error) return null;                                     // no permissions yet (before 0013): a Full Admin
-      return r.data ? (r.data.perms || null) : null;
+      return !r.error && r.data ? r.data.perms || null : [];        // null is a Full Admin, so what could not be read is no permission
     },
     async setAdminPerms(email, perms) {
       if (store.permsReady === false) throw new Error('Admin permissions need the database update (migration 0013) first.');
@@ -474,7 +483,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async gamesAppointed() { return gamesAppointed(A()); },
     async gamesWithIds(ids) { return gamesWithIds(A(), ids); },
     async saveGame(rid, g) { await saveItems(A(), rid, [g]); },
-    async saveGames(rid, games) { await saveItems(A(), rid, games); },
+    async saveGames(rid, games) { return saveItems(A(), rid, games); },
 
     // ----- PlayHQ fixtures: asked of the `playhq` Edge Function, which holds the key -----
     async playhq(action, params = {}) {
@@ -525,7 +534,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async reopenRound(rid, until, by) { await ok(sb.from('round_reopens').upsert({ association_id: A(), round_id: rid, until, by_email: by || null })); },
     async closeRound(rid) { await ok(sb.from('round_reopens').delete().eq('association_id', A()).eq('round_id', rid)); },
     async closeReport(gameId, pid) { await ok(sb.from('report_reopens').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
-    async deleteReport(gameId, pid) { await ok(sb.from('match_reports').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
+    async deleteReport(gameId, pid, reason) { await ok(sb.rpc('remove_report', { aid: A(), gid: gameId, p: String(pid), reason })); },
     // ----- meetings (migration 0018) -----
     async listMeetings() { return (await all(() => sb.from('meetings').select(MEETING).eq('association_id', A()).order('meeting_date', { ascending: false }))).map(rowToMeeting); },
     async getMeetingKey(mid) { const r = await one(sb.from('meeting_keys').select('token').eq('association_id', A()).eq('meeting_id', mid)); return r ? r.token : ''; },
@@ -624,7 +633,7 @@ export function withReadCache(store, who = () => '') {
   const writes = {};
   for (const name of Object.keys(store)) {
     const fn = store[name];
-    if (typeof fn !== 'function' || ['onAuth', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
+    if (typeof fn !== 'function' || ['onAuth', 'storedSession', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
     if (CACHED.includes(name)) {
       raw[name] = fn;
       store[name] = (...args) => {

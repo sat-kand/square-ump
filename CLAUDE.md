@@ -17,3 +17,39 @@ The goal for every page, old or new: it opens as fast as it can, shows the lates
 6. **Measure.** Before saying a page is fast, time it on staging with real data and count its database requests, before and after, and check that it shows the same content.
 
 `tests/read-less.test.mjs` fails when a page breaks rule 1.
+
+## Security (mandatory)
+
+Security is designed in before coding, not checked afterwards. Assume a signed-in person skips the app and calls the database directly: they must be able to do no more than the app lets them.
+
+1. **The database enforces every rule** (grants, row-level security, triggers, functions). Hiding a button or checking in js/ is only for convenience. An Edge Function checks the caller itself.
+2. **Deny by default.** Name the exact permission (`officer_can(aid, 'members')`), not just "an admin". Unknown, null or failed means refused.
+3. **Associations never mix.** An id sent by the app proves nothing. Check the old row and the new row, and match `association_id` in every join.
+4. **Never trust the browser** for who, when, whose or what state: the database sets those.
+5. **Close every route:** insert, update, delete, moving to another parent, and the dates or settings a lock depends on. A suspended association is read-only everywhere.
+6. **Limit and check every input:** shape, size and how many. One bad entry never breaks a page or a job for others.
+7. **Least data.** Private values sit in a table of their own, not on a row others read. Nothing private stays on the device after sign-out.
+8. **Test who may and who may not**, for every rule: `supabase/tests/permissions.sql` (conditions and limits in `rls.sql`), then `node supabase/tests/coverage.mjs --write`. Run `supabase/tests/run-rls.sh` before pushing a migration. GitHub runs it on every push (Database security): push to dev, wait for it to pass, then push the same commit to staging. Never loosen a test to make it pass.
+9. **No secrets, real people's data or unfixed weaknesses** in this public repo, its commits or its logs. Tell the owner directly.
+
+**Who may do what** is agreed in `docs/security/PERMISSION-MATRIX.md`; read its rows for the area you change (`grep -n 'MEM-'`).
+- A new role, permission, status or feature adds its rows first, in the same change as its database rule and its tests (allowed *and* refused).
+- Changing an agreed rule needs the product owner's yes. The code today is not proof of the rule.
+- UNDEFINED, or not listed, means refused until the owner decides. Ask; do not fill it in.
+
+**Before writing code**, read the sections of `docs/security/SECURITY-STANDARDS.md` that match the change (only those: find them with `grep -n '^## '`), and section 20 before saying it is done:
+
+| Change | Sections |
+|---|---|
+| Table, column, policy, function, migration | 3, 4, 6, 7, 12, 16, 19 |
+| Role, permission, status, lock, publishing | the matrix, then 2, 5, 6, 19 |
+| Form, setting, stored JSON, list or board | 6, 7, 8 |
+| Sign-in, sign-out, links, cookies, `sw.js`, `_headers`, browser storage | 9, 11 |
+| Personal details, or who sees them | 5, 10 |
+| Import, export, upload | 7, 12, 13 |
+| Edge Function, PlayHQ, email, another service | 12, 14, 15 |
+| Library, workflow, build, config | 15, 18 |
+| Backup or restore | 15, 17 |
+| New feature | the matrix, 1, then the rows above that apply |
+
+Wording or styling alone needs none of them. If a rule cannot be met, stop and ask the owner; an agreed exception goes in that document, a known gap in `docs/security/SECURITY-BACKLOG.md`. Scan before a big release and tell the owner what is left open.

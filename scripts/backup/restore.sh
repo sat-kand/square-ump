@@ -17,7 +17,7 @@ if [ -n "${TARGET_URL:-}" ]; then
   sql='psql "$TARGET_URL" -XqAt -v ON_ERROR_STOP=1'; admin_sql=$sql; auth_part=--data-only
 else
   docker exec "$CHECK_DB" rm -rf /tmp/b; docker cp -q "$from" "$CHECK_DB:/tmp/b"; docker exec -u root "$CHECK_DB" sh -c 'chmod -R a+rX /tmp/b && ln -sfn /tmp/b /b'
-  run() { docker exec -i -e PGPASSWORD=postgres "$CHECK_DB" bash -c "$1"; }
+  run() { PGPASSWORD=$DB_PASSWORD docker exec -i -e PGPASSWORD "$CHECK_DB" bash -c "$1"; }
   as='-h 127.0.0.1 -d postgres -U'
   sql="psql $as postgres -XqAt -v ON_ERROR_STOP=1"; admin_sql="psql $as supabase_admin -XqAt -v ON_ERROR_STOP=1"; auth_part=
 fi

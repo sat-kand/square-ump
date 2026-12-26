@@ -1,7 +1,8 @@
 // One login for the main address and every association's own address. A browser keeps what a page stores for that address
 // alone, so the sign-in is also kept in a cookie that all of squareump.com.au can read. The main address keeps its own copy
 // as well: Safari drops such cookies after a week without a visit, and an umpire must not be signed out for that.
-// Production, staging and dev each have a cookie of their own, so they never mix.
+// Production, staging and dev each have a cookie of their own, so they never mix. The "__Secure-" in its name stops a plain
+// http page from setting it, so nobody on the same network can sign a visitor in to an account of theirs.
 import { readHost } from './sites.js';
 
 const PIECE = 3000;                                            // a cookie holds about 4,000 characters
@@ -18,7 +19,8 @@ const slim = v => {
 export function sharedLogin(hostname = location.hostname, { doc = document, local = localStorage } = {}) {
   const { env, site, ours, local: here } = readHost(hostname);
   if (!ours || here) return null;
-  const name = `su-login${env ? '-' + env : ''}`, OUT = `${name}-out`;
+  const old = `su-login${env ? '-' + env : ''}`;              // the cookie before "__Secure-": never signed in from
+  const name = `__Secure-${old}`, OUT = `${name}-out`;
   const all = () => new Map(doc.cookie.split('; ').filter(Boolean).map(c => { const i = c.indexOf('='); return [c.slice(0, i), c.slice(i + 1)]; }));
   const put = (k, v, age = YEAR) => { doc.cookie = `${k}=${v}; Domain=.squareump.com.au; Path=/; Max-Age=${age}; Secure; SameSite=Lax`; };
   const drop = (from = 0) => { for (const k of all().keys()) if (k.startsWith(name + '.') && Number(k.slice(name.length + 1)) >= from) put(k, '', 0); };
@@ -32,11 +34,16 @@ export function sharedLogin(hostname = location.hostname, { doc = document, loca
     for (let i = 0; i < n; i++) put(`${name}.${i}`, (i ? '' : `${n}~`) + s.slice(i * PIECE, (i + 1) * PIECE));
     drop(n);
     put(OUT, '', 0);
+    put(`${old}-out`, '', 0);
   };
   const isLogin = key => /-auth-token$/.test(key);             // the library's other keys belong to one address
   return {
+    // Where to go after a sign-out the server did not hear about, from an association's address: the main address still
+    // holds a copy of the sign-in, which only it can remove (js/pre.js). '' from the main address.
+    signedOutPage: site ? `https://${env || 'www'}.squareump.com.au/signed-out?from=${site}` : '',
     getItem(key) {
       if (!isLogin(key)) return local.getItem(key);
+      for (const k of all().keys()) if (k.startsWith(old + '.')) put(k, '', 0);
       const shared = read();
       if (site) return shared;
       const own = local.getItem(key);
@@ -46,7 +53,7 @@ export function sharedLogin(hostname = location.hostname, { doc = document, loca
         local.setItem(key, shared);
         return shared;
       }
-      if (own && all().has(OUT)) { local.removeItem(key); return null; }                 // signed out on an association's address
+      if (own && (all().has(OUT) || all().has(`${old}-out`))) { local.removeItem(key); return null; }                 // signed out on an association's address
       if (own) try { write(own); } catch { /* not a session */ }                          // signed in before this existed, or the cookie has lapsed
       return own;
     },

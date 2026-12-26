@@ -131,13 +131,15 @@ export async function recountRound(store, rid) {
   if (store.saveFixtureList) await store.saveFixtureList(rid, fixtureList({ ...round, ...patch }, all));
 }
 
-export async function applyFresh(store, round, fresh, settings) {
-  const old = await store.listGames(round.id);
+// postponed: ids of the games the fixtures now have in another week. That week takes them, so here they are not marked as gone.
+export async function applyFresh(store, round, fresh, settings, postponed = new Set()) {
+  const old = (await store.listGames(round.id)).filter(g => !postponed.has(g.id));
   const res = mergeFixtures(old, fresh, defaultSlotsFn(settings));
-  if (res.games.length) await store.saveGames(round.id, res.games);
+  const n = res.games.length ? await store.saveGames(round.id, res.games) : 0;
   const byId = new Map(old.map(g => [g.id, g]));
   for (const g of res.games) byId.set(g.id, g);
-  const all = [...byId.values()];
+  // Fewer saved than sent: a game PlayHQ moved here stayed in the locked round it was in. Only then are the games read again.
+  const all = n < res.games.length ? await store.listGames(round.id) : [...byId.values()];
   const dates = datesOf(all.filter(g => !g.removed));
   const patch = { id: round.id, dates, start: dates[0] || round.start, end: dates[dates.length - 1] || round.end, ...summarise(all), changedAt: changedStamp(round, all.filter(g => !g.removed)) };
   await store.saveRound(patch);
@@ -269,6 +271,12 @@ export async function saveSeasonAndRounds(store, { season, games, groupGames = g
   const jobs = [];                       // the saves, done several at a time afterwards: one round trip each is slow when run in a line
   const startDay = (store.org && Number.isInteger(store.org.weekStart)) ? store.org.weekStart : 1;
   const ROUND_ID = /^[a-z0-9_-]+-(\d{4}-\d{2}-\d{2})$/;
+  const weekById = new Map(games.filter(g => !g.removed && lastDay(g) >= today).map(g => [g.id, weekOf(g.days[0].date, startDay)]));
+  const update = async (r, fresh, week) => {
+    const postponed = new Set([...weekById].filter(([, w]) => w !== week).map(([id]) => id));
+    // A two-day game whose first day was played, in a locked round: the round stays as it is and the others are still updated.
+    try { await applyFresh(store, r, fresh, settings, postponed); } catch (e) { if (e.hint !== 'round_locked') throw e; }
+  };
   for (const { key } of COMPS) {
     const list = games.filter(g => compKeyOf(g) === key);
     const compIds = [...new Set(list.map(g => g.compId).filter(Boolean))].concat(comps.filter(c => compKeyOf(c.name) === key).map(c => c.id));
@@ -281,7 +289,7 @@ export async function saveSeasonAndRounds(store, { season, games, groupGames = g
           && ROUND_ID.test(r.id) && weekOf(r.start || r.id.match(ROUND_ID)[1], startDay) === win.from);
       if (have) {
         jobs.push(async () => {
-          await applyFresh(store, have, win.games, settings);
+          await update(have, win.games, win.from);
           if (!source && isFixtureSource(have.source)) {            // a PlayHQ fetch; also moves rounds tagged 'playcricket' over to 'playhq'
             const next = { ...have.source, type: 'playhq', comps: compIds, from: win.from, to: win.to };
             const cur = have.source;
@@ -295,8 +303,10 @@ export async function saveSeasonAndRounds(store, { season, games, groupGames = g
       const round = buildRound({ key, win, games: fullGames, season, compIds, source });
       jobs.push(async () => {
         await store.saveRound(round);
-        await store.saveGames(id, fullGames);
-        if (store.saveFixtureList) await store.saveFixtureList(id, fixtureList(round, fullGames));
+        const n = await store.saveGames(id, fullGames);
+        const kept = n < fullGames.length ? await store.listGames(id) : fullGames;       // as in applyFresh
+        if (kept !== fullGames) await store.saveRound({ id, ...summarise(kept) });
+        if (store.saveFixtureList) await store.saveFixtureList(id, fixtureList(round, kept));
       });
       made.push(id);
     }
@@ -305,7 +315,7 @@ export async function saveSeasonAndRounds(store, { season, games, groupGames = g
   // their games are marked as gone, so nothing is shown twice. Allocations stay with the games.
   for (const r of existing) {
     if (made.includes(r.id) || !ROUND_ID.test(r.id) || (r.end || '') < today) continue;
-    jobs.push(() => applyFresh(store, r, [], settings));
+    jobs.push(() => update(r, [], weekOf(r.start || r.id.match(ROUND_ID)[1], startDay)));
   }
   await runLimited(jobs, 8);
   return made;

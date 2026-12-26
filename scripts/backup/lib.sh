@@ -4,6 +4,9 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 : "${DB_IMAGE:=public.ecr.aws/supabase/postgres:17.6.1.063}"      # the same Postgres as Supabase runs
 CHECK_DB=${CHECK_DB:-square-ump-restore}                            # the temporary database a backup is opened in
+# Its password: new for every run (these scripts are public). Passed by name, so it does not show in the process list.
+: "${DB_PASSWORD:=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')}"
+export DB_PASSWORD
 
 say() { echo "$(date -u +%H:%M:%S) $*"; }
 stop() { echo "STOPPED: $*" >&2; exit 1; }
@@ -23,14 +26,14 @@ get_image() {
 start_db() { # name [port]
   get_image
   docker rm -f "$1" >/dev/null 2>&1 || true
-  docker run -d --quiet --name "$1" --network "${DB_NETWORK:-bridge}" ${2:+-p "127.0.0.1:$2:5432"} -e POSTGRES_PASSWORD=postgres "$DB_IMAGE" >/dev/null
+  POSTGRES_PASSWORD=$DB_PASSWORD docker run -d --quiet --name "$1" --network "${DB_NETWORK:-bridge}" ${2:+-p "127.0.0.1:$2:5432"} -e POSTGRES_PASSWORD "$DB_IMAGE" >/dev/null
   local i ok=0
   for i in $(seq 1 90); do      # it restarts once while it sets itself up: wait until it answers three times running
-    if docker exec -e PGPASSWORD=postgres "$1" psql -h 127.0.0.1 -U supabase_admin -d postgres -qAtc 'select 1' >/dev/null 2>&1; then ok=$((ok + 1)); else ok=0; fi
+    if PGPASSWORD=$DB_PASSWORD docker exec -e PGPASSWORD "$1" psql -h 127.0.0.1 -U supabase_admin -d postgres -qAtc 'select 1' >/dev/null 2>&1; then ok=$((ok + 1)); else ok=0; fi
     [ "$ok" -ge 3 ] && return 0
     sleep 1
   done
   stop "the temporary database did not start"
 }
 drop_db() { docker rm -f "$1" >/dev/null 2>&1 || true; }
-in_db() { local name=$1 role=$2; shift 2; docker exec -i -e PGPASSWORD=postgres "$name" psql -h 127.0.0.1 -U "$role" -d postgres -XqAt -v ON_ERROR_STOP=1 "$@"; }
+in_db() { local name=$1 role=$2; shift 2; PGPASSWORD=$DB_PASSWORD docker exec -i -e PGPASSWORD "$name" psql -h 127.0.0.1 -U "$role" -d postgres -XqAt -v ON_ERROR_STOP=1 "$@"; }

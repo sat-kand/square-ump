@@ -1033,9 +1033,9 @@ async function appointmentsPage(ctx, host) {
     try { inOne = (await store.listStandings(S.user.email)).some(st => st.u && membershipOf(st.u) === 'member'); } catch { /* keep the first answer */ }
   }
   const empty = inOne
-    ? emptyState('No appointments yet', 'When your association publishes a round with you in it, your games show here, with the ground and the time.',
+    ? emptyState('No upcoming appointments', 'When your association publishes a round with you in it, your games show here, with the ground and the time.',
       h('a', { class: 'btn su-btn su-btn-primary', href: '/my' }, 'Give availability'))
-    : emptyState('No appointments yet', 'You are not a member of an association yet. Once one approves you, the games they give you show here.',
+    : emptyState('No upcoming appointments', 'You are not a member of an association yet. Once one approves you, the games they give you show here.',
       h('a', { class: 'btn su-btn su-btn-primary', href: '/my' }, 'See associations'));
   host.after = n => { empty.hidden = n > 0; };
   try { await otherOrgCards(ctx, S.user.email, todayLocal(), host); } catch (e) { console.warn('appointments in other associations', e); }   // their games there too; the cards stay on My Availability
@@ -1047,7 +1047,6 @@ async function appointmentsPage(ctx, host) {
   let meetings = null;
   try { [reports, meetings] = await Promise.all([reportsDueSection(ctx, started), myMeetingsSection(ctx, await readers(ctx))]); } catch (e) { console.warn('match reports or meetings', e); }
   host.hidden = started; host.render();
-  if (reports || meetings) empty.hidden = true;
-  return h('div', { class: 'narrow-page appts-page su-redesign' }, h('div', { class: 'su-bluebar', 'aria-hidden': 'true' }), await shareNotices(ctx, { invites: true }).catch(e => { console.warn('share details', e); return null; }), installBanner(), reports, (reports || meetings) && host.list.children.length ? sectionHead('Upcoming appointments') : null, host.list, empty,
+  return h('div', { class: 'narrow-page appts-page su-redesign' }, h('div', { class: 'su-bluebar', 'aria-hidden': 'true' }), await shareNotices(ctx, { invites: true }).catch(e => { console.warn('share details', e); return null; }), installBanner(), reports, sectionHead('Upcoming appointments'), host.list, empty,
     meetings);                                                   // meetings come after the games
 }

@@ -13,7 +13,9 @@ export async function wipeTestAssociation(officer: Page): Promise<void> {
     const r = await api(officer, 'DELETE', `${t}?association_id=eq.${A}`);
     expect(r.status, `cleared ${t}`).toBeLessThan(300);
   };
-  for (const t of ['match_reports', 'report_reopens', 'round_reopens', 'withdrawals']) await clear(t);
+  // A report goes one at a time and with a reason (REP-5): nobody can delete them straight from the table.
+  for (const m of (await api<{ game_id: string; pid: string }[]>(officer, 'GET', `match_reports?select=game_id,pid&association_id=eq.${A}`)).body || []) await removeReport(officer, m.game_id, m.pid);
+  for (const t of ['report_reopens', 'round_reopens', 'withdrawals']) await clear(t);
   // A played round stays locked with its games (migration 0040): the Full Admin opens each one before it is cleared.
   const rounds = (await api<{ id: string }[]>(officer, 'GET', `rounds?select=id&association_id=eq.${A}`)).body || [];
   if (rounds.length) {
@@ -204,5 +206,6 @@ export async function reopenReport(officer: Page, gameId: string, pid: string): 
 
 /** Remove a report an umpire sent in a test. */
 export async function removeReport(officer: Page, gameId: string, pid: string): Promise<void> {
-  await api(officer, 'DELETE', `match_reports?association_id=eq.${A}&game_id=eq.${gameId}&pid=eq.${pid}`);
+  const r = await api(officer, 'POST', 'rpc/remove_report', { aid: A, gid: gameId, p: pid, reason: 'Sent by an automated test' });
+  if (r.status >= 300) expect(JSON.stringify(r.body), `the report for ${gameId} removed`).toContain('not there any more');
 }

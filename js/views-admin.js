@@ -8,7 +8,7 @@ import {
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
   joinFieldsFor, joinSettings,
   roundPastWindow, roundLocked, roundLockedFrom, fmtWhen,
-  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, firstGroup, membershipOf, standingOf, renewalPending, suspendedBefore, isNewMember, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, 
+  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, firstGroup, membershipOf, standingOf, renewalPending, suspendedBefore, isNewMember, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, barred, 
 } from './logic.js';
 import { membershipYear, yearName, yearRange, membersCsv } from './membership-year.js';
 import { saveReportPdf } from './report-pdf.js';
@@ -28,9 +28,6 @@ import { openAddDates, openNewSeason, openGroupChoice, seasonIsOver } from './ad
 import { syncFixtures, visibleRounds, needsSync, pullNeedsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
 import { syncsFromPlayhq } from './fixtures.js';
 import { openUploadFixtures, openAddGames, FX_ICONS } from './views-fixtures.js';
-
-// Suspended or rejected: not offered for games and left off availability sheets.
-const barred = u => ['suspended', 'rejected', 'declined'].includes(membershipOf(u));
 const homeMembers = { mship: [], openFilter: '', panel: false, draft: null, q: '', sort: null, year: null, yearShip: [], importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
 
 
@@ -1354,10 +1351,11 @@ export async function viewSeasonAvailability(ctx) {
         const v = st(u, d);
         td.className = 'av ' + KLASS[v] + (d < today ? ' past' : '');
         btn.textContent = ICON[v];
-        btn.title = `${u.name}, ${fmtDay(d)}: ${v === 'yes' ? 'Available' : v === 'no' ? 'Not available' : 'No answer'}${by[u.email] && by[u.email].edited && by[u.email].edited[availKey(ui.comp, d)] ? ' (set by the officer)' : ''}. Click to change.`;
+        btn.title = `${u.name}, ${fmtDay(d)}: ${v === 'yes' ? 'Available' : v === 'no' ? 'Not available' : 'No answer'}${by[u.email] && by[u.email].edited && by[u.email].edited[availKey(ui.comp, d)] ? ' (set by the officer)' : ''}${d < today ? '' : '. Click to change.'}`;
         btn.classList.toggle('edited', !!(by[u.email] && by[u.email].edited && by[u.email].edited[availKey(ui.comp, d)]));
       };
-      btn.onclick = async () => {
+      if (d < today) btn.disabled = true;                 // the day has passed: answers are fixed for everyone (the database keeps them)
+      else btn.onclick = async () => {
         try { await setCell(u, d, NEXT[st(u, d)]); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); }
         paint();
       };
@@ -1500,8 +1498,9 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
   const importBtn = h('button', { class: 'btn primary', type: 'button', disabled: true }, `Import ${compLabel(comp())}`);
   const addNew = h('input', { type: 'checkbox', onchange: () => { if (plan) drawPlan(); } });
   let rows = null, head = [], choice = [], guesses = [], answers = {}, plan = null, showAll = false;
+  let picks = {}, ticked = new Set();                 // the admin's say on the doubtful rows
   const cal = () => calendarFor(season, comp());
-  const stale = () => { plan = null; importBtn.disabled = true; importBtn.textContent = `Import ${compLabel(comp())}`; setChildren(out); };
+  const stale = () => { plan = null; picks = {}; ticked = new Set(); importBtn.disabled = true; importBtn.textContent = `Import ${compLabel(comp())}`; setChildren(out); };
   const sample = i => rows.slice(1).map(r => String(r[i] == null ? '' : r[i]).trim()).filter(Boolean).slice(0, 2).join(' · ');
   const roundName = e => `${e.label ? e.label + ': ' : ''}${e.dates.map(fmtDay).join(' + ')}`;
 
@@ -1574,27 +1573,58 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
   // What the import will do: first answers, changed answers, nothing to change, and people not on the Members list.
   const STATUS = { new: ['chip st-new', 'New'], updated: ['chip st-upd', 'Updated'], existing: ['chip st-old', 'No change'],
     stranger: ['chip warn', 'Not a member'], blank: ['chip muted-chip', 'No answers'] };
-  const ORDER = { new: 0, updated: 1, stranger: 2, existing: 3, blank: 4 };
+  const ORDER = { new: 0, updated: 1, stranger: 2, existing: 3, blank: 4, choose: 5 };
   const check = () => {
-    plan = planAvailability({ rows, choice, answers, comp: comp(), season, members: people(), availability: by() });
-    importBtn.disabled = !!plan.error || !plan.people.some(p => p.status === 'new' || p.status === 'updated' || p.status === 'stranger');
-    if (plan.error) { setChildren(out, h('p', { class: 'notice warn' }, plan.error)); return; }
+    plan = planAvailability({ rows, choice, answers, comp: comp(), season, members: people(), availability: by(), picks, ticked, today: todayLocal() });
+    if (plan.error) { importBtn.disabled = true; setChildren(out, h('p', { class: 'notice warn' }, plan.error)); return; }
     drawPlan();
   };
+  // How many people's answers Import would write.
+  const writing = () => plan.added.length + plan.updated.length + (addNew.checked ? plan.notMembers.filter(p => p.email).length : 0)
+    + plan.check.filter(p => p.accepted && (p.status === 'new' || p.status === 'updated')).length;
+  const ANSWER = { yes: 'Available', no: 'Not available', '': 'No answer' };
+  const again = id => { check(); const el = [...out.querySelectorAll('[data-who]')].find(x => x.dataset.who === id); const c = el && el.querySelector('select, input'); if (c) c.focus({ preventScroll: true }); };
+  const doubt = p => {
+    const why = { app: 'Would replace answers saved in the app', email: 'Email is not on your Members list', repeat: 'Two rows with different answers',
+      namesake: `${(p.namesakes || []).length} members have this name` };
+    const notes = [p.check.includes('email') && `Sheet: ${p.sheetEmail}. Members list: ${p.member.email}. Matched by name only.`,
+      p.check.includes('repeat') && 'The later row is shown.',
+      p.namesakes && (p.sheetEmail ? `${p.sheetEmail} is not on your Members list.` : 'The sheet has no email address.')].filter(Boolean);
+    const tick = (!p.namesakes || (p.member && p.check.length > 1)) && h('input', { type: 'checkbox', checked: ticked.has(p.id), 'aria-label': `Bring in ${p.name}`,
+      onchange: e => { if (e.target.checked) ticked.add(p.id); else ticked.delete(p.id); again(p.id); } });
+    const who = p.namesakes && h('label', { class: 'small' }, 'Who is this?', h('select', { onchange: e => { picks[p.id] = e.target.value; ticked.delete(p.id); again(p.id); } },
+      h('option', { value: '' }, 'Don\u2019t bring in'),
+      p.namesakes.map(u => h('option', { value: u.email, selected: picks[p.id] === u.email }, `${u.name || p.name} · ${u.email}`))));
+    return h('li', { class: 'import-doubt', 'data-who': p.id },
+      h('span', { class: 'doubt-tick' }, tick),
+      h('div', { class: 'doubt-person' }, h('strong', {}, p.name),
+        h('div', {}, p.check.map(k => h('span', { class: 'chip warn' }, why[k]))),
+        notes.length > 0 ? h('div', { class: 'muted small' }, notes.join(' ')) : h('div', { class: 'muted small' }, p.member.email), who),
+      p.member && h('ul', { class: 'plain doubt-changes small' }, p.changed.slice(0, 6).map(c => h('li', {}, h('span', { class: 'muted' }, fmtDay(c.date)),
+        h('span', {}, `${ANSWER[c.was]} → `, h('strong', {}, ANSWER[c.now])))),
+        p.changed.length > 6 && h('li', { class: 'muted' }, `and ${p.changed.length - 6} more dates`)));
+  };
   const drawPlan = () => {
-    const list = [...plan.people].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
+    const list = plan.people.filter(p => !p.check.length).sort((a, b) => ORDER[a.status] - ORDER[b.status]);
+    const n = writing();
+    importBtn.disabled = !n && !plan.notMembers.length;
+    importBtn.textContent = `Import ${compLabel(comp())}${n ? ` · ${n} ${n === 1 ? 'person' : 'people'}` : ''}`;
     const LIMIT = 10;
     const count = (n, label, cls) => h('span', { class: `import-count ${cls}` }, h('strong', {}, String(n)), ` ${label}`);
-    const strangerNote = p => !addNew.checked ? 'Not on the Members list: skipped unless you add them below.'
+    const strangerNote = p => !addNew.checked ? 'Not on the Members list: skipped unless you add them above.'
       : p.email ? 'Not on the Members list: added as a non-member.' : 'Not on the Members list, and the sheet has no email address for them: skipped.';
     const nNoEmail = plan.notMembers.filter(p => !p.email).length;
     setChildren(out,
       h('p', { class: 'import-counts' }, count(plan.added.length, 'new', 'is-new'), count(plan.updated.length, 'updated', 'is-upd'),
-        count(plan.unchanged.length, 'no change', 'is-old'), plan.notMembers.length > 0 && count(plan.notMembers.length, 'not a member', 'is-warn')),
-      plan.repeated.length > 0 && h('p', { class: 'notice' }, `${plan.repeated.length} ${plan.repeated.length === 1 ? 'person is' : 'people are'} in the sheet more than once: the last row for each is used (${plan.repeated.slice(0, 3).join(', ')}${plan.repeated.length > 3 ? ', and more' : ''}).`),
+        count(plan.unchanged.length, 'no change', 'is-old'), plan.notMembers.length > 0 && count(plan.notMembers.length, 'not a member', 'is-warn'),
+        plan.check.length > 0 && count(plan.check.length, 'to check', 'is-warn')),
       h('p', { class: 'muted small' }, `New: first answers for these dates. Updated: some answers change. ${compLabel(comp())} answers for dates not in the sheet, and other groups, are left alone.`),
       plan.notMembers.length > 0 && h('label', { class: 'inline import-add' }, addNew,
         ` Add the ${plan.notMembers.length} not on the Members list as non-members${nNoEmail ? ` (${nNoEmail} cannot be: no email address in the sheet)` : ''}`),
+      plan.check.length > 0 && h('section', { class: 'import-check' }, h('h4', {}, 'Check these first'),
+        h('p', { class: 'muted small' }, 'Nothing here is brought in unless you tick it.'),
+        h('ul', { class: 'plain' }, plan.check.map(doubt))),
+      plan.check.length > 0 && list.length > 0 && h('h4', {}, 'Ready to bring in'),
       h('ul', { class: 'plain import-preview' }, (showAll ? list : list.slice(0, LIMIT)).map(p => h('li', { class: 'row-between', 'data-status': p.status },
         h('span', {}, h('strong', {}, p.name || p.email), ' ',
           h('span', { class: 'muted small' }, [p.email, p.yes && `Available ${p.yes}`, p.no && `Not available ${p.no}`].filter(Boolean).join(' · ')),
@@ -1620,12 +1650,11 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
   checkBtn.onclick = check;
 
   importBtn.onclick = busy(importBtn, async () => {
-    const label = importBtn.textContent;
     check();
     if (!plan || plan.error) return;
-    const n = plan.added.length + plan.updated.length + (addNew.checked ? plan.notMembers.filter(p => p.email).length : 0);
+    const n = writing();
     if (!await ask(`Bring in ${compLabel(comp())} availability for ${n} ${n === 1 ? 'person' : 'people'}? Their answers for the dates in the sheet are replaced.`, { ok: `Import ${compLabel(comp())}` })) return;
-    checkBtn.disabled = true;
+    checkBtn.disabled = true; out.inert = true;
     try {
       importBtn.textContent = `Importing… 0 of ${plan.people.length}`;
       await new Promise(r => requestAnimationFrame(() => setTimeout(r)));      // show it before the work starts
@@ -1638,11 +1667,11 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
       const availImport = { columns, answers: { ...(sv.answers || {}), ...Object.fromEntries(Object.entries(answers).map(([k, v]) => [answerPrint(k), v])) } };
       await store.saveOrg({ availImport }).catch(e => console.error('import settings', e));
       if (store.org) try { store.org.availImport = availImport; } catch (e) { /* a copy in some stores */ }
-      toast(`${res.saved} imported${res.added ? `, ${res.added} added as non-members` : ''}${res.unchanged ? `, ${res.unchanged} already up to date` : ''}${res.skipped ? `, ${res.skipped} skipped` : ''}`, res.skipped ? 'warn' : 'ok');
+      toast(`${res.saved} imported${res.added ? `, ${res.added} added as non-members` : ''}${res.unchanged ? `, ${res.unchanged} already up to date` : ''}${res.skipped ? `, ${res.skipped} skipped` : ''}${res.held ? `, ${res.held} left unticked` : ''}`, res.skipped ? 'warn' : 'ok');
       file.value = ''; box.value = ''; rows = null; plan = null; setChildren(out); setChildren(mapOut);
       await reload();
     } catch (e) { console.error(e); toast(e.message || String(e), 'err'); }
-    finally { importBtn.textContent = label; checkBtn.disabled = !rows; }
+    finally { out.inert = false; checkBtn.disabled = !rows; if (!plan) importBtn.textContent = `Import ${compLabel(comp())}`; else drawPlan(); }
   });
 
   if (bare) return h('div', { class: 'avail-import' }, chooser,
@@ -2046,6 +2075,9 @@ export async function viewUmpires(ctx) {
     const requests = past ? [] : members.filter(u => membershipOf(u) === 'applied').sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || compareMembers(a, b));
     const needApproval = joinSettings(store.org).membershipRequired;
     const asked = joinFieldsFor(store.org);
+    // Only a Full Admin decides about their own request (the database refuses anyone else).
+    const decides = u => u.email !== (ctx.S.user || {}).email || isFullAdmin(ctx.S);
+    const notOwn = () => h('span', { class: 'muted small' }, 'Another admin decides about your own request.');
     const detail = (u, f) => (f.custom ? (u.answers || {})[f.key] : f.key === 'dob' && u.dob ? new Date(`${u.dob}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : u[f.key]);
     const asked_ = u => new Date(u.createdAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
     // Review: one pop-up for all the requests. The chosen one shows what they filled in (blank fields are left out),
@@ -2066,7 +2098,7 @@ export async function viewUmpires(ctx) {
             (() => { const filled = asked.filter(f => detail(u, f)); return filled.length
               ? h('dl', { class: 'request-details' }, filled.map(f => [h('dt', {}, f.label), h('dd', {}, detail(u, f))]))
               : h('p', { class: 'muted small' }, 'No other details given.'); })(),
-            h('div', { class: 'req-acts' },
+            !decides(u) ? notOwn() : h('div', { class: 'req-acts' },
               h('button', { type: 'button', class: 'btn danger', onclick: () => act(u, 'reject') }, 'Reject'),
               h('button', { type: 'button', class: 'btn primary', onclick: () => act(u, 'approve') }, 'Approve')))
         : h('button', { type: 'button', class: 'req-one', 'data-pid': u.pid, onclick: () => { at = u.pid; fill(); } },
@@ -2080,15 +2112,15 @@ export async function viewUmpires(ctx) {
         h('div', { class: 'request-main' }, h('strong', {}, u.name), h('div', { class: 'muted small' }, u.email, u.createdAt && ` \u00b7 asked ${asked_(u)}`)),
         h('div', { class: 'request-actions' },
           h('button', { type: 'button', class: 'btn small', onclick: () => openRequests(u.pid) }, 'Review'),
-          h('button', { type: 'button', class: 'btn small primary', onclick: () => change([u], 'approve') }, 'Approve'))))));
+          decides(u) && h('button', { type: 'button', class: 'btn small primary', onclick: () => change([u], 'approve') }, 'Approve'))))));
     // On a phone the requests fold into one bar that opens the same pop-up.
     const requestsBar = () => h('button', { type: 'button', class: 'join-bar', onclick: () => openRequests() },
       h('strong', {}, `${requests.length} join request${requests.length === 1 ? '' : 's'}`),
       h('span', { class: 'join-bar-names' }, requests.map(u => nameParts(u).firstName || u.name).join(', ')), h('span', { 'aria-hidden': 'true' }, '\u203a'));
-    // Downloading the list and emailing the members: Full Admins only. Side by side on a computer, under one button on a phone.
-    const listActions = () => (!isFullAdmin(ctx.S) ? [] : [
-      h('button', { type: 'button', class: 'btn', disabled: !shown.length, onclick: () => downloadCsv(`${store.org.name || 'Association'} members ${yearName(ui.year || thisYear, store.org).replace('/', '-')}.csv`.replace(/[^\w .-]+/g, ''),
-        membersCsv(shown.map(u => ({ ...nameParts(u), email: u.email, type: standing(u).label })))) }, 'Download'),
+    // Downloading the list (written down first) and emailing the members: Full Admins only. Another admin with Members gets the Membership form, which is in Settings for a Full Admin. Side by side on a computer, under one button on a phone.
+    const listActions = () => (!isFullAdmin(ctx.S) ? [h('a', { class: 'btn', href: '/settings/membership-form' }, 'Membership form')] : [
+      h('button', { type: 'button', class: 'btn', disabled: !shown.length, onclick: guard(async () => { await store.recordDownload(`members ${yearName(ui.year || thisYear, store.org)}`, shown.length); downloadCsv(`${store.org.name || 'Association'} members ${yearName(ui.year || thisYear, store.org).replace('/', '-')}.csv`.replace(/[^\w .-]+/g, ''),
+        membersCsv(shown.map(u => ({ ...nameParts(u), email: u.email, type: standing(u).label })))); }) }, 'Download'),
       !past && emailBtn('Email these', shown)].filter(Boolean));
     const wide = listActions();
     wide.forEach(b => b.classList.add('tools-wide'));

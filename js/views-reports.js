@@ -122,6 +122,7 @@ export async function viewReports(ctx) {
     const inStatuses = x => !ui.statuses.length || ui.statuses.includes(x.status);
     const inComp = week.filter(inComps);
     const shown = inComp.filter(inStatuses);
+    const damaged = week.filter(x => x.rep && x.rep.damaged).length;
     keepUi();
     const redraw = () => { keepUi(); root.classList.add('busy'); return draw().catch(e => toast(e.message || String(e), 'err')).finally(() => root.classList.remove('busy')); };
 
@@ -172,7 +173,8 @@ export async function viewReports(ctx) {
     placeWeek();
     // The banner stays put between weeks (no photo reload); only what changes is drawn again.
     if (!root.firstChild) setChildren(root, banner, offNote, h('div', { class: 'rep-notice' }), weekRow, h('div', { class: 'card rep-card' }));
-    setChildren(root.querySelector('.rep-notice'), tableMissing && h('p', { class: 'notice warn' }, 'The reports table is not set up in the database yet (migration 0011), so no reports can be sent or shown. Until then this shows who was appointed.'));
+    setChildren(root.querySelector('.rep-notice'), tableMissing && h('p', { class: 'notice warn' }, 'The reports table is not set up in the database yet (migration 0011), so no reports can be sent or shown. Until then this shows who was appointed.'),
+      damaged > 0 && h('p', { class: 'notice warn' }, `${damaged} ${damaged === 1 ? 'report has parts' : 'reports have parts'} that couldn't be shown.`));
     const cardEl = root.querySelector('.rep-card');
     cardEl.classList.toggle('wide', detailed);
     setChildren(cardEl, body);
@@ -231,18 +233,29 @@ function showReport(ctx, x, form, today) {
       lockBox,
       note && h('p', { class: 'rep-note', role: 'status' }, '\u2713 ', note),
       x.rep && h('p', { class: 'muted small' }, `Sent ${fmtWhen(x.rep.submittedAt)}${x.rep.updatedAt && x.rep.updatedAt !== x.rep.submittedAt ? ` · changed ${fmtWhen(x.rep.updatedAt)}` : ''}`),
-      x.rep && h('div', { class: 'modal-actions' }, (() => {
+      x.rep && isFullAdmin(ctx.S) && h('div', { class: 'modal-actions' }, (() => {
         const b = h('button', { type: 'button', class: 'btn danger' }, 'Remove report');
-        b.onclick = busy(b, async () => {
-          if (!await ask(`Remove ${x.name}'s report?\n\nThey can fill it in again from My Appointments.`, { ok: 'Remove', danger: true })) return;
-          await ctx.store.deleteReport(x.g.id, x.pid);
-          pop.close(); toast('Report removed', 'ok'); if (ctx.reportsReload) await ctx.reportsReload();
-        });
+        b.onclick = () => removeReport(ctx, x, () => pop.close());
         return b;
       })()));
   };
   const pop = popup('rep-view', x.name, box);
   fill();
+}
+
+// Removing a report, with the reason: kept with a copy of the report in the change history.
+function removeReport(ctx, x, done) {
+  const why = h('textarea', { rows: 3, required: true, minlength: 3, maxlength: 500 });
+  const go = h('button', { type: 'submit', class: 'btn danger' }, 'Remove report');
+  const pop = popup('rep-edit', `Remove ${x.name}'s report?`, h('form', { class: 'rep-edit-form', onsubmit: busy(go, async e => {
+    e.preventDefault();
+    try { await ctx.store.deleteReport(x.g.id, x.pid, why.value.trim()); }
+    catch (err) { console.error(err); toast(err.message || String(err), 'err'); return; }
+    pop.close(); done(); toast('Report removed', 'ok'); if (ctx.reportsReload) await ctx.reportsReload();
+  }) },
+    h('p', {}, 'They can fill it in again from My appointments.'),
+    h('label', {}, 'Reason', why),
+    h('div', { class: 'modal-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => pop.close() }, 'Cancel'), go)));
 }
 
 const APPT_COLS = ['Umpire', 'Report', 'Competition', 'Round', 'Grade', 'Game', 'Date', 'Venue', 'Player umpire', 'Partner'];

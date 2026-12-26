@@ -18,13 +18,17 @@ values ('association-logos', 'association-logos', true, 204800, array['image/web
 on conflict (id) do update set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 drop policy if exists association_logos_add on storage.objects;
 create policy association_logos_add on storage.objects for insert to authenticated with check (
-  bucket_id = 'association-logos' and public.is_full_officer((storage.foldername(name))[1]) and public.assoc_open((storage.foldername(name))[1]));
+  bucket_id = 'association-logos' and name ~ '^[^/]+/[0-9a-f-]{36}\.(webp|png)$'
+  and public.is_full_officer((storage.foldername(name))[1]) and public.assoc_open((storage.foldername(name))[1]));
 drop policy if exists association_logos_list on storage.objects;
 create policy association_logos_list on storage.objects for select to authenticated using (
   bucket_id = 'association-logos' and public.is_full_officer((storage.foldername(name))[1]));
 drop policy if exists association_logos_remove on storage.objects;
 create policy association_logos_remove on storage.objects for delete to authenticated using (
   bucket_id = 'association-logos' and public.is_full_officer((storage.foldername(name))[1]) and public.assoc_open((storage.foldername(name))[1]));
+
+-- New tables start closed to the app (0048): a new project has Supabase's own defaults again.
+alter default privileges in schema public revoke all on tables from anon, authenticated;
 
 -- The account the nightly backup reads with (0027). Its password is set by the owner, never kept here.
 do $$ begin

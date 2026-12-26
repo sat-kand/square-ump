@@ -27,7 +27,7 @@ test('required details still blank are named; names are always required', () => 
   assert.deepEqual(missingJoinDetails(org, { firstName: 'A', lastName: 'B', phone: ' ', dob: '2000-01-01' }), ['Mobile']);
 });
 
-test('someone waiting can be allocated only where membership is not required', () => {
+test('[ALC-3 may] someone waiting can be allocated only where membership is not required', () => {
   const waiting = { pid: 'p', email: 'a@b.c', active: false };
   assert.equal(membershipOf(waiting), 'applied');
   setMembershipRequired(true);

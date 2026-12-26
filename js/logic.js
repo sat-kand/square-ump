@@ -303,6 +303,8 @@ export const notAppointableReason = u => ({
 }[membershipOf(u)] || 'Not a member of this association');
 // Whether someone can be appointed: a member (approved, and not suspended).
 export const canUmpire = u => { const m = membershipOf(u); return m === 'member' || (openUmpiring && m === 'applied'); };
+// Suspended or rejected: not offered for games and left off availability sheets.
+export const barred = u => ['suspended', 'rejected', 'declined'].includes(membershipOf(u));
 // An association can say membership is not needed to umpire (Settings -> Membership Form): then someone who has asked to
 // join is treated as a member for availability and allocation, until the officer turns them down or suspends them.
 // Set whenever an association is opened (see org-setup.js), like its groups.
@@ -328,16 +330,18 @@ export function joinSettings(org) {
   const custom = customQuestions(j.custom);
   // order: the keys on the form, as the admin arranged them. bank: the association's own questions taken off the form.
   return { open: j.open !== false, membershipRequired: j.membershipRequired !== false, fields, custom,
-    order: Array.isArray(j.order) ? j.order.map(String) : [], bank: customQuestions(j.bank).filter(q => !custom.some(c => c.key === q.key)) };
+    order: Array.isArray(j.order) ? j.order.filter(k => typeof k === 'string') : [], bank: customQuestions(j.bank).filter(q => !custom.some(c => c.key === q.key)) };
 }
 // The association's own questions for people who join, beside the standard details: a short answer, yes or no,
 // or one of a list. [{ key, label, type: 'text'|'yesno'|'choice', options: [...], level: 'optional'|'required' }]
 export const QUESTION_TYPES = [['text', 'Short answer'], ['yesno', 'Yes or no'], ['choice', 'Choose from a list']];
 export function customQuestions(list) {
-  return (Array.isArray(list) ? list : []).filter(q => q && q.key && String(q.label || '').trim()).map(q => ({
-    key: String(q.key), label: String(q.label).trim(),
+  // Settings are stored as sent: anything that is not plain text where text belongs is left out, never turned into a crash.
+  const text = v => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
+  return (Array.isArray(list) ? list : []).filter(q => q && text(q.key) && text(q.label)).map(q => ({
+    key: text(q.key), label: text(q.label),
     type: QUESTION_TYPES.some(([t]) => t === q.type) ? q.type : 'text',
-    options: q.type === 'choice' ? (Array.isArray(q.options) ? q.options : []).map(o => String(o).trim()).filter(Boolean) : [],
+    options: q.type === 'choice' ? (Array.isArray(q.options) ? q.options : []).map(text).filter(Boolean) : [],
     level: q.level === 'required' ? 'required' : 'optional',
   })).filter(q => q.type !== 'choice' || q.options.length);
 }

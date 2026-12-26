@@ -25,7 +25,7 @@ It is a static site (no build step). The data lives in **Supabase** (Postgres wi
 
 ## Members
 
-The **Members** page is the association's list of people. Each person has a **Membership**, set by the officer: **Waiting for approval** (applied through the join link in Settings; they can already give availability), **Member**, **Suspended** (on the profile only; a suspended member is not appointed or asked for availability) or **Rejected**. *Not a member* is someone whose availability came in with a spreadsheet only.
+The **Members** page is the association's list of people. Each person has a **Membership**, set by the officer: **Waiting for approval** (applied through the join link in Settings; they give availability before approval only where membership is not required), **Member**, **Suspended** (on the profile only; a suspended member is not appointed or asked for availability) or **Rejected**. *Not a member* is someone whose availability came in with a spreadsheet only.
 
 The list shows each member's **Membership Type**, with search and a filter: the type for a member, else Waiting for Approval, Suspended and so on. The types (Life Member, Principal Member...) are the association's own, set in Settings → Membership Form; everyone approved starts on the default (Member, which can be renamed) and an admin changes it on their profile. People waiting for approval are always at the top, then everyone by last name. Anyone who has given availability can be picked on the Assign board; people who are not members (yet) are listed under *Available Non-Member*, and suspended or rejected people are never offered. Click **Approve** to make an applicant a Member; tick rows to approve or reject several at once. Approving, rejecting and suspending are also on the member's profile, with member since. Members keep their own details (name, date of birth, address, mobile, accreditation); officers set membership.
 
@@ -173,9 +173,9 @@ Adding someone invites them (migration 0035). Added by hand, they show as Invite
 
 An emailed code or Google is the only way in (migration 0036): the database treats a session made with a password as nobody, except the `@thirdumpire.test` test accounts. What only admins see about a game (who last saved it, who added it, its change note) is kept in `game_notes`, not on the game row members read. Run 0036 before the app that reads `game_notes`.
 
-One person cannot fill the shared database (migration 0037): single entries have a size limit, a non-admin makes at most 100 changes a day to each thing kept in the change history, 50 queued emails a day, and availability only for a stored season. There is no cap on an association's total.
+One person cannot fill the shared database (migration 0037): single entries have a size limit, a non-admin makes at most 200 changes a day to each thing kept in the change history, 50 queued emails a day, and availability only for a stored season. There is no cap on an association's total. Settings and reports of the wrong shape, unknown time zones, very large settings and odd logo names are refused (migration 0045). Usage counts and Terms ticks cannot be used to fill it either (migration 0046).
 
-A limited admin changes only the settings their permission covers (migration 0038): groups need Allocate or Availabilities, and a setting not named in the guard is Full Admin only. Availability, pull-outs and past member lists are read by admins with Members, Allocate or Availabilities (migration 0039). A past round or overdue report stays locked even if its dates are then changed (migration 0040). Members see a published round as it was published, and people outside an association see only its name and joining settings (0041; run 0042 once the app using 0041 is live). Join answers and online meeting links are kept apart for the admins who need them, and former members see only their own past games (0043; run 0044 once the app using it is live).
+A limited admin changes only the settings their permission covers (migration 0038): groups need Allocate or Availabilities, and a setting not named in the guard is Full Admin only. Availability, pull-outs and past member lists are read by admins with Members, Allocate or Availabilities (migration 0039). A past round or overdue report stays locked even if its dates are then changed (migration 0040). Members see a published round as it was published, and people outside an association see only its name and joining settings (0041; run 0042 once the app using 0041 is live). Join answers and online meeting links are kept apart for the admins who need them, and former members see only their own past games (0043; run 0044 once the app using it is live). Admin rights pause while the person's own membership there is suspended or rejected; drafts are for Allocate, Publish and Availabilities, and the list of admins for Full Admins; answers and pull-outs are fixed once the day has passed; a member leaves from My profile when they have no games to come; a Full Admin removes a match report with a reason, and downloading the members list is written down (0054; run 0055 once the app using it is live). Who may do what is in docs/security/PERMISSION-MATRIX.md.
 
 ## Backups
 
@@ -187,7 +187,7 @@ GitHub holds only the key that locks. The key that opens is the owner's alone: *
 
 **Getting something back** (needs `age` 1.3 or newer and Docker Desktop; the live database is not touched):
 1. Cloudflare, R2, the bucket: download the night you want.
-2. `scripts/backup/open.sh <the file> <your key file>` opens it as a temporary database on your computer.
+2. `scripts/backup/open.sh <the file> <your key file>` opens it as a temporary database on your computer and prints its address, with a password made for that opening.
 3. Copy the missing rows across. As in `scripts/backup/test.sh`, the table's own guards must be off while rows go back (`alter table appointments disable trigger user`, then `enable`).
 4. `scripts/backup/open.sh --close` removes the database and the unlocked files.
 
@@ -210,7 +210,7 @@ GitHub holds only the key that locks. The key that opens is the owner's alone: *
 ```
 npm test                   # unit tests for the allocation logic, fixture import, PlayHQ function and Supabase mapping (Node 20+, no dependencies)
 python3 tests/mobile_check.py   # every page at phone size (390px): saves screenshots and reports anything cut off or off screen
-supabase/tests/run-rls.sh  # the row-level security rules, against a local Postgres
+supabase/tests/run-rls.sh  # database security tests, in a throwaway Postgres (needs Docker; docs/security/SECURITY-STANDARDS.md, section 19)
 ```
 
 `js/logic.js` holds all the allocation rules, `js/fixtures.js` the import, `js/store-*.js` the two back-ends (Supabase and demo), `js/views-*.js` the screens.
@@ -223,7 +223,7 @@ Signing up asks only for a first and last name; everything else (mobile, date of
 
 Members open **their own profile** by tapping their name at the top: their personal details once (with **Edit my details**), then a card for **each association they belong to** — status, games umpired, pull-outs, fulfilment rate and past appointments there. **Member since** is editable by the member for each association (lists loaded from a file may not have it); left alone, it stays the date the association approved them. Availability and upcoming games stay on their home page.
 
-**Past allocations:** a finished round never locks. It always opens on its Assign board, so an admin can change its umpires at any time (an umpire replaced on the morning, say) and Save, then Publish or Re-publish it again.
+**Past allocations:** a round opens on its Assign board and can still be changed, and published again, for a week after its last game (an umpire replaced on the morning, say). After that it is locked: its umpires, its games (teams, grounds, dates and times) and what was published stay as they are until a Full Admin opens it, for 24 hours. The one exception is a postponed game: when a fixture update gives it a new date, it moves to that week by itself, without umpires, and the rest of the round stays locked. The database enforces this (0030, 0040, 0050 to 0052).
 
 Officers click any member's name (Members page, the season Availability sheet, or a round's Availability tab) to open their profile: membership details (status, **Member since**, which is set when a member is added or approved and can be changed there), this season's availability (click a date to change it, as on the Availability sheet), status (approve or reject a new registration; suspend a member), upcoming and past appointments in this association, games umpired here, pull-outs and fulfilment rate (the share of their published games they kept).
 
@@ -253,6 +253,8 @@ The approved artwork is in `brand/`, exactly as supplied (see `brand/README.md`)
 ## Hosting (Cloudflare Pages)
 
 One Pages project per environment, each watching one branch: `square-ump-dev` (`dev`, dev.squareump.com.au: unfinished work, shares the staging database, no variables needed since `js/config.js` already points at staging), `square-ump-staging` (`staging`) and `square-ump` (`main`). Work goes to `dev` first, then `staging` (where the tests run), then `main`. The build command is `npm run build` and the output folder is `dist`. The build points the site at that environment's Supabase project from two environment variables (both public values): `SUPABASE_URL` and `SUPABASE_ANON_KEY`. Each deployed address must also be added to that Supabase project's Authentication → URL Configuration. Secrets (the PlayHQ key) never go in Pages; they stay in Supabase.
+
+**No preview sites.** In each project, Settings → Preview → Branch control has **Preview branch: None**, so a push builds only the site of its own branch. In `square-ump`, General → Preview access is **restricted**: its older previews use the production database, so only people on the Cloudflare account can open them. A new Pages project needs both.
 
 ## Staging tests (real data, after every deploy)
 

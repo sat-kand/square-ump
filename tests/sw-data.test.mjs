@@ -29,7 +29,8 @@ function worker() {
     return (await out).body;
   };
   const activate = async () => { let p; handlers.activate({ waitUntil: x => { p = x; } }); await p; };
-  return { net, read, stores, activate };
+  const clear = async () => { let p; handlers.message({ data: 'clear-data', waitUntil: x => { p = x; } }); await p; };
+  return { net, read, stores, activate, clear };
 }
 
 test('offline, each person gets back only their own saved copy', async () => {
@@ -59,4 +60,15 @@ test('copies are saved in the new data store, and the old unlabelled one is drop
   await w.activate();
   assert.equal(w.stores.has('tu-data-v1'), false, 'the old store is gone');
   assert.ok(w.stores.has('tu-data-v2'), 'the new one stays');
+});
+
+test('a read answered after sign-out cleared the copies is not saved again', async () => {
+  const w = worker();
+  w.net.body = 'A';
+  const inFlight = w.read('user-a');          // sent before sign-out
+  await w.clear();
+  await inFlight;
+  assert.equal(w.stores.has('tu-data-v2'), false);
+  await w.read('user-a');                     // a later read is saved as usual
+  assert.ok(w.stores.has('tu-data-v2'));
 });

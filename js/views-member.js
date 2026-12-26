@@ -9,7 +9,7 @@ import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, 
 import { membershipYear, yearName, yearRange } from './membership-year.js';
 import { myAssociationsList, shareNotices } from './views-join.js';
 import { phoneFrom } from './import-members.js';
-import { can } from './perms.js';
+import { can, isFullAdmin } from './perms.js';
 import { memberMeetingsCard } from './views-meetings.js';
 
 const pct = x => `${Math.round(x * 100)}%`;
@@ -26,7 +26,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   // An admin without Members (Allocate or Availabilities only) sees the profile and the mobile number, but not the date of
   // birth or address, and changes nothing. The database gives them no more (member_card, migration 0033).
   const manage = self || can(ctx.S, 'members');
-  const editAvail = !self && (manage || can(ctx.S, 'availability'));
+  const editAvail = !self && (can(ctx.S, 'availability') || can(ctx.S, 'allocate'));
   const [u, season] = await Promise.all([self ? ctx.S.umpire : store.getUmpireByPid(pid), store.getSeason()]);
   if (!u) return h('p', { class: 'notice warn' }, 'Member not found. ', h('a', { href: '/members' }, 'Back to members'));
 
@@ -181,16 +181,19 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   function drawStatus() {
     const btn = (label, cls, fn) => { if (!manage) return null; const b = h('button', { type: 'button', class: `btn small ${cls}` }, label); b.onclick = busy(b, fn); return b; };
     const m = membershipOf(u);
+    // Their own line: only a Full Admin decides about it, and nobody lifts their own suspension (the database keeps both).
+    const own = u.email === (ctx.S.user || {}).email, decides = !own || isFullAdmin(ctx.S);
     const set = (kind, msg) => saveStatus(MEMBER_CHANGE[kind](store.org, u), msg);
     setChildren(statusBox,
       h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership type'), h('div', { class: 'status-line' },
         m === 'member' ? typePicker() : chip(),
         m === 'member' && pending() && btn('Mark as renewed', 'primary', markRenewed),
-                m === 'applied' && [btn('Approve', 'primary', () => set('approve', 'Approved as a member')), ' ',
+        m === 'applied' && decides && [btn('Approve', 'primary', () => set('approve', 'Approved as a member')), ' ',
           btn('Reject', 'danger', () => set('reject', 'Application rejected'))],
-        m === 'member' && btn('Suspend', 'danger', () => set('suspend', 'Membership suspended')),
-        m === 'suspended' && btn('Lift suspension', 'primary', () => set('unsuspend', 'Suspension lifted')),
-        (m === 'rejected' || m === 'nonmember') && btn('Approve as member', 'primary', () => set('approve', 'Approved')))));
+        m === 'member' && decides && btn('Suspend', 'danger', () => set('suspend', 'Membership suspended')),
+        m === 'suspended' && !own && btn('Lift suspension', 'primary', () => set('unsuspend', 'Suspension lifted')),
+        (m === 'rejected' || m === 'nonmember') && decides && btn('Approve as member', 'primary', () => set('approve', 'Approved'))),
+        own && manage && (m === 'suspended' || !decides) && h('span', { class: 'muted small' }, m === 'suspended' ? 'Another Full Admin can lift it, or Oxley Tech.' : 'Another admin decides about your own membership.')));
   }
   drawStatus(); drawHistory();
 
@@ -222,7 +225,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
         ? h('p', { class: 'notice' }, 'They already used Square Ump when you added them. Their mobile and other details show here once they share them with you.')
         : [row('Mobile', phoneFrom(u.phone)), manage && [row('Date of birth', fmtLong(u.dob)), row('Address', u.address)],
            row('Accreditation no.', u.accreditation), row('Accreditation provider', u.accreditationProvider)],
-      joinSettings(store.org).custom.map(q => row(q.label, (u.answers || {})[q.key])),
+      manage && joinSettings(store.org).custom.map(q => row(q.label, (u.answers || {})[q.key])),
       self
         ? [h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership type'), h('span', {}, chip())),
            h('p', { class: 'muted small' }, 'The association sets your membership type. Your date of birth, address and mobile are only visible to them.')]

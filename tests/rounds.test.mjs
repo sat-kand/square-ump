@@ -138,6 +138,42 @@ test('the next round remembers the grades ticked last time, and applyFresh keeps
   assert.equal(defaultSlotsFn({}) (g1), 0);
 });
 
+test('a game PlayHQ moves out of a locked round is not counted in its new week', async () => {
+  const store = fakeStore(), save = store.saveGames;
+  store.saveGames = async (rid, list) => { const ok = list.filter(g => g.id !== 'late'); await save(rid, ok); return ok.length; };
+  const late = game('late', SEN, 'Senior B02', ['2026-11-21']), g1 = game('s1', SEN, 'Senior A Grade', ['2026-11-21']);
+  const id = 'senior-2026-11-16', sync = () => saveSeasonAndRounds(store, { season: { id: 's', name: 'S' }, games: [g1, late], today: '2026-11-16' });
+  await store.saveSettings({ slotsByGrade: { 'Senior A Grade': 1, 'Senior B02': 1 } });
+  for (const when of ['a new round', 'the same round again']) {
+    await sync();
+    assert.equal(store.db.rounds[id].picked, 1, when);
+  }
+  assert.deepEqual((await store.listGames(id)).map(g => g.id), ['s1']);
+});
+
+test('a postponed game goes to its new week and is not marked as gone in the old one', async () => {
+  const store = fakeStore();
+  const g1 = game('s1', SEN, 'Senior A Grade', ['2026-11-21']), g2 = game('s2', SEN, 'Senior A Grade', ['2026-11-21']), g3 = game('s3', SEN, 'Senior A Grade', ['2026-11-28']);
+  const sync = games => saveSeasonAndRounds(store, { season: { id: 's', name: 'S' }, games, today: '2026-11-16' });
+  await sync([g1, g2, g3]);
+  const saved = [], save = store.saveGames; store.saveGames = (rid, list) => { saved.push(...list.map(g => [rid, g.id, !!g.removed])); return save(rid, list); };
+  await sync([g1, { ...g2, days: [{ day: 1, date: '2026-11-28', time: '' }] }, g3]);
+  assert.deepEqual(saved, [['senior-2026-11-23', 's2', false]]);
+});
+
+test('a locked round does not stop the fixture update; any other failure does', async () => {
+  const store = fakeStore(), g1 = game('s1', SEN, 'Senior A Grade', ['2026-11-14', '2026-11-21']), g2 = game('s2', SEN, 'Senior A Grade', ['2026-11-28']);
+  const sync = games => saveSeasonAndRounds(store, { season: { id: 's', name: 'S' }, games, today: '2026-11-16' });
+  await sync([g1, g2]);
+  const save = store.saveGames, fresh = [{ ...g1, ground: 'X' }, { ...g2, ground: 'Y' }];
+  let hint = 'round_locked';
+  store.saveGames = (rid, list) => { if (rid === 'senior-2026-11-09') throw Object.assign(new Error('no'), { hint }); return save(rid, list); };
+  await sync(fresh);
+  assert.equal((await store.listGames('senior-2026-11-23'))[0].ground, 'Y');
+  hint = undefined;
+  await assert.rejects(sync(fresh));
+});
+
 test('juniors sort oldest age group first; seniors keep A, Ar, B1...', async () => {
   const { compareGrades } = await import('../js/logic.js');
   const j = ['U10 Blue North', 'U17 Division 2', 'U12 Division 1', 'U15 Division 1', 'U17 Division 1', 'U12 Girls Stage 1'];

@@ -26,7 +26,7 @@ function fake(tables = {}) {
     calls,
     auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), getSession: async () => ({ data: { session: { user: { email: 'Off@X.test' } } } }) },
     from: t => ({ select: () => builder(t), upsert: p => builder(t, 'upsert', p), insert: p => builder(t, 'insert', p), update: p => builder(t, 'update', p), delete: () => builder(t, 'delete') }),
-    rpc: (fn, args) => { calls.push({ rpc: fn, args }); return Promise.resolve({ data: 1, error: null }); },
+    rpc: (fn, args) => { calls.push({ rpc: fn, args }); return Promise.resolve({ data: fn === 'own_associations' ? tables.associations || [] : 1, error: null }); },
   };
   return client;
 }
@@ -38,7 +38,7 @@ test('saving games sends them to save_games in batches of 100, as rows', async (
   await s.useOrg('pdca');
   const g = i => ({ id: 'g' + i, grade: 'A', home: { name: 'H' }, away: { name: 'A' }, days: [{ day: 1, date: '2026-10-24', time: '13:30' }], slots: 1, alloc: { '2026-10-24': [{ p: 'p1', n: 'x' }] } });
   await s.saveGames('r1', Array.from({ length: 250 }, (_, i) => g(i)));
-  const rpcs = c.calls.filter(x => x.rpc);
+  const rpcs = c.calls.filter(x => x.rpc === 'save_games');
   assert.deepEqual(rpcs.map(x => x.args.items.length), [100, 100, 50]);
   assert.equal(rpcs[0].args.aid, 'pdca');
   assert.equal(rpcs[0].args.items[0].appts[0].pid, 'p1');

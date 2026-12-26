@@ -4,6 +4,7 @@
 
 import { h, setChildren, toast, busy, popup } from './ui.js';
 import { memberTypes, memberTypeProblem, membershipOf } from './logic.js';
+import { isFullAdmin } from './perms.js';
 import { MONTHS, yearStartOf, membershipYear, yearName, yearRange } from './membership-year.js';
 
 const pen = () => { const t = document.createElement('template'); t.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>'; return t.content.firstChild; };
@@ -22,6 +23,7 @@ export function memberTypesCard(ctx) {
 
   // When the membership year starts. Both cards are kept together on the association (config.membership).
   function drawYear() {
+    yearRoot.hidden = !isFullAdmin(ctx.S);               // it moves everyone's renewal: a Full Admin's (the database refuses anyone else)
     const org = { ...store.org, membership: set }, now = membershipYear(org);
     const sel = h('select', { 'aria-label': 'Membership year starts in' }, MONTHS.map((m, i) => h('option', { value: i + 1, selected: i + 1 === set.yearStart }, m)));
     sel.onchange = () => save({ ...set, yearStart: Number(sel.value) }, 'Saved');

@@ -81,8 +81,8 @@ if CHECK_DB=backup-check bash "$here/restore.sh" "$t/open" >/dev/null 2>&1; then
 
 say "Everything is lost: the backup goes into a new, empty Supabase project"
 new_project backup-new
-if TARGET_URL="postgresql://postgres:postgres@backup-new:5432/postgres?sslmode=disable" bash "$here/restore.sh" "$t/open" >/dev/null 2>&1; then stop "it restored without checking the server"; else pass "a connection that skips the certificate check is refused"; fi
-export TARGET_URL="postgresql://postgres:postgres@backup-new:5432/postgres" TARGET_UNVERIFIED=1
+if TARGET_URL="postgresql://postgres:$DB_PASSWORD@backup-new:5432/postgres?sslmode=disable" bash "$here/restore.sh" "$t/open" >/dev/null 2>&1; then stop "it restored without checking the server"; else pass "a connection that skips the certificate check is refused"; fi
+export TARGET_URL="postgresql://postgres:$DB_PASSWORD@backup-new:5432/postgres" TARGET_UNVERIFIED=1
 bash "$here/restore.sh" "$t/open"
 in_db backup-new supabase_admin < "$here/fingerprint.sql" > "$t/new.txt"
 if diff "$t/open/fingerprint.txt" "$t/new.txt" | cut -c1-150; then pass "the new project holds and allows exactly the same"; else or_stop "the new project is the same"; fi

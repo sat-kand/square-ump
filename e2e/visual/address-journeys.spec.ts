@@ -50,7 +50,10 @@ async function standIn(context: BrowserContext) {
     if (end === 'memberships' && req.method() === 'POST') { const m = req.postDataJSON(); asked.push((Array.isArray(m) ? m[0] : m).association_id); return answer([], 201); }
     if (end === 'memberships') return answer(lines.filter(m => !only || m.association_id === only));
     if (end === 'officers') return answer(offices.filter(o => !only || o.association_id === only));
-    if (end === 'associations') { const id = url.searchParams.get('id'); return answer(ORGS.filter(o => !id || id.startsWith('in.') || id === `eq.${o.id}`)); }
+    if (end === 'own_associations' || end === 'association_cards') {
+      const { ids } = (route.request().postDataJSON() || {}) as { ids?: string[] };
+      return answer(ORGS.filter(o => (!ids || ids.includes(o.id)) && (end === 'association_cards' || [...lines, ...offices].some(x => x.association_id === o.id))));
+    }
     if (end === 'people' && req.method() === 'GET') return answer(who === 'nobody' ? [] : [{ email, first_name: 'Sam', last_name: 'Rivers', name: 'Sam Rivers' }]);
     return answer([]);
   });
