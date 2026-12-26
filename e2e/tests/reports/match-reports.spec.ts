@@ -248,7 +248,11 @@ test.describe('Feature: match reports', () => {
       });
       await And('they send it', async () => {
         await form.send.click();
-        await umpire.locator('.appts-page').waitFor({ timeout: 30_000 });
+        // Has failed here now and then, cause unknown: say what the page shows, so the next time tells a save that stalled from a page that did not change.
+        await umpire.locator('.appts-page').waitFor({ timeout: 30_000 }).catch(async e => {
+          const text = (sel: string) => umpire.locator(sel).allInnerTexts().then(t => t.join(' | ').slice(0, 300)).catch(() => '?');
+          throw new Error(`Still on ${new URL(umpire.url()).pathname}. Buttons: ${await text('.rep-send button')}. Notices: ${await text('.notice')}. Toasts: ${await text('.toast')}. ${e.message}`);
+        });
       });
       await Then('the card leaves My appointments', () => expect(ofTestAssociation(umpire)).toHaveCount(0));
       await And('the Matches tab on Statistics shows it as Submitted', async () => {
