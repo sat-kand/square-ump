@@ -178,6 +178,23 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
     }
   });
 
+  test('Scenario: a match report is only removed by a Full admin who says why', async ({ testUmpirePage: ump, testOfficerPage: officer }) => {
+    const game = { aid: A, gid: 'no-such-game', p: 'no-one' };
+    const direct = `match_reports?association_id=eq.${A}&game_id=eq.no-such-game`;
+    const tries: Record<string, ApiResult> = {};
+    await When('they try, straight at the database, to', async () => {
+      tries['delete a report from the table, as the Full admin'] = await api(officer, 'DELETE', direct);
+      tries['delete a report from the table, as the umpire'] = await api(ump, 'DELETE', direct);
+      tries['remove a report with no reason'] = await api(officer, 'POST', 'rpc/remove_report', { ...game, reason: ' ' });
+      tries['remove a report, as the umpire'] = await api(ump, 'POST', 'rpc/remove_report', { ...game, reason: 'E2E probe' });
+    });
+    await Then('every attempt is refused', () => {
+      const allowed = Object.entries(tries).filter(([, r]) => r.status < 400).map(([what, r]) => `${what} (${r.status})`);
+      expect(allowed, 'ways to remove a report that must not work').toEqual([]);
+      expect(JSON.stringify(tries['remove a report with no reason'].body), 'the Full admin is asked for the reason').toContain('Say why');
+    });
+  });
+
   test('Scenario: a bug report can be sent, but not read, changed or sent in someone else\'s name', async ({ testUmpirePage: ump, testOfficerPage: officer }) => {
     const tries: Record<string, ApiResult> = {};
     await Given('the test umpire and the test association\'s Full admin, neither the platform owner', () => {});
