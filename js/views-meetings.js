@@ -62,7 +62,7 @@ export async function viewMeetings(ctx) {
 
 // New meeting, or changing one.
 function meetingForm(ctx, old) {
-  if (!old) telemetry.begin('meeting_started');
+  if (!old) telemetry.begin('meeting_started', undefined, { again: true });
   const { store, S, go } = ctx;
   const m = old ? { ...old } : { title: '', date: '', start: '19:30', end: '21:00', mode: 'in_person', venue: '', link: '', audience: 'all', agenda: '', askReply: false };
   const els = {};

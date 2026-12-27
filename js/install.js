@@ -4,6 +4,7 @@
 // Nothing shows once the app is installed and opened from the home screen.
 import { h } from './ui.js';
 import { SITE, mainOrigin } from './sites.js';
+import { watchWorker } from './telemetry.js';
 
 const ICON = '/img/brand/app-icon-192.png';
 const NAME = 'Square Ump';
@@ -49,10 +50,10 @@ export function registerServiceWorker() {
   // switch to it happens behind that screen. A first visit registers after the first screen is up, so it never slows it.
   // register() alone does not look for a newer copy of an app that is already registered (the browser does that later, on its own),
   // so ask now and wait for the answer; otherwise a new version turned up a few seconds after the launch screen had gone.
-  if (had) checked = navigator.serviceWorker.register('/sw.js').then(async reg => { try { await reg.update(); } catch { /* offline: no newer copy to find */ } return !!(reg.installing || reg.waiting); }, () => false);
+  if (had) checked = navigator.serviceWorker.register('/sw.js').then(async reg => { watchWorker(reg); try { await reg.update(); } catch { /* offline: no newer copy to find */ } return !!(reg.installing || reg.waiting); }, () => { watchWorker(null); return false; });
   else {
     // After the page has loaded (boot.js loads the app, so the load event may well have gone by already).
-    const reg = () => setTimeout(() => navigator.serviceWorker.register('/sw.js').catch(() => {}), 1500);
+    const reg = () => setTimeout(() => navigator.serviceWorker.register('/sw.js').then(r => watchWorker(r), () => watchWorker(null)), 1500);
     if (document.readyState === 'complete') reg(); else addEventListener('load', reg);
   }
   // A newer version arrives while the app is still starting up: start again on it. Later on it waits for the next launch. The

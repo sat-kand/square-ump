@@ -3,10 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { createTelemetry, screenOf, framesOf, resultOf, isFault, watchFaults } from '../js/telemetry.js';
+import { createTelemetry, screenOf, framesOf, resultOf, isFault, watchFaults, watchWorker } from '../js/telemetry.js';
 import { deviceInfo } from '../js/device.js';
 import { dataError, nothingSaved } from '../js/errors.js';
-import { trailLine } from '../js/views-feedback.js';
+import { trailLine, changed } from '../js/views-feedback.js';
 import { createSupabaseStore, withReadCache } from '../js/store-supabase.js';
 
 const MINUTES5 = 5 * 60000;
@@ -216,4 +216,84 @@ test('the list in a bug report says how each save ended, and never calls a faile
   assert.equal(save('ok'), '1 min before · save meeting · done'); assert.equal(save('unknown'), '1 min before · save meeting · no answer');
   for (const r of ['nothing', 'refused', 'invalid', 'network', 'unknown', 'failed', 'stopped', 'something new']) assert.doesNotMatch(save(r), /· (saved|done)$/);
   assert.equal(trailLine({ what: 'fault', name: 'TypeError', place: 'a.js:b', ago: 3 }), '3 s before · error: TypeError · a.js:b');
+});
+
+// ----- what was found in review (docs/TELEMETRY.md, section 11) -----
+const sentAs = w => w.sent.flatMap(s => s.items.map(i => [i.name || 'fault', i.aid, i.screen].join(' ')));
+for (const [how, end, kept] of [['fails', typeError, ['operation_failed A meetings', 'fault A meetings']], ['is refused by the database', () => nothingSaved('Gone'), ['operation_failed A meetings']], ['gets no answer', () => dataError({ message: 'Failed to fetch', name: 'UnknownOutcome' }), null], ['is saved', () => undefined, []]])
+  test(`a save begun in one association that ${how} after they moved to another belongs to the first`, async () => {
+    const w = make({ path: '/meetings' }); w.tm.place('A'); const done = w.tm.save('saveMeeting', 'op1'); w.at.path = '/round/r1'; w.tm.place('B'); w.tm.screen('/round/r1'); w.sent.length = 0;
+    done(end()); if (!end()) w.tm.step('meeting_called', { aid: 'A', opId: 'op1' }); w.tm.flush(); await settle();
+    const got = sentAs(w).filter(x => !x.startsWith('screen_viewed')); if (kept && kept.length) assert.deepEqual(got, kept); for (const x of got) assert.match(x, / A meetings$/);
+    assert.deepEqual(w.tm.diagnostics().trail.map(x => x.what + ' ' + x.name), ['screen board'], 'nothing of A in a report about B');
+  });
+for (const next of ['', 'b@x.test'])
+  test(`a save still under way when ${next ? 'someone else signs in' : 'they sign out'} is nobody else's`, async () => {
+    const w = make(); w.tm.place('A'); const one = w.tm.save('saveMeeting', 'op1'), two = w.tm.save('saveRound', 'op2'), then = w.tm.here();
+    w.tm.person(''); if (next) { w.tm.person(next, ALL); w.tm.place('A'); }
+    const e = typeError(); one(e); const late = typeError(); late.opId = 'op2'; w.tm.fault(late, 'read'); w.tm.fault(typeError(), 'read', { at: then }); two();
+    assert.equal(w.tm.step('round_published', { aid: 'A', opId: 'op2' }), true, 'nor counted the old way, under the next name');
+    w.tm.person('c@x.test', ALL); w.tm.flush(); await settle(); await w.wait(MINUTES5); assert.deepEqual(names(w), []); assert.equal(w.storage.has('su-early'), false); assert.deepEqual(w.tm.diagnostics().trail, []);
+  });
+
+test('signing out sends what was waiting, under the name of who did it, and waits for nothing', async () => {
+  const w = make(); w.tm.screen('/meetings'); const visit = w.tm.visitId(); w.tm.flush(); w.tm.person('');
+  assert.equal(w.sent.length, 1, 'on its way before the next line runs'); assert.equal(w.sent[0].visit.id, visit || w.sent[0].visit.id); w.tm.person('b@x.test', ALL); w.tm.screen('/my'); w.tm.flush(); await settle(); await w.wait(MINUTES5);
+  assert.notEqual(w.sent.at(-1).visit.id, w.sent[0].visit.id, 'the next person has a visit of their own'); assert.equal(names(w).length, 2);
+  const lost = make({ how: async () => { throw new Error('offline'); } }); lost.tm.screen('/meetings'); lost.tm.flush(); lost.tm.person(''); lost.tm.person('b@x.test', ALL); lost.how = async () => ALL; await settle(); lost.tm.screen('/my'); await lost.wait(MINUTES5); assert.equal(lost.sent.at(-1).items.length, 1, 'what did not get through is not sent again as the next person');
+  const thrown = make({ how: () => { throw new Error('no session'); } }); thrown.tm.screen('/meetings'); assert.doesNotThrow(() => { thrown.tm.flush(); thrown.tm.person(''); });
+});
+
+test('all eight ways the switches can stand: what is held, and what is sent', async () => {
+  for (let k = 0; k < 8; k++) {
+    const sw = { errors: !!(k & 1), usage: !!(k & 2), diagnostics: !!(k & 4) }, w = make({ sw, how: async () => sw }); w.tm.place('A');
+    w.tm.screen('/meetings'); w.tm.save('saveMeeting', 'op1')(typeError()); w.tm.flush(); await settle(); await w.wait(MINUTES5);
+    assert.deepEqual(names(w), [...(sw.usage ? ['screen_viewed'] : []), ...(sw.errors ? ['operation_failed', 'save'] : [])], JSON.stringify(sw));
+    assert.equal(w.tm.diagnostics().trail.length > 0, sw.diagnostics, 'the steps before a report: only where one can attach them'); assert.equal(w.tm.recording(), k > 0);
+    // Turned off while the app is open: what waits is let go at the next answer.
+    if (sw.usage || sw.errors) { w.how = async () => ({ errors: false, usage: false }); w.tm.screen('/my'); w.tm.fault(typeError('y')); w.tm.flush(); await settle(); w.sent.length = 0; w.tm.screen('/stats'); w.tm.save('saveRound', 'op3')(typeError('z')); await w.wait(MINUTES5); assert.equal(w.sent.length, 0); }
+  }
+  const unknown = make({ sw: undefined, how: async () => ({}) }); unknown.tm.person('d@x.test', undefined); unknown.tm.screen('/my'); unknown.tm.fault(typeError()); await unknown.wait(MINUTES5); assert.equal(unknown.sent.length, 0, 'switches that could not be read are off');
+});
+
+test('someone under 18 is not in the usage, not even sent to be left out, and not in the old counts', async () => {
+  const w = make({ sw: { ...ALL, out: true } }); w.tm.screen('/my'); assert.equal(w.tm.step('availability_saved', { aid: 'A' }), true); w.tm.save('saveMeeting', 'op1')(typeError()); await w.wait(MINUTES5); assert.deepEqual(names(w), ['operation_failed', 'save']);
+  const told = make({ how: async () => ({ errors: true, usage: false, out: true }) }); told.tm.screen('/my'); told.tm.flush(); await settle(); assert.equal(told.tm.step('availability_saved'), true); told.tm.screen('/stats'); await told.wait(MINUTES5); assert.equal(told.sent.length, 1);
+});
+
+test('each go at a piece of work has its own number', async () => {
+  const w = make({ path: '/round/r1' }); w.tm.place('A'); const runs = () => w.sent.flatMap(s => s.items).filter(i => i.run).map(i => [i.name, i.run]);
+  w.tm.begin('board_started'); w.tm.step('minutes_saved'); w.at.path = '/meetings'; w.at.path = '/round/r1'; w.tm.begin('board_started');       // left and came back: the same go
+  w.at.path = '/round/r2'; w.tm.begin('board_started'); const op = w.tm.save('saveRound', 'op1'); w.tm.step('board_saved'); w.at.path = '/round/r1'; op(); w.tm.step('round_published', { aid: 'A', opId: 'op1' });       // r2 ends while r1 is on screen
+  w.tm.step('round_published', { aid: 'A' }); w.tm.begin('board_started');                                                                       // r1 ends, and is changed again
+  w.at.path = '/meetings'; w.tm.begin('meeting_started', undefined, { again: true }); w.tm.begin('meeting_started', undefined, { again: true }); w.tm.step('meeting_called', { aid: 'A' }); w.tm.flush(); await settle();
+  const r = runs(), [a, b] = [r[0][1], r[1][1]]; assert.deepEqual(r.map(x => x[0]), ['board_started', 'board_started', 'board_saved', 'round_published', 'round_published', 'board_started', 'meeting_started', 'meeting_started', 'meeting_called']);
+  assert.notEqual(a, b); assert.equal(r[2][1], b); assert.equal(r[3][1], b); assert.equal(r[4][1], a); assert.ok(![a, b].includes(r[5][1])); assert.equal(r[8][1], r[7][1]); assert.notEqual(r[6][1], r[7][1]);
+});
+
+test('without signal the time is kept, and what is more than a day old is let go', async () => {
+  const w = make(); w.at.online = false; w.tm.screen('/my'); await w.wait(3 * 3600000); w.tm.screen('/stats'); w.at.online = true; w.tm.flush(); await settle(); assert.deepEqual(w.sent[0].items.map(i => i.ago), [10800, 0]);
+  const old = make(); old.at.online = false; old.tm.screen('/my'); await old.wait(25 * 3600000); old.at.online = true; old.tm.screen('/stats'); old.tm.flush(); await settle(); assert.equal(old.sent[0].items.length, 1); assert.equal(old.sent[0].visit.dropped, 1);
+});
+
+test('a service worker that cannot be registered, or cannot save its files, is a fault; without signal, or replaced by a newer one, it is not', async () => {
+  const worker = () => { const l = {}; return { state: 'installing', addEventListener: (k, f) => { l[k] = f; }, go(s) { this.state = s; l.statechange(); } }; };
+  const run = async f => { const w = make(); f(w.tm); await w.wait(5000); return w.sent.flatMap(s => s.items.map(i => i.fault + ' ' + i.op)); };
+  assert.deepEqual(await run(t => watchWorker(null, t, () => true)), ['worker register']); assert.deepEqual(await run(t => watchWorker(null, t, () => false)), []);
+  assert.deepEqual(await run(t => { const i = worker(); watchWorker({ installing: i, addEventListener() {} }, t, () => true); i.go('redundant'); }), ['worker install']);
+  assert.deepEqual(await run(t => { const i = worker(); watchWorker({ installing: i, addEventListener() {} }, t, () => true); i.go('installed'); i.go('activated'); i.go('redundant'); }), []);
+});
+
+test('a missing line in the change history is only told as no change where the history could show one', () => {
+  const at = '2026-12-28T03:00:00Z', base = { at, history_from: '2026-12-20T00:00:00Z', changes: [{ op_id: 'x', table: 'rounds', action: 'UPDATE', rows: 3 }], unnumbered: 0, last_kept: {} }, save = (name, more = {}) => ({ what: 'save', name, op: 'y', ago: 60, result: 'unknown', ...more });
+  assert.equal(changed(save('saveRound', { op: 'x' }), base), '3 rounds changed'); assert.equal(changed(save('saveRound'), base), 'no change found in the history');
+  assert.match(changed(save('saveAvailability'), base), /^not in the change history$/); assert.match(changed(save('saveAvailability'), { ...base, last_kept: { saveAvailability: '2026-12-28T02:59:01Z' } }), /last kept at .*: by this save or a later one/); assert.match(changed(save('saveProfile'), { ...base, last_kept: { saveProfile: '2026-12-27T02:59:01Z' } }), /before this/);
+  assert.match(changed(save('saveRound'), { ...base, history_from: '2026-12-28T02:59:30Z' }), /too long ago/); assert.match(changed(save('saveRound'), { ...base, unnumbered: 2 }), /2 changes of theirs around then had no number/);
+  for (const n of ['saveAvailability', 'saveProfile', 'uploadLogo', 'checkInMeeting']) assert.doesNotMatch(changed(save(n), base), /no change/);
+});
+
+test('every screen has a place among the words the database counts by', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/0075_small_exact_totals.sql', import.meta.url), 'utf8'), words = [.../when 'screens' then array\[([\s\S]*?)\]/.exec(sql)[1].matchAll(/'(\w+)'/g)].map(m => m[1]);
+  const src = readFileSync(new URL('../js/telemetry.js', import.meta.url), 'utf8'), names = [...src.slice(src.indexOf('const SCREENS'), src.indexOf('export const screenOf')).matchAll(/\/, '(\w+)'\]/g)].map(m => m[1]); assert.ok(names.length > 20);
+  assert.deepEqual([...new Set([...names, 'other'])].filter(x => !words.includes(x)), []); assert.equal(new Set(words).size, words.length); assert.ok(words.length < 63);
 });

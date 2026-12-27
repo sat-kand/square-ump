@@ -60,14 +60,15 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
   // Each save has its own, so two at once can never take each other's number. What is above is shared by all of them.
   const build = (sb, op) => {
   // Asked a moment later, so a save that failed is told as that save first (withReadCache), not as an answer nobody can place.
-  const fail = ({ error }) => { if (!error) return; const e = Object.assign(dataError(error), op && { opId: op }); if (watch) setTimeout(() => watch.fault(e, 'read'), 50); throw e; };
+  const where = () => (watch && watch.here ? watch.here() : undefined);
+  const fail = ({ error }, at = where()) => { if (!error) return; const e = Object.assign(dataError(error), op && { opId: op }); if (watch) setTimeout(() => watch.fault(e, 'read', at && { at }), 50); throw e; };
   const A = () => { if (!org) throw new Error('No association selected'); return org.id; };
-  const ok = async q => { const r = await q; fail(r); return r.data; };
+  const ok = async q => { const at = where(), r = await q; fail(r, at); return r.data; };      // where it was asked: they may be elsewhere by the time it fails
   // A change or a removal that has to reach a row. Row-level security does not refuse one it hides: it finds nothing, and the answer
   // looks like a success. So the database is asked how many rows it was (in the same answer, no second request). An unchanged value
   // still counts its row. None: it is gone, or this person may not any more, and that is said, never "saved".
   const reach = async (q, words = 'This was not saved. It may have been removed meanwhile, or your access has changed. Reload the page and look.') => {
-    const r = await q; fail(r);
+    const at = where(), r = await q; fail(r, at);
     if (typeof r.count !== 'number') throw dataError({ message: NO_ANSWER });
     if (!r.count) throw nothingSaved(words);
   };
@@ -327,7 +328,10 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
     // One report's technical details, once why is written down (migration 0071).
     async supportReport(ref, reason) { return ok(sb.rpc('support_report', { p_ref: ref, p_reason: reason })); },
     // Which parts of the telemetry are on, from the start-up answer; and where its records go. Not a save of anyone's: it empties no memory and shares no request.
-    telemetrySwitches() { const is = k => !!(boot && (boot.d.defaults || []).find(f => f.key === 'telemetry_' + k)?.enabled_by_default); return { errors: is('errors'), usage: is('usage'), diagnostics: is('diagnostics') }; },
+    telemetrySwitches() { const is = k => !!(boot && (boot.d.defaults || []).find(f => f.key === 'telemetry_' + k)?.enabled_by_default); 
+      // Under 18, by the date of birth they gave: what they do is not recorded, and not sent to be left out (the database holds to it too).
+      const born = boot && (boot.d.memberships || []).map(m => m.people && m.people.dob).find(Boolean), out = !!born && Date.parse(born) > new Date().setFullYear(new Date().getFullYear() - 18);
+      return { errors: is('errors'), usage: is('usage'), diagnostics: is('diagnostics'), ...(is('usage') && out && { out }) }; },
     async logUsage(visit, items) { const r = await sb.rpc('log_usage', { visit, items }); if (r.error) throw new Error('not kept'); return r.data; },
     async listFeedback() {
       return (await ok(sb.from('feedback').select('id, at, ref, kind, message, email, name, page, device, version, status, notes, associations(name)').order('at', { ascending: false }).limit(1000)))
