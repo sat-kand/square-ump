@@ -1349,6 +1349,7 @@ html.no-bar #app:has(> .loading) { max-width: none; padding: 0; }          /* th
 /* Linking an office bearer to a member: the names float under the field, so nothing below them moves. */
 .bearer-name { position: relative; display: flex; flex: 1 1 12rem; min-width: 0; }
 .bearer-name input { width: 100%; }
+.bearer-member { display: flex; align-items: center; min-height: 2.75rem; color: var(--su-blue); font-weight: var(--su-weight-bold); text-decoration: underline; overflow-wrap: anywhere; }
 .bearer-offer { position: absolute; right: .35rem; top: 50%; transform: translateY(-50%); }
 .bearer-name:has(.bearer-offer:not(:empty)) input { padding-right: 7.5rem; }
 .bearer-link { border: 0; border-radius: 6px; padding: .25rem .55rem; background: var(--su-blue-50); color: var(--su-blue); font: inherit; font-size: var(--su-text-xs); font-weight: var(--su-weight-bold); cursor: pointer; white-space: nowrap; }

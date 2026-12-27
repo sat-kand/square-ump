@@ -54,12 +54,21 @@ for (const [where, size] of [['desktop', DESKTOP], ['phone', PHONE]] as const) {
       await name.evaluate(el => el.scrollIntoView({ block: 'center' }));
       await shot(page, `${where}-settings-suggest`);
       await page.locator('.bearer-pick:visible', { hasText: two.name }).first().click();
-      await expect(name).toHaveValue(two.name);
+      // Linked: the box gives way to a link to their profile.
+      await expect(name).toHaveCount(0);
+      const profile = page.locator('.bearer-member');
+      await expect(profile).toHaveText(two.name);
+      await expect(profile).toHaveAttribute('href', `/member/${two.pid}`);
       await expect(page.locator('.bearer-link')).toHaveCount(1);
       await page.locator('.settings-save').getByRole('button', { name: 'Save' }).click();
       await expect(page.locator('.settings-save').getByRole('button', { name: 'Saved' })).toBeVisible();
       expect((await bearers(page))[1]).toEqual({ role: 'Secretary', name: two.name, pid: two.pid });
       expect(one.pid).not.toBe(two.pid);
+      await profile.evaluate(el => el.scrollIntoView({ block: 'center' }));
+      await shot(page, `${where}-settings-linked`);
+      await profile.click();
+      await expect(page).toHaveURL(new RegExp(`/member/${two.pid}$`));
+      await expect(page.locator('.member-profile')).toContainText('Secretary');
     });
   });
 }

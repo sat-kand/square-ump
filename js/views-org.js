@@ -502,7 +502,8 @@ export async function viewOrgSettings(ctx, section) {
     const mail = h('input', { type: 'email', value: contact.email || '', maxlength: 120, autocomplete: 'off' });
     const about = h('textarea', { rows: 5, maxlength: 1000, value: org.about || '' });
     // Office bearers: a role and a name for each. A row with one filled in needs the other; an empty row is left out.
-    // A name can be linked to a member (pid). The members are read once, and only when they are needed: at the third
+    // A name can be linked to a member (pid): it then shows as a link to their profile, not a box; Remove the row to
+    // change who it is. The members are read once, and only when they are needed: at the third
     // letter of a name, or for a name already there that is not linked. Typing is then matched on the device.
     let members = null, asked = null;
     const need = () => asked || (asked = store.listUmpires().then(all => (members = all)).catch(e => { asked = null; console.warn('members', e); return (members = []); }));
@@ -513,7 +514,10 @@ export async function viewOrgSettings(ctx, section) {
       const role = h('input', { value: b.role, maxlength: 40, placeholder: 'President', 'aria-label': `Office bearer ${i + 1} role`, autocomplete: 'off', oninput: e => { b.role = e.target.value; both(); } });
       const who2 = h('input', { value: b.name, maxlength: 80, placeholder: 'Name', 'aria-label': `Office bearer ${i + 1} name`, autocomplete: 'off' });
       const offer = h('span', { class: 'bearer-offer' }), found = h('div', { class: 'bearer-found', hidden: true });
-      const field = h('div', { class: 'bearer-name' }, who2, offer, found);
+      // Linked: the name opens their profile. (If the member has since gone, the box is back so it can be linked again.)
+      const linked = !!b.pid && (!members || bearerLinked(b, members));
+      const field = linked ? h('div', { class: 'bearer-name' }, h('a', { class: 'bearer-member', href: `/member/${b.pid}` }, b.name))
+        : h('div', { class: 'bearer-name' }, who2, offer, found);
       const close = () => { found.hidden = true; };
       const pick = u => h('button', { type: 'button', class: 'bearer-pick', onclick: () => link(b, u) },
         h('span', {}, h('strong', {}, u.name || fullName(u.firstName, u.lastName)), h('span', { class: 'muted small' }, u.email)),
@@ -526,7 +530,7 @@ export async function viewOrgSettings(ctx, section) {
       };
       // Beside a name that is not linked and is a member's: the way to link it.
       const decorate = () => {
-        const linked = members && bearerLinked(b, members), m = members && !linked ? bearerMatches({ name: b.name }, members) : [];
+        const m = members ? bearerMatches({ name: b.name }, members) : [];
         setChildren(offer, m.length > 0 && h('button', { type: 'button', class: 'bearer-link', onclick: () => (m.length === 1 ? link(b, m[0]) : show(m, 'Members with this name')) },
           m.length === 1 ? 'Link profile' : `${m.length} matches`));
       };
@@ -541,7 +545,7 @@ export async function viewOrgSettings(ctx, section) {
       field.addEventListener('focusout', e => { if (!field.contains(e.relatedTarget)) setTimeout(() => { if (!field.contains(document.activeElement)) close(); }, 150); });
       field.addEventListener('keydown', e => { if (e.key === 'Escape' && !found.hidden) { e.stopPropagation(); close(); who2.focus(); } });
       both();
-      if (members) decorate(); else if (b.name.trim() && !b.pid) need().then(decorate);
+      if (!linked && members) decorate(); else if (!linked && b.name.trim()) need().then(decorate);
       return h('li', { class: 'bearer-row' }, role, field, h('button', { class: 'link', type: 'button', onclick: () => { people.splice(i, 1); drawPeople(); list.dispatchEvent(new Event('input', { bubbles: true })); } }, 'Remove'));
     }));
     drawPeople();
