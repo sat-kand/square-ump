@@ -85,7 +85,10 @@ test.describe('Feature: a signed-out visitor gets nothing from the database', ()
       const keys = Object.keys(found.json).sort();
       expect(keys).toEqual(IS_PRODUCTION && !keys.includes('about') ? ['bearers', 'contact', 'id', 'joining', 'logo', 'name'] : ['about', 'bearers', 'contact', 'id', 'joining', 'logo', 'name']);
       if ('about' in found.json) expect(typeof found.json.about).toBe('string');
-      expect(Object.keys(found.json.contact).sort()).toEqual(['email', 'name']);
+      // Migration 0065 keeps the email off the page: production has that once it is run there.
+      if (IS_PRODUCTION && !('hasEmail' in found.json.contact)) return;
+      expect(Object.keys(found.json.contact).sort()).toEqual(['email', 'hasEmail', 'name']);
+      expect(found.json.contact.email).toBe('');
     });
   });
 

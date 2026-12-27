@@ -617,7 +617,7 @@ async function renderPage(quiet) {
   const viaNet = (bg || quiet === true) && S.store.fromNetwork ? S.store.fromNetwork : f => f();
   try { await viaNet(async () => {
     if (LEGAL_PATH.test(path)) view = viewLegal(path);                    // Terms of use and Privacy policy: open to everyone
-    else if (siteHome) { const o = await siteOrg(); if (o) document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + o.name; view = viewSite(o, { signedIn: !!S.user }); }
+    else if (siteHome) { const o = await siteOrg(); if (o) document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + o.name; view = viewSite(o, { signedIn: !!S.user, askEmail: (site, token) => S.store.getContactEmail(site, token) }); }
     else if (lp) view = h('div');                                         // the landing page is on screen: nothing behind it
     else if (!S.user) view = viewLogin(ctx, SITE ? { org: await siteOrg(), joining: path === '/join' } : null);
     else if (SITE && path === '/join') view = await viewJoin(ctx, S.siteId);

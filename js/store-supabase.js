@@ -320,6 +320,12 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     // The association whose own address this is, as its public page shows it (null when there is none). Anyone may ask.
     async getSite(site) { return ok(sb.rpc('association_site', { p_site: site })); },
+    // Its contact email, from the `contact-email` Edge Function, which checks Turnstile's token first.
+    async getContactEmail(site, token) {
+      const { data, error } = await sb.functions.invoke('contact-email', { body: { site, token } });
+      if (error || !data?.email) throw new Error('Could not get the email');
+      return data.email;
+    },
     // Someone not in the association yet reads only its card (what it takes to list it and join).
     async getOrg(id) { return rowToOrg(await ownOrg(id) || (await ok(sb.rpc('association_cards', { ids: [id] })))[0]); },
     async listMyOrgs(email) {

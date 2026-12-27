@@ -2,7 +2,8 @@
 import { h } from './ui.js';
 import { orgTile } from './org-logo.js';
 import { joinSettings } from './logic.js';
-import { mainOrigin, homeOrigin } from './sites.js';
+import { mainOrigin, homeOrigin, SITE } from './sites.js';
+import { captchaToken } from './captcha.js';
 import { logo } from './brand.js';
 
 // "Want to Umpire in Parramatta District and Nearby?": the place is the first two words of the association's name.
@@ -22,19 +23,41 @@ const photo = (name, alt, sizes) => {
 };
 const step = (n, title, text) => h('li', {}, h('span', { class: 'site-num' }, String(n)), h('div', {}, h('h3', {}, title), h('p', {}, text)));
 
-export function viewSite(org, { signedIn = false } = {}) {
+// The contact email is not sent with the page: bots read it there. It is asked for when the visitor nears the contact
+// details, after Cloudflare's check (captcha.js), and kept while the page stays open, so it never loads twice.
+const emails = new Map();
+function contactEmail(site, ask) {
+  if (emails.has(site)) return emails.get(site);
+  const line = h('p', { class: 'site-email' }), box = h('div', {});
+  const show = async () => {
+    line.replaceChildren(h('span', { class: 'muted' }, 'Loading email\u2026'));
+    try {
+      const email = await ask(site, await captchaToken(box));
+      line.textContent = email;
+    } catch {
+      line.replaceChildren('Could not show the email. ', h('button', { type: 'button', class: 'link-btn', onclick: show }, 'Try again'));
+    }
+  };
+  const near = new IntersectionObserver(seen => { if (seen.some(s => s.isIntersecting)) { near.disconnect(); show(); } }, { rootMargin: '300px' });
+  near.observe(line);
+  const parts = [line, box];
+  emails.set(site, parts);
+  return parts;
+}
+
+export function viewSite(org, { signedIn = false, askEmail } = {}) {
   if (!org) return h('div', { class: 'card narrow' }, h('h2', {}, 'Association not found'), h('p', { class: 'muted' }, 'No association uses this address.'), h('p', {}, h('a', { class: 'btn primary', href: mainOrigin() + '/' }, 'Go to Square Ump')));
   const { name, contact } = org, open = joinSettings(org).open, place = placeOf(name);
   const short = shortName(name);
   const about = String(org.about || '').trim();
   const bearers = (org.bearers || []).filter(b => b.role && b.name);
-  const who = contact.name || contact.email;
+  const who = contact.name || contact.email || contact.hasEmail;
   // About, office bearers and contact, each only when the association has filled it in. The email is plain text, not a
-  // link, so bots that collect email links pass it by.
+  // link. A database before 0065 still sends it with the page.
   const info = [
     about && h('div', { class: 'site-col' }, h('h2', {}, `About ${short}`), h('p', { class: 'site-about' }, about)),
     bearers.length > 0 && h('div', { class: 'site-col' }, h('h2', {}, 'Office bearers'), h('dl', { class: 'site-bearers' }, bearers.flatMap(b => [h('dt', {}, b.role), h('dd', {}, b.name)]))),
-    who && h('div', { class: 'site-col', id: 'contact' }, h('h2', {}, 'Contact the association'), contact.name && h('p', { class: 'site-who' }, contact.name), contact.email && h('p', {}, contact.email)),
+    who && h('div', { class: 'site-col', id: 'contact' }, h('h2', {}, 'Contact the association'), contact.name && h('p', { class: 'site-who' }, contact.name), contact.email ? h('p', {}, contact.email) : contact.hasEmail && contactEmail(SITE, askEmail)),
   ].filter(Boolean);
   return h('div', { class: 'site-page' },
     h('div', { class: 'site-hero' }, h('div', { class: 'site-in' }, orgTile(org, 148),

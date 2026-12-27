@@ -434,7 +434,8 @@
 0058 function assoc_today(text)|3e335c749a87
 0058 function assoc_zone(text)|30ab2fe75a22
 0054 function association_cards(text[])|3dda4f190c8d
-0064 function association_site(text)|875eedc718b8
+0065 function association_contact(text)|aff0117527a0
+0065 function association_site(text)|b999d3877a6c
 0061 function audit_actor()|cf555da0d8c9
 0061 function audit_part(jsonb,jsonb)|bb2590759095
 0043 function board_is_published(text,text)|2309b2171279
@@ -640,6 +641,7 @@
 0054 rights function assoc_today(aid text): definer; for signed in
 0058 rights function assoc_zone(aid text): definer; for the server only
 0041 rights function association_cards(ids text[]): definer; for signed in
+0065 rights function association_contact(p_site text): definer; for the server only
 0029 rights function association_site(p_site text): definer; for everyone, signed out too
 0061 rights function audit_actor(): invoker; for the server only
 0061 rights function audit_part(mine jsonb, theirs jsonb): invoker; for the server only
@@ -1042,10 +1044,10 @@ touched 0025: 34, standing 31, the rest replaced by 0048 0054
 touched 0026: 12, standing 11, the rest replaced by 0047
 touched 0027: 1, standing 1
 touched 0028: 35, standing 31, the rest replaced by 0035 0045 0048 0054
-touched 0029: 7, standing 5, the rest replaced by 0054 0064
+touched 0029: 7, standing 5, the rest replaced by 0054 0065
 touched 0030: 19, standing 15, the rest replaced by 0040 0043 0048
 touched 0031: 10, standing 7, the rest replaced by 0046 0048
-touched 0032: 2, standing 0, the rest replaced by 0054 0064
+touched 0032: 2, standing 0, the rest replaced by 0054 0065
 touched 0033: 59, standing 44, the rest replaced by 0034 0035 0039 0046 0053 0054 0063
 touched 0034: 12, standing 8, the rest replaced by 0035 0054
 touched 0035: 27, standing 23, the rest replaced by 0047 0048 0054 0063
@@ -1077,4 +1079,5 @@ touched 0060: 39, standing 37, the rest replaced by 0061
 touched 0061: 45, standing 43, the rest replaced by 0062
 touched 0062: 3, standing 3
 touched 0063: 1, standing 1
-touched 0064: 2, standing 2
+touched 0064: 2, standing 1, the rest replaced by 0065
+touched 0065: 3, standing 3

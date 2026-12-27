@@ -62,5 +62,6 @@
  "0061": { "file": "0061_audit_records.sql", "sha256": "a9131d1ee2ad8d9e2744009a8e156cce92df0edffe3458438784f7a408e4ff3b" },
  "0062": { "file": "0062_email_lists.sql", "sha256": "b9a56e7a4725982814fff41e350ece5e6f9ff87e9b0b7178ecdc7a9487a84561" },
  "0063": { "file": "0063_suspended_add_person.sql", "sha256": "ca9efe920b760bb31261d67dd7cd86a4bd1ac35af807abc9c3e13cdef086e098" },
- "0064": { "file": "0064_office_bearer_profiles.sql", "sha256": "6dcbe79a3bedc49a336f8583cae5f9a12b86d94f239acd951f766ae53611285e" }
+ "0064": { "file": "0064_office_bearer_profiles.sql", "sha256": "6dcbe79a3bedc49a336f8583cae5f9a12b86d94f239acd951f766ae53611285e" },
+ "0065": { "file": "0065_contact_email_check.sql", "sha256": "06c74a70219d3bf579a35845cd85936b336b1926a952619b7c40ebac75786a0a" }
 }

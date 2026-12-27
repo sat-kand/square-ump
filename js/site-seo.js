@@ -19,10 +19,8 @@ export function seoFor(origin, path, org, base = '') {
   const url = origin + (join ? '/join' : '/');
   const logo = logoOf(org, base);
   const people = (Array.isArray(org.bearers) ? org.bearers : []).filter(b => b && b.role && b.name);
-  const contact = (org.contact && org.contact.email) || '';
   const data = { '@context': 'https://schema.org', '@type': 'SportsOrganization', name, url: origin + '/', sport: 'Cricket', description,
     ...(logo ? { logo } : {}),
-    ...(contact ? { email: contact, contactPoint: { '@type': 'ContactPoint', contactType: 'enquiries', email: contact, ...(org.contact.name ? { name: org.contact.name } : {}) } } : {}),
     ...(people.length ? { member: people.map(b => ({ '@type': 'OrganizationRole', roleName: b.role, member: { '@type': 'Person', name: b.name } })) } : {}) };
   return { title, description, url, image: BANNER, imageSize: [1200, 375], data };
 }

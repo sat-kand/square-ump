@@ -271,10 +271,21 @@ insert into seen select coalesce(association_site('nobody')::text, 'none');
 do $$ begin perform 1 from associations; insert into seen values ('READ'); exception when insufficient_privilege then insert into seen values ('refused'); end $$;
 reset role;
 select as_user('owner@x.test');
-select expect('ASC-1 a signed-out visitor reads the public page', (select what::jsonb = (select jsonb_build_object('id', id, 'name', name, 'logo', coalesce(config ->> 'logo', ''), 'about', repeat('a', 1000), 'contact', '{"name":"Jo","email":"jo@x.test"}'::jsonb, 'bearers', '[]'::jsonb, 'joining', '{"open":true}'::jsonb) from associations where id = 'pdca') from seen limit 1));
+select expect('ASC-1 a signed-out visitor reads the public page', (select what::jsonb = (select jsonb_build_object('id', id, 'name', name, 'logo', coalesce(config ->> 'logo', ''), 'about', repeat('a', 1000), 'contact', '{"name":"Jo","email":"","hasEmail":true}'::jsonb, 'bearers', '[]'::jsonb, 'joining', '{"open":true}'::jsonb) from associations where id = 'pdca') from seen limit 1));
 select expect('ASC-1 the About text on the public page is at most 1,000 characters', (select length(what) = 1000 from seen offset 1 limit 1));
 select expect('ASC-1 an unknown address gives nothing', (select what = 'none' from seen offset 2 limit 1));
 select expect('ASC-1 the associations table stays closed to them', (select what = 'refused' from seen offset 3 limit 1));
+-- the contact email is not on the page: only the service key reads it (0065)
+set role anon;
+select denied('ASC-1 a visitor cannot read the contact email from the database', $$select association_contact('pdcua')$$);
+set role authenticated;
+select denied('ASC-1 ...nor a signed-in person', $$select association_contact('pdcua')$$);
+set role service_role;
+create temp table mail as select association_contact('PDCUA') as e, association_contact('nobody') as n;
+reset role;
+select expect('ASC-1 the service key reads it, and nothing for an unknown address', (select e = 'jo@x.test' and n is null from mail));
+drop table mail;
+select as_user('owner@x.test');
 -- office bearers linked to members (0064)
 update associations set config = config || '{"bearers":[{"role":"Secretary","name":"Typed One","pid":"ob1"},{"role":"Treasurer","name":"Typed Two","pid":"ob2"},{"role":"President","name":"Typed Three","pid":"ob-elsewhere"}]}' where id = 'pdca';
 insert into associations (id, name) values ('obx', 'Elsewhere');
