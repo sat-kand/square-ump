@@ -1,6 +1,6 @@
 # Telemetry: how Square Ump is used, and what goes wrong in it
 
-Kept in our own database, in Sydney. No outside service sees any of it. Built in December 2026 (migrations 0071 to 0075). The dashboards are the next step and not built: this is what they will stand on.
+Kept in our own database, in Sydney. No outside service sees any of it. Built in December 2026 (migrations 0071 to 0076). The dashboards are the next step and not built: this is what they will stand on.
 
 ## 1. Four things, kept apart
 
@@ -112,7 +112,7 @@ Zeros aren't kept: a day that was added up and has no figure is zero, and `usage
 3. When its records are 37 days old they go all the same, so a fault of ours never keeps personal records without end. How many went uncounted is noted (`job_lost`).
 4. From then on every total of a period with that day in it says `gaps`. It is never shown as nothing.
 
-So raw records are kept **30 days, and up to 37 if adding up fails**. After an outage the job works a minute a night, oldest day first, and goes on the next night.
+So raw records are kept **30 days, and up to 37 if adding up fails**. After an outage the job adds up days for half a minute a night, oldest first, and goes on the next night: the database undoes anything longer than two minutes. Past some 500 associations it needs a longer limit of its own.
 
 `usage_coverage`: `ok`, `nothing`, `failed`, `lost`, `not run`, `before` (there was no job yet), `to come`.
 

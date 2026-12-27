@@ -762,7 +762,7 @@
 0017 function sync_appointment_status()|5e063bf4a6a1
 0052 function take_postponed(text,text,text,jsonb)|c6ef3ee03f6a
 0071 function telemetry_on(text)|0753bb86228c
-0075 function tidy_usage()|16048a6dae26
+0076 function tidy_usage()|d702cbde3932
 0018 function touch_meeting()|2815cabfa0ed
 0061 function trim_audit_log(integer)|ee491818c513
 0075 function usage_add_up(jsonb[])|7a0a7829e586
@@ -1409,9 +1409,9 @@ touched 0067: 7, standing 5, the rest replaced by 0069
 touched 0068: 2, standing 2
 touched 0069: 46, standing 46
 touched 0070: 1, standing 1
-touched 0071: 199, standing 186, the rest replaced by 0073 0075
+touched 0071: 199, standing 186, the rest replaced by 0073 0075 0076
 touched 0072: 8, standing 7, the rest replaced by 0075
-touched 0073: 2, standing 1, the rest replaced by 0075
-touched 0074: 2, standing 0, the rest replaced by 0075
-touched 0075: 82, standing 81, the rest replaced by 0076
-touched 0076: 1, standing 1
+touched 0073: 2, standing 1, the rest replaced by 0076
+touched 0074: 2, standing 0, the rest replaced by 0075 0076
+touched 0075: 82, standing 80, the rest replaced by 0076
+touched 0076: 2, standing 2
