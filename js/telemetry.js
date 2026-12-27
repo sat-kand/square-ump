@@ -168,6 +168,7 @@ export function watchFaults(t = telemetry, w = window) {
   w.addEventListener('unhandledrejection', e => t.fault(e.reason, 'rejection'));
   for (const k of ['error', 'warn']) { const was = w.console[k]; w.console[k] = (...a) => { was.apply(w.console, a); const e = a.find(x => x instanceof Error); if (e) t.fault(e, 'caught'); }; }
   w.document.addEventListener('visibilitychange', () => (w.document.visibilityState === 'hidden' ? t.flush() : t.back()));
+  w.addEventListener('pagehide', () => t.flush());                                // leaving the site: not every browser says hidden first
   w.addEventListener('appinstalled', () => t.step('app_installed'));
 }
 /** The service worker as the page sees it: it could not be registered, or a new version could not save its files (then the one before stays).

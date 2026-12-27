@@ -110,3 +110,33 @@ jobs:
             e2e/playwright-report/
             e2e/test-results/
           retention-days: 14
+
+  # Firefox and WebKit (the engine of Safari, not Safari itself), and Chromium beside them: signing in and out, the pages an umpire and an
+  # admin open first, no signal, two tabs, blockers. Read-only, so beside the others.
+  browsers:
+    name: Staging in ${{ matrix.browser }}
+    needs: scope
+    if: needs.scope.outputs.wording == 'no'
+    strategy:
+      fail-fast: false
+      matrix: { browser: [chromium, firefox, webkit] }
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund && npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Wait for the staging deploy of this commit
+        run: ../scripts/ci/wait-for-deploy.sh "$STAGING_URL" "$GITHUB_SHA"
+      - name: Test the staging site in ${{ matrix.browser }}
+        env:
+          BROWSER: ${{ matrix.browser }}
+          TEST_OFFICER_PASSWORD: ${{ secrets.TEST_OFFICER_PASSWORD }}
+          TEST_UMPIRE_PASSWORD: ${{ secrets.TEST_UMPIRE_PASSWORD }}
+          TEST_APPLICANT_PASSWORD: ${{ secrets.TEST_APPLICANT_PASSWORD }}
+        run: npx playwright test --project browsers ${{ matrix.browser != 'chromium' && '--project smoke' || '' }}

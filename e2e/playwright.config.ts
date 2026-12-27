@@ -22,7 +22,7 @@ export default defineConfig<{}, { org: TestOrg | null }>({
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
   use: {
     baseURL: BASE_URL,
-    browserName: 'chromium',
+    browserName: (process.env.BROWSER as 'chromium' | 'firefox' | 'webkit') || 'chromium',
     screenshot: 'on',                 // a picture of how every test ended, passed or failed
     trace: 'retain-on-failure',
     video: 'retain-on-failure',
@@ -37,8 +37,10 @@ export default defineConfig<{}, { org: TestOrg | null }>({
     { name: 'outside', ...one, testMatch: /outside\/.*\.spec\.ts/ },
     // The real association (Parramatta): needs only the sign-in.
     { name: 'smoke', ...one, testMatch: /smoke\/.*\.spec\.ts/, dependencies: ['sign in'] },
+    // The app's own records and the installed app, in each engine: read-only, beside the others (staging-e2e.yml, "browsers").
+    { name: 'browsers', ...one, testMatch: /browsers\/.*\.spec\.ts/, dependencies: ['sign in'] },
     // Every other test runs in a test association: those listed in the second, all the rest (a new file too) in the first.
-    { name: 'played rounds tests', ...one, testIgnore: [/smoke\//, /outside\//, COMING], use: { org: PLAYED_ORG }, dependencies: ['played rounds'] },
+    { name: 'played rounds tests', ...one, testIgnore: [/smoke\//, /outside\//, /browsers\//, COMING], use: { org: PLAYED_ORG }, dependencies: ['played rounds'] },
     { name: 'coming rounds tests', ...one, testMatch: COMING, use: { org: COMING_ORG }, dependencies: ['coming rounds'] },
   ],
 });

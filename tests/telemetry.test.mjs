@@ -123,8 +123,8 @@ test('nothing in it can throw into the app, whatever it is given', () => {
 });
 
 test('faults nobody caught, and those only written to the console, are told; the console still gets them', () => {
-  const on = {}, said = [], told = []; const w = { addEventListener: (k, f) => { on[k] = f; }, console: { error: (...a) => said.push(a), warn: (...a) => said.push(a) }, document: { addEventListener() {} } };
-  watchFaults({ fault: (e, how) => told.push(how), flush() {}, back() {}, step() {} }, w); on.error({ error: typeError() }); on.error({ message: 'Script error.' }); on.unhandledrejection({ reason: typeError() }); w.console.error('could not', typeError()); w.console.warn('just words');
+  let sent = 0; const on = {}, said = [], told = []; const w = { addEventListener: (k, f) => { on[k] = f; }, console: { error: (...a) => said.push(a), warn: (...a) => said.push(a) }, document: { addEventListener() {} } };
+  watchFaults({ fault: (e, how) => told.push(how), flush: () => { sent++; }, back() {}, step() {} }, w); on.error({ error: typeError() }); on.error({ message: 'Script error.' }); on.unhandledrejection({ reason: typeError() }); w.console.error('could not', typeError()); w.console.warn('just words'); on.pagehide(); assert.equal(sent, 1, 'leaving the site sends what waits');
   assert.deepEqual(told, ['uncaught', 'rejection', 'caught']); assert.equal(said.length, 2);
 });
 

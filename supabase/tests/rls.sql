@@ -1304,6 +1304,7 @@ drop function said(text); drop function seen_by(text); drop function past(text);
 -- ----- the telemetry (0071): what is kept, what never is, and what stays when the raw records go -----
 reset role; select as_user('');
 insert into auth.users (id, email, last_sign_in_at) values ('00000000-0000-4000-8000-0000000000a1', 'tl-a@x.test', now()), ('00000000-0000-4000-8000-0000000000a2', 'tl-b@x.test', now());
+set timezone = 'Australia/Sydney';             -- the usage counts Sydney's days: current_date below is that day, wherever this runs
 insert into associations (id, name, plan, config) values ('tl', 'Tele', 'active', '{"timezone":"Australia/Perth"}'), ('tl2', 'Other', 'active', '{}');
 insert into people (email, name) values ('tl-a@x.test', 'A'), ('tl-b@x.test', 'B'); insert into officers (association_id, email) values ('tl', 'tl-a@x.test');
 insert into memberships (association_id, email, pid, active, approved) values ('tl', 'tl-a@x.test', 'tl1', true, true), ('tl', 'tl-b@x.test', 'tl2', true, true); insert into platform_admins values ('tl-own@x.test');
