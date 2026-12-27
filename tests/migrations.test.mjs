@@ -10,7 +10,8 @@ const whole = load(), good = '-- A new table for the tests, run it any time befo
 const upTo = (r, last) => {
   const keep = v => v.slice(0, 4) <= last, only63 = o => Object.fromEntries(Object.entries(o).filter(([k]) => keep(k)));
   return { ...r, files: r.files.filter(keep), text: only63(r.text), manifest: only63(r.manifest), touched: only63(r.touched),
-    staging: r.staging && { ...r.staging, history: (r.staging.history || []).filter(keep), log: (r.staging.log || []).filter(l => keep(l.version)) } };
+    staging: r.staging && { ...r.staging, history: (r.staging.history || []).filter(keep), log: (r.staging.log || []).filter(l => keep(l.version)) },
+    production: r.production && { ...r.production, reported: only63(r.production.reported || {}) } };
 };
 const real = upTo(whole, '0063');
 // The real files, with more of them or something changed.
