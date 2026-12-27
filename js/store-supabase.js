@@ -45,7 +45,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
   // A lock within this tab only is enough: it still stops two calls in this tab refreshing the session at once.
   let chain = Promise.resolve();
   const tabLock = (_name, _timeout, fn) => { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; };
-  const disk = makeDiskFetch({ net: makeSharedFetch(makeTimedFetch()) });
+  const shared = makeSharedFetch(makeTimedFetch()), disk = makeDiskFetch({ net: shared });
   const login = typeof location === 'undefined' ? null : sharedLogin();          // one sign-in for the main address and the associations' own
   const client = createClient(cfg.url, cfg.anonKey, { auth: { ...(login ? { storage: login } : {}), flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock },
     global: { fetch: (i, init) => (/\/rpc\/log_usage$/.test(typeof i === 'string' ? i : i.url) ? quietFetch(i, init) : disk.fetch(i, init)) } });
@@ -648,6 +648,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
   store.forOp = id => build(tagged(client, id), id);
   // Opening the installed app: reads come from the copy kept on the phone (what the service worker saved last time),
   // so the first page is drawn at once; the app then reads everything again from the network.
+  store.forgetShared = shared.forget;
   store.setDiskFirst = on => { disk.on = !!on; if (!on && store.clearMemory) store.clearMemory(); };
   return withReadCache(store, () => me, watch);
 }
@@ -717,7 +718,7 @@ export function withReadCache(store, who = () => '', watch = null) {
     return r && typeof r.then === 'function' ? r.then(v => { end(); return v; }, e => { end(e); throw e; }) : r; };
   for (const name of Object.keys(store)) {
     const fn = store[name];
-    if (typeof fn !== 'function' || ['onAuth', 'storedSession', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback', 'telemetrySwitches', 'logUsage', 'supportReport', 'track', 'forOp'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
+    if (typeof fn !== 'function' || ['onAuth', 'storedSession', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback', 'telemetrySwitches', 'logUsage', 'supportReport', 'track', 'forOp', 'forgetShared'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
     if (CACHED.includes(name)) {
       raw[name] = fn;
       store[name] = (...args) => {
@@ -809,6 +810,7 @@ export function withReadCache(store, who = () => '', watch = null) {
     store[name] = async (...args) => {
       const base = gd.base(args);
       if (!base || store.mergeOff) return write(...args);           // nothing read before (a new record): saved as it is
+      if (store.forgetShared) store.forgetShared();                 // the database itself, not an answer from seconds ago
       const latest = await gd.latest(args).catch(() => null);
       if (!latest) return write(...args);
       const mine = name === 'saveGame' ? args[1] : args[0];
@@ -854,6 +856,7 @@ export function withReadCache(store, who = () => '', watch = null) {
         const k = a.seasonId + '|' + a.email, base = seen.get(k);
         let toSave = a, theirs = false;
         if (base && !store.mergeOff) {
+          if (store.forgetShared) store.forgetShared();
           const latest = (await v.getAvailability(a.seasonId, a.email).catch(() => null)) || { seasonId: a.seasonId, email: a.email, days: {} };
           const m = merge3(base, a, latest);
           const lines = [...new Set(m.conflicts.map(c => describe('availability', c, () => '')).filter(Boolean))];
@@ -915,7 +918,7 @@ export function makeDiskFetch({ cacheStore = (typeof caches !== 'undefined' ? ca
 // their own change, and after the few seconds every read is fresh again.
 export function makeSharedFetch(base, { ttlMs = 3000, now = () => Date.now() } = {}) {
   const seen = new Map();
-  return (input, init = {}) => {
+  const ask = (input, init = {}) => {
     const url = typeof input === 'string' ? input : input.url;
     const method = String(init.method || (typeof input === 'object' && input.method) || 'GET').toUpperCase();
     if (method !== 'GET') { seen.clear(); return base(input, init); }
@@ -930,6 +933,8 @@ export function makeSharedFetch(base, { ttlMs = 3000, now = () => Date.now() } =
     p.then(r => { if (!r || !r.ok) seen.delete(key); }, () => seen.delete(key));
     return p.then(r => r.clone());
   };
+  ask.forget = () => seen.clear();
+  return ask;
 }
 
 // Database functions are all asked with POST. These only read, so no answer from one leaves nothing in doubt (tests/saves.test.mjs keeps the list whole).

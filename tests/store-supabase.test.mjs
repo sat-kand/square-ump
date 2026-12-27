@@ -208,6 +208,7 @@ test('the same read asked for twice at once goes out once; a save, or time, make
   await f('https://x.supabase.co/rest/v1/availability', { method: 'POST' }); n--;       // a save
   await f(u); assert.equal(n, 2 + 1);                           // read again after the save
   t = 4000; await f(u); assert.equal(n, 4);                     // and after the few seconds
+  f.forget(); await f(u); assert.equal(n, 5);                   // and when a save is about to check what is there now
 });
 
 test('a key action adds a usage count with no name or email, and a failing count never breaks the action', async () => {

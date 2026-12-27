@@ -40,14 +40,17 @@ function setPath(obj, path, leaf, template) {
 export function merge3(base, mine, latest) {
   const B = flatten(base || {}), M = flatten(mine || {}), L = flatten(latest || {});
   const all = new Set([...Object.keys(B), ...Object.keys(M), ...Object.keys(L)]);
-  const mineChanged = [...all].filter(p => M[p] !== B[p]);
+  // An empty place in a list that was not there before (slot 2 filled, slot 1 left) is nobody's change.
+  const gap = p => M[p] === 'null' && B[p] === undefined && !Object.keys(B).some(k => k.startsWith(p + '/'));
+  const mineChanged = [...all].filter(p => M[p] !== B[p] && !gap(p));
   const theirChanged = [...all].filter(p => L[p] !== B[p]);
   const theirSet = new Set(theirChanged);
   const conflicts = mineChanged.filter(p => theirSet.has(p) && M[p] !== L[p])
     .map(p => ({ path: p, mine: M[p] === undefined ? undefined : JSON.parse(M[p].replace(/^\[\]$|^\{\}$/, 'null')), theirs: L[p] === undefined ? undefined : JSON.parse(L[p].replace(/^\[\]$|^\{\}$/, 'null')) }));
   const merged = structuredClone(latest || base || {});
   // Removals first, so a slot emptied and refilled is built in the right order.
-  for (const p of [...mineChanged].sort((a, b) => (M[a] === undefined ? 0 : 1) - (M[b] === undefined ? 0 : 1))) setPath(merged, p, M[p], mine);
+  // What the latest copy says already is left alone: taking "empty" off a game that is not empty any more would take off what they put there.
+  for (const p of mineChanged.filter(x => M[x] !== L[x]).sort((a, b) => (M[a] === undefined ? 0 : 1) - (M[b] === undefined ? 0 : 1))) setPath(merged, p, M[p], mine);
   // Top-level fields that are not compared (stamps) come from what I am saving.
   for (const k of Object.keys(mine || {})) if (IGNORE.has(k)) merged[k] = mine[k];
   return { merged, conflicts, theirs: theirChanged };
