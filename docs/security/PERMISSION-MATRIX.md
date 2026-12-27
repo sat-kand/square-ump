@@ -195,6 +195,10 @@ There is no "accept": saying nothing means they are standing.
 | FBK-1 | Send a bug report or suggestion | D | C | C | C | C | C | C | C | At most 10 a day, in their own name | R | same | yes |
 | FBK-2 | Read or answer them | D | D | D | D | D | D | D | D | Platform owner only | R | same | yes |
 | USE-1 | Add to the usage counts | D | C | C | C | C | C | C | C | At most 2,000 a day, without a name. Read by the platform owner only | P | same | yes |
+| USE-2 | Add their own visits, steps and faults | D | C | C | C | C | C | C | C | Only while its switch is on, from a fixed list, at most 3,000 a day. Who, when and the role are the database's | O (28 Dec 2026) | same | yes |
+| USE-3 | Read the totals and the kinds of fault | D | D | D | D | D | D | D | D | Platform owner only, no reason asked: nobody can be picked out, and fewer than 5 people is not given as a number | O (28 Dec 2026) | same | yes |
+| USE-4 | Read one person's visits, steps or faults | D | D | D | D | D | D | D | D | Nobody, the platform owner included, but through a report (FBK-3) | O (28 Dec 2026) | same | yes |
+| FBK-3 | Open a report's technical details | D | D | D | D | D | D | D | D | Platform owner only, by its reference, with a reason that is written down first (PLT-2) | O (28 Dec 2026) | same | yes |
 
 ### Imports, exports and statistics
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
@@ -291,16 +295,16 @@ The owner decided all 18 open questions on 26 December 2026, and more that came 
 
 Written by `node supabase/tests/coverage.mjs --write`; the **Database security** check fails when it is out of date or a rule has no test. Counted by rule, each cell of its row on its own.
 
-| Rules | 106 |
+| Rules | 110 |
 |---|---|
-| Covered: everyone the rule allows may, everyone it denies may not | 102 |
+| Covered: everyone the rule allows may, everyone it denies may not | 106 |
 | Covered as far as it is built; the rest is agreed and *to build*, and a test fails when it is | 0 |
 | Nothing that can be tested yet | 4 |
 | **Missing a test** | **0** |
 
 | File | What it proves |
 |---|---|
-| `permissions.sql` | each rule tried as 19 kinds of person, at least 5,407 tries, each undone; every pair of permissions; changes of status and permission taking effect at once; a new membership year; every table of a suspended association |
+| `permissions.sql` | each rule tried as 19 kinds of person, at least 5,866 tries, each undone; every pair of permissions; changes of status and permission taking effect at once; a new membership year; every table of a suspended association |
 | `rls.sql` | the conditions inside a rule, limits and locks |
 | `access.sql`, `access.txt` | every table is closed to visitors and has row-level security; nobody gains or loses a right without it showing in the commit |
 | `isolation.sql` | every table: nothing for a visitor, for someone in no association or for an admin of another one |
@@ -398,9 +402,13 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | MTG-8 | published minutes, and who came; an office bearers' meeting; not before they are published; no names and no minutes before they are published; a member reads them, with who came and who apologised, by name; no address anywhere in it; ...nor opened by its id |
 | NOT-1 | (app) someone who can give availability is told about a date they have not answered; (app) someone the season is closed to (AVL-6) is told nothing |
 | NOT-2 | an alert email to the association, by pulling out; without pulling out; after pulling out; ...without knowing the address; to no other address; a mail message has a size; and fifty a day is the most |
-| FBK-1 | a suggestion in their own name; not in someone else's; one bulk insert cannot pass the feedback limit; nor an eleventh report |
+| FBK-1 | a suggestion in their own name; not in someone else's; one bulk insert cannot pass the feedback limit; nor an eleventh report; a report gets a reference nobody can guess; the same press again is the same report; the sender is their sign-in, and an association they are not in is left off; details that make no sense never stop a report; reports work with that switch off, and no details are kept |
 | FBK-2 | reads feedback; answers it; the feedback email shows the address beside a typed name |
 | USE-1 | adds a count; reads them; at most 2,000 usage counts a day; a usage count cannot be given an old date; nor one request go past the limit |
+| USE-2 | their own visit and a step; not in someone else's visit; not straight into the tables; nothing is kept while the switches are off, as they are to begin with; with only errors on, a screen is not kept, a failed save and a fault are; the same record sent again, in one request or the next, is kept once; a name that is not on the list is left out, and counted; the role is the database's own answer; an association they are not in is not kept; the time is the database's, less how long the app held it; no name, address, link, message or stray text gets into any column; ...though the records themselves are there; more than 50 records at once; nor without a visit of a proper kind; past the day's limit it is told to stop, without an error; nor more than 60 visits a day |
+| USE-3 | the totals; the kinds of fault; one fault is one group: how often, since when and in which versions; one person on two devices is one person; an internal visit is nobody; how people move, and what they finish of what they start; an association's day is its own; done twice, the totals are the same; a raw day goes after 30 days, once added up; yesterday stays; the night touches no count from before, and nothing of an association; who used what in the month stays, for coming back to it; fewer than 5 people are not given as a number, nor what would give them away; a day with almost nobody says nothing at all; not more than three years at a time |
+| USE-4 | reads …; runs the nightly job or its parts |
+| FBK-3 | with a reason, which is written down; not without one; the details are built again from what is allowed; a member opens no details, their own report's neither; the owner sees that report's visit and its faults, once it is written down; ...and it is written down; a reference that is not one |
 | EXP-1 | starts an import of members; starts an import of availability; starts an import of fixtures; what an import of members saves; what an import of availability saves; what an import of fixtures saves; old answers are removed, fingerprints kept; a turn is taken; ...and renewed by the same import; a second import of the same person waits; ...in another association too; ending someone else's token ends nothing; ...so the first still runs; another admin is not held up; a kind that does not exist; no token; a finished one makes room; one that was never finished lapses; the turns cannot be read, nor the daily counts; too many games at once; ...the most there may be; ...and all are there; a game with too many days; not a list; signed out, no turn; nothing is said while an import runs; an import that ends is written down, its people counted once each; ending it again says nothing more; availability is not copied to the history, so not counted; an unknown ending is a plain one; one never ended is written as not finished, where it was; (app) a pasted sheet is planned before anything is written; (app) importing writes availability and can add the people it does not know; (app) doubtful answers are held back until the admin accepts them |
 | EXP-2 | downloads the members list, which is written down; downloads a meeting's attendance, which is written down; downloads the allocations of a round, which is written down; downloads the members list, the new way; emails a list of members, or copies their addresses, which is written down; ...the umpires of a round; ...who has not answered, or not sent a report; a download is written down once, however often the same press asks; ...another press is another download; it says who, as what, which, how many and how; not of a meeting of another association; not a round that is not there; an unknown list; a made-up number; an address does not get in; the way the app did it until now is the same thing; an email to a list: started, by whom and for how many, once, and nothing about who or what; addresses copied; the addresses themselves do not get in; nor for another association's round; there is no download of availability; nor an email to who attended; Meetings is not Members; a limited admin's role is written; a member, or a visitor's try, leaves no record; two hundred downloads in a day is the most; ...nor a download allowed; (app) a page, and the lists downloaded from it, opens for the permission it needs and for a Full Admin; (app) ...and for no other: one permission at a time, all the others together, none, or a member |
 | STA-1 | their own games, in every association together; their own games |

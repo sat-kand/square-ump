@@ -1300,3 +1300,85 @@ set role authenticated; select expect('MTG-2 the year''s start is moved: what th
 reset role; select as_user(''); delete from associations where id = 'mn';
 select expect('MTG-7 deleting an association takes them all', not exists (select 1 from membership_ends where association_id = 'mn') and not exists (select 1 from meeting_minutes where association_id = 'mn'));
 drop function said(text); drop function seen_by(text); drop function past(text); set role authenticated;
+
+-- ----- the telemetry (0071): what is kept, what never is, and what stays when the raw records go -----
+reset role; select as_user('');
+insert into auth.users (id, email, last_sign_in_at) values ('00000000-0000-4000-8000-0000000000a1', 'tl-a@x.test', now()), ('00000000-0000-4000-8000-0000000000a2', 'tl-b@x.test', now());
+insert into associations (id, name, plan, config) values ('tl', 'Tele', 'active', '{"timezone":"Australia/Perth"}'), ('tl2', 'Other', 'active', '{}');
+insert into people (email, name) values ('tl-a@x.test', 'A'), ('tl-b@x.test', 'B'); insert into officers (association_id, email) values ('tl', 'tl-a@x.test');
+insert into memberships (association_id, email, pid, active, approved) values ('tl', 'tl-a@x.test', 'tl1', true, true), ('tl', 'tl-b@x.test', 'tl2', true, true); insert into platform_admins values ('tl-own@x.test');
+create function tl(e text, n int) returns void language sql as $$ select set_config('request.jwt.claims', json_build_object('email', e, 'sub', '00000000-0000-4000-8000-0000000000a' || n)::text, false) $$;
+create function tid(n int) returns text language sql immutable as $$ select '00000000-0000-4000-8000-' || lpad(n::text, 12, '0') $$;
+create function visit(n int, more jsonb default '{}') returns jsonb language sql as $$ select '{"schema":1,"env":"staging","version":"abcdef1","form":"phone","mode":"installed","os":"iOS","osMajor":19,"browser":"Safari","browserMajor":19,"size":"xs","orientation":"portrait"}'::jsonb || jsonb_build_object('id', tid(n)) || more $$;
+create function kept(what text) returns bigint language plpgsql security definer as $$ declare n bigint; begin execute 'select count(*) from ' || what into n; return n; end $$;
+set role authenticated; select tl('tl-a@x.test', 1);
+select expect('USE-2 nothing is kept while the switches are off, as they are to begin with', log_usage(visit(1), jsonb_build_array(jsonb_build_object('id', tid(2), 'name', 'app_open'))) = '{"errors":false,"usage":false}' and kept('usage_sessions') = 0);
+reset role; update feature_flags set enabled_by_default = true where key = 'telemetry_errors'; set role authenticated;
+select log_usage(visit(1), jsonb_build_array(jsonb_build_object('id', tid(2), 'name', 'app_open'), jsonb_build_object('id', tid(3), 'name', 'operation_failed', 'op', 'saveMeeting', 'result', 'nothing'), jsonb_build_object('id', tid(4), 'fault', 'caught', 'error', 'TypeError')));
+select expect('USE-2 with only errors on, a screen is not kept, a failed save and a fault are', kept('usage_events') = 1 and kept('error_samples') = 1);
+reset role; update feature_flags set enabled_by_default = true where key like 'telemetry%'; set role authenticated;
+select log_usage(visit(1), jsonb_build_array(jsonb_build_object('id', tid(5), 'name', 'round_published', 'aid', 'tl', 'opId', tid(99)), jsonb_build_object('id', tid(6), 'name', 'screen_viewed', 'screen', 'board', 'aid', 'tl2', 'ago', 90), jsonb_build_object('id', tid(7), 'name', 'made_up_name'), jsonb_build_object('id', tid(5), 'name', 'round_published', 'aid', 'tl')));
+select log_usage(visit(1), jsonb_build_array(jsonb_build_object('id', tid(5), 'name', 'round_published', 'aid', 'tl')));
+select expect('USE-2 the same record sent again, in one request or the next, is kept once', kept(format('usage_events where id = %L', tid(5))) = 1);
+select expect('USE-2 a name that is not on the list is left out, and counted', kept('usage_events where name = ''made_up_name''') = 0 and kept('usage_sessions where dropped = 2') = 1);
+select expect('USE-2 the role is the database''s own answer; an association they are not in is not kept', kept('usage_events where association_id = ''tl'' and role = ''both''') = 1 and kept('usage_events where association_id = ''tl2''') = 0);
+select expect('USE-2 the time is the database''s, less how long the app held it', kept('usage_events where screen = ''board'' and at between now() - interval ''95 seconds'' and now() - interval ''85 seconds''') = 1);
+-- Everything a browser could be made to send, in every field.
+select log_usage(visit(1, '{"version":"jo@x.test","os":"Jo Citizen","dropped":-5}'), (select jsonb_agg(jsonb_build_object('id', tid(100 + z.i::int), z.k, z.v) || (select jsonb_object_agg(f, z.bad) from unnest('{aid,screen,result,op,opId,ms,ago,error,code,place,stack,message,email}'::text[]) f)) from (select row_number() over () as i, * from (values ('name', 'app_open'), ('fault', 'caught')) k(k, v), (values ('jo@x.test'), ('Jo Citizen 0400 000 000'), ('https://x/?token=secret'), ('<b>x</b>'), ('views.js:1:1 f' || chr(10) || 'TypeError: Jo'), ('{"a":1}')) b(bad)) z));
+select expect('USE-2 no name, address, link, message or stray text gets into any column', kept('usage_events e where e::text ~* ''jo@|citizen|secret|<b>|0400|https|: jo''') + kept('error_samples e where e::text ~* ''jo@|citizen|secret|<b>|0400|https|: jo''') + kept('error_groups e where e::text ~* ''jo@|citizen|secret|<b>|0400|https|: jo''') + kept('usage_sessions e where e::text ~* ''jo@|citizen|secret''') = 0);
+select expect('USE-2 ...though the records themselves are there', kept(format('usage_events where id = %L', tid(101))) = 1);
+select denied('USE-2 more than 50 records at once', $$select log_usage(visit(1), (select jsonb_agg('{}'::jsonb) from generate_series(1, 51)))$$);
+select denied('USE-2 nor without a visit of a proper kind', $$select log_usage('{"id":"x"}', '[]')$$);
+-- Grouping: the same fault in two versions is one group; the 21st of a day is counted, not kept.
+select tl('tl-b@x.test', 2);
+do $$ begin for i in 1..25 loop perform log_usage(visit(20, '{"version":"1111111"}'), jsonb_build_array(jsonb_build_object('id', tid(1000 + i), 'fault', 'save', 'severity', 'error', 'error', 'TypeError', 'op', 'saveMeeting', 'place', 'views-meetings.js:save', 'times', 4, 'stack', 'views-meetings.js:' || i || ':2 save'))); end loop; end $$;
+select log_usage(visit(21, '{"version":"2222222"}'), jsonb_build_array(jsonb_build_object('id', tid(2000), 'fault', 'save', 'severity', 'error', 'error', 'TypeError', 'op', 'saveMeeting', 'place', 'views-meetings.js:save')));
+select expect('USE-3 one fault is one group: how often, since when and in which versions', kept('error_groups where op = ''saveMeeting'' and times = 101 and first_version = ''1111111'' and last_version = ''2222222'' and versions = ''{2222222,1111111}''') = 1 and kept('error_samples where stack like ''views-meetings%''') = 20);
+-- 3,000 records or 60 visits a day: then quiet, with no error for the person.
+reset role; update usage_sessions set events = 2999 where id = tid(20)::uuid; set role authenticated;
+select expect('USE-2 past the day''s limit it is told to stop, without an error', log_usage(visit(21), '[]') = '{"errors":false,"usage":false}');
+reset role; update usage_sessions set events = 1 where who = '00000000-0000-4000-8000-0000000000a2'; insert into usage_sessions (id, who, schema, env) select gen_random_uuid(), '00000000-0000-4000-8000-0000000000a2', 1, 'staging' from generate_series(1, 60); set role authenticated;
+select expect('USE-2 nor more than 60 visits a day', log_usage(visit(22), '[]') = '{"errors":false,"usage":false}' and kept(format('usage_sessions where id = %L', tid(22))) = 0);
+
+-- A report: its reference, sent twice, and what is attached.
+select tl('tl-a@x.test', 1);
+create temp table refs as select send_feedback('bug', 'It went blank', 'A', 'tl', 'Board', 'iPhone', 'abcdef1', tid(50)::uuid, '{"v":1,"os":"iOS","screen":"board","secret":"jo@x.test","trail":[{"ago":3,"what":"save","name":"saveMeeting","result":"nothing","message":"Jo Citizen"},{"what":"screen","name":"jo@x.test"},"x"]}', tid(1)::uuid) as ref;
+select expect('FBK-1 a report gets a reference nobody can guess', (select ref ~ '^SU-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$' from refs));
+select expect('FBK-1 the same press again is the same report', (select ref = send_feedback('bug', 'It went blank', press => tid(50)::uuid) from refs) and kept('feedback where message = ''It went blank''') = 1);
+select expect('FBK-1 the sender is their sign-in, and an association they are not in is left off', send_feedback('idea', 'Something else', aid => 'tl2') is not null and kept('feedback where message = ''Something else'' and email = ''tl-a@x.test'' and association_id is null') = 1);
+select expect('FBK-3 the details are built again from what is allowed', kept('feedback_diagnostics where data::text ~* ''jo@|citizen|secret|message''') = 0 and kept('feedback_diagnostics where data #>> ''{trail,0,name}'' = ''saveMeeting'' and session_id is not null') = 1);
+select expect('FBK-1 details that make no sense never stop a report', send_feedback('bug', 'Odd details', diagnostics => '["x"]') is not null and send_feedback('bug', 'Odd details 2', diagnostics => jsonb_build_object('trail', (select jsonb_agg('{"what":"screen","name":"board","ago":1}'::jsonb) from generate_series(1, 5000)))) is not null);
+reset role; update feature_flags set enabled_by_default = false where key = 'telemetry_diagnostics'; set role authenticated;
+select expect('FBK-1 reports work with that switch off, and no details are kept', send_feedback('bug', 'Switched off', diagnostics => '{"v":1}') is not null and kept('feedback_diagnostics d join feedback f on f.id = d.feedback_id where f.message = ''Switched off''') = 0);
+select denied('FBK-3 a member opens no details, their own report''s neither', format('select support_report(%L, ''why'')', (select ref from refs)));
+select tl('tl-own@x.test', 3);
+select expect('FBK-3 the owner sees that report''s visit and its faults, once it is written down', (select r -> 'details' ->> 'os' = 'iOS' and jsonb_array_length(r -> 'faults') > 0 and r::text not like '%views-meetings%' from (select support_report((select ref from refs), 'Ticket 7') as r) q));
+select expect('FBK-3 ...and it is written down', kept('audit_log where action = ''ACCESS'' and association_id = ''tl'' and new_row ->> ''reason'' = ''Ticket 7''') = 1);
+select denied('FBK-3 a reference that is not one', $$select support_report('SU-0000-0000-0000', 'Ticket 7')$$);
+
+-- The night: people counted once, associations in their own day, nobody small picked out, and raw records gone only when added up.
+reset role; select as_user(''); delete from usage_events; delete from error_samples; delete from usage_sessions;
+create temp table yday as select (now() at time zone 'Australia/Sydney')::date - 1 as d;
+insert into usage_sessions (id, who, schema, env, form, mode, internal) select tid(300 + i)::uuid, tid(case when i <= 2 then 1 else i end)::uuid, 1, 'staging', case when i = 2 then 'desktop' else 'phone' end, 'installed', i = 9 from generate_series(1, 9) i;
+insert into usage_events (id, at, session_id, name, screen, association_id, role) select gen_random_uuid(), (select d from yday)::timestamp at time zone 'Australia/Sydney' + interval '12 hours' + i * interval '1 minute' + k * interval '10 seconds', tid(300 + i)::uuid, 'screen_viewed', case k when 1 then 'allocate' else 'board' end, 'tl', 'admin' from generate_series(1, 9) i, generate_series(1, 2) k;
+insert into usage_events (id, at, session_id, name, association_id, role) select gen_random_uuid(), (select d from yday)::timestamp at time zone 'Australia/Sydney' + interval '13 hours' + n * interval '30 seconds', tid(301)::uuid, case n when 1 then 'board_started' else 'round_published' end, 'tl', 'admin' from generate_series(1, 2) n;
+insert into usage_events (id, at, session_id, name, association_id) select gen_random_uuid(), (select d from yday)::timestamp at time zone 'Australia/Sydney' + interval '1 hour', tid(303)::uuid, 'screen_viewed', 'tl';      -- still the day before in Perth
+insert into usage_events (id, at, session_id, name) values (gen_random_uuid(), now() - interval '40 days', tid(301)::uuid, 'app_open'); update usage_sessions set last_at = now() - interval '40 days' where id = tid(308)::uuid;
+create function metric(m text, x text default '', a text default '') returns numeric language sql as $$ select value from usage_metrics where metric = m and dim = x and association_id = a and day = (select d from yday) $$;
+insert into events (name) values ('app_open'); create temp table before_night as select (select count(*) from events) as e, (select count(*) from rounds) as r;
+select tidy_usage(); create temp table first_night as select metric, dim, association_id, day, value from usage_metrics where metric not like 'job_%'; select tidy_usage();
+select expect('USE-3 one person on two devices is one person; an internal visit is nobody', metric('day_people') = 7 and metric('day_visits') = 8 and metric('day_people_by_form', 'phone') = 7 and metric('day_people_by_form', 'desktop') = 1);
+select expect('USE-3 how people move, and what they finish of what they start', metric('day_moves', 'allocate > board') = 8 and metric('day_first_screen', 'allocate') = 8 and metric('day_flow_started', 'board') = 1 and metric('day_flow_finished', 'board') = 1 and metric('day_flow_seconds', 'board') = 30);
+select expect('USE-3 an association''s day is its own', exists (select 1 from usage_days where association_id = 'tl' and day = (select d - 1 from yday)) and not exists (select 1 from usage_days where association_id = '' and day = (select d - 1 from yday)));
+select expect('USE-3 done twice, the totals are the same', not exists ((select * from first_night except select metric, dim, association_id, day, value from usage_metrics) union all (select metric, dim, association_id, day, value from usage_metrics where metric not like 'job_%' except select * from first_night)));
+select expect('USE-3 a raw day goes after 30 days, once added up; yesterday stays', not exists (select 1 from usage_events where at < now() - interval '32 days') and exists (select 1 from usage_events where at > now() - interval '3 days') and exists (select 1 from usage_metrics where metric = 'day_visits' and day < current_date - 35) and (select sum(value) >= 1 from usage_metrics where metric = 'job_removed' and dim = 'events'));
+select expect('USE-3 the night touches no count from before, and nothing of an association', (select (select count(*) from events) = e and (select count(*) from rounds) = r from before_night));
+select expect('USE-3 who used what in the month stays, for coming back to it', (select times = 1 and days = 1 and admin from usage_features where association_id = 'tl' and name = 'round_published') and (select value = 2 from usage_metrics where association_id = 'tl' and metric = 'assoc_members'));
+set role authenticated; select tl('tl-own@x.test', 3);
+create temp table seen_day as select * from usage_totals(((now() at time zone 'Australia/Sydney')::date - 1), ((now() at time zone 'Australia/Sydney')::date - 1));
+select expect('USE-3 fewer than 5 people are not given as a number, nor what would give them away', (select bool_and(few and value is null) from seen_day where metric = 'day_people_by_form') and (select value = 7 and not few from seen_day where metric = 'day_people'));
+reset role; update usage_metrics set value = 1 where metric = 'day_people' and association_id = '' and day = (select d from yday); set role authenticated;
+select expect('USE-3 a day with almost nobody says nothing at all', (select bool_and(few) from usage_totals(((now() at time zone 'Australia/Sydney')::date - 1), ((now() at time zone 'Australia/Sydney')::date - 1)) where metric like 'day\_%'));
+select denied('USE-3 not more than three years at a time', $$select * from usage_totals('2000-01-01', '2026-01-01')$$);
+reset role; select as_user(''); update feature_flags set enabled_by_default = false where key like 'telemetry%'; delete from usage_sessions; delete from error_groups; delete from usage_days; delete from usage_features; delete from usage_metrics; delete from feedback where email like 'tl-%'; delete from platform_admins where email = 'tl-own@x.test'; delete from associations where id in ('tl', 'tl2'); delete from people where email like 'tl-%'; delete from auth.users where email like 'tl-%'; delete from events where who is null;
+drop table refs, yday, first_night, before_night, seen_day; drop function tl(text, int), tid(int), visit(int, jsonb), kept(text), metric(text, text, text); set role authenticated;

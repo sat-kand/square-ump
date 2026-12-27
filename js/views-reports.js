@@ -1,6 +1,7 @@
 // Match reports: the admin's Reports page (who has sent theirs, a week at a time, as a list or one table), the form's
 // questions (picked from the question bank or written by the admin), and the umpire's own report after a game.
 
+import { telemetry } from './telemetry.js';
 import { isFullAdmin, can } from './perms.js';
 import { h, setChildren, toast, busy, noteList, ask, todayLocal, nowLocal, popup, markFields, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead, emptyState } from './ui.js';
 import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName, gamesOfMember, appointedGames } from './logic.js';
@@ -560,7 +561,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
   const DRAFT = `tu-report-draft:${orgId}:${gameId}:${x.pid}`;
   let answers = structuredClone((had && had.answers) || {});
   if (!preview) try { const d = JSON.parse(localStorage.getItem(DRAFT) || 'null'); if (d) answers = { ...answers, ...d }; } catch { /* none */ }
-  const keep = () => { if (preview) return; try { localStorage.setItem(DRAFT, JSON.stringify(answers)); } catch { /* full or private */ } };
+  const keep = () => { if (preview) return; telemetry.begin('report_started', orgId); try { localStorage.setItem(DRAFT, JSON.stringify(answers)); } catch { /* full or private */ } };
 
   const head = h('section', { class: 'card rep-game' },
     h('div', { class: 'muted small' }, `${dates(g)} · ${gradeShort(g.grade)}${roundOf(g, round) ? ' · ' + roundOf(g, round) : ''}${x.id !== (store.org && store.org.id) ? ' · ' + x.org.name : ''}`),

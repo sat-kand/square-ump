@@ -1283,6 +1283,14 @@ dialog.rep-pop { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem)
 .fb-kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px var(--su-space-4); margin: 0 0 var(--su-space-4); font-size: var(--su-text-md); }
 .fb-kv dt { color: var(--su-muted); } .fb-kv dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 639px) { .fb-card .rep-row { padding: 14px 16px; } }
+.fb-more { margin: 0 0 var(--su-space-4); }
+.fb-pop .fb-attach { display: flex; align-items: flex-start; gap: var(--su-space-2); min-height: 44px; margin: 0; font-weight: var(--su-weight-semibold); }
+.fb-attach input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; } .fb-attach .small { display: block; font-weight: 400; }
+.fb-more summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--su-blue); cursor: pointer; }
+.fb-trail { max-height: 200px; overflow: auto; margin: 0; padding: 10px 12px; border-radius: var(--su-radius); background: #F3F6FB; color: #475569; font-size: var(--su-text-sm); line-height: 1.6; overflow-wrap: anywhere; } .fb-trail pre { margin: 4px 0; white-space: pre-wrap; font-size: var(--su-text-xs); }
+.fb-problem { margin: 0 0 var(--su-space-4); padding: 10px 12px; border-radius: var(--su-radius); background: #FBE9E7; color: #A3261B; line-height: 1.5; }
+.fb-ref { padding: 10px 12px; border-radius: var(--su-radius); background: #F3F6FB; } .fb-ref strong { white-space: nowrap; }
+.fb-look { margin: 0 0 var(--su-space-4); } .fb-look h3 { margin: 0 0 var(--su-space-1); font-size: var(--su-text-md); }
 
 /* ---------- An association's own address: its public page (views-site.js) ---------- */
 html:has(.site-page) .site-foot, html:has(.site-page) #top, html:has(.site-page) #side, html.no-bar #top { display: none; }

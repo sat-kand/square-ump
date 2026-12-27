@@ -21,6 +21,14 @@ insert into daily_adds (email, association_id, kind, day, n) values ('iso@x.test
 insert into import_turns (association_id, email, kind, token) values ('iso', 'iso@x.test', 'members', 'iso-token');
 insert into playhq_use (association_id, email, kind, day, n, since, lately) values ('iso', '', 'games', current_date, 1, now(), 1);
 insert into playhq_turns (association_id, email, token) values ('iso', 'iso@x.test', 'iso-token');
+insert into usage_sessions (id, who, schema, env) values ('00000000-0000-4000-8000-00000000150a', gen_random_uuid(), 1, 'staging');
+insert into usage_events (id, at, session_id, name, association_id) values (gen_random_uuid(), now(), '00000000-0000-4000-8000-00000000150a', 'app_open', 'iso');
+insert into error_groups (fingerprint, env, kind, severity) values (md5('iso'), 'staging', 'caught', 'error');
+insert into error_samples (id, at, env, fingerprint, association_id) values (gen_random_uuid(), now(), 'staging', md5('iso'), 'iso');
+insert into usage_days values (current_date, 'iso', gen_random_uuid(), 1, 1, true, false, true, false, false, true, false);
+insert into usage_features values (current_date, 'iso', gen_random_uuid(), 'round_published', 1, 1, true, false);
+insert into usage_metrics (day, association_id, metric, value) values (current_date, 'iso', 'day_people', 9);
+insert into feedback_diagnostics (feedback_id, data) values (-1, '{}');
 set session_replication_role = origin;
 
 do $$

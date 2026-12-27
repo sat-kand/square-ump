@@ -375,6 +375,8 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 | Recording an action | `note_action`; for a download `store.recordExport`, for an email or copy `noteList` | database (0061, 0062) | something that changes no row | DB | `EXP-2`, `PLT-2` | Reusable |
 | Plain refusals | `raise … using errcode`; `dataError`, `plainError`, `toast` | database; `js/errors.js`, `js/ui.js` | every refusal | DB, then App | `errors.test` | Reusable |
 | Was a row really changed | `reach`, with `COUNT` | `js/store-supabase.js` | every update and delete; an upsert that may find it there already | App (the database counts) | `saves.test`, `failed-saves.spec` | Reusable |
+| What happened, and what went wrong | `telemetry.begin`, `telemetry.step`; faults by themselves | `js/telemetry.js`, `log_usage` (0071) | a new flow: its names in `event_names`. [TELEMETRY.md](../TELEMETRY.md) | App, then DB | `telemetry.test`, `USE-*` | Reusable |
+| One report's details | `support_report` | database (0071) | looking into a problem someone reported | DB | `FBK-3` | Reusable |
 | Time limits on requests | `makeTimedFetch` | `js/store-supabase.js` | automatic for the store | App | `signout.test` | Reusable. PlayHQ's: `TIME`, `makePhq` |
 | One at a time, in one association | `oneAtATime`, `staysIn` | `js/turns.js` | work that takes a while: an import, an update | App, then DB | `playhq-sync.test` | Reusable |
 | Asking another service | `ask_playhq` as the model, `respond`, `makePhq` | 0060, `supabase/functions/playhq/phq.js` | an integration | DB, then the function | `playhq*.test`, `PHQ-*` | Reusable as a model |

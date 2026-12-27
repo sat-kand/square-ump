@@ -4,6 +4,7 @@
 // the venue, or joining online through the app. No roll call; an admin changes a member's line only for exceptions.
 // The rules are in meetings.js; the database checks the same (supabase/migrations/0018_meetings.sql).
 
+import { telemetry } from './telemetry.js';
 import { downloadCsv, h, setChildren, toast, busy, popup, ask, markFields, pageBanner, titleBar, sectionHead, isNetworkError, emptyState } from './ui.js';
 import { plainError } from './errors.js';
 import { mainOrigin } from './sites.js';
@@ -61,6 +62,7 @@ export async function viewMeetings(ctx) {
 
 // New meeting, or changing one.
 function meetingForm(ctx, old) {
+  if (!old) telemetry.begin('meeting_started');
   const { store, S, go } = ctx;
   const m = old ? { ...old } : { title: '', date: '', start: '19:30', end: '21:00', mode: 'in_person', venue: '', link: '', audience: 'all', agenda: '', askReply: false };
   const els = {};

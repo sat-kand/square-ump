@@ -56,6 +56,8 @@
   try { await import('/js/app.js'); try { sessionStorage.removeItem('su-start-again'); } catch { /* no storage */ } } catch (e) {
     // The app's files do not fit together (opened in the moment a new version was going out): start again with fresh ones.
     console.error(e);
+    // Nobody is signed in yet and the app is not there to say so: one line for this tab, sent if it does start (js/telemetry.js).
+    try { const ss = window.sessionStorage, was = JSON.parse(ss.getItem('su-early') || '[]'); if (was.length < 5) ss.setItem('su-early', JSON.stringify([...was, { fault: 'start', severity: 'error', error: /^[A-Za-z]{2,40}$/.test(e && e.name) ? e.name : 'Error', op: 'boot' }])); } catch { /* no storage */ }
     let n = 0; try { n = Number(sessionStorage.getItem('su-start-again') || 0); sessionStorage.setItem('su-start-again', n + 1); } catch { n = 9; }
     if (n < 4 && navigator.onLine) {
       try { for (const k of await caches.keys()) if (k.startsWith('tu-app-')) await caches.delete(k); const reg = sw && await sw.getRegistration(); if (reg) await reg.unregister();

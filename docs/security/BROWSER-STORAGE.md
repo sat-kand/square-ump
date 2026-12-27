@@ -39,6 +39,8 @@ Every key, cache and cookie, whose it is and when it goes. `tests/browser-storag
 | `tu-reports-ui` | session | The week and filters on Match Reports | js/views-reports.js | Choice | This tab | Until the tab closes | Closing the tab |
 | `tu-grades-*` | session | Which grades PlayHQ gave last time | js/views-org.js | None | Association, this tab | Until the tab closes | Closing the tab |
 | `tu-app-preview` | session | Shows the page as the installed app | js/app-shell.js, js/boot.js, js/pre.js | None | This tab | Until the tab closes | Closing the tab |
+| `su-visit` | session | This tab's visit: a random number and the time | js/telemetry.js | None | This tab | 30 minutes without anything | Sign-out, or closing the tab |
+| `su-early` | session | What went wrong before anyone was signed in, five lines without anything typed | js/telemetry.js, js/boot.js | None | This tab | Until someone signs in | Used once |
 | `su-start-again` | session | How often a failed start was tried | js/boot.js | None | This tab | Until it starts | Closing the tab |
 
 The open page also keeps this visit's reads in memory (`CACHED`, `js/store-supabase.js`). They go with any save, on switching person or association, and when the page closes.

@@ -395,6 +395,27 @@ select may('FBK-2','reads feedback','P',$$select 1 from feedback where message =
 select may('FBK-2','answers it','P',$$update feedback set status = 'fixed' where message = 'Broken here'$$);
 select may('USE-1','adds a count','SIGNED',$$insert into events (name) values ('app_open')$$);
 select may('USE-1','reads them','P',$$select 1 from events where name = 'app_open'$$);
+reset role; update feature_flags set enabled_by_default = true where key like 'telemetry%';
+insert into usage_sessions (id, who, schema, env) values ('00000000-0000-4000-8000-0000000000e1', '00000000-0000-4000-8000-0000000000ee', 1, 'staging');
+insert into usage_events (id, at, session_id, name) values ('00000000-0000-4000-8000-0000000000e2', now(), '00000000-0000-4000-8000-0000000000e1', 'app_open');
+insert into error_groups (fingerprint, env, kind, severity) values (md5('pm'), 'staging', 'caught', 'error');
+insert into error_samples (id, at, env, fingerprint, session_id) values ('00000000-0000-4000-8000-0000000000e3', now(), 'staging', md5('pm'), '00000000-0000-4000-8000-0000000000e1');
+insert into usage_days values (current_date, '', '00000000-0000-4000-8000-0000000000ee', 1, 1, true, false, true, false, false, true, false);
+insert into usage_features values (current_date, '', '00000000-0000-4000-8000-0000000000ee', 'round_published', 1, 1, true, false);
+insert into usage_metrics (day, metric, value) values (current_date, 'day_people', 9);
+insert into feedback (kind, message, email, ref) values ('bug', 'Look into this', 'm@pm.test', 'SU-AAAA-BBBB-CCCC');
+insert into feedback_diagnostics (feedback_id, session_id, data) select id, '00000000-0000-4000-8000-0000000000e1', '{"v":1}' from feedback where ref = 'SU-AAAA-BBBB-CCCC';
+select may('USE-2','their own visit and a step','SIGNED',$$select log_usage('{"id":"00000000-0000-4000-8000-0000000000f1","env":"staging","schema":1}', '[{"id":"00000000-0000-4000-8000-0000000000f2","name":"app_open"}]')$$, seen => $$select exists (select 1 from usage_events e join usage_sessions s on s.id = e.session_id where e.id = '00000000-0000-4000-8000-0000000000f2' and s.who = '00000000-0000-4000-8000-00000000000a')$$);
+select may('USE-2','not in someone else''s visit','',$$select log_usage('{"id":"00000000-0000-4000-8000-0000000000e1","schema":1}', '[]')$$, proof => $$select 1 from usage_sessions where id = '00000000-0000-4000-8000-0000000000e1'$$);
+select may('USE-2','not straight into the tables','',s, proof => $$select 1$$) from (values ($$insert into usage_sessions (id, who, schema, env) values (gen_random_uuid(), gen_random_uuid(), 1, 'staging')$$), ($$insert into usage_events (id, at, session_id, name) values (gen_random_uuid(), now(), '00000000-0000-4000-8000-0000000000e1', 'app_open')$$),
+  ($$insert into error_groups (fingerprint, env, kind, severity) values (md5('x'), 'staging', 'x', 'error')$$), ($$update error_groups set times = 0$$), ($$delete from error_groups$$), ($$insert into usage_metrics (day, metric, value) values (current_date, 'day_people', 1)$$)) v(s);
+select may('USE-3','the totals','P',$$select 1 from usage_totals(current_date, current_date) where metric = 'day_people' and value = 9$$);
+select may('USE-3','the kinds of fault','P',$$select 1 from error_groups where fingerprint = md5('pm')$$);
+select may('USE-4','reads ' || t || ', the owner''s own sign-in neither','',format('select 1 from %I', t), proof => format('select 1 from %I', t)) from unnest(array['usage_sessions', 'usage_events', 'error_samples', 'usage_days', 'usage_features', 'usage_metrics', 'feedback_diagnostics', 'event_names']) t;
+select may('USE-4','runs the nightly job or its parts','',s, proof => $$select 1$$) from (values ($$select tidy_usage()$$), ($$select roll_up_usage(current_date)$$), ($$select roll_up_features(current_date)$$), ($$select snapshot_associations()$$)) v(s);
+select may('FBK-3','with a reason, which is written down','P',$$select support_report('SU-AAAA-BBBB-CCCC', 'Ticket 12')$$, seen => $$select exists (select 1 from audit_log where action = 'ACCESS' and actor = '{me}' and new_row ->> 'reason' = 'Ticket 12')$$);
+select may('FBK-3','not without one','',$$select support_report('SU-AAAA-BBBB-CCCC', '')$$, proof => $$select 1$$);
+reset role; delete from usage_sessions; delete from error_groups; delete from usage_days; delete from usage_features; delete from usage_metrics; delete from feedback where ref is not null; update feature_flags set enabled_by_default = false where key like 'telemetry%';
 select may('EXP-2','downloads the members list, which is written down','F',$$select record_download('pm', 'members 2026/27', 40)$$, seen => $$select exists (select 1 from audit_log where association_id = 'pm' and action = 'DOWNLOAD' and actor = '{me}' and row_key = 'members 2026/27')$$);
 select may('EXP-2','downloads a meeting''s attendance, which is written down','LT F',$$select record_export('pm', 'attendance', 'over', 3, 'csv')$$, seen => $$select exists (select 1 from audit_log where association_id = 'pm' and action = 'DOWNLOAD' and actor = '{me}' and table_name = 'meetings' and row_key = 'over' and new_row ->> 'records' = '3' and new_row ->> 'format' = 'csv' and new_row ->> 'outcome' = 'allowed')$$);
 select may('EXP-2','downloads the allocations of a round, which is written down','LA AP F',$$select record_export('pm', 'allocations', 'up', 2, 'pdf')$$, seen => $$select exists (select 1 from audit_log where association_id = 'pm' and action = 'DOWNLOAD' and actor = '{me}' and table_name = 'rounds' and row_key = 'up')$$);
@@ -446,7 +467,7 @@ begin
   for t in select c.relname::text as name from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'association_id')
             and (has_table_privilege('authenticated', c.oid, 'update') or has_table_privilege('authenticated', c.oid, 'delete') or has_any_column_privilege('authenticated', c.oid, 'update')) order by 1 loop
     execute format('select count(*) from %I where association_id = ''ps''', t.name) into n;
-    continue when t.name in ('feedback', 'events');                   -- not the association's: they still work (SUB-1)
+    continue when t.name in ('feedback', 'events', 'usage_events', 'usage_days', 'usage_features', 'usage_metrics', 'error_samples');                   -- not the association's: they still work (SUB-1)
     if n = 0 then raise exception 'FAIL: SUB-1 % has no row of the suspended association to try', t.name; end if;
     foreach c in array pm_codes('M LA LV LM LR LT F') loop
       if pm_try(c, format('update %I set association_id = association_id where association_id = ''ps''', t.name)) > 0 then raise exception 'FAIL: SUB-1 % could be changed by %', t.name, c; end if;

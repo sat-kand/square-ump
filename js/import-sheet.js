@@ -4,6 +4,7 @@
 // oneImport; tests/import-guard.test.mjs fails when a page reads a spreadsheet any other way.
 // Reading here protects this browser. What is saved is checked again by the database, whoever sends it.
 
+import { telemetry } from './telemetry.js';
 import { LIMITS, LENGTHS } from './import-limits.js';
 import { oneAtATime, staysIn } from './turns.js';
 import { readXlsx, SheetError, damaged, stopped, breathe } from './xlsx-read.js';
@@ -145,7 +146,7 @@ export const BUSY = 'Another import of yours is still running. Wait for it to fi
  * permission and an open association before the first row). work gets the store to save with: it stops if they switch association.
  */
 export const oneImport = (store, kind, work) => oneAtATime({ name: 'su-import', busy: () => new SheetError(BUSY, 'busy'),
-  ask: (token, done, how) => (store.importTurn ? store.importTurn(kind, token, done, how) : null) }, () => work(staysIn(store)));
+  ask: (token, done, how) => (store.importTurn ? store.importTurn(kind, token, done, how) : null) }, async () => { telemetry.begin('import_started'); const r = await work(staysIn(store)); telemetry.step('import_finished'); return r; });
 
 /** Why an import that was under way ended early, and what is saved. Bringing the same file in again carries on. */
 export const partWay = (done, of) => (done ? ` ${many(done)} of ${many(of)} were saved. Bring the same file in again to carry on: those are left as they are.` : ' Nothing was saved.');

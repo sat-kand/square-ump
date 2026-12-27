@@ -34,21 +34,23 @@ const rowToAttendance = r => ({ meetingId: r.meeting_id, email: r.email, reply: 
 const yearAgo = () => { const d = new Date(); d.setDate(d.getDate() - 400); return d.toISOString().slice(0, 10); };// Usage counts (migration 0015): one small row per key action, sent in the background. It never waits, never throws and
 // never carries a name or an email: a missing table or a lost connection simply means one count is not kept.
 const deviceKind = () => (typeof matchMedia !== 'function' ? 'desktop' : matchMedia('(display-mode: standalone)').matches ? 'app' : matchMedia('(max-width: 640px)').matches ? 'phone' : 'desktop');
-const fail = ({ error }) => { if (error) throw dataError(error); };
 
 const LINK_MESSAGE = 'This sign-in link cannot be used. It may have been used already, be more than an hour old, or have been opened in a different browser from the one you asked for it in. Get a new link below and open it in this same browser.';
 
-export async function createSupabaseStore(cfg, { createClient } = {}) {
+// watch: who is told how saves end and what goes wrong (js/telemetry.js). Without one, nobody is.
+export async function createSupabaseStore(cfg, { createClient, watch = null } = {}) {
   createClient ||= (await import(SUPABASE_SDK)).createClient;
   // The auth library's default lock is shared by every tab (navigator.locks). On phones a tab that is closed or asleep
   // mid-refresh can hold it for good, and every later call in every tab then waits forever ("Starting..." never ends).
   // A lock within this tab only is enough: it still stops two calls in this tab refreshing the session at once.
   let chain = Promise.resolve();
   const tabLock = (_name, _timeout, fn) => { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; };
+  // Asked a moment later, so a save that failed is told as that save first (withReadCache), not as an answer nobody can place.
+  const fail = ({ error }) => { if (!error) return; const e = dataError(error); if (watch) setTimeout(() => watch.fault(e, 'read'), 50); throw e; };
   const disk = makeDiskFetch({ net: makeSharedFetch(makeTimedFetch()) });
   const login = typeof location === 'undefined' ? null : sharedLogin();          // one sign-in for the main address and the associations' own
   const sb = createClient(cfg.url, cfg.anonKey, { auth: { ...(login ? { storage: login } : {}), flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock },
-    global: { fetch: disk.fetch } });
+    global: { fetch: (i, init) => (/\/rpc\/log_usage$/.test(typeof i === 'string' ? i : i.url) ? quietFetch(i, init) : disk.fetch(i, init)) } });
   let org = null;                                               // the association in use
   let me = '';
   let savingOrg = Promise.resolve();                            // the settings saves under way (saveOrg)
@@ -64,7 +66,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
   };
   const COUNT = { count: 'exact' }, CLOSED = 'Editing was not closed. It may be closed already, or your access has changed. Reload the page and look.',
     GONE = 'Nothing was removed. It may be gone already, or your access has changed. Reload the page and look.';
-  const track = (name, association_id) => { try { Promise.resolve(sb.from('events').insert({ name, association_id: association_id || null, device: deviceKind() })).catch(() => {}); } catch { /* not counted */ } };
+  // Counted by the telemetry when that is switched on, else the old way (a row of `events`): never both.
+  const track = (name, association_id) => { if (watch && watch.step(name, { aid: association_id || null })) return; try { Promise.resolve(sb.from('events').insert({ name, association_id: association_id || null, device: deviceKind() })).catch(() => {}); } catch { /* not counted */ } };
   // Every row of a query, a page at a time. `make` builds a fresh query each call.
   const all = async make => {
     const out = [];
@@ -313,9 +316,15 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     // The platform owner, and how many new reports wait for them (null for everyone else): from the start-up answer.
     getOwner() { return (boot && boot.d.owner) || null; },
     // ----- bug reports and suggestions (migration 0025): anyone sends, only the platform owner reads -----
-    async sendFeedback(f) { await ok(sb.from('feedback').insert(f)); },
+    // Answers with its reference. press: one press of Send; sent again after no answer, it is the same report.
+    async sendFeedback({ press, diagnostics, visit, association_id, ...f }) { return ok(sb.rpc('send_feedback', { ...f, aid: association_id, press, diagnostics: diagnostics || null, visit: diagnostics ? visit || null : null })); },
+    // One report's technical details, once why is written down (migration 0071).
+    async supportReport(ref, reason) { return ok(sb.rpc('support_report', { p_ref: ref, p_reason: reason })); },
+    // Which parts of the telemetry are on, from the start-up answer; and where its records go. Not a save of anyone's: it empties no memory and shares no request.
+    telemetrySwitches() { const is = k => !!(boot && (boot.d.defaults || []).find(f => f.key === 'telemetry_' + k)?.enabled_by_default); return { errors: is('errors'), usage: is('usage'), diagnostics: is('diagnostics') }; },
+    async logUsage(visit, items) { const r = await sb.rpc('log_usage', { visit, items }); if (r.error) throw new Error('not kept'); return r.data; },
     async listFeedback() {
-      return (await ok(sb.from('feedback').select('id, at, kind, message, email, name, page, device, version, status, notes, associations(name)').order('at', { ascending: false }).limit(1000)))
+      return (await ok(sb.from('feedback').select('id, at, ref, kind, message, email, name, page, device, version, status, notes, associations(name)').order('at', { ascending: false }).limit(1000)))
         .map(({ associations, ...f }) => ({ ...f, orgName: (associations && associations.name) || '' }));
     },
     async updateFeedback(id, patch) { await reach(sb.from('feedback').update(patch, COUNT).eq('id', id)); },
@@ -631,13 +640,14 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
   // Opening the installed app: reads come from the copy kept on the phone (what the service worker saved last time),
   // so the first page is drawn at once; the app then reads everything again from the network.
   store.setDiskFirst = on => { disk.on = !!on; if (!on && store.clearMemory) store.clearMemory(); };
-  return withReadCache(store, () => me);
+  return withReadCache(store, () => me, watch);
 }
 
 // Reads that are asked for again within a few seconds (moving between pages and tabs) are answered from memory,
 // and identical reads in flight at the same moment share one request. Any write, sign-in or association switch
 // empties it, so the person's own changes always show straight away; other people's changes appear within TTL.
 // Each caller gets its own copy of every row, so a page that edits what it was given cannot change what is kept.
+const LOOKS = /^(is[A-Z]|my[A-Z]|use|init|remember|complete|playhq|importTurn|fixtures|useOrg|signOut)/;
 const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
   'listGames', 'gamesByRound', 'gamesOfPerson', 'gamesAppointed', 'gamesWithIds', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists', 'listReports', 'listMyReports', 'listReopens', 'listMyReopens',
   'listOfficers', 'listMeetings', 'membershipYearCounts', 'listMembershipYear', 'listYearsOf', 'myPastAssociations'];      // who came to a meeting is not kept: people check in while the page is open
@@ -648,7 +658,7 @@ const FROM_LIST = {
   getUmpire: { list: 'listUmpires', args: () => [], pick: (all, [email]) => all.find(u => u.email === email) || null },
   getAvailability: { list: 'listAvailability', args: ([seasonId]) => [seasonId], pick: (all, [, email]) => all.find(a => a.email === email) || null },
 };
-export function withReadCache(store, who = () => '') {
+export function withReadCache(store, who = () => '', watch = null) {
   // Every read is answered from memory once it has been read: nothing is read again behind the scenes. The memory is
   // emptied by a save (so a person always sees their own change), by pull to refresh and by opening the app again.
   // Saves of availability, member details and allocations first read the latest copy and merge it field by field
@@ -680,9 +690,13 @@ export function withReadCache(store, who = () => '') {
     return hit;
   };
   const writes = {};
+  // How a save ends is told to whoever watches, under the name it has here. Not what only looks or keeps the app going.
+  const told = (name, go) => { const end = watch && !LOOKS.test(name) && watch.save(name); if (!end) return go();
+    let r; try { r = go(); } catch (e) { end(e); throw e; }
+    return r && typeof r.then === 'function' ? r.then(v => { end(); return v; }, e => { end(e); throw e; }) : r; };
   for (const name of Object.keys(store)) {
     const fn = store[name];
-    if (typeof fn !== 'function' || ['onAuth', 'storedSession', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
+    if (typeof fn !== 'function' || ['onAuth', 'storedSession', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback', 'telemetrySwitches', 'logUsage', 'supportReport', 'track'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
     if (CACHED.includes(name)) {
       raw[name] = fn;
       store[name] = (...args) => {
@@ -703,7 +717,7 @@ export function withReadCache(store, who = () => '') {
       // (memberView hands back another association's reader) must keep doing so, not turn into a promise.
       writes[name] = store[name] = (...args) => {
         cache.clear(); store.dataVersion++;
-        const r = fn.apply(store, args);
+        const r = told(name, () => fn.apply(store, args));
         return r && typeof r.then === 'function' ? r.finally(() => { cache.clear(); store.dataVersion++; }) : r;
       };
     }
@@ -828,16 +842,16 @@ export function withReadCache(store, who = () => '') {
           }
           toSave = m.merged; theirs = m.theirs.length > 0;
         }
-        await v.saveAvailability(toSave);
+        await told('saveAvailability', () => v.saveAvailability(toSave));
         seen.set(k, structuredClone(toSave));
         cache.clear(); store.dataVersion++;
         if (theirs && store.onMerged) setTimeout(() => store.onMerged({ kind: 'availability' }), 0);
         return { merged: toSave, theirs };
       };
       // A report sent to another association: the pages kept from before it (Appointments, Statistics) are out of date.
-      if (typeof v.saveReport === 'function') g.saveReport = async r => { try { return await v.saveReport(r); } finally { cache.clear(); store.dataVersion++; } };
+      if (typeof v.saveReport === 'function') g.saveReport = async r => { try { return await told('saveReport', () => v.saveReport(r)); } finally { cache.clear(); store.dataVersion++; } };
       for (const k of ['setMyMeetingReply', 'checkInMeeting', 'joinMeetingOnline'])      // meetings: the same
-        if (typeof v[k] === 'function') g[k] = async (...a) => { try { return await v[k](...a); } finally { cache.clear(); store.dataVersion++; } };
+        if (typeof v[k] === 'function') g[k] = async (...a) => { try { return await told(k, () => v[k](...a)); } finally { cache.clear(); store.dataVersion++; } };
       return g;
     };
   }
@@ -900,6 +914,9 @@ export function makeSharedFetch(base, { ttlMs = 3000, now = () => Date.now() } =
 // Database functions are all asked with POST. These only read, so no answer from one leaves nothing in doubt (tests/saves.test.mjs keeps the list whole).
 export const READS = ['association_cards', 'association_site', 'fixture_rounds', 'former_rounds', 'membership_lines', 'membership_year_counts', 'my_association', 'my_meeting', 'my_past_associations', 'own_associations', 'start_context'];
 export const isChange = url => { const m = /\/rest\/v1\/(?:(rpc)\/)?([a-z_]+)/.exec(url); return !!m && !(m[1] && READS.includes(m[2])); };
+
+// The telemetry's own request: it also gets through while the page closes, is not asked again, and nobody waits for it.
+const quietFetch = (input, init) => fetch(input, { ...init, keepalive: true });
 
 // A phone that has been asleep keeps connections that no longer work: a request on one waits for ever, and the page waits
 // with it. So every request has a time limit. A read that gets no answer is tried once more on a fresh connection; a save

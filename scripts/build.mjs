@@ -67,4 +67,6 @@ if (ENV === 'dev' || ENV === 'staging') {
 } else {
   rmSync('dist/img/brand/env', { recursive: true, force: true });       // production: plain icons only
 }
+// Which build a page runs, for its fault reports and bug reports (js/telemetry.js): from the page itself, so it is the code that is running.
+if (process.env.CF_PAGES_COMMIT_SHA) writeFileSync('dist/index.html', readFileSync('dist/index.html', 'utf8').replace('<html lang="en-AU"', `<html lang="en-AU" data-build="${process.env.CF_PAGES_COMMIT_SHA.slice(0, 7)}"`));
 console.log('build: site copied to dist/');

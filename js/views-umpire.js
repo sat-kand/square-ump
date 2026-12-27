@@ -10,6 +10,7 @@ import { siteTile } from './views-site.js';
 import { termsTick, noteAccepted } from './legal.js';
 import { h, isNetworkError, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead, emptyState, popup } from './ui.js';
 import { plainError } from './errors.js';
+import { telemetry } from './telemetry.js';
 import { recordWithdrawal, UNTOLD } from './withdrawals.js';
 import { roundName } from './own-fixtures.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
@@ -591,6 +592,7 @@ export async function viewMy(ctx, mode = 'availability') {
     if (days[key] && rowEl[key]) rowEl[key].classList.remove('missing');
   };
   const choose = (key, v) => {
+    telemetry.begin('availability_started');
     if (days[key] === v) delete days[key]; else days[key] = v;
     paint(key); drawStatus();
   };
@@ -611,7 +613,7 @@ export async function viewMy(ctx, mode = 'availability') {
   const openNew = S.openNew instanceof Set ? S.openNew : null;   // kept until they leave My availability
   const groupCards = comps.map(c => {
     const k = c.comp, keys = keysOf(c);
-    const markAll = h('button', { class: 'link', type: 'button', onclick: () => { keys.forEach(x => { days[x] = 'yes'; paint(x); }); drawStatus(); } }, 'Mark all available');
+    const markAll = h('button', { class: 'link', type: 'button', onclick: () => { telemetry.begin('availability_started'); keys.forEach(x => { days[x] = 'yes'; paint(x); }); drawStatus(); } }, 'Mark all available');
     const row = (date, label, key = availKey(c.comp, date)) => {
       const yes = optBtn(key, 'yes', 'Available'), no = optBtn(key, 'no', 'Not available');
       buttons[key] = [['yes', yes], ['no', no]];
@@ -883,7 +885,7 @@ async function otherOrgCards(ctx, email, today, host) {
         const chip = h('span', { class: 'chip' });
         const summary = h('span', { class: 'muted group-summary' });
         const hint = h('span', { class: 'muted' });
-        const markAll = h('button', { class: 'link', type: 'button', onclick: () => { keys.forEach(x => { days[x] = 'yes'; }); paint(); } }, 'Mark all available');
+        const markAll = h('button', { class: 'link', type: 'button', onclick: () => { telemetry.begin('availability_started', org.id); keys.forEach(x => { days[x] = 'yes'; }); paint(); } }, 'Mark all available');
         const closeBtn = h('button', { class: 'btn', type: 'button' }, 'Close');
         const discardBtn = h('button', { class: 'link discard', type: 'button' }, 'Discard changes');
         const saveBtn = h('button', { class: 'btn primary', type: 'button' }, `Save ${g.name}`);
@@ -917,7 +919,7 @@ async function otherOrgCards(ctx, email, today, host) {
           hint.textContent = left ? `${left} date${left > 1 ? 's' : ''} not answered yet` : 'All dates answered';
           saveBtn.disabled = !d; discardBtn.hidden = !d;
         };
-        function pick(key, v) { if (days[key] === v) delete days[key]; else days[key] = v; paint(); }
+        function pick(key, v) { telemetry.begin('availability_started', org.id); if (days[key] === v) delete days[key]; else days[key] = v; paint(); }
         const tap = () => { open = !open; paint(); };
         head.onclick = tap;
         head.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); } };

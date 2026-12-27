@@ -1,5 +1,6 @@
 import { viewLegal, recordAccepted } from './legal.js';
 import { plainError } from './errors.js';
+import { telemetry, watchFaults } from './telemetry.js';
 import { canOpen, adminHome } from './perms.js';
 const LEGAL_PATH = /^\/(terms|privacy)$/;
 // Their own title and description, or search engines take one for a copy of the other.
@@ -63,8 +64,9 @@ const go = (path, opts) => navigate(path, opts);
 async function loadUser(user) {
   S.user = user; S.landing = undefined; S.isAdmin = false; S.umpire = null; S.org = null; S.myOrgs = []; S.officerIn = []; S.pending = 0; S.owner = null; S.siteId = ''; S.siteStanding = null;
   await S.store.useOrg(null);
-  if (!user) return;
+  if (!user) { telemetry.person(''); return; }
   if (S.store.startContext) await S.store.startContext(user.email);          // everything about who they are, in one request (the store drops it again afterwards)
+  telemetry.person(user.email, S.store.telemetrySwitches && S.store.telemetrySwitches());
   S.owner = S.store.getOwner ? S.store.getOwner() : null;                    // the platform owner: { waiting: new reports }
   try {
     // Someone is only ever "in" an association they have asked to join (or are an officer of): a link or a
@@ -97,6 +99,7 @@ async function loadUser(user) {
     applyOrg(S.org);
     if (id && !S.org) localStorage.removeItem(ORG_KEY);
   } catch (e) { console.warn('association load failed', e); }
+  telemetry.place(S.org && S.org.id);
   if (!S.org) return;
   localStorage.setItem(ORG_KEY, S.org.id);
   // Who they are here: all three reads go out together (permissions are null for anyone who is not an officer).
@@ -217,6 +220,7 @@ setupAppMode(() => render(true), async () => {
   if (S.user) await loadUser(S.user);
   await render(true);
 });
+watchFaults();
 registerServiceWorker();
 // The header's height, for the installed app where the header stays at the top (see style.css, display-mode: standalone).
 { const top = document.getElementById('top');
@@ -238,6 +242,7 @@ for (const ev of ['pointerover', 'touchstart']) document.addEventListener(ev, wa
 // Cleared again once the session has ended: a read that was on its way may have been saved meanwhile.
 const signOut = async () => {
   restarting = true;                                  // where to go is decided below, not by the change of sign-in
+  telemetry.flush(); telemetry.person('');
   let next = '';
   await clearOfflineData();
   try { next = await S.store.signOut(); } catch { /* signed out locally anyway */ }
@@ -555,7 +560,7 @@ async function renderPage(quiet) {
   if (SITE && siteStep(routePath())) return;
   const bg = quiet === 'bg' || quiet === 'launch' || quiet === 'auto';   // built behind the scenes: nothing on screen is touched until it is ready
   if (!bg) typed = false;
-  const id = bg ? renderId : ++renderId;
+  const id = bg ? renderId : ++renderId, asked = Date.now();
   if (!bg) removeRefreshBar();
   if (!bg && (!isAppMode() || !header.firstChild)) drawHeader();       // the installed app's bar changes together with the page (paintBar), not before it
   const path = routePath();
@@ -605,7 +610,7 @@ async function renderPage(quiet) {
   if (kept && !bg && quiet !== true && kept.ver === startVer) {
     const wasFresh = main.dataset.path !== path;
     if (sibling) { main.classList.remove('enter'); keepBannerPhoto(main, kept.view); }
-    setChildren(main, kept.view); main.classList.remove('busy'); main.dataset.path = path; shownNow();
+    setChildren(main, kept.view); main.classList.remove('busy'); main.dataset.path = path; shownNow(); telemetry.screen(path, Date.now() - asked);
     if (wasFresh && !sibling) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
     if (isAppMode()) rememberTab(routePath(), S.isAdmin);
     paintBar(); restoreScroll(path);
@@ -680,6 +685,7 @@ async function renderPage(quiet) {
   noBar(!!main.querySelector(':scope > .site-page, :scope > .auth'));
   main.dataset.path = path;
   shownNow();
+  if (quiet !== true) telemetry.screen(path, Date.now() - asked);
   if (fresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
   if (isAppMode() && S.user && !(view instanceof Node && view.matches && view.matches('.notice.warn'))) rememberTab(routePath(), S.isAdmin);
   paintBar();
@@ -769,7 +775,8 @@ async function boot() {
   try {
     if (CONFIG.supabase && CONFIG.supabase.url) {
       const { createSupabaseStore } = await import('./store-supabase.js');
-      S.store = await createSupabaseStore(CONFIG.supabase);
+      S.store = await createSupabaseStore(CONFIG.supabase, { watch: telemetry });
+      telemetry.connect(S.store.logUsage);
     } else S.store = createDemoStore();
     if (!S.store.playhq && typeof window.__tuTestPlayhq === 'function') S.store.playhq = window.__tuTestPlayhq;   // the browser tests' stand-in fixture service
     // Installed app: the logo stays up until everything is ready (see onAuth below).
@@ -853,7 +860,7 @@ async function boot() {
     if (mine !== loading) return;                     // a newer sign-in or sign-out has taken over
     started = true; clearTimeout(slow);
     if (user) recordAccepted(S.store);               // the sign-in tick, written once they are in (no request if there is nothing to write)
-    if (S.user && !opened) { opened = true; if (S.store.track) S.store.track('app_open', S.org ? S.org.id : null); }      // one count per start
+    if (S.user && !opened) { opened = true; if (S.store.track && !telemetry.opened(Math.round(performance.now()))) S.store.track('app_open', S.org ? S.org.id : null); }      // one count per start
     await render();                                   // always draw a page, even if part of the account failed to load
     if (launching) {
       // Installed app: the logo goes once the first page is drawn; the other tabs are made ready behind it, and

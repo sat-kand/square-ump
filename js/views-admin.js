@@ -1,5 +1,6 @@
 // Screens for the appointments officer.
 
+import { telemetry } from './telemetry.js';
 import { downloadCsv, markFields, h, NAME_RULE, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, noteList, sectionHead, emptyState } from './ui.js';
 import { mainOrigin } from './sites.js';
 import { ICONS, isAppMode } from './app-shell.js';
@@ -477,6 +478,7 @@ export async function viewBoard(ctx, rid) {
   });
   // A change is made here at once and kept on this device; the cloud hears about it at Save or Publish.
   function touch(g, before) {
+    telemetry.begin('board_started');
     if (!drafts.bases[g.id]) drafts.bases[g.id] = before;
     drafts.games[g.id] = mineOf(g);
     persistDraft();
@@ -1005,6 +1007,7 @@ export async function viewBoard(ctx, rid) {
       const n = await saveDraft();
       await reloadFromCloud();
       if (!B.round.draftSavedAt) await saveRoundState({ draftSavedAt: new Date().toISOString() });
+      telemetry.step('board_saved');
       toast('Saved for review: other admins can see it. Umpires will not until it is published.', 'ok');
       draw();
     }));

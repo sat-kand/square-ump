@@ -31,6 +31,8 @@ export function kindOf(e) {
 // 42501 and check_violation are also raised by our own functions, with a sentence: Postgres's own always have one of these forms.
 const POSTGRES = /row-level security|permission denied for|violates|must be owner|invalid input|out of range|null value in|value too long|malformed|cannot cast|syntax error/i;
 
+/** Did Postgres say this itself, and not one of our own functions? */
+export const isRaw = e => POSTGRES.test(String((e && (e.detail || e.message)) || ''));
 /** What to show for an error. '' for one already dealt with (Reload after a clash). */
 export function plainError(e) {
   if (e && e.quiet) return '';
