@@ -34,6 +34,8 @@
 0001 column audit_log.id|b374508bf0fc
 0001 column audit_log.new_row|8a7d398918aa
 0001 column audit_log.old_row|8a7d398918aa
+0072 column audit_log.op_id|67dfe68db5b5
+0072 column audit_log.op_step|3dc24846881c
 0001 column audit_log.row_key|58ad9d4f7384
 0001 column audit_log.table_name|5761984865ea
 0001 column availability.association_id|5761984865ea
@@ -702,6 +704,8 @@
 0054 function remove_report(text,text,text,text)|0b694f0a2ff6
 0028 function renew_automatic_members()|96322f640234
 0040 function report_editable(text,text,text)|c417394e390f
+0072 function request_op()|3c6db494a964
+0072 function request_step()|6d8f4f930c66
 0071 function roll_up_features(date)|79919dc53563
 0071 function roll_up_usage(date)|acc9e6d1b42c
 0043 function round_editable(text,text)|aa9122f85e5f
@@ -718,7 +722,7 @@
 0028 function stamp_membership_year()|889164ffb060
 0040 function stamp_report()|6861ae2444c7
 0054 function start_context()|930346e30cc0
-0071 function support_report(text,text)|73b76b066003
+0072 function support_report(text,text)|36a549deff68
 0017 function sync_appointment_status()|5e063bf4a6a1
 0052 function take_postponed(text,text,text,jsonb)|c6ef3ee03f6a
 0071 function telemetry_on(text)|0753bb86228c
@@ -754,6 +758,7 @@
 0029 index associations_site|bf2af476d6ef
 0001 index audit_log_association_id_at_idx|c6fa8674c024
 0020 index audit_log_at_idx|04f287ad2b8d
+0072 index audit_log_op|d8865e9f8160
 0001 index audit_log_pkey|699c2e83d741
 0001 index availability_pkey|c078e83a2f05
 0059 index daily_adds_pkey|9326998d4c7e
@@ -919,6 +924,8 @@
 0054 rights function remove_report(aid text, gid text, p text, reason text): definer; for signed in
 0028 rights function renew_automatic_members(): definer; for the server only
 0017 rights function report_editable(aid text, gid text, p text): definer; for signed in
+0072 rights function request_op(): invoker; for the server only
+0072 rights function request_step(): invoker; for the server only
 0071 rights function roll_up_features(m date): definer; for the server only
 0071 rights function roll_up_usage(d date): definer; for the server only
 0030 rights function round_editable(aid text, rid text): definer; for signed in
@@ -1332,4 +1339,5 @@ touched 0067: 7, standing 5, the rest replaced by 0069
 touched 0068: 2, standing 2
 touched 0069: 46, standing 46
 touched 0070: 1, standing 1
-touched 0071: 199, standing 199
+touched 0071: 199, standing 198, the rest replaced by 0072
+touched 0072: 8, standing 8

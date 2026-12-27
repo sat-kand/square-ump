@@ -131,6 +131,8 @@ export function createTelemetry({ now = () => Date.now(), uuid = () => crypto.ra
     /** For a bug report: what happened just before, without anything typed. */
     diagnostics: safe(() => ({ v: SCHEMA, ...build, screen: screen(), online: online(), ...device(), trail: trail.map(({ at, ...x }) => ({ ago: Math.round((now() - at) / 1000), ...x })) })),
     offers: () => on.diagnostics,
+    /** Is anything kept, so that a save is worth a number of its own? */
+    recording: () => !!me && (on.errors || on.usage || on.diagnostics),
     visitId: () => (visit ? visit.id : null),
   };
 }

@@ -180,7 +180,7 @@ export function createDemoStore() {
     async removeLogo() {},
     async sendFeedback({ press, diagnostics, visit, ...f }) { fresh(); const had = (db.feedback ||= []).find(x => x.press === press && press); if (had) return had.ref;
       const ref = 'SU-DEMO-' + String(db.feedback.length + 1).padStart(4, '0'); db.feedback.unshift({ ...clone(f), press, ref, details: diagnostics ? clone(diagnostics) : null, id: Date.now(), at: new Date().toISOString(), email: db.session, status: 'new', notes: '', orgName: cur ? o().org.name : '' }); save(); return ref; },
-    async supportReport(ref) { fresh(); const f = (db.feedback || []).find(x => x.ref === ref); if (!f) throw new Error('There is no report with that reference.'); return { ref, at: f.at, details: f.details, faults: [] }; },
+    async supportReport(ref) { fresh(); const f = (db.feedback || []).find(x => x.ref === ref); if (!f) throw new Error('There is no report with that reference.'); return { ref, at: f.at, details: f.details, faults: [], changes: [] }; },
     telemetrySwitches: () => ({ diagnostics: true }),                // the tick box shows; nothing else is recorded in the demo
     async listFeedback() { fresh(); return clone(db.feedback || []); },
     async updateFeedback(id, patch) { Object.assign((db.feedback || []).find(f => f.id === id) || {}, clone(patch)); save(); },

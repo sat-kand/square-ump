@@ -28,7 +28,9 @@ const RESULT = { ok: 'done', nothing: 'nothing changed', refused: 'refused', inv
 const words = x => String(x || '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 const agoOf = s => (s < 60 ? `${s} s before` : `${Math.round(s / 60)} min before`);
 export const trailLine = x => [agoOf(x.ago || 0), { screen: 'opened', step: 'did', save: 'saved', fault: 'error' }[x.what] + ' ' + words(x.name), x.result && x.result !== 'ok' && RESULT[x.result], x.code, x.place].filter(Boolean).join(' · ');
-const trailList = d => h('ul', { class: 'plain fb-trail' }, (d.trail || []).slice().reverse().map(x => h('li', {}, trailLine(x))));
+// changes: what each of those saves did, by its number in the change history. (Some tables are not in that history: docs/TELEMETRY.md, section 7.)
+const changed = (x, all) => { const c = all.filter(y => y.op_id === x.op); return c.length ? c.map(y => `${y.rows} ${words(y.table)} ${{ INSERT: 'added', UPDATE: 'changed', DELETE: 'removed' }[y.action] || words(y.action)}`).join(', ') : 'no change in the history'; };
+const trailList = (d, changes) => h('ul', { class: 'plain fb-trail' }, (d.trail || []).slice().reverse().map(x => h('li', {}, trailLine(x), changes && x.what === 'save' && x.op && ` · ${changed(x, changes)}`)));
 
 let draft = null;                                              // what they typed, kept if the pop-up is closed before Send
 export function openFeedback({ store, S }) {
@@ -108,7 +110,7 @@ export async function viewFeedback(ctx) {
       if (!markFields([why.value.trim().length < 3 && [why, 'Say why, in a few words']].filter(Boolean))) return;
       const r = await store.supportReport(f.ref, why.value.trim()), d = r.details;
       setChildren(box, h('h3', {}, 'Technical details'),
-        d ? [h('p', { class: 'muted small' }, [d.os && `${d.os} ${d.osMajor || ''}`.trim(), d.browser && `${d.browser} ${d.browserMajor || ''}`.trim(), d.form, d.mode, d.env, d.version, d.online === false && 'no signal'].filter(Boolean).join(' · ')), trailList(d)] : h('p', { class: 'muted small' }, 'None were attached, or they were more than 30 days old.'),
+        d ? [h('p', { class: 'muted small' }, [d.os && `${d.os} ${d.osMajor || ''}`.trim(), d.browser && `${d.browser} ${d.browserMajor || ''}`.trim(), d.form, d.mode, d.env, d.version, d.online === false && 'no signal'].filter(Boolean).join(' · ')), trailList(d, r.changes)] : h('p', { class: 'muted small' }, 'None were attached, or they were more than 30 days old.'),
         r.faults.length > 0 && [h('h3', {}, 'Errors in that visit'), h('ul', { class: 'plain fb-trail' }, r.faults.map(x => h('li', {}, [x.error || x.kind, x.code, words(x.op), x.screen && `on ${words(x.screen)}`, `seen ${x.seen} time${x.seen === 1 ? '' : 's'} in all, first in ${x.first_version || 'an unknown version'}`].filter(Boolean).join(' · '), x.stack && h('pre', {}, x.stack))))]);
     });
     setChildren(box, h('label', {}, 'Technical details: why are you opening them?', why), h('p', { class: 'muted small' }, 'This is written in the change history.'), open);

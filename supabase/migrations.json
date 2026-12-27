@@ -69,5 +69,6 @@
  "0068": { "file": "0068_meeting_start_not_past.sql", "sha256": "56c535abc3e2eaba4f483c0b3d350cb8393b0afa49804bbeafdbb8143b4f2715" },
  "0069": { "file": "0069_meeting_minutes.sql", "sha256": "dad40f8989c6002a9de7b4cdbb239bbd7584ad2488e97c4af71c2fa26ac486bd" },
  "0070": { "file": "0070_legal_version.sql", "sha256": "4d17526abf22e4c7f598f61b11221ece181b37d23552c420adc7cc4b1f610422" },
- "0071": { "file": "0071_telemetry.sql", "sha256": "21fb1a1281754650ebeff7a8a1693f904e9f762e6df7f8a884a6e47a1c787985" }
+ "0071": { "file": "0071_telemetry.sql", "sha256": "21fb1a1281754650ebeff7a8a1693f904e9f762e6df7f8a884a6e47a1c787985" },
+ "0072": { "file": "0072_operation_ids.sql", "sha256": "c9da52710c4b7634cdac714343dad94e60455b1fb2eba2f11676decf595af895" }
 }

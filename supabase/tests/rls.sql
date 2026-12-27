@@ -1382,3 +1382,27 @@ select expect('USE-3 a day with almost nobody says nothing at all', (select bool
 select denied('USE-3 not more than three years at a time', $$select * from usage_totals('2000-01-01', '2026-01-01')$$);
 reset role; select as_user(''); update feature_flags set enabled_by_default = false where key like 'telemetry%'; delete from usage_sessions; delete from error_groups; delete from usage_days; delete from usage_features; delete from usage_metrics; delete from feedback where email like 'tl-%'; delete from platform_admins where email = 'tl-own@x.test'; delete from associations where id in ('tl', 'tl2'); delete from people where email like 'tl-%'; delete from auth.users where email like 'tl-%'; delete from events where who is null;
 drop table refs, yday, first_night, before_night, seen_day; drop function tl(text, int), tid(int), visit(int, jsonb), kept(text), metric(text, text, text); set role authenticated;
+
+-- ----- one save's number in the change history (0072) -----
+reset role; select as_user(''); insert into associations (id, name, plan) values ('op', 'Op', 'active'), ('op2', 'Op two', 'active'); insert into officers (association_id, email) values ('op', 'op-a@x.test'), ('op', 'op-b@x.test'), ('op2', 'op-a@x.test'); insert into platform_admins values ('op-own@x.test');
+create function hdr(h text) returns void language sql as $$ select set_config('request.headers', h, false) $$;
+create function ops(n int) returns text language sql immutable as $$ select '00000000-0000-4000-8000-' || lpad(n::text, 12, '0') $$;
+create function logged_as(num uuid) returns bigint language sql security definer as $$ select count(*) from public.audit_log l where l.op_id = num $$;
+set role authenticated; select as_user('op-a@x.test');
+select hdr(json_build_object('x-su-op', ops(701) || '.1')::text); insert into rounds (association_id, id, comp, title) values ('op', 'r1', 'x', 'One');
+select hdr(json_build_object('accept', '*/*', 'x-su-op', ops(701) || '.2')::text); update rounds set title = 'Two' where association_id = 'op' and id = 'r1';
+select expect('AUD-2 every change of one save carries its number, and which request it was', logged_as(ops(701)::uuid) = 2);
+reset role; select expect('AUD-2 ...beside who, when and which association, which stay the database''s own', (select array_agg(op_step order by id) = '{1,2}' and bool_and(actor = 'op-a@x.test' and association_id = 'op' and at > now() - interval '1 minute') from audit_log where op_id = ops(701)::uuid)); set role authenticated;
+do $$ declare h text; begin foreach h in array array['', '{}', 'not json', '{"x-su-op":"jo@x.test"}', '{"x-su-op":"' || ops(702) || '''; drop table rounds;--"}', '{"x-su-op":"' || ops(702) || '.99999"}', '{"x-su-op":null}', '{"other":"' || ops(702) || '"}'] loop
+  perform set_config('request.headers', h, false); update rounds set title = 'T' || length(h) where association_id = 'op' and id = 'r1'; end loop; end $$;
+select expect('AUD-2 a number that is not one is left out, and the save goes through', logged_as(ops(702)::uuid) = 0 and (select title from rounds where association_id = 'op' and id = 'r1') = 'T' || length('{"other":"' || ops(702) || '"}'));
+select as_user('stranger@nowhere.test'); select hdr(json_build_object('x-su-op', ops(701) || '.1')::text);
+select expect('AUD-2 someone else''s number opens nothing and changes nothing', changed($$update rounds set title = 'Mine' where association_id = 'op'$$) = 0 and rows_visible($$select 1 from rounds where association_id = 'op'$$) = 0);
+-- Two people use the same number (one made it up): a report shows only its sender's own changes, in its own association, and no values.
+select as_user('op-b@x.test'); update rounds set title = 'Secret title' where association_id = 'op' and id = 'r1'; select as_user('op-a@x.test'); insert into rounds (association_id, id, comp, title) values ('op2', 'r9', 'x', 'Elsewhere');
+reset role; update feature_flags set enabled_by_default = true where key = 'telemetry_diagnostics'; set role authenticated; select hdr('');
+create temp table opref as select send_feedback('bug', 'It disappeared', aid => 'op', diagnostics => jsonb_build_object('v', 1, 'trail', jsonb_build_array(jsonb_build_object('what', 'save', 'name', 'saveRound', 'ago', 2, 'result', 'ok', 'op', ops(701))))) as ref;
+select as_user('op-own@x.test'); create temp table opsaw as select support_report((select ref from opref), 'Ticket 8') as r;
+select expect('FBK-3 what a report''s saves changed: how many rows of what, by the sender, there', (select r -> 'changes' = jsonb_build_array(jsonb_build_object('op_id', ops(701), 'table', 'rounds', 'action', 'INSERT', 'rows', 1, 'at', r #> '{changes,0,at}'), jsonb_build_object('op_id', ops(701), 'table', 'rounds', 'action', 'UPDATE', 'rows', 1, 'at', r #> '{changes,1,at}')) from opsaw));
+select expect('FBK-3 never the values', (select r::text !~ 'Secret|Elsewhere|op-b' from opsaw));
+reset role; select as_user(''); update feature_flags set enabled_by_default = false where key = 'telemetry_diagnostics'; delete from feedback where email like 'op-%'; delete from platform_admins where email = 'op-own@x.test'; delete from associations where id in ('op', 'op2'); drop table opref, opsaw; drop function hdr(text), ops(int), logged_as(uuid); set role authenticated;

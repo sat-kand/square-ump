@@ -128,11 +128,51 @@ test('faults nobody caught, and those only written to the console, are told; the
 
 // ----- the store and the pages -----
 test('the store tells how each save ends, under its own name, and passes the answer on untouched', async () => {
-  const told = []; const watch = { save: op => e => told.push([op, resultOf(e)]) };
+  const told = []; const watch = { recording: () => true, save: op => e => told.push([op, resultOf(e)]) };
   const s = withReadCache({ org: { id: 'au' }, listRounds: async () => [], saveMeeting: async () => 'm1', deleteMeeting: async () => { throw nothingSaved('gone'); }, isAdmin: async () => true, useOrg: async () => null, playhqTurn: async () => null }, () => 'a', watch);
   assert.equal(await s.saveMeeting({}), 'm1'); await assert.rejects(s.deleteMeeting('m'), /gone/); await s.isAdmin('a'); await s.useOrg('au'); await s.listRounds(); await s.playhqTurn();
   assert.deepEqual(told, [['saveMeeting', 'ok'], ['deleteMeeting', 'nothing']]);
   const broken = withReadCache({ org: { id: 'au' }, saveMeeting: async () => 'm1' }, () => 'a', createTelemetry({ ss: null, now: () => { throw new Error('clock'); } })); assert.equal(await broken.saveMeeting({}), 'm1', 'a broken telemetry never stops a save');
+});
+
+// ----- one save, followed through (x-su-op) -----
+// A client that writes down each change with its header, answers as slowly as it is told, and fails when it is told.
+async function traced({ recording = true, slow = () => 0, fail = () => null } = {}) {
+  const sent = [], ends = [];
+  const q = (what, row) => { let head = null; const run = async () => { const n = sent.push([what, head, row]); await new Promise(r => setTimeout(r, slow(what, n))); const error = fail(what, n); return error ? { data: null, error } : { data: what.startsWith('select') ? [{ id: 'r1', data: {} }] : what === 'rpc save_games' ? row.items.length : what === 'rpc own_associations' ? [{ id: 'au', name: 'A', plan: 'active', config: {} }] : null, error: null, count: 1 }; };
+    const p = new Proxy({}, { get: (_, k) => (k === 'then' ? (a, b) => run().then(a, b) : k === 'setHeader' ? (name, v) => { assert.equal(name, 'x-su-op'); head = v; return p; } : () => p) }); return p; };
+  const client = { auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) }, rpc: (fn, a) => q('rpc ' + fn, a), from: t => Object.fromEntries(['select', 'insert', 'upsert', 'update', 'delete'].map(o => [o, row => q(`${o} ${t}`, row)])) };
+  const watch = { recording: () => recording, step: (name, x) => { ends.push(['step', name, x.opId]); return true; }, fault() {}, save: (op, id) => e => ends.push([op, id, resultOf(e)]) };
+  const s = await createSupabaseStore({ url: 'u', anonKey: 'k' }, { createClient: () => client, watch }); await s.useOrg('au'); sent.length = 0;
+  return { s, sent, ends };
+}
+const idOf = h => h && h.slice(0, 36);
+
+test('every change of one save carries its number, counted; reads carry none; another save has another', async () => {
+  const { s, sent, ends } = await traced(); await s.saveGames('r1', Array.from({ length: 250 }, (_, i) => ({ id: 'g' + i, days: [], alloc: {} }))); await s.saveRound({ id: 'r1', published: true });
+  const heads = sent.filter(x => /^rpc save_games/.test(x[0])).map(x => x[1]); assert.deepEqual(heads.map(x => x.slice(37)), ['1', '2', '3']); assert.equal(new Set(heads.map(idOf)).size, 1);
+  assert.ok(sent.some(x => x[0] === 'select rounds')); for (const x of sent) if (/^select|own_associations/.test(x[0])) assert.equal(x[1], null, 'a read is not a change');
+  const round = sent.find(x => x[0] === 'upsert rounds')[1]; assert.notEqual(idOf(round), idOf(heads[0]));
+  assert.deepEqual(ends.filter(x => x[0] !== 'step'), [['saveGames', idOf(heads[0]), 'ok'], ['saveRound', idOf(round), 'ok']]); assert.deepEqual(ends.find(x => x[0] === 'step'), ['step', 'round_published', idOf(round)], 'and what is recorded as done has the same number');
+});
+
+test('saves at the same moment never take each other’s number, however slowly each is answered', async () => {
+  const { s, sent, ends } = await traced({ slow: (_, n) => (n * 7919) % 23 });
+  await Promise.all([...Array.from({ length: 12 }, (_, i) => s.saveGames('r1', Array.from({ length: 201 }, (_, k) => ({ id: `s${i}-${k}`, days: [], alloc: {} })))), ...Array.from({ length: 8 }, (_, i) => s.saveMeeting({ id: 'm' + i, title: 't' + i }))]);
+  const by = new Map(); for (const [what, h, row] of sent) if (h) (by.get(idOf(h)) || by.set(idOf(h), []).get(idOf(h))).push(what === 'rpc save_games' ? row.items[0].game.id.split('-')[0] : row.title);
+  assert.equal(by.size, 20); for (const list of by.values()) assert.equal(new Set(list).size, 1, 'one number, one save'); assert.deepEqual([...by.values()].map(l => l.length).sort(), [...Array(8).fill(1), ...Array(12).fill(3)]); assert.equal(new Set(ends.map(x => x[1])).size, 20);
+});
+
+test('part of a save, and one without an answer, still say which save it was; nothing is recorded: no number at all', async () => {
+  const half = await traced({ fail: (w, n) => (w === 'rpc save_games' && n === 2 ? { message: 'UnknownOutcome: no answer to a change' } : null) }); const games = Array.from({ length: 201 }, (_, i) => ({ id: 'g' + i, days: [], alloc: {} }));
+  await assert.rejects(half.s.saveGames('r1', games), e => e.opId === idOf(half.sent[0][1])); assert.deepEqual(half.ends, [['saveGames', idOf(half.sent[0][1]), 'unknown']]); assert.equal(half.sent.length, 2, 'the third part is not sent after that');
+  await half.s.saveGames('r1', games); assert.notEqual(idOf(half.sent[2][1]), idOf(half.sent[0][1]), 'trying again is a save of its own');
+  const off = await traced({ recording: false }); await off.s.saveGames('r1', games); assert.ok(off.sent.length === 3 && off.sent.every(x => x[1] === null));
+});
+
+test('a save in another association, from its card, has its number too', async () => {
+  const { s, sent, ends } = await traced(); await s.memberView('bu').saveAvailability({ seasonId: 's', email: 'a@x.test', days: {} }); await s.memberView('bu').saveReport({ gameId: 'g', pid: 'p', email: 'a@x.test' });
+  assert.deepEqual(sent.filter(x => /^upsert/.test(x[0])).map(x => idOf(x[1])), ends.filter(x => x[0] !== 'step').map(x => x[1])); assert.deepEqual(ends.filter(x => x[0] !== 'step').map(x => x[0]), ['saveAvailability', 'saveReport']);
 });
 
 test('its own request is not a save: no memory emptied, nothing shared, and it goes through while the page closes', async () => {

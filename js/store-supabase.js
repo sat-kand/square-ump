@@ -45,15 +45,22 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
   // A lock within this tab only is enough: it still stops two calls in this tab refreshing the session at once.
   let chain = Promise.resolve();
   const tabLock = (_name, _timeout, fn) => { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; };
-  // Asked a moment later, so a save that failed is told as that save first (withReadCache), not as an answer nobody can place.
-  const fail = ({ error }) => { if (!error) return; const e = dataError(error); if (watch) setTimeout(() => watch.fault(e, 'read'), 50); throw e; };
   const disk = makeDiskFetch({ net: makeSharedFetch(makeTimedFetch()) });
   const login = typeof location === 'undefined' ? null : sharedLogin();          // one sign-in for the main address and the associations' own
-  const sb = createClient(cfg.url, cfg.anonKey, { auth: { ...(login ? { storage: login } : {}), flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock },
+  const client = createClient(cfg.url, cfg.anonKey, { auth: { ...(login ? { storage: login } : {}), flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock },
     global: { fetch: (i, init) => (/\/rpc\/log_usage$/.test(typeof i === 'string' ? i : i.url) ? quietFetch(i, init) : disk.fetch(i, init)) } });
   let org = null;                                               // the association in use
   let me = '';
   let savingOrg = Promise.resolve();                            // the settings saves under way (saveOrg)
+  let boot = null;                                              // the start-up answer (startContext)
+  let permsReady;                                               // false: a database without permissions (migration 0013)
+  client.auth.onAuthStateChange((_e, s) => { me = ((s && s.user && s.user.email) || '').toLowerCase(); });
+
+  // Everything that asks the database, for one client: the plain one, or one that puts a save's own number on each of its changes (forOp).
+  // Each save has its own, so two at once can never take each other's number. What is above is shared by all of them.
+  const build = (sb, op) => {
+  // Asked a moment later, so a save that failed is told as that save first (withReadCache), not as an answer nobody can place.
+  const fail = ({ error }) => { if (!error) return; const e = Object.assign(dataError(error), op && { opId: op }); if (watch) setTimeout(() => watch.fault(e, 'read'), 50); throw e; };
   const A = () => { if (!org) throw new Error('No association selected'); return org.id; };
   const ok = async q => { const r = await q; fail(r); return r.data; };
   // A change or a removal that has to reach a row. Row-level security does not refuse one it hides: it finds nothing, and the answer
@@ -67,7 +74,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
   const COUNT = { count: 'exact' }, CLOSED = 'Editing was not closed. It may be closed already, or your access has changed. Reload the page and look.',
     GONE = 'Nothing was removed. It may be gone already, or your access has changed. Reload the page and look.';
   // Counted by the telemetry when that is switched on, else the old way (a row of `events`): never both.
-  const track = (name, association_id) => { if (watch && watch.step(name, { aid: association_id || null })) return; try { Promise.resolve(sb.from('events').insert({ name, association_id: association_id || null, device: deviceKind() })).catch(() => {}); } catch { /* not counted */ } };
+  const track = (name, association_id) => { if (watch && watch.step(name, { aid: association_id || null, opId: op })) return; try { Promise.resolve(sb.from('events').insert({ name, association_id: association_id || null, device: deviceKind() })).catch(() => {}); } catch { /* not counted */ } };
   // Every row of a query, a page at a time. `make` builds a fresh query each call.
   const all = async make => {
     const out = [];
@@ -78,7 +85,6 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
     }
   };
   const one = async q => (await ok(q.limit(1)))[0] || null;
-  sb.auth.onAuthStateChange((_e, s) => { me = ((s && s.user && s.user.email) || '').toLowerCase(); });
 
   // Games with their days and appointments. Nothing reads every game of an association with everyone on them: that is
   // thousands of rows. Ask for a round's (or some rounds'), one person's, or only the games that have an umpire.
@@ -136,7 +142,6 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
   // Start-up in one request (migration 0014): the memberships, officer roles, associations and features of the person signing in,
   // kept for the few seconds start-up takes and then dropped, so every later read goes to the database as before. If the
   // function is not there yet (or fails) start-up simply asks the old way.
-  let boot = null;
   const live = email => (boot && boot.email === email && Date.now() - boot.at < 15000 ? boot.d : null);
   const flagsFrom = (d, aid) => mergeFlags(d.defaults, d.flags.filter(f => f.association_id === aid));
 
@@ -224,8 +229,9 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
     }
   }
 
-  const store = {
+  return {
     mode: 'supabase',
+    get permsReady() { return permsReady; },
     async init() {},
 
     // ----- auth -----
@@ -479,8 +485,8 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
     // Admins with what each may do (perms null = Full Admin). Before migration 0013 there are no permissions: all Full.
     async listOfficers() {
       const r = await sb.from('officers').select('email, perms').eq('association_id', A());
-      if (r.error && /perms/.test(r.error.message || '')) { store.permsReady = false; return (await ok(sb.from('officers').select('email').eq('association_id', A()))).map(x => ({ email: x.email, perms: null })); }
-      store.permsReady = true;
+      if (r.error && /perms/.test(r.error.message || '')) { permsReady = false; return (await ok(sb.from('officers').select('email').eq('association_id', A()))).map(x => ({ email: x.email, perms: null })); }
+      permsReady = true;
       return (await ok(r)).map(x => ({ email: x.email, perms: x.perms || null }));
     },
     async getMyPerms(email) {
@@ -490,7 +496,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
       return !r.error && r.data ? r.data.perms || null : [];        // null is a Full Admin, so what could not be read is no permission
     },
     async setAdminPerms(email, perms) {
-      if (store.permsReady === false) throw new Error('Admin permissions need the database update (migration 0013) first.');
+      if (permsReady === false) throw new Error('Admin permissions need the database update (migration 0013) first.');
       await reach(sb.from('officers').update({ perms }, COUNT).eq('association_id', A()).eq('email', email));
     },
     async addAdmin(email, perms = null) {
@@ -637,10 +643,24 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
       return rows.map(rowToMembershipLine);
     },
   };
+  };
+  const store = build(client);
+  store.forOp = id => build(tagged(client, id), id);
   // Opening the installed app: reads come from the copy kept on the phone (what the service worker saved last time),
   // so the first page is drawn at once; the app then reads everything again from the network.
   store.setDiskFirst = on => { disk.on = !!on; if (!on && store.clearMemory) store.clearMemory(); };
   return withReadCache(store, () => me, watch);
+}
+
+// The client with one save's number on every change it sends, counted (docs/TELEMETRY.md, section 7). Reads go as they are, and so do the
+// PlayHQ function and file storage, which do not take the header.
+export const OP_HEADER = 'x-su-op';
+export function tagged(sb, id) {
+  let n = 0;
+  const mark = q => (q && typeof q.setHeader === 'function' ? q.setHeader(OP_HEADER, `${id}.${++n}`) : q);
+  return { auth: sb.auth, storage: sb.storage, functions: sb.functions,
+    rpc: (fn, ...a) => (READS.includes(fn) ? sb.rpc(fn, ...a) : mark(sb.rpc(fn, ...a))),
+    from: t => { const q = sb.from(t); return { select: (...a) => q.select(...a), insert: (...a) => mark(q.insert(...a)), upsert: (...a) => mark(q.upsert(...a)), update: (...a) => mark(q.update(...a)), delete: (...a) => mark(q.delete(...a)) }; } };
 }
 
 // Reads that are asked for again within a few seconds (moving between pages and tabs) are answered from memory,
@@ -691,12 +711,13 @@ export function withReadCache(store, who = () => '', watch = null) {
   };
   const writes = {};
   // How a save ends is told to whoever watches, under the name it has here. Not what only looks or keeps the app going.
-  const told = (name, go) => { const end = watch && !LOOKS.test(name) && watch.save(name); if (!end) return go();
-    let r; try { r = go(); } catch (e) { end(e); throw e; }
+  // While something is recorded, the save gets a number of its own and runs on a store that carries it.
+  const told = (name, go) => { const op = watch && !LOOKS.test(name) && watch.recording() && store.forOp ? crypto.randomUUID() : undefined, end = watch && !LOOKS.test(name) && watch.save(name, op); if (!end) return go();
+    let r; try { r = go(op && store.forOp(op)); } catch (e) { end(e); throw e; }
     return r && typeof r.then === 'function' ? r.then(v => { end(); return v; }, e => { end(e); throw e; }) : r; };
   for (const name of Object.keys(store)) {
     const fn = store[name];
-    if (typeof fn !== 'function' || ['onAuth', 'storedSession', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback', 'telemetrySwitches', 'logUsage', 'supportReport', 'track'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
+    if (typeof fn !== 'function' || ['onAuth', 'storedSession', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback', 'telemetrySwitches', 'logUsage', 'supportReport', 'track', 'forOp'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
     if (CACHED.includes(name)) {
       raw[name] = fn;
       store[name] = (...args) => {
@@ -717,7 +738,7 @@ export function withReadCache(store, who = () => '', watch = null) {
       // (memberView hands back another association's reader) must keep doing so, not turn into a promise.
       writes[name] = store[name] = (...args) => {
         cache.clear(); store.dataVersion++;
-        const r = told(name, () => fn.apply(store, args));
+        const r = told(name, mine => (mine ? mine[name](...args) : fn.apply(store, args)));
         return r && typeof r.then === 'function' ? r.finally(() => { cache.clear(); store.dataVersion++; }) : r;
       };
     }
@@ -842,16 +863,16 @@ export function withReadCache(store, who = () => '', watch = null) {
           }
           toSave = m.merged; theirs = m.theirs.length > 0;
         }
-        await told('saveAvailability', () => v.saveAvailability(toSave));
+        await told('saveAvailability', mine => (mine ? mine.memberView(id) : v).saveAvailability(toSave));
         seen.set(k, structuredClone(toSave));
         cache.clear(); store.dataVersion++;
         if (theirs && store.onMerged) setTimeout(() => store.onMerged({ kind: 'availability' }), 0);
         return { merged: toSave, theirs };
       };
       // A report sent to another association: the pages kept from before it (Appointments, Statistics) are out of date.
-      if (typeof v.saveReport === 'function') g.saveReport = async r => { try { return await told('saveReport', () => v.saveReport(r)); } finally { cache.clear(); store.dataVersion++; } };
+      if (typeof v.saveReport === 'function') g.saveReport = async r => { try { return await told('saveReport', mine => (mine ? mine.memberView(id) : v).saveReport(r)); } finally { cache.clear(); store.dataVersion++; } };
       for (const k of ['setMyMeetingReply', 'checkInMeeting', 'joinMeetingOnline'])      // meetings: the same
-        if (typeof v[k] === 'function') g[k] = async (...a) => { try { return await told(k, () => v[k](...a)); } finally { cache.clear(); store.dataVersion++; } };
+        if (typeof v[k] === 'function') g[k] = async (...a) => { try { return await told(k, mine => (mine ? mine.memberView(id) : v)[k](...a)); } finally { cache.clear(); store.dataVersion++; } };
       return g;
     };
   }

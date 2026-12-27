@@ -144,6 +144,8 @@ function record_export(aid text, list text, ref text, how_many integer, format t
 function remove_report(aid text, gid text, p text, reason text): definer; for signed in
 function renew_automatic_members(): definer; for the server only
 function report_editable(aid text, gid text, p text): definer; for signed in
+function request_op(): invoker; for the server only
+function request_step(): invoker; for the server only
 function roll_up_features(m date): definer; for the server only
 function roll_up_usage(d date): definer; for the server only
 function round_editable(aid text, rid text): definer; for signed in

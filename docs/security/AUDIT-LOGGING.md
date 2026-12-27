@@ -14,6 +14,7 @@ Everything is a row of `audit_log`. There is no second place.
 | `action` | `INSERT`, `UPDATE`, `DELETE`, `REMOVED WITH REASON`, or `DOWNLOAD`, `EMAIL`, `COPY`, `ACCESS`, `IMPORT`, `SYNC`, `CONNECT`, `DISCONNECT` | the database |
 | `table_name`, `row_key` | what it is about, by its internal id | the database |
 | `old_row`, `new_row` | of a change: before and after | the trigger |
+| `op_id`, `op_step` | the save it was part of, and which request of it, when the app sent a number. Random, says nothing by itself, and proves nothing ([TELEMETRY.md](../TELEMETRY.md), section 7) | the app; the database keeps it only if it is a number of that kind |
 | `new_row` of an action | only these: `outcome`, `records`, `format`, `category`, `reason`, `token`, `started`, `role` | `note_action`; anything else is refused |
 
 - **A changed row keeps only what changed**, before and after, with the ids that say which row. An added or removed row is kept whole, because it exists nowhere else afterwards.
