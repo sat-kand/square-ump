@@ -1,9 +1,9 @@
 {
  "environment": "staging",
  "verified": {
-  "at": "2026-12-26T23:35Z",
+  "at": "2026-12-27T04:22Z",
   "postgres": "17.12",
-  "expected": "0063",
+  "expected": "0064",
   "things": 1004,
   "missing": [],
   "changed": [],
@@ -12,10 +12,9 @@
  },
  "exceptions": {
   "nightly job trim-audit-log": { "is": "6ddbbbd283e8", "why": "Staging keeps its change history for 7 days, not 400 (staging-only/trim_audit_log.sql)" },
-  "function association_site(text)": { "is": "740cd8d8507b", "why": "One space or line break more than in the file. The code is the same" },
   "data 0016: no old umpire counts left": { "is": "68934a3e9455", "why": "Three associations still have the old gradeUmpires setting, so 0016 did not run here or the setting came back. The app does not read it", "conflict": "0016" }
  },
- "history": [ "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015", "0016", "0017", "0018", "0019", "0020", "0021", "0022", "0023", "0024", "0025", "0026", "0027", "0028", "0029", "0030", "0031", "0032", "0033", "0034", "0035", "0036", "0037", "0038", "0039", "0040", "0041", "0042", "0043", "0044", "0045", "0046", "0047", "0048", "0049", "0050", "0051", "0052", "0053", "0054", "0055", "0056", "0057", "0058", "0059", "0060", "0061", "0062", "0063" ],
+ "history": [ "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015", "0016", "0017", "0018", "0019", "0020", "0021", "0022", "0023", "0024", "0025", "0026", "0027", "0028", "0029", "0030", "0031", "0032", "0033", "0034", "0035", "0036", "0037", "0038", "0039", "0040", "0041", "0042", "0043", "0044", "0045", "0046", "0047", "0048", "0049", "0050", "0051", "0052", "0053", "0054", "0055", "0056", "0057", "0058", "0059", "0060", "0061", "0062", "0063", "0064" ],
  "log": [
   { "version": "0001", "event": "baseline", "print": "4cc823dd5ee9", "at": "2026-12-26T23:35Z" },
   { "version": "0002", "event": "baseline", "print": "9aeb6ee4dd1a", "at": "2026-12-26T23:35Z" },
@@ -79,6 +78,10 @@
   { "version": "0060", "event": "baseline", "print": "5af259240657", "at": "2026-12-26T23:35Z" },
   { "version": "0061", "event": "baseline", "print": "a9131d1ee2ad", "at": "2026-12-26T23:35Z" },
   { "version": "0062", "event": "baseline", "print": "b9a56e7a4725", "at": "2026-12-26T23:35Z" },
-  { "version": "0063", "event": "baseline", "print": "ca9efe920b76", "at": "2026-12-26T23:35Z" }
+  { "version": "0063", "event": "baseline", "print": "ca9efe920b76", "at": "2026-12-26T23:35Z" },
+  { "version": "0064", "event": "started", "print": "6dcbe79a3bed", "at": "2026-12-27T04:21Z" },
+  { "version": "0064", "event": "failed", "print": "6dcbe79a3bed", "at": "2026-12-27T04:21Z" },
+  { "version": "0064", "event": "started", "print": "6dcbe79a3bed", "at": "2026-12-27T04:21Z" },
+  { "version": "0064", "event": "applied", "print": "6dcbe79a3bed", "at": "2026-12-27T04:21Z" }
  ]
 }
