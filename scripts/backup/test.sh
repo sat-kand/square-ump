@@ -60,6 +60,8 @@ if ! grep -qx "$old" "$t/list"; then pass "a 31-day-old copy is removed"; else o
 if grep -qx "$edge" "$t/list"; then pass "a 30-day-old copy is kept"; else or_stop "a 30-day-old copy is kept"; fi
 if grep -qx keep-me.txt "$t/list"; then pass "other files are left alone"; else or_stop "other files are left alone"; fi
 if ! grep -qiE '@example|made-up' "$t/out"; then pass "nothing from inside the database is printed"; else or_stop "nothing from inside the database is printed"; fi
+( unset BUCKET R2_ENDPOINT AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; STORE=no bash "$here/backup.sh" ) > "$t/trial" 2>&1 || { cat "$t/trial"; stop "a trial needs no bucket"; }
+if grep -q 'not stored: this was a trial' "$t/trial" && s3 ls s3://backups/test/ | awk '{print $4}' | cmp -s - "$t/list"; then pass "a trial checks everything, needs no bucket and stores nothing"; else or_stop "a trial stores nothing"; fi
 file=$(grep -vx "$edge" "$t/list" | grep 'age$' | tail -1); s3 cp --quiet "s3://backups/test/$file" "$t/$file"
 
 say "Someone deletes appointments by mistake; the backup is opened and they are put back"
