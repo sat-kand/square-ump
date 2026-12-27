@@ -21,12 +21,13 @@ const dummy = (type: string): unknown => {
   return 'x';
 };
 
-/** Database functions callable through the API (trigger functions are not), with made-up arguments; the last definition wins. */
+/** Database functions callable through the API (trigger functions are not), with made-up arguments; the last definition or drop wins. */
 export const FUNCTIONS: Record<string, Record<string, unknown>> = (() => {
   const out: Record<string, Record<string, unknown> | null> = {};
-  const re = /create (?:or replace )?function (?:public\.)?([a-z_]+)\s*\(([^)]*)\)([\s\S]*?)\bas\s+\$/gi;
+  const re = /drop function (?:if exists )?(?:public\.)?([a-z_]+)|create (?:or replace )?function (?:public\.)?([a-z_]+)\s*\(([^)]*)\)([\s\S]*?)\bas\s+\$/gi;
   for (const m of sql.matchAll(re)) {
-    const [, name, params, rest] = m;
+    const [, dropped, name, params, rest] = m;
+    if (dropped) { out[dropped] = null; continue; }
     if (/returns\s+trigger/i.test(rest)) { out[name] = null; continue; }
     const args: Record<string, unknown> = {};
     for (const raw of params.split(',').map(p => p.trim()).filter(Boolean)) {
