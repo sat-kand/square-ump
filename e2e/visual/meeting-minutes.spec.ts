@@ -112,3 +112,28 @@ test('installed app: Back goes meeting, association, profile, and Profile stays 
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'My associations' })).toBeVisible();
 });
+
+test('installed app: Back goes up one screen after a visit to another tab, by the arrow or the phone', async ({ browser, baseURL }) => {
+  const page = await open(browser, baseURL, UMPIRE, '/profile?app=1', () => {}, PHONE);
+  const tab = (name: string) => page.locator('.tabbar .tab', { hasText: name }).click();
+  const viaAppointments = async () => {
+    await page.locator('.org-open').click();
+    await page.locator('.mt-row').click();
+    await expect(page.locator('.past-meeting')).toBeVisible();
+    await tab('Appointments');
+    await expect(page).toHaveURL(/\/appointments$/);
+    await tab('Profile');
+    await expect(page.locator('.past-meeting')).toBeVisible();
+  };
+  await viaAppointments();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page).toHaveURL(/\/association\/[^/]+$/);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await viaAppointments();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/association\/[^/]+$/);
+  await expect(page.locator('.mt-row')).toHaveCount(1);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/profile$/);
+});

@@ -958,6 +958,7 @@
 0057 terms version 2026-12-26-2|c4ca4238a0b9
 0049 terms version 2026-12-26|c4ca4238a0b9
 0062 terms version 2026-12-27|c4ca4238a0b9
+0070 terms version 2026-12-28|c4ca4238a0b9
 0003 trigger appointments.audit_appointments|4b3329dfcc8c
 0059 trigger appointments.limit_row|35c55b095cd0
 0030 trigger appointments.round_lock|12e799e66e07
@@ -1131,3 +1132,4 @@ touched 0066: 3, standing 3
 touched 0067: 7, standing 5, the rest replaced by 0069
 touched 0068: 2, standing 2
 touched 0069: 46, standing 46
+touched 0070: 1, standing 1

@@ -10,7 +10,7 @@ const LEGAL_PAGES = {
 const ABOUT = document.querySelector('meta[name=description]')?.content;
 import { registerServiceWorker, newVersionComing, installDrawerItem, clearOfflineData, canInstall, install as installApp, keepOfflineFor } from './install.js';
 import { applyOrg } from './org-setup.js';
-import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled, BANNER_PATH } from './app-shell.js';
+import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle, isTopPage, rememberTab, parentOf, isUp, viewMore, accountList, navDrawer, ICONS, isInstalled, BANNER_PATH } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
 import { logo } from './brand.js';
@@ -783,11 +783,22 @@ async function boot() {
     setChildren(main, h('div', { class: 'notice err' }, h('strong', {}, 'Could not start. '), plainError(e)));
     return;
   }
-  window.addEventListener('route', () => render());
+  const entry = () => (history.state && history.state.idx) || 0;
+  let at = entry();                                      // which history entry is on screen
+  window.addEventListener('route', () => { at = entry(); render(); });
   window.addEventListener('popstate', () => {
-    const left = main.dataset.path;                      // Back or Forward off a page with unsaved changes: put it back and ask
-    if (!hasUnsaved() || !left || left === routePath()) { render(); return; }
-    history.pushState({ inApp: true, from: location.pathname, idx: ((history.state && history.state.idx) || 0) + 1, anchor: null }, '', left);
+    const left = main.dataset.path, was = at;            // Back or Forward off a page with unsaved changes: put it back and ask
+    at = entry();
+    if (!hasUnsaved() || !left || left === routePath()) {
+      // Installed app: the phone's own Back goes up one screen too, like the arrow in the top bar.
+      if (isAppMode() && S.user && left && left !== routePath() && at < was && !isTopPage(left, S.isAdmin)) {
+        const up = parentOf(left, S.isAdmin);
+        if (!isUp(routePath(), up)) history.replaceState(history.state, '', up);
+      }
+      render(); return;
+    }
+    history.pushState({ inApp: true, from: location.pathname, idx: at + 1, anchor: null }, '', left);
+    at = entry();
     leaveUnsaved().then(ok => { if (ok) history.back(); });
   });
   window.addEventListener('beforeunload', e => { if (hasUnsaved()) { e.preventDefault(); e.returnValue = ''; } });      // closing or reloading the tab
