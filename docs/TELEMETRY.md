@@ -118,7 +118,7 @@ So raw records are kept **30 days, and up to 37 if adding up fails**. After an o
 
 **An account that is deleted** takes its visits, steps, months and features with it the next night; so does an association with those of its people. So does what was kept of someone we learn is under 18. Totals name nobody, and stay.
 
-`events` (0015), the counts from before: the store's `track()` is the only thing that writes them, and only while *usage* is off. One row for each: the day and time, one of 14 names, the association, the kind of device. No person. No end date yet: *an owner's decision, open*.
+`events` (0015), the counts from before: the store's `track()` is the only thing that writes them, and only while *usage* is off. One row for each: the day and time, one of 14 names, the association, the kind of device, and the account number, which the database adds itself (`who`). A pseudonym, not anonymous. No end date yet, and deleting an account does not remove them: *an owner's decision, open*.
 
 ## 6. Looking into a report
 
