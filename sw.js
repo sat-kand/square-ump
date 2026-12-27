@@ -80,7 +80,7 @@ const inBuild = async (req, key) => {
 };
 const saved = async (req, cacheName) => {
   const hit = await caches.match(req);
-  if (hit) return hit;
+  if (hit && !(hit.type === 'opaque' && req.mode === 'cors')) return hit;      // a copy we may not read is no answer to a picture asked for openly: it would stay broken
   const res = await fetch(req);
   if (res && (res.ok || res.type === 'opaque')) { const c = await caches.open(cacheName); c.put(req, res.clone()); }
   return res;

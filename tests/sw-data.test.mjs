@@ -30,7 +30,8 @@ function worker() {
   };
   const activate = async () => { let p; handlers.activate({ waitUntil: x => { p = x; } }); await p; };
   const clear = async () => { let p; handlers.message({ data: 'clear-data', waitUntil: x => { p = x; } }); await p; };
-  return { net, read, stores, activate, clear };
+  const logo = async mode => { let out; handlers.fetch({ request: { method: 'GET', url: 'https://abc.supabase.co/storage/v1/object/public/association-logos/a/1.webp', mode, headers: { get: () => null } }, respondWith: p => { out = p; } }); return (await out).body; };
+  return { net, read, stores, activate, clear, logo };
 }
 
 test('[SR-1] offline, each person gets back only their own saved copy', async () => {
@@ -71,4 +72,11 @@ test('[SR-3] a read answered after sign-out cleared the copies is not saved agai
   assert.equal(w.stores.has('tu-data-v2'), false);
   await w.read('user-a');                     // a later read is saved as usual
   assert.ok(w.stores.has('tu-data-v2'));
+});
+
+test('a logo saved in a form the page may not read is asked for again, not handed back for good (Safari)', async () => {
+  const w = worker(), url = 'https://abc.supabase.co/storage/v1/object/public/association-logos/a/1.webp';
+  w.stores.set('tu-static-v1', new Map([[url, { type: 'opaque', body: 'unreadable' }]])); w.net.body = 'the picture';
+  assert.equal(await w.logo('no-cors'), 'unreadable'); assert.equal(await w.logo('cors'), 'the picture');
+  w.net.online = false; assert.equal(await w.logo('cors'), 'the picture', 'and from then on from the phone');
 });

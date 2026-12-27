@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { logoUrl, orgInitials, fitInside, inkBox } from '../js/org-logo.js';
+import { logoUrl, orgInitials, fitInside, inkBox, orgTile } from '../js/org-logo.js';
 
 const BASE = 'https://db.example.supabase.co';
 
@@ -27,4 +27,11 @@ test('blank edges, white or see-through, are taken off', () => {
   const W = [255, 255, 255, 255], T = [0, 0, 0, 0], B = [22, 56, 168, 255];
   assert.deepEqual(inkBox([W, T, W, W, B, B, T, B, W, W, W, W].flat(), 3, 4), [1, 1, 2, 2]);
   assert.deepEqual(inkBox([W, W, W, W].flat(), 2, 2), [0, 0, 2, 2]);
+});
+
+test('the picture is told how to ask before it is told what: Safari starts at once', () => {
+  const was = globalThis.document, set = []; class El { constructor(t) { this.tag = t; this.classList = { add() {}, remove() {} }; } setAttribute(k) { if (this.tag === 'img') set.push(k); } addEventListener() {} append() {} }
+  globalThis.document = { createElement: t => new El(t), createTextNode: t => new El(t) }; const node = globalThis.Node; globalThis.Node = El;
+  try { orgTile({ name: 'A', logo: 'a/1.webp' }); } finally { globalThis.document = was; globalThis.Node = node; }
+  assert.ok(set.includes('crossorigin')); assert.equal(set.at(-1), 'src');
 });
