@@ -174,8 +174,20 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 - **Enforced by.** The database, by default: no policy, no row.
 - **Pattern.** `raise exception '<plain sentence>' using errcode = …`: `42501` for a refusal, `check_violation` for bad input or a limit. A button uses `busy`. **Null permissions mean Full Admin, so an unknown permission is `[]`, never null.**
 - **Tests.** `tests/errors.test.mjs`, `tests/permissions.test.mjs` ("permissions that could not be read open nothing"), `tests/signout.test.mjs`.
-- **Avoid.** Showing `e.message` yourself, or deciding by its words (use `e.code`, `e.hint` or `e.kind`). `.catch(() => null)` on a permission, a lock or the copy a save is compared with. Showing success before the database answers.
-- **Known limits.** None open.
+- **Avoid.** Showing `e.message` yourself, or deciding by its words (use `e.code`, `e.hint` or `e.kind`). `.catch(() => null)` on a permission, a lock or the copy a save is compared with. Showing success before the database answers. Taking "no error" for "saved": row-level security answers an update or delete it hides with no error and no row.
+- **How a save ended** (`e.kind`), and what the person is told:
+
+| Ending | How it is known | Said |
+|---|---|---|
+| Saved | the database counted the row, or the function answered. Unchanged values count too | saved |
+| Nothing changed (`nothing`) | the count is 0: gone, or not allowed any more. Which of the two is not asked: it would be one more read | not saved, reload |
+| Some of several (`nothing`, `e.saved`) | `save_games` answers how many | how many were not |
+| Refused (`permission`, `validation`, `app`) | an error | the reason |
+| Not sent (`network`) | no signal, or a read without an answer | could not reach the server |
+| Unknown (`unknown`) | a change was sent, no answer came | may or may not have been saved: look first |
+| Already so | taking back a request twice; the same pull-out twice (same id) | done |
+
+- **Known limits.** Saves of a round and of `association_settings` read the record and write it whole, so of two admins saving in the same second the later one wins (settings of the association itself are safe: `saveOrg`).
 
 ### 2.12 Audit logging
 
@@ -362,6 +374,7 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 | Recording changes | `write_audit` | database (0003) | a table admins change | DB | `AUD-*` | Reusable |
 | Recording an action | `note_action`; for a download `store.recordExport`, for an email or copy `noteList` | database (0061, 0062) | something that changes no row | DB | `EXP-2`, `PLT-2` | Reusable |
 | Plain refusals | `raise … using errcode`; `dataError`, `plainError`, `toast` | database; `js/errors.js`, `js/ui.js` | every refusal | DB, then App | `errors.test` | Reusable |
+| Was a row really changed | `reach`, with `COUNT` | `js/store-supabase.js` | every update and delete; an upsert that may find it there already | App (the database counts) | `saves.test`, `failed-saves.spec` | Reusable |
 | Time limits on requests | `makeTimedFetch` | `js/store-supabase.js` | automatic for the store | App | `signout.test` | Reusable. PlayHQ's: `TIME`, `makePhq` |
 | One at a time, in one association | `oneAtATime`, `staysIn` | `js/turns.js` | work that takes a while: an import, an update | App, then DB | `playhq-sync.test` | Reusable |
 | Asking another service | `ask_playhq` as the model, `respond`, `makePhq` | 0060, `supabase/functions/playhq/phq.js` | an integration | DB, then the function | `playhq*.test`, `PHQ-*` | Reusable as a model |

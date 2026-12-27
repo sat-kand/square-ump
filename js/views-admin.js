@@ -243,7 +243,7 @@ export async function viewAdminHome(ctx) {
           h('ul', { class: 'plain' }, state.dropouts.map(d => h('li', {}, h('strong', {}, d.name), ' can’t do ',
             d.shown.map((g, i) => [i ? ', ' : '', h('a', { href: `/round/${g.roundId}` }, `${g.label} (${fmtDay(g.date)})`)])))),
           h('p', { class: 'muted small' }, 'Those places are now empty and the games are flagged on the board.'),
-          h('button', { class: 'btn small', type: 'button', onclick: async ev => { ev.currentTarget.disabled = true; await dismissWithdrawals(store, state.dropouts); state.dropouts = []; draw(); } }, 'Got it'))),
+          h('button', { class: 'btn small', type: 'button', onclick: async ev => { const b = ev.currentTarget; b.disabled = true; try { await dismissWithdrawals(store, state.dropouts); } catch (e) { console.error(e); toast(e, 'err'); b.disabled = false; return; } state.dropouts = []; draw(); } }, 'Got it'))),
       state.pu && (state.pu.added.length + state.pu.removed.length + state.pu.blocked.length) > 0 && h('div', { class: 'notice pu-note' },
         h('span', { class: 'tag info' }, 'Player umpires'),
         h('ul', { class: 'plain' },
@@ -548,6 +548,10 @@ export async function viewBoard(ctx, rid) {
     if (!go) { await reloadFromCloud(); draw(); }
     return go;
   }
+  // What the round says of itself (saved, published) shows on the board only once the database has it: a save that fails leaves the
+  // board as it was, never "Published" when umpires see nothing.
+  const saveRoundState = async patch => { await store.saveRound({ id: rid, ...patch }); Object.assign(B.round, patch); };
+  let statsDue = false;                       // games were saved, the round's counts not yet: the next save finishes it
   // Save: send this device's changes to the cloud, checking each game against what others have saved since it was read.
   // Only a field both people changed asks anything. Returns how many games were saved.
   async function saveDraft() {
@@ -565,7 +569,7 @@ export async function viewBoard(ctx, rid) {
       }
       if (res && res.theirs) Object.assign(g, res.merged);
       delete drafts.games[id]; delete drafts.bases[id]; persistDraft();
-      n++;
+      n++; statsDue = true;
     }
     // "<name> is no longer available on <day>": the officer has seen it by the time the board is saved or published, so it goes.
     for (const g of B.games) {
@@ -573,11 +577,10 @@ export async function viewBoard(ctx, rid) {
       g.changeNote = ''; seenNotes.delete(g.id);
       await store.saveGame(rid, { ...g });
     }
-    if (n || (B.round && B.round.needsSave)) {
-      if (n) await persistStats();
-      const patch = { savedAt: new Date().toISOString(), needsSave: false };       // the main Allocate page tells who answered after this
-      Object.assign(B.round, patch);
-      await store.saveRound({ id: rid, ...patch });
+    if (statsDue || (B.round && B.round.needsSave)) {
+      if (statsDue) await persistStats();
+      await saveRoundState({ savedAt: new Date().toISOString(), needsSave: false });       // the main Allocate page tells who answered after this
+      statsDue = false;
     }
     return n;
   }
@@ -991,8 +994,7 @@ export async function viewBoard(ctx, rid) {
       await reloadFromCloud();                   // ...and what others changed comes in, so it is in what gets published
       // Umpires see this copy until the next publish; the officer can keep working on the board meanwhile.
       const patch = { published: true, publishedAt: new Date().toISOString(), publishedAlloc: publishedSnapshot(B.games) };
-      Object.assign(B.round, patch);
-      await store.saveRound({ id: rid, ...patch });
+      await saveRoundState(patch);
       const left = recount(B.games).needed - recount(B.games).filled;
       toast((pub.key === 'stale' ? 'Re-published: umpires can see the changes' : 'Published: umpires can see their allocations')
         + (left > 0 ? ` (${left} place${left === 1 ? '' : 's'} still empty)` : ''), 'ok');
@@ -1002,7 +1004,7 @@ export async function viewBoard(ctx, rid) {
     draftBtn.onclick = busy(draftBtn, guard(async () => {
       const n = await saveDraft();
       await reloadFromCloud();
-      if (!B.round.draftSavedAt) { const patch = { draftSavedAt: new Date().toISOString() }; Object.assign(B.round, patch); await store.saveRound({ id: rid, ...patch }); }
+      if (!B.round.draftSavedAt) await saveRoundState({ draftSavedAt: new Date().toISOString() });
       toast('Saved for review: other admins can see it. Umpires will not until it is published.', 'ok');
       draw();
     }));
@@ -1021,9 +1023,7 @@ export async function viewBoard(ctx, rid) {
     unpublishBtn.onclick = guard(async () => {
       if (!await ask('Hide these allocations from umpires again?', { ok: 'Unpublish', danger: true })) return;
       // Still saved for review (nothing changed): the button goes back to Publish, or Saved for review for an admin who cannot publish.
-      const patch = { published: false, draftSavedAt: B.round.draftSavedAt || new Date().toISOString() };
-      Object.assign(B.round, patch);
-      await store.saveRound({ id: rid, ...patch });
+      await saveRoundState({ published: false, draftSavedAt: B.round.draftSavedAt || new Date().toISOString() });
       toast('Unpublished: umpires can no longer see this round');
       draw();
     });
@@ -1031,7 +1031,7 @@ export async function viewBoard(ctx, rid) {
     const toggle = (label, field, hint, confirmFn) => {
       const cb = h('input', { type: 'checkbox', checked: !!B.round[field], onchange: guard(async () => {
         if (cb.checked && confirmFn && !await ask(confirmFn())) { cb.checked = false; return; }
-        B.round[field] = cb.checked; await store.saveRound({ id: rid, [field]: cb.checked });
+        await saveRoundState({ [field]: cb.checked });
         toast(`${label}: ${cb.checked ? 'on' : 'off'}`);
       }) });
       return h('label', { class: 'toggle' }, cb, h('span', {}, h('strong', {}, label), h('small', { class: 'muted' }, hint)));

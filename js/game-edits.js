@@ -17,6 +17,8 @@ export async function saveGameEdits(store, { rid, edits = {}, removals = [] }) {
   const out = games.filter(g => gone.has(g.id) || edits[g.id])
     .map(g => (gone.has(g.id) ? { ...g, removed: true, alloc: {}, changeNote: '' } : editedGame(g, edits[g.id])));
   if (!out.length) return;
-  await store.saveGames(rid, out);
+  let left = null;
+  try { await store.saveGames(rid, out); } catch (e) { if (!e.saved) throw e; left = e; }      // some were saved: the counts follow, then what was left out is said
   await recountRound(store, rid);
+  if (left) throw left;
 }

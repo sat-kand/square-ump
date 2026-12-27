@@ -138,7 +138,7 @@ export async function applyFresh(store, round, fresh, settings, postponed = new 
   const old = (await store.listGames(round.id)).filter(g => !postponed.has(g.id));
   const res = mergeFixtures(old, fresh, defaultSlotsFn(settings));
   // Games already here: only the fixture is saved. Their umpires are not sent, so nobody's change meanwhile is undone.
-  const n = res.games.length ? await store.saveGames(round.id, res.games, { keep: new Set(old.map(g => g.id)) }) : 0;
+  const n = res.games.length ? await store.saveGames(round.id, res.games, { keep: new Set(old.map(g => g.id)), some: true }) : 0;
   const byId = new Map(old.map(g => [g.id, g]));
   for (const g of res.games) byId.set(g.id, g);
   // Fewer saved than sent: a game PlayHQ moved here stayed in the locked round it was in. Only then are the games read again.
@@ -336,7 +336,7 @@ export async function saveSeasonAndRounds(store, { season, games, groupGames = g
       const round = buildRound({ key, win, games: fullGames, season, compIds, source });
       jobs.push(async () => {
         await store.saveRound(round);
-        const n = await store.saveGames(id, fullGames);
+        const n = await store.saveGames(id, fullGames, { some: true });
         const kept = n < fullGames.length ? await store.listGames(id) : fullGames;       // as in applyFresh
         if (kept !== fullGames) await store.saveRound({ id, ...summarise(kept) });
         if (store.saveFixtureList) await store.saveFixtureList(id, fixtureList(round, kept));

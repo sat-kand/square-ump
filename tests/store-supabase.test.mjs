@@ -6,13 +6,13 @@ import { createSupabaseStore } from '../js/store-supabase.js';
 
 function fake(tables = {}) {
   const calls = [];
-  const builder = (table, op = 'select', payload) => {
+  const builder = (table, op = 'select', payload, opts) => {
     const q = { filters: [], range: null };
     const run = () => {
       calls.push({ table, op, payload, filters: q.filters, range: q.range });
       let rows = tables[table] || [];
       if (q.range) rows = rows.slice(q.range[0], q.range[1] + 1);
-      return Promise.resolve({ data: op === 'select' ? rows : null, error: null });
+      return Promise.resolve({ data: op === 'select' ? rows : null, error: null, count: opts && opts.count ? (tables.reached ?? 1) : null });      // as the real one: a count only when asked
     };
     const chain = new Proxy({}, { get: (_, k) => {
       if (k === 'then') return (a, b) => run().then(a, b);
@@ -25,8 +25,8 @@ function fake(tables = {}) {
   const client = {
     calls,
     auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), getSession: async () => ({ data: { session: { user: { email: 'Off@X.test' } } } }) },
-    from: t => ({ select: () => builder(t), upsert: p => builder(t, 'upsert', p), insert: p => builder(t, 'insert', p), update: p => builder(t, 'update', p), delete: () => builder(t, 'delete') }),
-    rpc: (fn, args) => { calls.push({ rpc: fn, args }); return Promise.resolve({ data: fn === 'own_associations' ? tables.associations || [] : 1, error: null }); },
+    from: t => ({ select: () => builder(t), upsert: (p, o) => builder(t, 'upsert', p, o), insert: (p, o) => builder(t, 'insert', p, o), update: (p, o) => builder(t, 'update', p, o), delete: o => builder(t, 'delete', undefined, o) }),
+    rpc: (fn, args) => { calls.push({ rpc: fn, args }); return Promise.resolve({ data: fn === 'own_associations' ? tables.associations || [] : fn === 'save_games' ? args.items.length : 1, error: null }); },
   };
   return client;
 }
@@ -247,7 +247,7 @@ test('two settings changed quickly are both kept, and another admin’s change m
   const late = ms => new Promise(r => setTimeout(r, ms));
   const client = fake(); client.rpc = async (fn, { ids } = {}) => ({ data: fn === 'own_associations' && ids[0] === 'a' ? [structuredClone(db)] : fn === 'own_associations' ? [{ id: ids[0], name: 'B', plan: 'active', config: {} }] : [], error: null });
   const from = client.from; client.from = t => (t !== 'associations' ? from(t) : { update: row => ({ eq: (_, id) => ({ then: (ok, no) => (async () => {
-    const wait = slow; slow = 0; await late(wait); if (fail) { fail = false; return { data: null, error: { message: 'Failed to fetch' } }; } assert.equal(id, 'a'); Object.assign(db, structuredClone(row)); return { data: null, error: null }; })().then(ok, no) }) }) });
+    const wait = slow; slow = 0; await late(wait); if (fail) { fail = false; return { data: null, error: { message: 'Failed to fetch' } }; } assert.equal(id, 'a'); Object.assign(db, structuredClone(row)); return { data: null, error: null, count: 1 }; })().then(ok, no) }) }) });
   const s = await createSupabaseStore({ url: 'u', anonKey: 'k' }, { createClient: () => client }); await s.useOrg('a');
   const first = s.saveOrg({ reportForm: { dueDays: 2, questions: ['new'] } });                 // the slower one, sent first
   await Promise.all([first, s.saveOrg({ reportForm: { dueDays: null, questions: ['new'] } }), s.saveOrg({ joining: { x: 1 } })]);

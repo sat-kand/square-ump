@@ -2,19 +2,24 @@
 // The app's own refusals (raise exception '…' in a migration) are already sentences and are passed on as they are.
 // The technical text stays on the error (detail) for the console. Nothing here allows anything: it only words a refusal.
 
+// A change that was sent and never answered (makeTimedFetch, js/store-supabase.js): it may have been made or not.
+export const NO_ANSWER = 'UnknownOutcome';
 const NET = /did not answer|failed to fetch|load failed|networkerror|network request failed|fetch failed|aborterror|timeouterror/i;
 export const TELL = {
   signin: 'Your sign-in has ended. Sign in again, then try once more.',
   permission: 'You don’t have access to do that. If you should, ask a Full Admin of your association.',
   validation: 'That could not be saved. Check what you entered, then try again.',
   network: 'Could not reach the server. Check your connection, then try again.',
+  unknown: 'No answer came back, so this may or may not have been saved. Check your connection, then look before you try again.',
   unexpected: 'Something went wrong. Please try again. If it keeps happening, report it from the menu.',
 };
 
-/** 'signin' | 'permission' | 'validation' | 'network' | 'app' (a sentence of our own) | 'unexpected' */
+/** 'signin' | 'permission' | 'validation' | 'network' (nothing was sent, or a read) | 'unknown' (sent, no answer) | 'nothing' (answered: nothing changed)
+ *  | 'app' (a sentence of our own) | 'unexpected' */
 export function kindOf(e) {
   if (e && e.kind) return e.kind;
   const code = String((e && e.code) || ''), text = String((e && e.message) || e || '');
+  if (text.includes(NO_ANSWER) || (e && e.name === NO_ANSWER)) return 'unknown';
   if (!/^([0-9A-Z]{5}|PGRST\d+)$/.test(code) && NET.test(text)) return 'network';           // no answer at all, so not one from the database
   if (/^PGRST30[0-3]$/.test(code) || /\bJWT\b|refresh token|session.*(missing|not found)/i.test(text)) return 'signin';
   if (code === '42501' || (!code && /row-level security|permission denied for/i.test(text))) return 'permission';      // (file storage sends no code)
@@ -30,7 +35,7 @@ const POSTGRES = /row-level security|permission denied for|violates|must be owne
 export function plainError(e) {
   if (e && e.quiet) return '';
   const kind = kindOf(e), text = String((e && e.message) || (typeof e === 'string' ? e : ''));
-  if (kind === 'app' && text) return text;
+  if ((kind === 'app' || kind === 'nothing') && text) return text;
   if ((kind === 'permission' || kind === 'validation') && text && !POSTGRES.test(text)) return text;
   return TELL[kind] || TELL.unexpected;
 }
@@ -40,3 +45,6 @@ export function dataError({ message, code, hint }) {
   const raw = Object.assign(new Error(message), { code });
   return Object.assign(new Error(plainError(raw)), { code, hint, kind: kindOf(raw), detail: message });
 }
+
+/** The database answered, and no row was changed: never shown as saved. `saved`: how many of several were. */
+export const nothingSaved = (words, saved = 0) => Object.assign(new Error(words), { kind: 'nothing', saved });

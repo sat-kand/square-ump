@@ -5,6 +5,7 @@
 // The rules are in meetings.js; the database checks the same (supabase/migrations/0018_meetings.sql).
 
 import { downloadCsv, h, setChildren, toast, busy, popup, ask, markFields, pageBanner, titleBar, sectionHead, isNetworkError, emptyState } from './ui.js';
+import { plainError } from './errors.js';
 import { mainOrigin } from './sites.js';
 import { fmtDay } from './logic.js';
 import { nowIn, orgZone } from './reports.js';
@@ -77,7 +78,7 @@ function meetingForm(ctx, old) {
       pop.close();
       toast(old ? 'Meeting changed' : 'Meeting called. Your members see it on My Appointments.', 'ok');
       go(`/meeting/${encodeURIComponent(id)}`, old ? { replace: true } : undefined);
-    } catch (e) { console.error(e); err.textContent = isNetworkError(e) ? 'No connection. Please try again.' : 'Could not save the meeting. Please try again.'; err.hidden = false; }
+    } catch (e) { console.error(e); err.textContent = plainError(e); err.hidden = false; }
   });
   const pop = popup('mt-form', old ? 'Change meeting' : 'New meeting',
     field('Title', input('title', { maxlength: 120, required: true })),
@@ -132,7 +133,7 @@ export async function viewMeeting(ctx, mid) {
         const had = rows.find(r => r.email === String(l.member.email).toLowerCase()) || { meetingId: mid, email: String(l.member.email).toLowerCase(), reply: '', attended: '' };
         rows.length = 0; rows.push(...rest, { ...had, officerStatus: status || '' });
         lines = attendanceLines(people, rows, ph); draw(); pop.close();
-      } catch (e) { console.error(e); toast('Could not change that. Please try again.', 'err'); }
+      } catch (e) { console.error(e); toast(e, 'err'); }
     };
     const opts = [hasVenue(m) && ['in_person', 'In person'], hasOnline(m) && ['online', 'Online'], ['apology', 'Apology'], ['absent', 'Absent']].filter(Boolean);
     const pop = popup('mt-change-pop', nameOf(l.member),
@@ -153,7 +154,7 @@ export async function viewMeeting(ctx, mid) {
 
   const del = async () => {
     if (!(await ask(`Delete “${m.title}”?\n\nIt goes from your members' appointments, with its attendance${saved ? ' and minutes' : ''}.`, { ok: 'Delete', danger: true }))) return;
-    try { await store.deleteMeeting(mid); toast('Meeting deleted', 'ok'); go('/meetings', { replace: true }); } catch (e) { console.error(e); toast('Could not delete it. Please try again.', 'err'); }
+    try { await store.deleteMeeting(mid); toast('Meeting deleted', 'ok'); go('/meetings', { replace: true }); } catch (e) { console.error(e); toast(e, 'err'); }
   };
   // The meeting's facts in one card (when, where, who, the agenda), then the counts, then the attendance list.
   const kv = (label, ...value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, ...value));

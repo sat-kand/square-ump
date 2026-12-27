@@ -37,6 +37,7 @@ test('a normal sign-out still just works', async () => {
 
 import { makeTimedFetch } from '../js/store-supabase.js';
 import { isNetworkError } from '../js/ui.js';
+import { kindOf } from '../js/errors.js';
 const fast = { firstMs: 40, retryMs: 120, writeMs: 150, authMs: 60, refreshMs: 200 };
 const hang = (_i, o) => new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
 
@@ -55,7 +56,7 @@ test('a read that never answers fails with a message the app can show', async ()
 test('a save or a sign-in request is not repeated', async () => {
   let n = 0;
   const f = makeTimedFetch((i, o) => { n++; return hang(i, o); }, fast);
-  await assert.rejects(f('https://x.supabase.co/rest/v1/games', { method: 'POST' }), isNetworkError);
+  await assert.rejects(f('https://x.supabase.co/rest/v1/games', { method: 'POST' }), e => kindOf(e) === 'unknown');      // sent, no answer: it may have been saved
   await assert.rejects(f('https://x.supabase.co/auth/v1/verify', { method: 'POST' }), isNetworkError);
   assert.equal(n, 2);
 });

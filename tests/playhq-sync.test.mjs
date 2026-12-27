@@ -178,7 +178,7 @@ test('5,000 games are saved in parts of at most 100, each game once; cut off and
   const rows = Array.from({ length: SHAPE.games }, (_, i) => ({ id: 'x' + i, comp: 'Senior Competition', grade: `Senior ${i % 10}`, roundName: 'Round 1', matchType: 'One Day', status: 'UPCOMING', days: [{ day: 1, date: SAT(i % 5), time: '13:00' }],
     home: { name: 'H' + i, org: '' }, away: { name: 'A' + i, org: '' }, ground: 'G', address: '', lat: null, lng: null }));
   const saved = new Map(), parts = []; let fail = 25;
-  const q = new Proxy({}, { get: (_, k) => (k === 'then' ? (a, b) => Promise.resolve({ data: [], error: null }).then(a, b) : () => q) });
+  const q = new Proxy({}, { get: (_, k) => (k === 'then' ? (a, b) => Promise.resolve({ data: [], error: null, count: 1 }).then(a, b) : () => q) });
   const client = { from: () => q, auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) }, rpc: async (fn, a) => { if (fn !== 'save_games') return { data: [{ id: 'a', name: 'A', config: {}, plan: 'active' }], error: null };
     if (fail-- === 0) return { data: null, error: { message: 'Failed to fetch' } }; parts.push(a.items.length); for (const it of a.items) saved.set(it.game.id, (saved.get(it.game.id) || 0) + 1); return { data: a.items.length, error: null }; } };
   const store = await createSupabaseStore({ url: 'u', anonKey: 'k' }, { createClient: () => client }); await store.useOrg('a');
