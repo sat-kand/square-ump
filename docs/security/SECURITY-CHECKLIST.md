@@ -78,7 +78,7 @@ No target without a measurement.
 - [ ] Database security and Visual checks passed on dev, then the same commit to staging, then Staging end-to-end
 - [ ] Reuse a passed result for the same commit; do not run it again
 - [ ] The owner has any SQL in order, whether it runs before or after the merge, and how to undo it
-- [ ] Once the app is released, a significant Privacy policy or Terms change is told to people before it takes effect
+- [ ] Once the app is released, a Terms change that reduces people's rights is told to them 14 days before it takes effect (Terms, section 15)
 - [ ] The owner merges to `main`. Nobody else changes production without approval of that exact change
 
 ## 8. Report to the owner
