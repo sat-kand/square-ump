@@ -8,7 +8,7 @@ import { kindOf, isRaw } from './errors.js';
 import { thisDevice } from './device.js';
 
 export const SCHEMA = 1;
-const HOLD = 50, BATCH = 25, WAIT = 20000, IDLE = 30 * 60000, FAULTS = 10, TRAIL = 30;
+const HOLD = 50, BATCH = 25, WAIT = 5 * 60000, SOON = 3000, IDLE = 30 * 60000, FAULTS = 10, TRAIL = 30;
 const VISIT = 'su-visit', EARLY = 'su-early';                // sessionStorage: this tab's visit; what went wrong before anyone was signed in
 
 const SCREENS = [[/^\/$/, 'home'], [/^\/signin/, 'sign_in'], [/^\/allocate$/, 'allocate'], [/^\/(allocate\/)?past$/, 'past_allocations'], [/^\/round\/[^/]+\/availability/, 'round_availability'], [/^\/round\/[^/]+\/report/, 'round_report'],
@@ -44,7 +44,7 @@ export function framesOf(e) {
 export function createTelemetry({ now = () => Date.now(), uuid = () => crypto.randomUUID(), ss = typeof sessionStorage === 'undefined' ? null : sessionStorage, later = (f, ms) => setTimeout(f, ms),
   device = () => thisDevice(false), build = {}, path = () => location.pathname, online = () => navigator.onLine } = {}) {
   let send = null, on = { errors: false, usage: false, diagnostics: false }, known = false;
-  let me = '', aid = null, epoch = 0, visit = null, lost = 0, busy = false, strikes = 0, timer = false, retry = null;
+  let me = '', aid = null, epoch = 0, visit = null, lost = 0, busy = false, strikes = 0, due = 0, turn = 0, retry = null;
   let queue = [], trail = [], seen = new WeakSet(), faults = new Map(), begun = new Set(), shown = '';
   const safe = fn => (...a) => { try { return fn(...a); } catch { return undefined; } };      // whatever goes wrong in here stays in here
   // No storage (private mode): this page only.
@@ -67,16 +67,18 @@ export function createTelemetry({ now = () => Date.now(), uuid = () => crypto.ra
     if (!(item.fault ? on.errors : on.usage || (on.errors && item.name === 'operation_failed'))) return;
     if (queue.length >= HOLD) { const i = queue.findIndex(x => !x.fault); queue.splice(i < 0 ? 0 : i, 1); lost++; }      // a fault is kept before a screen
     queue.push({ id: uuid(), at: now(), aid: item.aid === undefined ? aid : item.aid, screen: screen(), ...item });
-    if (queue.length >= BATCH) flush(); else if (!timer) { timer = true; later(() => { timer = false; flush(); }, item.fault ? 3000 : WAIT); }
+    if (queue.length >= BATCH) flush(); else sendIn(item.fault ? SOON : WAIT);
   }
+  // Putting the app away sends what is waiting, so screens and steps are in no hurry. A fault is, and does not wait for a slower turn already set.
+  function sendIn(ms) { const t = now() + ms; if (due && due <= t) return; due = t; const mine = ++turn; later(() => { if (mine === turn) { due = 0; flush(); } }, ms); }
   // Everything waiting, in one request. Not answered: once more with the next one, under the same ids, then let go. Three in a row: no more this visit.
   function flush() {
     if (busy || !send || !me || strikes >= 3 || !online() || !(retry || queue.length)) return null;
-    const who = me, batch = retry || queue.splice(0, HOLD), again = !!retry; retry = null; busy = true; currentVisit();
+    const who = me, batch = retry || queue.splice(0, HOLD), again = !!retry; retry = null; busy = true; due = 0; turn++; currentVisit();
     const items = batch.map(({ at, key, ...x }) => { const f = key && faults.get(key); if (f) { x.times = Math.min(1000, f.unsent || 1); f.unsent = Math.max(0, f.unsent - x.times); } return { ...x, ago: Math.min(600, Math.round((now() - at) / 1000)) }; });
     const dropped = lost; lost = 0;
     return Promise.resolve().then(() => send({ id: visit.id, schema: SCHEMA, dropped, ...build, ...device() }, items)).then(r => { strikes = 0; if (r && who === me) switches({ ...on, ...r }); },
-      () => { strikes++; if (!again && who === me) retry = batch; else lost += batch.length; }).then(() => { busy = false; if (queue.length && !timer) { timer = true; later(() => { timer = false; flush(); }, WAIT); } });
+      () => { strikes++; if (!again && who === me) retry = batch; else lost += batch.length; }).then(() => { busy = false; if (queue.length) sendIn(queue.some(x => x.fault) ? SOON : WAIT); });
   }
   function switches(next) { on = { errors: !!next.errors, usage: !!next.usage, diagnostics: !!next.diagnostics }; known = true; queue = queue.filter(x => (x.fault ? on.errors : on.usage || x.name === 'operation_failed' && on.errors)); }
   function forget() { epoch++; trail = []; begun.clear(); shown = ''; }

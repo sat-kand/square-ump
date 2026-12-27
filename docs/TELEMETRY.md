@@ -29,7 +29,7 @@ Rows of `feature_flags`, all off to begin with; each works alone. Off, the datab
 
 `js/telemetry.js` is the only file that knows how. Pages say `telemetry.begin(…)` or `telemetry.step(…)`; the store tells it how each save ended (`watch` in `js/store-supabase.js`); `js/app.js` gives it the place to send to (`connect`). Another provider would mean another `send`, and nothing in the pages.
 
-- Records wait in memory (50 at most) and go together: after 20 seconds, 3 after a fault, or when the app is put away. Nothing waits for them.
+- Records wait in memory (50 at most) and go together: when the app is put away, at 25, or after 5 minutes; 3 seconds after a fault. Nothing waits for them.
 - No answer: once more under the same ids, then dropped. Three in a row: quiet for the rest of the page. Offline: nothing is tried, and nothing is written to the device.
 - `log_usage` is the one way in. It sets who, when and the role; checks every field against a list or a pattern; leaves out what does not fit and counts it (`dropped`). 50 records a request, 3,000 records and 60 visits a day.
 - The platform owner's own visits and the automated tests' (`@thirdumpire.test`) are marked `internal` and never counted.

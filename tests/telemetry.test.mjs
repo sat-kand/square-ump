@@ -6,8 +6,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createTelemetry, screenOf, framesOf, resultOf, isFault, watchFaults } from '../js/telemetry.js';
 import { deviceInfo } from '../js/device.js';
 import { dataError, nothingSaved } from '../js/errors.js';
+import { trailLine } from '../js/views-feedback.js';
 import { createSupabaseStore, withReadCache } from '../js/store-supabase.js';
 
+const MINUTES5 = 5 * 60000;
 const ALL = { errors: true, usage: true, diagnostics: true };
 // A telemetry whose clock, timers and answers the test holds. how: what the database answers ('lost': nothing).
 function make({ sw = ALL, who = 'a@x.test', how = async () => ALL, storage = new Map(), path = '/allocate' } = {}) {
@@ -25,15 +27,15 @@ const typeError = (msg = 'Cannot read properties of undefined (reading \'Jo Citi
 
 test('records go together, not one by one, and nothing goes before a switch is on', async () => {
   const w = make(); w.tm.opened(900); w.tm.screen('/allocate', 120); w.tm.screen('/round/r1'); w.tm.step('round_published', { aid: 'au' });
-  assert.equal(w.sent.length, 0); await w.wait(20000); assert.equal(w.sent.length, 1); assert.deepEqual(names(w), ['app_open', 'screen_viewed', 'screen_viewed', 'round_published']);
+  assert.equal(w.sent.length, 0); await w.wait(MINUTES5); assert.equal(w.sent.length, 1); assert.deepEqual(names(w), ['app_open', 'screen_viewed', 'screen_viewed', 'round_published']);
   assert.deepEqual([w.sent[0].visit.env, w.sent[0].visit.version, w.sent[0].visit.schema, w.sent[0].visit.form], ['staging', 'abcdef1', 1, 'phone']);
   for (const sw of [{}, null, { usage: false, errors: false }]) { const off = make({ sw }); off.tm.opened(); off.tm.screen('/my'); off.tm.fault(typeError()); off.tm.save('saveMeeting')(typeError()); await off.wait(60000); assert.equal(off.sent.length, 0); }
 });
 
 test('each switch works alone; one turned off in the database stops an app that is open', async () => {
-  const e = make({ sw: { errors: true } }); e.tm.screen('/my'); e.tm.save('saveMeeting')(nothingSaved('x')); e.tm.fault(typeError()); await e.wait(20000); assert.deepEqual(names(e), ['operation_failed', 'caught']);
-  const u = make({ sw: { usage: true } }); u.tm.screen('/my'); u.tm.fault(typeError()); await u.wait(20000); assert.deepEqual(names(u), ['screen_viewed']);
-  const k = make(); k.how = async () => ({ errors: false, usage: false }); k.tm.screen('/my'); await k.wait(20000); k.tm.screen('/stats'); k.tm.fault(typeError()); await k.wait(60000); assert.equal(k.sent.length, 1);
+  const e = make({ sw: { errors: true } }); e.tm.screen('/my'); e.tm.save('saveMeeting')(nothingSaved('x')); e.tm.fault(typeError()); await e.wait(MINUTES5); assert.deepEqual(names(e), ['operation_failed', 'caught']);
+  const u = make({ sw: { usage: true } }); u.tm.screen('/my'); u.tm.fault(typeError()); await u.wait(MINUTES5); assert.deepEqual(names(u), ['screen_viewed']);
+  const k = make(); k.how = async () => ({ errors: false, usage: false }); k.tm.screen('/my'); await k.wait(MINUTES5); k.tm.screen('/stats'); k.tm.fault(typeError()); await k.wait(60000); assert.equal(k.sent.length, 1);
   assert.equal(make({ sw: { errors: true } }).tm.offers(), false); assert.equal(make({ sw: { usage: false } }).tm.step('round_published'), false, 'then the store counts it the old way');
 });
 
@@ -42,7 +44,7 @@ test('nothing typed, no name, address, message or outside line is ever in a reco
   const w = make({ path: '/checkin/au/m1/secret-token' }); w.tm.screen('/checkin/au/m1/secret-token'); w.tm.screen('/member/jo@x.test'); w.tm.fault(typeError(), 'uncaught');
   w.tm.save('saveUmpire', undefined)(dataError({ code: '23505', message: 'duplicate key (email)=(jo@x.test)' })); w.tm.save('saveMeeting')(dataError({ code: '42P01', message: 'relation "jo" does not exist' }));
   const odd = new Error('x'); odd.name = 'Jo Citizen <jo@x.test>'; odd.code = 'jo@x.test'; odd.kind = 'unexpected'; odd.stack = 'at f (https://a/js/app.js:1:2)'; w.tm.fault(odd);
-  await w.wait(20000); assert.ok(w.sent[0].items.length >= 6); assert.doesNotMatch(JSON.stringify(w.sent), secret); assert.doesNotMatch(JSON.stringify(w.tm.diagnostics()), secret);
+  await w.wait(MINUTES5); assert.ok(w.sent[0].items.length >= 6); assert.doesNotMatch(JSON.stringify(w.sent), secret); assert.doesNotMatch(JSON.stringify(w.tm.diagnostics()), secret);
   assert.equal(w.sent[0].items[0].screen, 'check_in');
 });
 
@@ -61,57 +63,57 @@ test('ordinary answers are not faults: a refusal in our words, a missing field, 
 });
 
 test('a fault that repeats is one record that counts; ten different ones a visit; and the sender failing is not a fault', async () => {
-  const w = make(); for (let i = 0; i < 1000; i++) w.tm.fault(typeError()); await w.wait(20000); await w.wait(20000);
+  const w = make(); for (let i = 0; i < 1000; i++) w.tm.fault(typeError()); await w.wait(MINUTES5); await w.wait(MINUTES5);
   const mine = w.sent.flatMap(s => s.items); assert.ok(mine.length <= 14, `${mine.length} records for a loop of 1,000`); assert.equal(mine.reduce((n, x) => n + x.times, 0), 1000, 'none is lost from the count'); assert.ok(w.sent.length <= 3);
-  const many = make(); for (let i = 0; i < 40; i++) { const e = typeError(); e.stack = e.stack.replace('saveDraft', 'f' + i); many.tm.fault(e); } await many.wait(20000); assert.equal(many.sent.flatMap(s => s.items).length, 10); 
-  const e = typeError(); const same = make(); same.tm.fault(e, 'save'); same.tm.fault(e, 'caught'); await same.wait(20000); assert.equal(same.sent[0].items.length, 1, 'told by the save and again by the console: one');
-  const bad = make({ how: async () => { throw typeError(); } }); bad.tm.fault(typeError()); for (let i = 0; i < 9; i++) await bad.wait(20000); assert.ok(bad.sent.every(s => s.items.length === 1));
+  const many = make(); for (let i = 0; i < 40; i++) { const e = typeError(); e.stack = e.stack.replace('saveDraft', 'f' + i); many.tm.fault(e); } await many.wait(MINUTES5); assert.equal(many.sent.flatMap(s => s.items).length, 10); 
+  const e = typeError(); const same = make(); same.tm.fault(e, 'save'); same.tm.fault(e, 'caught'); await same.wait(MINUTES5); assert.equal(same.sent[0].items.length, 1, 'told by the save and again by the console: one');
+  const bad = make({ how: async () => { throw typeError(); } }); bad.tm.fault(typeError()); for (let i = 0; i < 9; i++) await bad.wait(MINUTES5); assert.ok(bad.sent.every(s => s.items.length === 1));
 });
 
 test('no answer: once more under the same ids, then let go; three in a row and it is quiet; offline nothing is tried', async () => {
-  const w = make({ how: async () => { throw new Error('down'); } }); w.tm.screen('/my'); await w.wait(20000); w.tm.screen('/stats'); await w.wait(20000);
+  const w = make({ how: async () => { throw new Error('down'); } }); w.tm.screen('/my'); await w.wait(MINUTES5); w.tm.screen('/stats'); await w.wait(MINUTES5);
   assert.equal(w.sent.length, 2); assert.equal(w.sent[0].items[0].id, w.sent[1].items[0].id, 'the same record, so it is kept once'); assert.ok(w.sent[1].items[0].ago >= 20);
-  for (let i = 0; i < 20; i++) { w.tm.screen('/s' + i); await w.wait(20000); } assert.equal(w.sent.length, 3, 'no storm');
-  const off = make(); off.at.online = false; off.tm.screen('/my'); await off.wait(20000); assert.equal(off.sent.length, 0); off.at.online = true; off.tm.flush(); await settle(); assert.equal(off.sent.length, 1);
+  for (let i = 0; i < 20; i++) { w.tm.screen('/s' + i); await w.wait(MINUTES5); } assert.equal(w.sent.length, 3, 'no storm');
+  const off = make(); off.at.online = false; off.tm.screen('/my'); await off.wait(MINUTES5); assert.equal(off.sent.length, 0); off.at.online = true; off.tm.flush(); await settle(); assert.equal(off.sent.length, 1);
 });
 
 test('it holds 50 records at most, and lets a screen go before a fault', async () => {
   const w = make(); w.at.online = false; w.tm.fault(typeError()); for (let i = 0; i < 300; i++) w.tm.screen('/member/' + i);
   w.at.online = true; await w.tm.flush(); const items = w.sent[0].items; assert.equal(items.length, 50); assert.equal(items[0].fault, 'caught');
-  w.tm.screen('/my'); await w.wait(20000); assert.equal(w.sent[1].visit.dropped, 0); assert.equal(w.sent[0].visit.dropped, 251);
+  w.tm.screen('/my'); await w.wait(MINUTES5); assert.equal(w.sent[1].visit.dropped, 0); assert.equal(w.sent[0].visit.dropped, 251);
 });
 
 test('a screen drawn again is one view, going back to it is another; after 30 minutes it is a new visit', async () => {
-  const w = make(); for (const p of ['/my', '/my', '/my', '/stats', '/my']) w.tm.screen(p); await w.wait(20000); assert.deepEqual(w.sent[0].items.map(i => i.screen), ['my_availability', 'my_statistics', 'my_availability']);
-  w.tm.back(); await w.wait(29 * 60000); w.tm.back(); await w.wait(20000); const first = w.sent[0].visit.id; assert.equal(w.sent.length, 1);
-  await w.wait(31 * 60000); w.tm.back(); w.tm.screen('/my'); await w.wait(20000); assert.notEqual(w.sent[1].visit.id, first); assert.deepEqual(w.sent[1].items.map(i => i.name), ['app_open', 'screen_viewed']);
-  const reload = make({ storage: w.storage }); reload.tm.screen('/my'); await reload.wait(20000); assert.equal(typeof reload.sent[0].visit.id, 'string');
+  const w = make(); for (const p of ['/my', '/my', '/my', '/stats', '/my']) w.tm.screen(p); await w.wait(MINUTES5); assert.deepEqual(w.sent[0].items.map(i => i.screen), ['my_availability', 'my_statistics', 'my_availability']);
+  w.tm.back(); await w.wait(29 * 60000); w.tm.back(); await w.wait(MINUTES5); const first = w.sent[0].visit.id; assert.equal(w.sent.length, 1);
+  await w.wait(31 * 60000); w.tm.back(); w.tm.screen('/my'); await w.wait(MINUTES5); assert.notEqual(w.sent[1].visit.id, first); assert.deepEqual(w.sent[1].items.map(i => i.name), ['app_open', 'screen_viewed']);
+  const reload = make({ storage: w.storage }); reload.tm.screen('/my'); await reload.wait(MINUTES5); assert.equal(typeof reload.sent[0].visit.id, 'string');
 });
 
 test('what a person starts is counted once until it is done', async () => {
-  const w = make({ path: '/round/r1' }); for (let i = 0; i < 5; i++) w.tm.begin('board_started'); w.tm.step('round_published'); w.tm.begin('board_started'); await w.wait(20000);
+  const w = make({ path: '/round/r1' }); for (let i = 0; i < 5; i++) w.tm.begin('board_started'); w.tm.step('round_published'); w.tm.begin('board_started'); await w.wait(MINUTES5);
   assert.deepEqual(names(w), ['board_started', 'round_published', 'board_started']);
 });
 
 test('another person, or another association: nothing of the last one is left in a report', async () => {
   const w = make(); w.tm.place('au'); w.tm.screen('/allocate'); const end = w.tm.save('saveMeeting', 'op-1'); w.tm.fault(typeError());
   w.tm.place('bu'); assert.deepEqual(w.tm.diagnostics().trail, []); end(null); assert.deepEqual(w.tm.diagnostics().trail, [], 'a save begun in the last association ends unmentioned');
-  w.tm.screen('/members'); assert.equal(w.tm.diagnostics().trail.length, 1); await w.wait(20000); assert.deepEqual(w.sent.flatMap(s => s.items).map(i => i.aid), ['au', 'au', 'bu'], 'each record keeps the association it happened in');
-  const visit = w.tm.visitId(); w.tm.screen('/reports'); w.tm.person('b@x.test', ALL); assert.deepEqual(w.tm.diagnostics().trail, []); await w.wait(20000); assert.equal(w.sent.length, 1, 'what was waiting under the last person is not sent under the next'); assert.notEqual(w.tm.visitId(), visit);
+  w.tm.screen('/members'); assert.equal(w.tm.diagnostics().trail.length, 1); await w.wait(MINUTES5); assert.deepEqual(w.sent.flatMap(s => s.items).map(i => i.aid), ['au', 'au', 'bu'], 'each record keeps the association it happened in');
+  const visit = w.tm.visitId(); w.tm.screen('/reports'); w.tm.person('b@x.test', ALL); assert.deepEqual(w.tm.diagnostics().trail, []); await w.wait(MINUTES5); assert.equal(w.sent.length, 1, 'what was waiting under the last person is not sent under the next'); assert.notEqual(w.tm.visitId(), visit);
   w.tm.screen('/my'); w.tm.person(''); assert.deepEqual(w.tm.diagnostics().trail, []); assert.equal(w.storage.get('su-visit'), undefined);
   const again = make(); again.tm.place('au'); again.tm.screen('/my'); again.tm.person('a@x.test', ALL); again.tm.place('au'); assert.equal(again.tm.diagnostics().trail.length, 1, 'the same person announced again changes nothing');
 });
 
 test('two tabs keep their own visits, and an answer for the last person changes nothing for the next', async () => {
-  const a = make({ storage: new Map() }), b = make({ storage: new Map() }); a.tm.screen('/my'); b.tm.screen('/my'); await a.wait(20000); await b.wait(20000); assert.equal(a.sent.length + b.sent.length, 2);
-  let let_go; const w = make({ how: () => new Promise(r => { let_go = r; }) }); w.tm.screen('/my'); await w.wait(20000); w.tm.person('b@x.test', { usage: true, errors: true }); let_go({ errors: false, usage: false }); await settle(); assert.equal(w.tm.step('round_published'), true);
+  const a = make({ storage: new Map() }), b = make({ storage: new Map() }); a.tm.screen('/my'); b.tm.screen('/my'); await a.wait(MINUTES5); await b.wait(MINUTES5); assert.equal(a.sent.length + b.sent.length, 2);
+  let let_go; const w = make({ how: () => new Promise(r => { let_go = r; }) }); w.tm.screen('/my'); await w.wait(MINUTES5); w.tm.person('b@x.test', { usage: true, errors: true }); let_go({ errors: false, usage: false }); await settle(); assert.equal(w.tm.step('round_published'), true);
 });
 
 test('what went wrong before signing in, or before the app could start, waits for a sign-in in the same tab: five lines, no more', async () => {
   const storage = new Map([['su-early', JSON.stringify([{ fault: 'start', severity: 'error', error: 'SyntaxError', op: 'boot' }])]]);
   const w = make({ who: '', storage, path: '/signin' }); w.tm.person(''); for (let i = 0; i < 9; i++) w.tm.save('verifyCode')(dataError({ message: 'TypeError: Failed to fetch' })); w.tm.screen('/signin'); await w.wait(60000); assert.equal(w.sent.length, 0);
-  assert.equal(JSON.parse(storage.get('su-early')).length, 5); w.tm.person('a@x.test', ALL); assert.equal(storage.get('su-early'), undefined); await w.wait(20000); assert.deepEqual(names(w), ['start', ...Array(4).fill('operation_failed')]);
-  const off = make({ who: '', storage: new Map([['su-early', '[{"fault":"start"}]']]) }); off.tm.person('a@x.test', {}); await off.wait(20000); assert.equal(off.sent.length, 0);
+  assert.equal(JSON.parse(storage.get('su-early')).length, 5); w.tm.person('a@x.test', ALL); assert.equal(storage.get('su-early'), undefined); await w.wait(MINUTES5); assert.deepEqual(names(w), ['start', ...Array(4).fill('operation_failed')]);
+  const off = make({ who: '', storage: new Map([['su-early', '[{"fault":"start"}]']]) }); off.tm.person('a@x.test', {}); await off.wait(MINUTES5); assert.equal(off.sent.length, 0);
 });
 
 test('nothing in it can throw into the app, whatever it is given', () => {
@@ -200,4 +202,18 @@ test('what a device is: only what the browser says truthfully', () => {
   assert.equal(d('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15', { touchMac: true }), 'tablet iPadOS  Safari 19 browser');
   assert.equal(d('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0'), 'desktop Windows  Edge 143 browser');
   assert.equal(d(''), 'desktop Other  Other  browser');
+});
+
+test('an ordinary visit is one or two requests; only a fault is sent at once', async () => {
+  const w = make(); w.tm.opened(900); for (let m = 0; m < 4; m++) { w.tm.screen('/s' + m); await w.wait(60000); } assert.equal(w.sent.length, 0, 'four minutes of ordinary use');
+  w.tm.flush(); await settle(); assert.equal(w.sent.length, 1, 'put away'); await w.wait(10 * 60000); assert.equal(w.sent.length, 1, 'nothing new, nothing sent');
+  const f = make(); f.tm.screen('/my'); await f.wait(1000); f.tm.fault(typeError()); await f.wait(3000); assert.equal(f.sent.length, 1); assert.ok(f.sent[0].items[1].fault); assert.equal(f.sent[0].items.length, 2, 'a fault does not wait for the slower turn, and takes along what is there');
+  await f.wait(MINUTES5); assert.equal(f.sent.length, 1, 'and that slower turn is not a second request');
+});
+
+test('the list in a bug report says how each save ended, and never calls a failed one saved', () => {
+  const save = result => trailLine({ what: 'save', name: 'saveMeeting', result, ago: 80 });
+  assert.equal(save('ok'), '1 min before · save meeting · done'); assert.equal(save('unknown'), '1 min before · save meeting · no answer');
+  for (const r of ['nothing', 'refused', 'invalid', 'network', 'unknown', 'failed', 'stopped', 'something new']) assert.doesNotMatch(save(r), /· (saved|done)$/);
+  assert.equal(trailLine({ what: 'fault', name: 'TypeError', place: 'a.js:b', ago: 3 }), '3 s before · error: TypeError · a.js:b');
 });

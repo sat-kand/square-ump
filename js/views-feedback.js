@@ -27,7 +27,7 @@ const SUPPORT = 'support@squareump.com.au';
 const RESULT = { ok: 'done', nothing: 'nothing changed', refused: 'refused', invalid: 'not accepted', network: 'no connection', unknown: 'no answer', failed: 'failed', stopped: 'stopped' };
 const words = x => String(x || '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 const agoOf = s => (s < 60 ? `${s} s before` : `${Math.round(s / 60)} min before`);
-export const trailLine = x => [agoOf(x.ago || 0), { screen: 'opened', step: 'did', save: 'saved', fault: 'error' }[x.what] + ' ' + words(x.name), x.result && x.result !== 'ok' && RESULT[x.result], x.code, x.place].filter(Boolean).join(' · ');
+export const trailLine = x => [agoOf(x.ago || 0), x.what === 'fault' ? `error: ${x.name}` : (x.what === 'screen' ? 'opened ' : '') + words(x.name), x.what === 'save' && (RESULT[x.result] || (x.result === 'ok' ? 'saved' : 'not saved')), x.code, x.place].filter(Boolean).join(' · ');
 // changes: what each of those saves did, by its number in the change history. (Some tables are not in that history: docs/TELEMETRY.md, section 7.)
 const changed = (x, all) => { const c = all.filter(y => y.op_id === x.op); return c.length ? c.map(y => `${y.rows} ${words(y.table)} ${{ INSERT: 'added', UPDATE: 'changed', DELETE: 'removed' }[y.action] || words(y.action)}`).join(', ') : 'no change in the history'; };
 const trailList = (d, changes) => h('ul', { class: 'plain fb-trail' }, (d.trail || []).slice().reverse().map(x => h('li', {}, trailLine(x), changes && x.what === 'save' && x.op && ` · ${changed(x, changes)}`)));
@@ -49,7 +49,7 @@ export function openFeedback({ store, S }) {
   // Theirs to choose, so never ticked for them.
   const attach = h('input', { type: 'checkbox' });
   const more = details && h('div', { class: 'fb-more' }, h('label', { class: 'fb-attach' }, attach, h('span', {}, 'Attach technical details', h('span', { class: 'muted small' }, 'Optional. Helps us find what went wrong.'))),
-    h('details', {}, h('summary', {}, 'See what is attached'), h('p', { class: 'muted small' }, `Your browser and system version, the size of your screen in five steps, and what the app did just before, listed below. Never what you typed, names, or anyone's details. Deleted after 30 days.`),
+    h('details', {}, h('summary', {}, 'See what is attached'), h('p', { class: 'muted small' }, `Your browser and system version, the size of your screen in five steps, and what the app did just before, listed below, with a number for this visit and each save so we can find them in our records. Never what you typed, names, or anyone's details. Deleted after 30 days.`),
       details.trail.length ? trailList(details) : h('p', { class: 'muted small' }, 'Nothing has happened yet since you opened this association.')));
   const form = h('form', { onsubmit: busy(send, async e => {
     e.preventDefault();
