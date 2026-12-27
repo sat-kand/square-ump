@@ -4,7 +4,7 @@
 // except one card: memberships with other associations. That card shows only the membership itself
 // (association, active or not), never another association's availability or games.
 
-import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask, popup, titleBar, sectionHead } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask, popup, titleBar } from './ui.js';
 import { plainError } from './errors.js';
 import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, bearerTitle, renewalPending, suspendedBefore, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
 import { membershipYear, yearName, yearRange } from './membership-year.js';
