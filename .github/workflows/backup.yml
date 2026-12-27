@@ -3,8 +3,12 @@
 # the owner's private key, which is never on GitHub, opens it) and stores it in a private Cloudflare R2 bucket for 30 days.
 # If it fails, GitHub emails the repository owner. This page is public: the scripts never print anything from the database.
 #
+# Production's keys are in the environment "production-backup" (Settings, Environments), which only a workflow on main can use.
+# It asks nobody for approval: the backup runs at night. Its names are its own, so an old key of the repository can never stand
+# in for one that is missing there.
+#   Environment secrets:  BACKUP_PROD_DB_PASSWORD, BACKUP_PROD_R2_KEY_ID, BACKUP_PROD_R2_SECRET
 # Settings, Secrets and variables, Actions:
-#   Secrets:   BACKUP_DB_PASSWORD_PRODUCTION, BACKUP_DB_PASSWORD_STAGING, BACKUP_R2_KEY_ID, BACKUP_R2_SECRET
+#   Secret:    BACKUP_DB_PASSWORD_STAGING
 #   Variables: BACKUP_PUBLIC_KEY (age1…), BACKUP_R2_ACCOUNT (Cloudflare account ID), BACKUP_BUCKET
 name: Backup
 
@@ -12,7 +16,7 @@ on:
   schedule:
     - cron: '23 15 * * *'        # every day, 2:23 am Sydney summer time (1:23 am in winter); runs from main only
   push:
-    branches: [staging]          # a change to the backup itself is tried on staging's data
+    branches: [staging]          # a change to the backup itself is tried on staging's data, and not stored
     paths: ['scripts/backup/**', '.github/workflows/backup.yml']
   workflow_dispatch:
     inputs:
@@ -23,54 +27,51 @@ on:
 
 permissions:
   contents: read
-  actions: write                 # only to keep the schedule switched on, below
 
 concurrency:
   group: backup
   cancel-in-progress: false
 
-env:
-  WHICH: ${{ github.event_name == 'push' && 'staging' || inputs.which || 'production' }}
-
 jobs:
-  backup:
+  production:
+    if: github.event_name == 'schedule' || inputs.which == 'production'
+    environment: production-backup
+    permissions:
+      contents: read
+      actions: write               # only to keep the schedule switched on, below
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
         with: { persist-credentials: false }
 
-      - name: Is it set up?
-        id: ready
+      - name: Is everything there?
         env:
-          PASSWORD: ${{ (github.event_name == 'push' || inputs.which == 'staging') && secrets.BACKUP_DB_PASSWORD_STAGING || secrets.BACKUP_DB_PASSWORD_PRODUCTION }}
-          R2_KEY: ${{ secrets.BACKUP_R2_KEY_ID }}
-          R2_SECRET: ${{ secrets.BACKUP_R2_SECRET }}
-          PUBLIC_KEY: ${{ vars.BACKUP_PUBLIC_KEY }}
-          ACCOUNT: ${{ vars.BACKUP_R2_ACCOUNT }}
-          BUCKET: ${{ vars.BACKUP_BUCKET }}
+          BACKUP_PROD_DB_PASSWORD: ${{ secrets.BACKUP_PROD_DB_PASSWORD }}
+          BACKUP_PROD_R2_KEY_ID: ${{ secrets.BACKUP_PROD_R2_KEY_ID }}
+          BACKUP_PROD_R2_SECRET: ${{ secrets.BACKUP_PROD_R2_SECRET }}
+          BACKUP_PUBLIC_KEY: ${{ vars.BACKUP_PUBLIC_KEY }}
+          BACKUP_R2_ACCOUNT: ${{ vars.BACKUP_R2_ACCOUNT }}
+          BACKUP_BUCKET: ${{ vars.BACKUP_BUCKET }}
         run: |
-          missing=(); for n in PASSWORD R2_KEY R2_SECRET PUBLIC_KEY ACCOUNT BUCKET; do [ -n "${!n}" ] || missing+=("$n"); done
-          if [ "${#missing[@]}" = 0 ]; then echo "yes=true" >> "$GITHUB_OUTPUT"
-          elif [ -z "$PASSWORD" ]; then echo "::warning::No backup was made: the backup of $WHICH is not set up yet (missing: ${missing[*]})"
-          else echo "::error::The backup of $WHICH is only partly set up (missing: ${missing[*]})"; exit 1; fi
+          missing=(); for n in BACKUP_PROD_DB_PASSWORD BACKUP_PROD_R2_KEY_ID BACKUP_PROD_R2_SECRET BACKUP_PUBLIC_KEY BACKUP_R2_ACCOUNT BACKUP_BUCKET; do [ -n "${!n}" ] || missing+=("$n"); done
+          [ "${#missing[@]}" = 0 ] || { echo "::error::No backup of production was made. Missing: ${missing[*]}"; exit 1; }
 
       - name: Install the lock
-        if: steps.ready.outputs.yes
         run: bash scripts/backup/install-age.sh
 
       - name: Back up, check and store
-        if: steps.ready.outputs.yes
         env:
-          SOURCE_PASSWORD: ${{ (github.event_name == 'push' || inputs.which == 'staging') && secrets.BACKUP_DB_PASSWORD_STAGING || secrets.BACKUP_DB_PASSWORD_PRODUCTION }}
+          PLACE: production
+          SOURCE_PASSWORD: ${{ secrets.BACKUP_PROD_DB_PASSWORD }}
           PUBLIC_KEY: ${{ vars.BACKUP_PUBLIC_KEY }}
           BUCKET: ${{ vars.BACKUP_BUCKET }}
           R2_ENDPOINT: https://${{ vars.BACKUP_R2_ACCOUNT }}.r2.cloudflarestorage.com
-          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_PROD_R2_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_PROD_R2_SECRET }}
         run: |
-          case "$WHICH" in production) ref=qkgsvnqnutechuoaklic;; staging) ref=vziphltqtkuzlpltudqy;; *) exit 1;; esac
-          export PLACE=$WHICH LOGO_SITE="https://$ref.supabase.co/storage/v1/object/public/association-logos"
+          ref=qkgsvnqnutechuoaklic
+          export LOGO_SITE="https://$ref.supabase.co/storage/v1/object/public/association-logos"
           export SOURCE_DB="host=aws-1-ap-southeast-2.pooler.supabase.com port=5432 user=backup_reader.$ref dbname=postgres sslmode=verify-full sslrootcert=/tmp/supabase-ca.crt require_auth=scram-sha-256"
           bash scripts/backup/backup.sh
 
@@ -79,3 +80,23 @@ jobs:
         if: github.event_name == 'schedule'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: gh workflow enable backup.yml --repo "$GITHUB_REPOSITORY"
+
+  # Reads staging, restores the copy, compares and locks it, then throws it away. It has no key to where the backups are.
+  staging:
+    if: github.event_name == 'push' || inputs.which == 'staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
+        with: { persist-credentials: false }
+      - run: bash scripts/backup/install-age.sh
+      - name: Try the backup on staging's data
+        env:
+          STORE: 'no'
+          SOURCE_PASSWORD: ${{ secrets.BACKUP_DB_PASSWORD_STAGING }}
+          PUBLIC_KEY: ${{ vars.BACKUP_PUBLIC_KEY }}
+        run: |
+          ref=vziphltqtkuzlpltudqy
+          export LOGO_SITE="https://$ref.supabase.co/storage/v1/object/public/association-logos"
+          export SOURCE_DB="host=aws-1-ap-southeast-2.pooler.supabase.com port=5432 user=backup_reader.$ref dbname=postgres sslmode=verify-full sslrootcert=/tmp/supabase-ca.crt require_auth=scram-sha-256"
+          bash scripts/backup/backup.sh
