@@ -9,6 +9,8 @@ name: Database security
 on:
   push:
     branches: [dev, staging, main]
+  pull_request:                     # into main: the required check must report on the pull request too
+    branches: [main]
   workflow_dispatch:                # by hand: always the full run
 
 permissions:
