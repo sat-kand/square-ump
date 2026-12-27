@@ -55,6 +55,12 @@ test('a fault carries our own files, functions and lines; an extension’s is no
   assert.deepEqual(framesOf({ stack: 'saveDraft@https://x/js/views-admin.js:5:6\n@https://x/js/app.js:7:8' }).map(x => x.at), ['views-admin.js:5:6', 'app.js:7:8'], 'Safari and Firefox write it their own way');
 });
 
+test('a line without a function names none: never a piece of an address', () => {
+  const at = l => framesOf({ stack: 'Error: x\n' + l })[0];
+  for (const l of ['    at https://www.squareump.com.au/js/install.js:56:9', '    at async https://www.squareump.com.au/js/install.js:56:9', '@https://www.squareump.com.au/js/install.js:56:9', 'https://www.squareump.com.au/js/install.js:56:9']) assert.equal(at(l).fn, '', l);
+  assert.equal(at('    at async saveDraft (https://www.squareump.com.au/js/a.js:5:1)').fn, 'saveDraft'); assert.equal(at('    at Object.go [as onclick] (https://www.squareump.com.au/js/a.js:5:1)').fn, 'Object.go'); assert.equal(at('saveDraft@https://www.squareump.com.au/js/a.js:5:1').fn, 'saveDraft');
+});
+
 test('ordinary answers are not faults: a refusal in our words, a missing field, no signal, a row that was gone', () => {
   for (const [e, result, fault] of [[dataError({ code: 'P0001', message: 'This meeting is over.' }), 'refused', false], [dataError({ code: '42501', message: 'Only a Full Admin can do that.' }), 'refused', false], [dataError({ code: '23514', message: 'violates check constraint' }), 'invalid', false],
     [nothingSaved('x'), 'nothing', false], [dataError({ message: 'TypeError: Failed to fetch' }), 'network', false], [dataError({ message: 'UnknownOutcome: x' }), 'unknown', false], [Object.assign(new Error(''), { quiet: true }), 'stopped', false],

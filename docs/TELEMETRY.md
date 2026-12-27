@@ -138,7 +138,7 @@ Each save the person asks for gets a random number. It goes with every request o
 
 ## 8. What it cannot see
 
-- A fault before `js/boot.js` runs, or inside the service worker while it runs. That it can't be registered, or can't save its files, is a fault like any other (`worker`).
+- A fault before `js/boot.js` runs, or inside the service worker while it runs. That it can't be registered, or can't save its files, is a fault like any other (`worker`). Not a browser that is set to allow none the first time.
 - What went wrong before signing in, unless that person then signs in in the same tab (five lines, `su-early`). There is no way in for people who are not signed in, on purpose.
 - Anything while the database is down. That needs a watch from outside (section 9).
 - What an ad blocker or a closing phone keeps back: `dropped` counts only what the app knows of.

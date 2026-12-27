@@ -36,7 +36,7 @@ export function framesOf(e) {
   const out = [];
   for (const line of String((e && e.stack) || '').split('\n').slice(0, 40)) {
     const m = /\/js\/([\w-]+\.js)(?:\?[^:\s)]*)?:(\d{1,7}):(\d{1,7})/.exec(line); if (!m || PLUMBING.test(m[1])) continue;
-    const fn = (/^\s*at (?:async |new )*([\w.$<>]+)/.exec(line) || /^([\w.$<>/]+)@/.exec(line) || [])[1] || '';
+    const fn = (/^\s*at (?:async |new )*([\w.$<>]+)[ [].*\(/.exec(line) || /^([\w.$<>/]+)@/.exec(line) || [])[1] || '';
     if (INNER.test(fn.split('.').pop())) continue;
     out.push({ file: m[1], at: `${m[1]}:${m[2]}:${m[3]}`, fn: fn.replace(/[^\w.$<>]/g, '').slice(0, 60) });
     if (out.length === 8) break;
