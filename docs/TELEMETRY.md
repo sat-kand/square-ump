@@ -67,6 +67,8 @@ Fields: name, visit, association (only one they are in), role there, screen's na
 | `usage_metrics` | 36 months | totals, ways through the app, flows, speed; each association's plan and size by month |
 | `error_groups` | 400 days after it was last seen | which version it came with |
 
+An account that is deleted takes its records with it the next night, and so does an association with those of its people (0074). Totals name nobody, and stay.
+
 `events` (0015) is untouched. It has no end date yet: that needs a plan of its own.
 
 ## 6. Looking into a report

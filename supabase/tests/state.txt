@@ -650,7 +650,7 @@
 0054 function limit_mail()|5fc7c0a78f83
 0045 function limit_own_changes()|d80732548b9d
 0059 function limit_size()|de04e97f6f89
-0071 function log_usage(jsonb,jsonb)|da5bc1fbac43
+0074 function log_usage(jsonb,jsonb)|66429d79a6d3
 0054 function may_alert(text,text)|f24980347fdb
 0018 function meeting_check_in(text,text,text)|e79f701ae81b
 0069 function meeting_for_me(text,text,date)|0220662632fb
@@ -726,7 +726,7 @@
 0017 function sync_appointment_status()|5e063bf4a6a1
 0052 function take_postponed(text,text,text,jsonb)|c6ef3ee03f6a
 0071 function telemetry_on(text)|0753bb86228c
-0073 function tidy_usage()|e9e235a30540
+0074 function tidy_usage()|9e78e23dc1e2
 0018 function touch_meeting()|2815cabfa0ed
 0061 function trim_audit_log(integer)|ee491818c513
 0071 function usage_id(jsonb)|185bdbbd41e8
@@ -1339,6 +1339,7 @@ touched 0067: 7, standing 5, the rest replaced by 0069
 touched 0068: 2, standing 2
 touched 0069: 46, standing 46
 touched 0070: 1, standing 1
-touched 0071: 199, standing 196, the rest replaced by 0072 0073
+touched 0071: 199, standing 195, the rest replaced by 0072 0073 0074
 touched 0072: 8, standing 8
-touched 0073: 2, standing 2
+touched 0073: 2, standing 1, the rest replaced by 0074
+touched 0074: 2, standing 2

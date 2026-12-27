@@ -1334,6 +1334,8 @@ select tl('tl-b@x.test', 2);
 do $$ begin for i in 1..25 loop perform log_usage(visit(20, '{"version":"1111111"}'), jsonb_build_array(jsonb_build_object('id', tid(1000 + i), 'fault', 'save', 'severity', 'error', 'error', 'TypeError', 'op', 'saveMeeting', 'place', 'views-meetings.js:save', 'times', 4, 'stack', 'views-meetings.js:' || i || ':2 save'))); end loop; end $$;
 select log_usage(visit(21, '{"version":"2222222"}'), jsonb_build_array(jsonb_build_object('id', tid(2000), 'fault', 'save', 'severity', 'error', 'error', 'TypeError', 'op', 'saveMeeting', 'place', 'views-meetings.js:save')));
 select expect('USE-3 one fault is one group: how often, since when and in which versions', kept('error_groups where op = ''saveMeeting'' and times = 101 and first_version = ''1111111'' and last_version = ''2222222'' and versions = ''{2222222,1111111}''') = 1 and kept('error_samples where stack like ''views-meetings%''') = 20);
+select log_usage(visit(21, '{"version":"3333333"}'), jsonb_build_array(jsonb_build_object('id', tid(2001), 'fault', 'save', 'severity', 'error', 'error', 'TypeError', 'op', 'saveReport', 'place', 'views-reports.js:save')));
+select expect('USE-3 a fault after a release, in a visit from before it, is the new version''s (0074)', kept('error_groups where op = ''saveReport'' and first_version = ''3333333''') = 1 and kept('error_samples where id = ''' || tid(2001) || ''' and version = ''3333333''') = 1);
 -- 3,000 records or 60 visits a day: then quiet, with no error for the person.
 reset role; update usage_sessions set events = 2999 where id = tid(20)::uuid; set role authenticated;
 select expect('USE-2 past the day''s limit it is told to stop, without an error', log_usage(visit(21), '[]') = '{"errors":false,"usage":false}');
@@ -1365,6 +1367,7 @@ insert into usage_events (id, at, session_id, name, association_id, role) select
 insert into usage_events (id, at, session_id, name, association_id) select gen_random_uuid(), (select d from yday)::timestamp at time zone 'Australia/Sydney' + interval '1 hour', tid(303)::uuid, 'screen_viewed', 'tl';      -- still the day before in Perth
 insert into usage_events (id, at, session_id, name) values (gen_random_uuid(), now() - interval '40 days', tid(301)::uuid, 'app_open'); update usage_sessions set last_at = now() - interval '40 days' where id = tid(308)::uuid;
 create function metric(m text, x text default '', a text default '') returns numeric language sql as $$ select value from usage_metrics where metric = m and dim = x and association_id = a and day = (select d from yday) $$;
+insert into auth.users (id, email) select distinct who, 'night-' || who || '@x.test' from usage_sessions on conflict do nothing;
 insert into events (name) values ('app_open'); create temp table before_night as select (select count(*) from events) as e, (select count(*) from rounds) as r;
 select tidy_usage(); create temp table first_night as select metric, dim, association_id, day, value from usage_metrics where metric not like 'job_%'; select tidy_usage();
 select expect('USE-3 one person on two devices is one person; an internal visit is nobody', metric('day_people') = 7 and metric('day_visits') = 8 and metric('day_people_by_form', 'phone') = 7 and metric('day_people_by_form', 'desktop') = 1);
@@ -1390,6 +1393,12 @@ select expect('USE-3 a day that fails is noted, kept a week for another try, and
   and exists (select 1 from usage_events where at < now() - interval '32 days') and not exists (select 1 from usage_events where at < now() - interval '39 days') and not exists (select 1 from error_samples where fingerprint = repeat('b', 32)));
 alter table usage_metrics drop constraint broken; select tidy_usage();
 select expect('USE-3 mended, the next night catches up; a day let go without a total stays noted', (select count(*) = 1 and bool_and(day < current_date - 38) from usage_metrics where metric = 'job_failed') and exists (select 1 from usage_metrics where metric = 'job_added_up' and day = (select d from yday)) and not exists (select 1 from usage_events where at < now() - interval '32 days'));
+-- An account that is deleted, and an association.
+insert into usage_days select current_date - 5, 'gone', tid(304)::uuid, 1, 1, false, true, true, false, false, true, false; insert into usage_metrics (day, association_id, metric, value) values (current_date - 5, 'gone', 'assoc_members', 40);
+delete from auth.users where id = tid(303)::uuid or id = tid(3)::uuid; create temp table left_before as select count(distinct who) as people from usage_days where association_id = '';
+select tidy_usage();
+select expect('USE-4 a deleted account''s records go that night, everyone else''s stay', not exists (select 1 from usage_sessions where who = tid(3)::uuid) and not exists (select 1 from usage_days where who = tid(3)::uuid) and (select count(distinct who) from usage_days where association_id = '') = (select people - 1 from left_before));
+select expect('USE-4 a deleted association''s people go too; its totals stay', not exists (select 1 from usage_days where association_id = 'gone') and exists (select 1 from usage_metrics where association_id = 'gone')); drop table left_before; delete from auth.users where email like 'night-%';
 update feature_flags set enabled_by_default = false where key like 'telemetry%'; delete from usage_sessions; delete from error_groups; delete from usage_days; delete from usage_features; delete from usage_metrics; delete from feedback where email like 'tl-%'; delete from platform_admins where email = 'tl-own@x.test'; delete from associations where id in ('tl', 'tl2'); delete from people where email like 'tl-%'; delete from auth.users where email like 'tl-%'; delete from events where who is null;
 drop table refs, yday, first_night, before_night, seen_day; drop function tl(text, int), tid(int), visit(int, jsonb), kept(text), metric(text, text, text); set role authenticated;
 
