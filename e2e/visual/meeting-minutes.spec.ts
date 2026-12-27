@@ -98,3 +98,17 @@ test('someone who left still opens the association, and what was held until then
   await expect(page.locator('.mt-row')).toContainText('Season launch');
   await expect(page.getByRole('button', { name: /Leave/ })).toHaveCount(0);
 });
+
+test('installed app: Back goes meeting, association, profile, and Profile stays the lit tab', async ({ browser, baseURL }) => {
+  const page = await open(browser, baseURL, UMPIRE, '/profile?app=1', () => {}, PHONE);
+  await page.locator('.org-open').click();
+  await expect(page.locator('.tabbar .tab.on')).toContainText('Profile');
+  await shot(page, 'app-assoc-phone');
+  await page.locator('.mt-row').click();
+  await expect(page.locator('.past-meeting')).toBeVisible();
+  await shot(page, 'app-meeting-phone');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.locator('.mt-row')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'My associations' })).toBeVisible();
+});
