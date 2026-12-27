@@ -112,13 +112,18 @@ jobs:
           retention-days: 14
 
   # Firefox and WebKit (the engine of Safari, not Safari itself), and Chromium beside them: signing in and out, the pages an umpire and an
-  # admin open first, no signal, two tabs, blockers. Read-only, so beside the others.
+  # admin open first, no signal, two tabs, blockers. After the others and one at a time: staging's
+  # database is small, and four runs at once made its saves time out.
   browsers:
     name: Staging in ${{ matrix.browser }}
-    needs: scope
-    if: needs.scope.outputs.wording == 'no'
+    needs: [scope, outside, e2e]
+    if: ${{ !cancelled() && needs.scope.outputs.wording == 'no' && needs.e2e.result != 'cancelled' }}
+    concurrency:
+      group: staging-${{ matrix.browser }}
+      cancel-in-progress: true
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix: { browser: [chromium, firefox, webkit] }
     runs-on: ubuntu-latest
     timeout-minutes: 25

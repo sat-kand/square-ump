@@ -29,7 +29,7 @@ export default defineConfig<{}, { org: TestOrg | null }>({
   },
   projects: [
     // Signs each test account in once and keeps the session, so tests start signed in.
-    { name: 'sign in', ...one, testDir: './fixtures', testMatch: /auth\.setup\.ts/ },
+    { name: 'sign in', ...one, testDir: './fixtures', testMatch: /auth\.setup\.ts/, grepInvert: process.env.BROWSER ? /applicant/ : undefined },      // the applicant's account belongs to the main run
     // Each clears and fills its test association: coming rounds from a fake PlayHQ and, in the first, played rounds and match reports.
     { name: 'played rounds', ...one, testDir: './fixtures', testMatch: /test-association\.setup\.ts/, use: { org: PLAYED_ORG }, dependencies: ['sign in'] },
     { name: 'coming rounds', ...one, testDir: './fixtures', testMatch: /test-association\.setup\.ts/, grepInvert: /played rounds/, use: { org: COMING_ORG }, dependencies: ['sign in'] },
@@ -37,7 +37,7 @@ export default defineConfig<{}, { org: TestOrg | null }>({
     { name: 'outside', ...one, testMatch: /outside\/.*\.spec\.ts/ },
     // The real association (Parramatta): needs only the sign-in.
     { name: 'smoke', ...one, testMatch: /smoke\/.*\.spec\.ts/, dependencies: ['sign in'] },
-    // The app's own records and the installed app, in each engine: read-only, beside the others (staging-e2e.yml, "browsers").
+    // The app's own records and the installed app, in each engine: read-only (staging-e2e.yml, "browsers").
     { name: 'browsers', ...one, testMatch: /browsers\/.*\.spec\.ts/, dependencies: ['sign in'] },
     // Every other test runs in a test association: those listed in the second, all the rest (a new file too) in the first.
     { name: 'played rounds tests', ...one, testIgnore: [/smoke\//, /outside\//, /browsers\//, COMING], use: { org: PLAYED_ORG }, dependencies: ['played rounds'] },

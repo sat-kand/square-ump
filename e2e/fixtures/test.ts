@@ -33,7 +33,9 @@ const person = (who: Who, inTestAssociation = false, screen?: ViewportSize) =>
     }
     const page = await context.newPage();
     const errors: string[] = [];
-    page.on('pageerror', e => errors.push(String(e)));
+    // WebKit calls a request that was still on its way when the page was left or closed a script error, in these words. A refusal that matters shows on the page.
+    const left = (e: Error) => process.env.BROWSER === 'webkit' && /^Fetch API cannot load https: \/\S+ due to access control checks\.$/.test(e.message);
+    page.on('pageerror', e => { if (!left(e)) errors.push(String(e)); });
     page.on('dialog', d => void d.accept());              // any box the browser itself shows
     // The app asks with its own confirm box (Remove, Clear all, I can't do this): answered yes as soon as it opens.
     await page.addInitScript(() => {
