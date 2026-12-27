@@ -176,7 +176,7 @@ There is no "accept": saying nothing means they are standing.
 ### Meetings
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| MTG-1 | Call, change or cancel a meeting | D | D | D | D | D | D | D | Meetings | | O L | same | yes |
+| MTG-1 | Call, change or cancel a meeting | D | D | D | D | D | D | D | Meetings | A new or moved start cannot be in the past, on the association's own clock | O L (27 Dec 2026) | same | yes, and app |
 | MTG-2 | See a meeting | D | D | D | C | D | D | D | any | M: meetings for all members; those for office bearers only if linked as one | O (27 Dec 2026) | same | yes |
 | MTG-3 | Reply or send an apology | D | D | D | C | D | D | D | C | Their own, for a meeting they can see, until it is over | O | same | yes |
 | MTG-4 | Check in or join online | D | D | D | C | D | D | D | C | As MTG-3, from 30 minutes before until 30 minutes after, on the association's own clock. In person needs the code at the door | T | same | yes, and app |
@@ -382,7 +382,7 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | REP-3 | someone else's report; ...or writes it for them; an umpire cannot change another umpire's report; an admin cannot write a report for an umpire; Match reports cannot change an answer |
 | REP-4 | opens a closed report; not for longer than a day; a reopening cannot run longer than a day; an umpire sees their own reopening; an umpire cannot reopen their own report; another umpire cannot see it |
 | REP-5 | removes a report and says why; not without a reason; not straight from the table |
-| MTG-1 | calls a meeting; changes one; cancels one; a meeting id over the size limit |
+| MTG-1 | calls a meeting; changes one; calls one that has already started; moves one into the past; renames one already held; cancels one; a meeting id over the size limit; (app) a new or moved meeting cannot start in the past |
 | MTG-2 | a meeting for all members; a meeting for office bearers |
 | MTG-3 | replies for themselves; to a meeting for office bearers; not once it is over; not for someone else; ...but still changes their reply |
 | MTG-4 | checks in with the code; joins online and gets the link; to a meeting for office bearers; joins an office bearers' meeting online; not …; not by writing it down themselves; no zone chosen: Sydney; an empty one: Sydney; an unknown one: Sydney, and nothing breaks; no such association or meeting: no window; a second before it opens: not yet; the moment it opens; the moment it closes; a second after it closes: over; the zone cannot be asked from the app; (app) the page opens and closes check-in on the association’s clock, whatever the phone’s |

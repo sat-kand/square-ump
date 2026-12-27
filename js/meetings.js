@@ -23,6 +23,12 @@ export function phase(m, now) {
   return at < w.opens ? 'upcoming' : at > w.closes ? 'over' : 'open';
 }
 
+// On now only between its start and its end: the half hour either side is for checking in.
+export function running(m, now) {
+  const at = `${now.date}T${now.time}`;
+  return at >= `${m.date}T${m.start}` && at < `${m.date}T${m.end}`;
+}
+
 export const hasVenue = m => m.mode === 'in_person' || m.mode === 'both';
 export const hasOnline = m => (m.mode === 'online' || m.mode === 'both') && !!m.link;
 
@@ -92,10 +98,15 @@ export function fmtTime(t) {
 export const fmtSpan = m => `${fmtTime(m.start)} – ${fmtTime(m.end)}`;
 
 // What the meeting form asks, checked before saving: every field that needs fixing at once, as [field, what is wrong ('' when it is empty)].
-export function meetingProblems(m) {
+// A new or moved start may not have passed (old: the meeting being changed); the database checks too (migration 0068).
+export function meetingProblems(m, now, old) {
   const blank = k => !String(m[k] || '').trim(), out = [];
   for (const k of ['title', 'date', 'start', 'end', ...(hasVenue(m) ? ['venue'] : []), ...(m.mode === 'in_person' ? [] : ['link'])]) if (blank(k)) out.push([k, '']);
   if (!blank('start') && !blank('end') && m.end <= m.start) out.push(['end', 'The meeting must end after it starts.']);
+  const moved = !old || old.date !== m.date || old.start !== m.start;
+  if (now && moved && !blank('date') && !blank('start') && `${m.date}T${m.start}` < `${now.date}T${now.time}`) {
+    out.push(m.date < now.date ? ['date', 'Choose today or a later date.'] : ['start', 'Choose a time that has not passed.']);
+  }
   if (m.mode !== 'in_person' && !blank('link') && !/^https:\/\/\S+$/i.test(m.link.trim())) out.push(['link', 'The link must start with https://']);
   return out;
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shift, windowOf, phase, statusOf, attendanceLines, tally, record, invitedMembers, fmtTime, meetingProblems, checkinUrl, attendanceCsv } from '../js/meetings.js';
+import { shift, windowOf, phase, running, statusOf, attendanceLines, tally, record, invitedMembers, fmtTime, meetingProblems, checkinUrl, attendanceCsv } from '../js/meetings.js';
 import { canOpen } from '../js/perms.js';
 import { nowIn, orgZone } from '../js/reports.js';
 
@@ -53,6 +53,20 @@ test('invited: approved members, or admins only', () => {
   const org = { bearers: [{ role: 'President', name: 'C', pid: 'p-c' }, { role: 'Secretary', name: 'Typed only' }, { role: 'Treasurer', name: 'S', pid: 'p-s' }] };
   const board = [{ email: 'c@x', pid: 'p-c', approved: true }, { email: 'd@x', pid: 'p-d', approved: true }, { email: 's@x', pid: 'p-s', approved: true, suspended: true }, { email: 'n@x', approved: true }];
   assert.deepEqual(invitedMembers({ ...m, audience: 'bearers' }, board, org).map(u => u.email), ['c@x']);
+});
+
+test('on now is from the start to the end, not the whole check-in window', () => {
+  const on = time => running(m, { date: m.date, time });
+  assert.deepEqual(['19:15', '19:30', '20:59', '21:00', '21:09'].map(on), [false, true, true, false, false]);
+});
+
+test('[MTG-1 may] [MTG-1 may not] a new or moved meeting cannot start in the past', () => {
+  const now = { date: m.date, time: '19:45' }, bad = (x, old) => meetingProblems({ ...m, ...x }, now, old).map(p => p[0]);
+  assert.deepEqual(bad({}), ['start'], 'earlier today');
+  assert.deepEqual(bad({ date: shift(m.date, '00:00', -1440).slice(0, 10) }), ['date'], 'yesterday');
+  assert.deepEqual(bad({ start: '19:45' }), [], 'this minute');
+  assert.deepEqual(bad({ title: 'Minutes' }, m), [], 'a held meeting can still be changed');
+  assert.deepEqual(bad({ start: '19:00' }, m), ['start'], 'moved into the past');
 });
 
 test('times, checks and the check-in address', () => {

@@ -12,7 +12,7 @@ import { can } from './perms.js';
 import { logo } from './brand.js';
 import { orgTile, orgLabel } from './org-logo.js';
 import { MODES, STATUS, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl, attendanceCsv,
-  record, invitedMembers, isInvited, fmtTime, fmtSpan, meetingProblems, nameOf, statusOf } from './meetings.js';
+  record, invitedMembers, isInvited, fmtTime, fmtSpan, meetingProblems, nameOf, statusOf, running } from './meetings.js';
 
 const whenLine = m => `${fmtDay(m.date)} · ${fmtSpan(m)}`;
 const whereLine = m => m.mode === 'online' ? 'Online' : m.mode === 'both' ? `${m.venue} · or online` : m.venue;
@@ -44,7 +44,7 @@ export async function viewMeetings(ctx) {
     return h('li', {}, h('a', { class: 'mt-row', href: `/meeting/${encodeURIComponent(m.id)}` },
       h('span', { class: 'mt-row-date' }, fmtDay(m.date)),
       h('span', { class: 'mt-row-main' }, h('strong', {}, m.title), h('span', { class: 'muted small' }, `${whereLine(m)} · ${fmtTime(m.start)}`)),
-      ph === 'open' ? chip('On now', 'ok') : ph === 'upcoming' ? chip(m.audience === 'bearers' ? 'Office bearers' : 'Coming up', 'blue') : chip(`${attendedBy.get(m.id) || 0} attended`)));
+      ph === 'open' ? chip(running(m, now) ? 'On now' : 'Check-in open', 'ok') : ph === 'upcoming' ? chip(m.audience === 'bearers' ? 'Office bearers' : 'Coming up', 'blue') : chip(`${attendedBy.get(m.id) || 0} attended`)));
   };
   return h('div', { class: 'meetings-page su-redesign' },
     pageBanner({ title: 'Meetings', photo: 'meetings', focus: MEETINGS_FOCUS,
@@ -68,7 +68,7 @@ function meetingForm(ctx, old) {
   const save = h('button', { type: 'button', class: 'btn primary' }, old ? 'Save changes' : 'Call meeting');
   save.onclick = busy(save, async () => {
     err.hidden = true;
-    if (!markFields(meetingProblems(m).map(([k, why]) => [els[k], why]))) return;
+    if (!markFields(meetingProblems(m, nowOf(S.org), old).map(([k, why]) => [els[k], why]))) return;
     try {
       const id = await store.saveMeeting(m);
       pop.close();
@@ -78,7 +78,7 @@ function meetingForm(ctx, old) {
   });
   const pop = popup('mt-form', old ? 'Change meeting' : 'New meeting',
     field('Title', input('title', { maxlength: 120, required: true })),
-    h('div', { class: 'mt-3' }, field('Date', input('date', { type: 'date', required: true })), field('Starts', input('start', { type: 'time', required: true })), field('Ends', input('end', { type: 'time', required: true }))),
+    h('div', { class: 'mt-3' }, field('Date', input('date', { type: 'date', required: true, ...(old ? {} : { min: nowOf(S.org).date }) })), field('Starts', input('start', { type: 'time', required: true })), field('Ends', input('end', { type: 'time', required: true }))),
     h('div', { class: 'mt-field' }, h('span', { class: 'mt-label' }, 'How'), seg([['in_person', 'In person'], ['online', 'Online'], ['both', 'Both']], m.mode, v => { m.mode = v; showWhere(); })),
     venue, link,
     h('div', { class: 'mt-field' }, h('span', { class: 'mt-label' }, "Who's invited"), seg([['all', 'All members'], ['bearers', 'Office bearers']], m.audience, v => { m.audience = v; }), h('span', { class: 'muted small' }, 'Office bearers are invited once linked to their profile in Settings.')),
@@ -96,7 +96,7 @@ export async function viewMeeting(ctx, mid) {
   const [meetings, umpires, rows] = await Promise.all([store.listMeetings(), store.listUmpires(), store.listMeetingAttendance(mid)]);
   const m = meetings.find(x => x.id === mid);
   if (!m) return h('div', { class: 'narrow-page meeting-page su-redesign' }, ...titleBar('Meeting'), h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
-  const ph = phase(m, nowOf(S.org));
+  const now = nowOf(S.org), ph = phase(m, now);
   const people = invitedMembers(m, umpires, S.org);
   // Someone with a line who is no longer on the list (left, or no longer an office bearer) still shows.
   for (const r of rows) if (!people.some(u => String(u.email).toLowerCase() === r.email)) { const u = umpires.find(x => String(x.email).toLowerCase() === r.email); people.push(u || { email: r.email, name: r.email }); }
@@ -110,7 +110,7 @@ export async function viewMeeting(ctx, mid) {
     setChildren(tiles,
       tile('Attended', t.attended, [hasVenue(m) && `${t.in_person} in person`, hasOnline(m) && `${t.online} online`].filter(Boolean).join(' · '), 'royal'),
       tile('Apologies', t.apology, '', 'amber'),
-      ph === 'over' ? tile('Absent', t.absent, '', 'red') : tile('Not checked in', t.pending, ph === 'open' ? 'Meeting is on now' : 'Before the meeting', ''),
+      ph === 'over' ? tile('Absent', t.absent, '', 'red') : tile('Not checked in', t.pending, running(m, now) ? 'Meeting is on now' : ph === 'open' ? 'Check-in is open' : 'Before the meeting', ''),
       m.askReply ? tile('Replied', t.replyInPerson + t.replyOnline, [hasVenue(m) && `${t.replyInPerson} in person`, hasOnline(m) && `${t.replyOnline} online`].filter(Boolean).join(' · '), 'ok') : null);
     const q = query.trim().toLowerCase();
     const shown = q ? lines.filter(l => nameOf(l.member).toLowerCase().includes(q) || String(l.member.email).toLowerCase().includes(q)) : lines;
@@ -267,7 +267,7 @@ function meetingCard(ctx, { x, m, ph, row }, email) {
     if (ph === 'open' && !attended && hasVenue(m) && reply !== 'apology') actions.push(h('p', { class: 'muted small' }, 'At the venue? Scan the check-in sheet at the desk.'));
     setChildren(card,
       h('div', { class: 'mt-org' }, orgLabel(x.org, 28)),                  // whose meeting it is, as a game's card says
-      ph === 'open' ? h('div', {}, chip('● On now', 'ok')) : null,
+      ph === 'open' ? h('div', {}, chip(running(m, nowOf(x.org)) ? '● On now' : '● Check-in open', 'ok')) : null,
       h('h3', {}, m.title),
       h('p', { class: 'mt-card-when' }, h('strong', {}, fmtDay(m.date)), ' ', h('span', { class: 'muted' }, fmtSpan(m))),
       h('p', { class: 'mt-card-where' }, hasVenue(m) ? m.venue : 'Online', m.mode === 'both' ? h('span', { class: 'muted' }, ' · or online') : null),

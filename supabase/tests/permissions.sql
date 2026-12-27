@@ -342,6 +342,9 @@ select may('REP-5','not straight from the table','',$$delete from match_reports 
 -- ===== Meetings =====
 select may('MTG-1','calls a meeting','LT F',$$insert into meetings (association_id, title, meeting_date, start_time, end_time) values ('pm', 'New', current_date + 9, '18:00', '19:00')$$);
 select may('MTG-1','changes one','LT F',$$update meetings set title = 'Moved' where association_id = 'pm' and id = 'later'$$);
+select may('MTG-1','calls one that has already started','',$$insert into meetings (association_id, title, meeting_date, start_time, end_time) values ('pm', 'Gone', current_date - 2, '18:00', '19:00')$$);
+select may('MTG-1','moves one into the past','',$$update meetings set meeting_date = current_date - 2 where association_id = 'pm' and id = 'later'$$);
+select may('MTG-1','renames one already held','LT F',$$update meetings set title = 'Renamed' where association_id = 'pm' and id = 'over'$$);
 select may('MTG-1','cancels one','LT F',$$delete from meetings where association_id = 'pm' and id = 'later'$$);
 select may('MTG-2','a meeting for all members','M RN ADMINS',$$select 1 from meetings where association_id = 'pm' and id = 'now'$$);
 select may('MTG-2','a meeting for office bearers','M LT F',$$select 1 from meetings where association_id = 'pm' and id = 'board'$$);
@@ -441,7 +444,7 @@ end $$;
 select may('SUB-1','adds ' || k || ' in a suspended association','',s, proof => $$select 1 from associations where id = 'ps' and plan = 'suspended'$$) from (values
   ('a round', $$insert into rounds (association_id, id, published) values ('ps', 'n', false)$$), ('a member', $$insert into memberships (association_id, email, pid, active) values ('ps', '{me}', 'n', false)$$),
   ('an answer', $$insert into availability (association_id, season_id, email, data) values ('ps', 's1', '{me}', '{}')$$), ('a pull-out', $$insert into withdrawals (association_id, id, email, pid, data) values ('ps', 'n', '{me}', '{pid}', '{"games":[]}')$$),
-  ('a report', $$insert into match_reports (association_id, game_id, pid, email, data) values ('ps', 'g-pa', '{pid}', '{me}', '{"answers":{}}')$$), ('a meeting', $$insert into meetings (association_id, title, meeting_date, start_time, end_time) values ('ps', 'N', current_date, '18:00', '19:00')$$),
+  ('a report', $$insert into match_reports (association_id, game_id, pid, email, data) values ('ps', 'g-pa', '{pid}', '{me}', '{"answers":{}}')$$), ('a meeting', $$insert into meetings (association_id, title, meeting_date, start_time, end_time) values ('ps', 'N', current_date + 9, '18:00', '19:00')$$),
   ('a reply', $$insert into meeting_attendance (association_id, meeting_id, email, reply) values ('ps', 'later', '{me}', 'online')$$), ('a check-in', $$select meeting_check_in('ps', 'now', 'code-now')$$), ('an answer to an invitation', $$select answer_invitation('ps', true)$$),
   ('an admin', $$insert into officers (association_id, email) values ('ps', 'free@pm.test')$$), ('a season', $$insert into seasons (association_id, id) values ('ps', 'n')$$)) v(k, s);
 -- Adding people is a change too: no new name, and no blank filled in for a member who shares their details.
@@ -460,7 +463,7 @@ begin
     update officers set perms = array[p1, p2] where association_id = 'pm' and email = 'free@pm.test';
     for pr in select * from (values ('allocates', $q$update games set home_name = 'Z' where association_id = 'pm' and id = 'g-up'$q$), ('publishes', $q$update rounds set published = false where association_id = 'pm' and id = 'up'$q$),
       ('adds a season', $q$insert into seasons (association_id, id) values ('pm', 'cmb')$q$), ('approves', $q$update memberships set approved = true where association_id = 'pm' and email = 'w@pm.test'$q$),
-      ('reads reports', $q$select 1 from match_reports where association_id = 'pm' and game_id = 'g-op'$q$), ('calls a meeting', $q$insert into meetings (association_id, title, meeting_date, start_time, end_time) values ('pm', 'N', current_date, '18:00', '19:00')$q$),
+      ('reads reports', $q$select 1 from match_reports where association_id = 'pm' and game_id = 'g-op'$q$), ('calls a meeting', $q$insert into meetings (association_id, title, meeting_date, start_time, end_time) values ('pm', 'N', current_date + 9, '18:00', '19:00')$q$),
       ('changes settings', $q$update associations set name = 'Z' where id = 'pm'$q$), ('adds an admin', $q$insert into officers (association_id, email) values ('pm', 'new@pm.test')$q$)) v(what, stmt) loop
       ok := pm_try('FREE', pr.stmt) > 0;
       if ok <> (pm_try(codes ->> p1, pr.stmt) > 0 or pm_try(codes ->> p2, pr.stmt) > 0 or (pr.what = 'publishes' and array[p1, p2] <@ '{allocate,publish}')) then raise exception 'FAIL: TEN-2 % and % together: %', p1, p2, pr.what; end if;

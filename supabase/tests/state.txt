@@ -461,6 +461,7 @@
 0051 function guard_locked_games()|342f267ad8f1
 0050 function guard_locked_rounds()|e8c22098daa8
 0039 function guard_meeting_attendance()|4cdde879de7b
+0068 function guard_meeting_start()|5634d7181897
 0017 function guard_member_perms()|d8ab0789c4a7
 0035 function guard_membership()|0a883cec2134
 0013 function guard_officers()|fbe2f559f541
@@ -972,6 +973,7 @@
 0059 trigger meetings.limit_adds|e022bd879aab
 0059 trigger meetings.limit_row|4425c8cfa8ab
 0018 trigger meetings.trg_add_meeting_key|c68bb5510953
+0068 trigger meetings.trg_guard_meeting_start|8018f3f90197
 0018 trigger meetings.trg_touch_meeting|ce32c3b0847f
 0044 trigger meetings.zz_put_away_link|237318ef6b20
 0003 trigger memberships.audit_memberships|d26b3647c2ac
@@ -1085,3 +1087,4 @@ touched 0064: 2, standing 1, the rest replaced by 0066
 touched 0065: 3, standing 0, the rest replaced by 0066
 touched 0066: 3, standing 3
 touched 0067: 7, standing 7
+touched 0068: 2, standing 2
