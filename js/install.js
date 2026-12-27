@@ -5,6 +5,7 @@
 import { h } from './ui.js';
 import { SITE, mainOrigin } from './sites.js';
 import { watchWorker } from './telemetry.js';
+import { isInstalled } from './device.js';
 
 const ICON = '/img/brand/app-icon-192.png';
 const NAME = 'Square Ump';
@@ -17,7 +18,7 @@ const listeners = new Set();
 const changed = () => listeners.forEach(fn => { try { fn(); } catch { /* a removed banner */ } });
 const HIDE_KEY = 'tu-install-hidden-until';
 
-export const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+export { isInstalled };
 export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 // Phones and tablets only: on a computer the website is the way to use it.
 export const isMobileDevice = () => isIOS() || /android|mobile/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && matchMedia('(max-width: 1100px)').matches);

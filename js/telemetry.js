@@ -44,8 +44,10 @@ export function framesOf(e) {
   return out;
 }
 
-export function createTelemetry({ now = () => Date.now(), uuid = () => crypto.randomUUID(), ss = typeof sessionStorage === 'undefined' ? null : sessionStorage, later = (f, ms) => setTimeout(f, ms),
-  device = () => thisDevice(false), build = {}, path = () => location.pathname, online = () => navigator.onLine } = {}) {
+// A browser can refuse it, and then only asking for it throws: that must not stop the app from starting.
+const tabStore = () => { try { return globalThis.sessionStorage || null; } catch { return null; } };
+export function createTelemetry({ now = () => Date.now(), uuid = () => crypto.randomUUID(), ss = tabStore(), later = (f, ms) => setTimeout(f, ms),
+  device = thisDevice, build = {}, path = () => location.pathname, online = () => navigator.onLine } = {}) {
   let send = null, on = { errors: false, usage: false, diagnostics: false }, known = false, out = false;      // out: this person is not in the usage at all (docs/TELEMETRY.md, section 2)
   let me = '', aid = null, epoch = 0, visit = null, lost = 0, busy = false, strikes = 0, due = 0, turn = 0, retry = null;
   let queue = [], trail = [], seen = new WeakSet(), faults = new Map(), shown = '';

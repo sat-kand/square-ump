@@ -11,5 +11,7 @@ export function deviceInfo(ua, { app = false, width = 0, height = 0, touchMac = 
   return { form: os === 'iOS' || (android && /Mobile/.test(ua)) ? 'phone' : ipad || android ? 'tablet' : 'desktop', mode: app ? 'installed' : 'browser', os, osMajor, browser, browserMajor,
     size: width < 400 ? 'xs' : width < 640 ? 'sm' : width < 1024 ? 'md' : width < 1440 ? 'lg' : 'xl', orientation: height > width ? 'portrait' : 'landscape' };
 }
+/** Opened from the home screen, not in a browser's tab. (navigator.standalone: iPhone and iPad.) */
+export const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 /** This browser, now. An iPad says it is a Mac: only touch tells them apart. */
-export const thisDevice = app => deviceInfo(navigator.userAgent, { app, width: innerWidth, height: innerHeight, touchMac: /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 });
+export const thisDevice = () => deviceInfo(navigator.userAgent, { app: isInstalled(), width: innerWidth, height: innerHeight, touchMac: /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 });

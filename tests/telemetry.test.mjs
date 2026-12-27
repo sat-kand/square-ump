@@ -122,6 +122,12 @@ test('what went wrong before signing in, or before the app could start, waits fo
   const off = make({ who: '', storage: new Map([['su-early', '[{"fault":"start"}]']]) }); off.tm.person('a@x.test', {}); await off.wait(MINUTES5); assert.equal(off.sent.length, 0);
 });
 
+test('a browser that refuses session storage still starts the app: the telemetry keeps this page only', async () => {
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage'); Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get() { throw new Error('denied'); } });
+  try { await import('../js/telemetry.js?refused'); const t = createTelemetry({ build: { env: 'staging' }, later: () => 0, path: () => '/my', online: () => true, device: () => ({}) }), sent = []; t.connect(async (v, i) => { sent.push(...i); return ALL; }); t.person('a@x.test', ALL); t.screen('/my'); t.flush(); await settle(); assert.equal(sent.length, 1); }
+  finally { if (was) Object.defineProperty(globalThis, 'sessionStorage', was); else delete globalThis.sessionStorage; }
+});
+
 test('nothing in it can throw into the app, whatever it is given', () => {
   const w = make(); w.tm.connect(null); const odd = Object.defineProperty(new Error('x'), 'stack', { get() { throw new Error('no'); } });
   for (const f of ['person', 'place', 'opened', 'back', 'screen', 'step', 'begin', 'fault', 'flush', 'diagnostics']) for (const x of [undefined, null, {}, odd, Symbol('x'), 1n]) assert.doesNotThrow(() => w.tm[f](x), f);
@@ -208,6 +214,13 @@ test('what a device is: only what the browser says truthfully', () => {
   assert.equal(d('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15', { touchMac: true }), 'tablet iPadOS  Safari 19 browser');
   assert.equal(d('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0'), 'desktop Windows  Edge 143 browser');
   assert.equal(d(''), 'desktop Other  Other  browser');
+});
+
+test('the installed app says so: on Android and a computer by how it is shown, on an iPhone by its own word', async () => {
+  const { thisDevice } = await import('../js/device.js'), was = ['navigator', 'matchMedia', 'innerWidth', 'innerHeight'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  const put = (k, value) => Object.defineProperty(globalThis, k, { value, configurable: true, writable: true }); put('innerWidth', 390); put('innerHeight', 844);
+  try { for (const [shown, standalone, mode] of [[true, undefined, 'installed'], [false, true, 'installed'], [false, false, 'browser']]) { put('matchMedia', q => ({ matches: shown && /standalone/.test(q) })); put('navigator', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)', standalone }); assert.equal(thisDevice().mode, mode); } }
+  finally { for (const [k, d] of was) d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k]; }
 });
 
 test('an ordinary visit is one or two requests; only a fault is sent at once', async () => {
