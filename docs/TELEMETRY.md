@@ -57,7 +57,7 @@ Fields: name, visit, association (only one they are in), role there, screen's na
 
 ## 5. How long, and what stays
 
-`tidy_usage` runs every night. A raw day goes only when it is 30 days old **and** has been added up; if the job misses nights, it catches up first. Its own work is kept (`job_added_up`, `job_removed` in `usage_metrics`), so a missed night shows.
+`tidy_usage` runs every night. A raw day goes only when it is 30 days old **and** has been added up; if the job misses nights, it catches up first. A day that can't be added up is noted (`job_failed`) and tried again each night; it stops nothing else, and after 37 days its raw records go all the same (0073). The job's own work is kept (`job_added_up`, `job_removed`, `job_failed` in `usage_metrics`), so a missed or failed night shows.
 
 | | Kept | Why it cannot be worked out later from something else |
 |---|---|---|

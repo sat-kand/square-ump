@@ -1,5 +1,5 @@
 // The app's own record of faults, failed saves, screens and steps (js/telemetry.js): what it keeps, what it never keeps, and that it is
-// never in the way. The database's half is in supabase/tests/telemetry.sql.
+// never in the way. The database's half is in supabase/tests/rls.sql.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';

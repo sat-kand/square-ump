@@ -552,7 +552,7 @@
 0071 constraint usage_events.usage_events_session_id_fkey|ce7f0bf4e25b
 0071 constraint usage_features.usage_features_pkey|daf76ba7ecf9
 0071 constraint usage_metrics.usage_metrics_dim_check|734667bcd763
-0071 constraint usage_metrics.usage_metrics_metric_check|08bf35758292
+0073 constraint usage_metrics.usage_metrics_metric_check|b45f9087cdb2
 0071 constraint usage_metrics.usage_metrics_pkey|89be62f540c3
 0071 constraint usage_sessions.usage_sessions_browser_check|3c00ff669642
 0071 constraint usage_sessions.usage_sessions_browser_major_check|2e6a4194395f
@@ -726,7 +726,7 @@
 0017 function sync_appointment_status()|5e063bf4a6a1
 0052 function take_postponed(text,text,text,jsonb)|c6ef3ee03f6a
 0071 function telemetry_on(text)|0753bb86228c
-0071 function tidy_usage()|ba1c250e7159
+0073 function tidy_usage()|e9e235a30540
 0018 function touch_meeting()|2815cabfa0ed
 0061 function trim_audit_log(integer)|ee491818c513
 0071 function usage_id(jsonb)|185bdbbd41e8
@@ -1339,5 +1339,6 @@ touched 0067: 7, standing 5, the rest replaced by 0069
 touched 0068: 2, standing 2
 touched 0069: 46, standing 46
 touched 0070: 1, standing 1
-touched 0071: 199, standing 198, the rest replaced by 0072
+touched 0071: 199, standing 196, the rest replaced by 0072 0073
 touched 0072: 8, standing 8
+touched 0073: 2, standing 2
