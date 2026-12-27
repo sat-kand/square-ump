@@ -257,6 +257,28 @@ export function membershipOf(u) {
 }
 export const MEMBERSHIP_LABEL = { applied: 'Waiting for approval', member: 'Member', suspended: 'Suspended', rejected: 'Rejected', nonmember: 'Not a member', pending: 'Renewal pending', invited: 'Invited', declined: 'Declined' };
 export const MEMBERSHIP_CHIP = { applied: 'warn', pending: 'warn', member: 'ok', suspended: 'no', rejected: 'muted-chip', nonmember: 'muted-chip', invited: 'invited-chip', declined: 'muted-chip' };
+// Office bearers (config bearers: { role, name, pid?, not? }). pid links one to a member; not holds members an admin said
+// are a different person of the same name. Suggestions and matches are members only, renewal pending included.
+const plainName = x => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const memberName = u => u.name || fullName(u.firstName, u.lastName);
+// The role or roles this member is linked to, or ''.
+export const bearerTitle = (org, pid) => ((org && org.bearers) || []).filter(b => b.role && pid && String(b.pid || '') === String(pid)).map(b => b.role).join(', ');
+// Members whose first, last or full name starts with what has been typed: from the third letter.
+export function suggestMembers(members, typed, max = 8) {
+  const q = plainName(typed);
+  if (q.length < 3) return [];
+  return members.filter(u => membershipOf(u) === 'member' && (' ' + plainName(memberName(u))).includes(' ' + q)).sort(compareMembers).slice(0, max);
+}
+// Members with exactly this office bearer's name (capitals and spacing aside), less those said to be someone else.
+export const bearerMatches = (bearer, members) => {
+  const name = plainName(bearer.name);
+  return name ? members.filter(u => membershipOf(u) === 'member' && plainName(memberName(u)) === name && !(bearer.not || []).includes(String(u.pid))) : [];
+};
+export const bearerLinked = (bearer, members) => !!bearer.pid && members.some(u => String(u.pid) === String(bearer.pid));
+// Office bearers not linked to anyone on the list who has a member of the same name: what the admin is offered.
+export const unlinkedBearers = (org, members) => ((org && org.bearers) || []).map((bearer, at) => ({ bearer, at, matches: bearerLinked(bearer, members) ? [] : bearerMatches(bearer, members) }))
+  .filter(x => x.bearer.role && x.matches.length);
+
 // Membership types: the association's own names for its members (Life Member, Principal Member...), kept in its config as
 // { default, types: [{ key, name, auto }], yearStart }. auto: renews by itself each year (membership-year.js). A member's row holds the key, so renaming a type renames it for everyone, and a member
 // whose type is gone (or who never had one) is on the default. Types from before they had keys are left out.

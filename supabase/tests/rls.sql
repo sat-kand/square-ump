@@ -275,6 +275,22 @@ select expect('ASC-1 a signed-out visitor reads the public page', (select what::
 select expect('ASC-1 the About text on the public page is at most 1,000 characters', (select length(what) = 1000 from seen offset 1 limit 1));
 select expect('ASC-1 an unknown address gives nothing', (select what = 'none' from seen offset 2 limit 1));
 select expect('ASC-1 the associations table stays closed to them', (select what = 'refused' from seen offset 3 limit 1));
+-- office bearers linked to members (0064)
+update associations set config = config || '{"bearers":[{"role":"Secretary","name":"Typed One","pid":"ob1"},{"role":"Treasurer","name":"Typed Two","pid":"ob2"},{"role":"President","name":"Typed Three","pid":"ob-elsewhere"}]}' where id = 'pdca';
+insert into associations (id, name) values ('obx', 'Elsewhere');
+insert into people (email, name) values ('ob1@x.test','Shared Now'),('ob2@x.test','Kept Private'),('ob3@x.test','Other Place');
+-- ob2 was elsewhere first, so their details are not shared here until they say so
+insert into memberships (association_id, email, pid, approved) values ('obx','ob2@x.test','ob2x',true), ('obx','ob3@x.test','ob-elsewhere',true);
+insert into memberships (association_id, email, pid, approved) values ('pdca','ob1@x.test','ob1',true), ('pdca','ob2@x.test','ob2',true);
+set role anon;
+create temp table ob as select association_site('pdcua') -> 'bearers' as b;
+reset role;
+select expect('ASC-1 a linked office bearer shows the member''s name as it is now', (select b -> 0 ->> 'name' = 'Shared Now' from ob));
+select expect('ASC-1 ...the typed one where their details are not shared, and never another association''s member', (select b -> 1 ->> 'name' = 'Typed Two' and b -> 2 ->> 'name' = 'Typed Three' from ob));
+select expect('ASC-1 the public page gives no member''s id', (select b::text not like '%ob1%' and b::text not like '%pid%' from ob));
+select expect('ASC-2 the card of an association has no office bearers', (select not (assoc_card(a) -> 'config') ? 'bearers' from associations a where id = 'pdca'));
+drop table ob; delete from memberships where email like 'ob_@x.test'; delete from people where email like 'ob_@x.test'; delete from associations where id = 'obx';
+update associations set config = config - 'bearers' where id = 'pdca';
 set role authenticated;
 
 -- Past allocations lock a week after the round's last day (0030); a Full Admin can open one for 24 hours.

@@ -6,7 +6,7 @@
 
 import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask, popup, titleBar, sectionHead } from './ui.js';
 import { plainError } from './errors.js';
-import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, renewalPending, suspendedBefore, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
+import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, bearerTitle, renewalPending, suspendedBefore, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
 import { membershipYear, yearName, yearRange } from './membership-year.js';
 import { myAssociationsList, shareNotices } from './views-join.js';
 import { phoneFrom } from './import-members.js';
@@ -98,6 +98,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
 
   // ---- layout
   const n = nameParts(u);
+  const role = bearerTitle(store.org, u.pid);
   const row = (label, value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, value || '—'));
 
   // Clicking a date steps it on, exactly like the officer's Availability sheet, and is marked as theirs.
@@ -211,8 +212,8 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   const stat = (big, label) => h('div', { class: 'stat' }, h('strong', {}, big), h('span', { class: 'muted' }, label));
 
   return h('div', { class: 'member-profile su-redesign' + (self ? '' : ' member-admin') },
-    self ? titleBar({ center: true, title: u.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') })
-      : titleBar({ title: u.name || `${n.firstName} ${n.lastName}` }),
+    self ? titleBar({ center: true, title: u.name || `${n.firstName} ${n.lastName}`, sub: role, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') })
+      : titleBar({ title: u.name || `${n.firstName} ${n.lastName}`, sub: role }),
 
     h('div', { class: 'stats' },
       stat(String(gamesUmpired), gamesUmpired === 1 ? 'Game umpired here' : 'Games umpired here'),
@@ -221,7 +222,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       stat(rate === null ? '—' : pct(rate), 'Fulfilment Rate')),
 
     h('section', { class: 'card' }, h('h2', {}, 'Membership'),
-      row('First name', n.firstName), row('Last name', n.lastName), row('Email', u.email),
+      row('First name', n.firstName), row('Last name', n.lastName), row('Email', u.email), role && row('Office bearer', role),
       !self && u.invite === 'pending' && h('p', { class: 'notice' }, 'Invitation sent. This is what you added; their own details show here once they accept.'),
       !self && u.detailsHidden && u.invite !== 'pending'
         ? h('p', { class: 'notice' }, 'They already used Square Ump when you added them. Their mobile and other details show here once they share them with you.')
@@ -304,7 +305,7 @@ export async function viewMyProfile(ctx) {
 
   const [assocList, share] = await Promise.all([myAssociationsList(ctx).catch(e => { console.warn('associations', e); return null; }), shareNotices(ctx).catch(() => null)]);
   return h('div', { class: 'member-profile' },
-    ...titleBar({ center: true, title: me.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') }), share,
+    ...titleBar({ center: true, title: me.name || `${n.firstName} ${n.lastName}`, sub: bearerTitle(ctx.store.org, me.pid), actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') }), share,
     h('section', { class: 'card' }, h('h2', {}, 'My details'),
       row('First name', n.firstName), row('Last name', n.lastName), row('Email', me.email), row('Mobile', phoneFrom(me.phone)),
       row('Date of birth', fmtLong(me.dob)), row('Address', me.address),

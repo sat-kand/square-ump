@@ -5,7 +5,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { add, applySql, baselineSql, deployed, difference, doubts, fingerprint, load, pending, problems, readAnswer, status, verifySql } from '../supabase/tracking/db.mjs';
 
-const real = load(), good = '-- A new table for the tests, run it any time before the app.\ncreate table public.a (id int);\n';
+const whole = load(), good = '-- A new table for the tests, run it any time before the app.\ncreate table public.a (id int);\n';
+// The made-up cases below start from the first 63, so a migration added since does not take their "next" number.
+const upTo = (r, last) => {
+  const keep = v => v.slice(0, 4) <= last, only63 = o => Object.fromEntries(Object.entries(o).filter(([k]) => keep(k)));
+  return { ...r, files: r.files.filter(keep), text: only63(r.text), manifest: only63(r.manifest), touched: only63(r.touched),
+    staging: r.staging && { ...r.staging, history: (r.staging.history || []).filter(keep), log: (r.staging.log || []).filter(l => keep(l.version)) } };
+};
+const real = upTo(whole, '0063');
 // The real files, with more of them or something changed.
 function code({ more = {}, change = {}, without = [], manifest = {}, ...env } = {}) {
   const text = { ...real.text, ...more, ...change }; for (const f of without) delete text[f];
@@ -15,7 +22,7 @@ function code({ more = {}, change = {}, without = [], manifest = {}, ...env } = 
 }
 const only = (r, re) => { const p = problems(r); assert.equal(p.length, 1, p.join('\n')); assert.match(p[0], re); };
 
-test('the migrations are in order, and none has changed since it was recorded', () => assert.deepEqual(problems(real), []));
+test('the migrations are in order, and none has changed since it was recorded', () => assert.deepEqual(problems(whole), []));
 
 test('the first 63 stay as they were on the day they were recorded', () => {
   const first = Object.entries(real.manifest).filter(([v]) => v <= '0063');

@@ -342,7 +342,7 @@ a.member-link:hover { text-decoration-color: currentColor; }
   /* Members: first and last name, with the Membership chip at the end of the line. */
   table.members tr { grid-template-columns: auto auto 1fr; column-gap: .35rem; align-items: center; }
   table.members td:nth-child(2):empty { display: none; }
-  table.members td:nth-child(3) { grid-column: 3; justify-self: end; }
+  table.members td.m-type { grid-column: 3; justify-self: end; }
 }
 
 /* Sign-up: umpire or member only, as two big choices that fit a phone. */

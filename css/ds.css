@@ -1346,5 +1346,32 @@ html.no-bar #app:has(> .loading) { max-width: none; padding: 0; }          /* th
 .public-card h3 { margin: 1.2rem 0 .3rem; font-size: var(--su-text-md, 1rem); }
 .bearer-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; padding: .35rem 0; }
 .bearer-row input { flex: 1 1 12rem; margin: 0; }
+/* Linking an office bearer to a member: the names float under the field, so nothing below them moves. */
+.bearer-name { position: relative; display: flex; flex: 1 1 12rem; min-width: 0; }
+.bearer-name input { width: 100%; }
+.bearer-offer { position: absolute; right: .35rem; top: 50%; transform: translateY(-50%); }
+.bearer-name:has(.bearer-offer:not(:empty)) input { padding-right: 7.5rem; }
+.bearer-link { border: 0; border-radius: 6px; padding: .25rem .55rem; background: var(--su-blue-50); color: var(--su-blue); font: inherit; font-size: var(--su-text-xs); font-weight: var(--su-weight-bold); cursor: pointer; white-space: nowrap; }
+.bearer-found { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20; max-height: 19rem; overflow-y: auto; background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: 0 12px 30px rgb(15 25 60 / .18); }
+.bearer-found-head { display: flex; align-items: center; justify-content: space-between; padding: .25rem .4rem .25rem .8rem; }
+.bearer-found > p { padding: .45rem .8rem; margin: 0; }
+button.bearer-pick { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: .6rem; padding: .5rem .8rem; border: 0; border-top: 1px solid var(--line); background: none; color: var(--su-ink); font: inherit; text-align: left; cursor: pointer; }
+button.bearer-pick > span:first-child { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+button.bearer-pick:hover, button.bearer-pick:focus-visible { background: var(--su-blue-50); }
+.bearer-x { border: 0; background: none; font-size: 1.25rem; line-height: 1; padding: .35rem .5rem; color: var(--su-muted); cursor: pointer; }
+/* The notice on the Members page, and the title beside a member. */
+.bearer-note { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; position: relative; margin: 0; padding-right: 2.6rem; }
+.bearer-note p { margin: 0; flex: 1 1 16rem; }
+.bearer-note-acts { display: flex; flex-wrap: wrap; gap: .5rem; }
+.bearer-note .bearer-x { position: absolute; top: .35rem; right: .35rem; }
+.chip.bearer { background: var(--su-blue); color: #fff; }
+/* An office bearer's title beside their name, as a tag (the bar's small capitals are not used for it). */
+.member-profile .su-bluebar-sub, .member-profile .title-line > span { background: var(--su-mint, #3EE6B0); color: #0b1f57; border-radius: 999px; padding: .15rem .6rem; font-size: var(--su-text-xs); font-weight: var(--su-weight-bold); }
+html.has-side .member-profile .su-bluebar-sub { color: #0b1f57; font-size: var(--su-text-xs); text-transform: none; letter-spacing: 0; }
+@media (max-width: 640px) {
+  table.members.with-role tr { grid-template-columns: auto auto 1fr auto !important; }
+  table.members.with-role td.m-role { grid-row: 2; grid-column: 1 / -1; justify-self: start; }
+  table.members.with-role td.m-role:empty { display: none; }
+}
 .public-card p:has(> .btn.small) { margin: .3rem 0 1rem; }
 .about-label { display: flex; flex-direction: column; gap: .3rem; margin-top: .9rem; } .about-label textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }

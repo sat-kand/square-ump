@@ -66,10 +66,10 @@ Appointments, match reports, memberships and statistics are kept for good (O). O
 ### Association and settings
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ASC-1 | See the public page | C | C | C | C | C | C | C | C | The association has an address and is not suspended | O R | same | yes |
+| ASC-1 | See the public page | C | C | C | C | C | C | C | C | The association has an address and is not suspended. A linked office bearer shows the member's own name where their details are shared; no member id leaves | O R | same | yes |
 | ASC-2 | See the list of associations to join | D | A | A | A | A | A | A | A | Name and joining settings only; suspended ones are left out | O | same | yes |
 | ASC-3 | Read the association's settings | D | D | D | A | C | D | C | any | S and X: only what showing their own past games and reports needs. W, R and others have the card (ASC-2) | O (26 Dec 2026) | same | yes |
-| ASC-4 | Change name, logo, time zone, alerts address, About, contact, office bearers | D | D | D | D | D | D | D | F only | Any setting not named elsewhere is F only | O R S | same | yes |
+| ASC-4 | Change name, logo, time zone, alerts address, About, contact, office bearers and their link to a member | D | D | D | D | D | D | D | F only | Any setting not named elsewhere is F only | O R S | same | yes |
 | ASC-5 | Change plan, address or features | D | D | D | D | D | D | D | D | Platform owner only | O R | same | yes |
 | ASC-6 | Create an association | D | D | D | D | D | D | D | D | Platform owner only | O | same | yes |
 | ASC-7 | Close an association and remove its data | D | D | D | D | D | D | D | D | Platform owner. A copy if asked for, then deleted within 90 days. Past games and match reports stay, with the association's and the umpires' names | O (26 Dec 2026) P | to build | none |
@@ -319,8 +319,8 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 |---|---|
 | AUT-1 | is the person they signed in as; a password session is nobody; and reads nothing of the person's; however the method is written; an emailed code is the person; the test accounts still sign in with a password |
 | AUT-2 | records the Terms tick; a made-up version is refused; nor a date no version was published on; the record cannot be written directly; someone not signed in cannot record a tick; the tick is written once for the person and version |
-| ASC-1 | the public page; not of a suspended association; a signed-out visitor reads the public page; the About text on the public page is at most 1,000 characters; an unknown address gives nothing; the associations table stays closed to them |
-| ASC-2 | the card of an association to join; not of a suspended one; but gets its card, without addresses or answers |
+| ASC-1 | the public page; not of a suspended association; a signed-out visitor reads the public page; the About text on the public page is at most 1,000 characters; an unknown address gives nothing; the associations table stays closed to them; a linked office bearer shows the member's name as it is now; ...the typed one where their details are not shared, and never another association's member; the public page gives no member's id |
+| ASC-2 | the card of an association to join; not of a suspended one; the card of an association has no office bearers; but gets its card, without addresses or answers |
 | ASC-3 | the settings; ...with the association; what showing their own past games needs, and no more; the card alone, where they have asked or were turned down; ...where membership is not required, waiting is enough; nothing of an association they have no place in; a member reads their association; an outsider reads no association row |
 | ASC-4 | the …; umpire cannot change settings; a Full Admin can change the contact; a Full Admin can write the About text; ...or an unlisted setting; an unknown time zone is refused; a real one is saved; huge settings are refused; a huge name is refused; a stored unknown zone reads as Sydney; a Full Admin adds a logo; not under any other kind of name; not in another association's folder; not in another store; a limited admin adds none; ...and removes none; a Full Admin removes it; the allocation settings over the size limit; ...and within it; as many as there may be |
 | ASC-5 | the …; the features; officer cannot change plan; officer cannot set the PlayHQ org id (platform owner only, 0006); a reserved name is refused as an address; a staging name is refused as an address; an admin cannot change their association's address; so is a feature switched on |

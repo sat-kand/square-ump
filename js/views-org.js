@@ -8,7 +8,7 @@ import { regroupStored } from './own-fixtures.js';
 import { fixturesSection, fixturesSummary } from './views-fixtures.js';
 import { fixtureApi, fetchSeasons, fetchCompetitions, mayFetch, playhqOn } from './fixtures.js';
 import { playerUmpireAllowed } from './player-umpire.js';
-import { emailKey, joinSettings, COMPS, DEFAULT_GROUPS, firstGroup, guessGroup, groupKeyOf, suggestGroupName, suggestGroups, compareGrades, gradeShort } from './logic.js';
+import { emailKey, joinSettings, COMPS, DEFAULT_GROUPS, firstGroup, guessGroup, groupKeyOf, suggestGroupName, suggestGroups, compareGrades, gradeShort, fullName, standingOf, suggestMembers, bearerMatches, bearerLinked } from './logic.js';
 import { applyOrg } from './org-setup.js';
 import { orgTile, shrinkLogo, blobToDataUrl } from './org-logo.js';
 import { isAppMode, ICONS } from './app-shell.js';
@@ -502,13 +502,47 @@ export async function viewOrgSettings(ctx, section) {
     const mail = h('input', { type: 'email', value: contact.email || '', maxlength: 120, autocomplete: 'off' });
     const about = h('textarea', { rows: 5, maxlength: 1000, value: org.about || '' });
     // Office bearers: a role and a name for each. A row with one filled in needs the other; an empty row is left out.
+    // A name can be linked to a member (pid). The members are read once, and only when they are needed: at the third
+    // letter of a name, or for a name already there that is not linked. Typing is then matched on the device.
+    let members = null, asked = null;
+    const need = () => asked || (asked = store.listUmpires().then(all => (members = all)).catch(e => { asked = null; console.warn('members', e); return (members = []); }));
     const list = h('ul', { class: 'plain bearer-list' });
+    const link = (b, u) => { b.pid = String(u.pid); b.name = u.name || fullName(u.firstName, u.lastName); list.dispatchEvent(new Event('input', { bubbles: true })); drawPeople(); };
     const drawPeople = () => setChildren(list, people.map((b, i) => {
-      const both = () => { const need = !!(b.role.trim() || b.name.trim()); role.required = need; who2.required = need; };
+      const both = () => { const must = !!(b.role.trim() || b.name.trim()); role.required = must; who2.required = must; };
       const role = h('input', { value: b.role, maxlength: 40, placeholder: 'President', 'aria-label': `Office bearer ${i + 1} role`, autocomplete: 'off', oninput: e => { b.role = e.target.value; both(); } });
-      const who2 = h('input', { value: b.name, maxlength: 80, placeholder: 'Name', 'aria-label': `Office bearer ${i + 1} name`, autocomplete: 'off', oninput: e => { b.name = e.target.value; both(); } });
+      const who2 = h('input', { value: b.name, maxlength: 80, placeholder: 'Name', 'aria-label': `Office bearer ${i + 1} name`, autocomplete: 'off' });
+      const offer = h('span', { class: 'bearer-offer' }), found = h('div', { class: 'bearer-found', hidden: true });
+      const field = h('div', { class: 'bearer-name' }, who2, offer, found);
+      const close = () => { found.hidden = true; };
+      const pick = u => h('button', { type: 'button', class: 'bearer-pick', onclick: () => link(b, u) },
+        h('span', {}, h('strong', {}, u.name || fullName(u.firstName, u.lastName)), h('span', { class: 'muted small' }, u.email)),
+        h('span', { class: 'chip ' + standingOf(store.org, u).chip }, standingOf(store.org, u).label));
+      const show = (found_, title) => {
+        setChildren(found, h('div', { class: 'bearer-found-head' }, h('span', { class: 'muted small' }, title),
+          h('button', { type: 'button', class: 'bearer-x', 'aria-label': 'Close', onclick: () => { close(); who2.focus(); } }, '\u00d7')),
+          found_.map(pick), h('p', { class: 'muted small' }, 'Not a member? Keep typing the name.'));
+        found.hidden = !found_.length;
+      };
+      // Beside a name that is not linked and is a member's: the way to link it.
+      const decorate = () => {
+        const linked = members && bearerLinked(b, members), m = members && !linked ? bearerMatches({ name: b.name }, members) : [];
+        setChildren(offer, m.length > 0 && h('button', { type: 'button', class: 'bearer-link', onclick: () => (m.length === 1 ? link(b, m[0]) : show(m, 'Members with this name')) },
+          m.length === 1 ? 'Link profile' : `${m.length} matches`));
+      };
+      who2.oninput = async e => {
+        b.name = e.target.value; delete b.pid; delete b.not; both();      // another name, so no longer that member
+        if (b.name.trim().length < 3) { close(); setChildren(offer); return; }
+        await need();
+        if (who2.value !== b.name) return;                               // typed on since
+        show(suggestMembers(members, b.name), 'Members with this name');
+        decorate();
+      };
+      field.addEventListener('focusout', e => { if (!field.contains(e.relatedTarget)) setTimeout(() => { if (!field.contains(document.activeElement)) close(); }, 150); });
+      field.addEventListener('keydown', e => { if (e.key === 'Escape' && !found.hidden) { e.stopPropagation(); close(); who2.focus(); } });
       both();
-      return h('li', { class: 'bearer-row' }, role, who2, h('button', { class: 'link', type: 'button', onclick: () => { people.splice(i, 1); drawPeople(); } }, 'Remove'));
+      if (members) decorate(); else if (b.name.trim() && !b.pid) need().then(decorate);
+      return h('li', { class: 'bearer-row' }, role, field, h('button', { class: 'link', type: 'button', onclick: () => { people.splice(i, 1); drawPeople(); list.dispatchEvent(new Event('input', { bubbles: true })); } }, 'Remove'));
     }));
     drawPeople();
     const addPerson = h('button', { class: 'btn small', type: 'button', onclick: () => { people.push({ role: '', name: '' }); drawPeople(); list.lastChild.querySelector('input').focus(); } }, 'Add office bearer');
@@ -518,10 +552,10 @@ export async function viewOrgSettings(ctx, section) {
       h('div', { class: 'two-up' }, h('label', {}, 'Contact name', who), h('label', {}, 'Contact email', mail)),
       h('h3', {}, 'Office bearers'), list, h('p', {}, addPerson));
     const patch = () => ({ about: about.value.trim(), contact: { name: who.value.trim(), email: mail.value.trim().toLowerCase() },
-      bearers: people.map(b => ({ role: b.role.trim(), name: b.name.trim() })).filter(b => b.role && b.name) });
+      bearers: people.map(b => ({ role: b.role.trim(), name: b.name.trim(), ...(b.pid ? { pid: b.pid } : {}), ...(b.not ? { not: b.not } : {}) })).filter(b => b.role && b.name) });
     return {
       form, patch,
-      snap: () => JSON.stringify([about.value.trim(), who.value.trim(), mail.value.trim(), people.map(b => [b.role.trim(), b.name.trim()]).filter(([r, n]) => r || n)]),
+      snap: () => JSON.stringify([about.value.trim(), who.value.trim(), mail.value.trim(), people.map(b => [b.role.trim(), b.name.trim(), b.pid || '']).filter(([r, n]) => r || n)]),
       valid: () => checkFields(form),
     };
   }

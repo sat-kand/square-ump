@@ -5,7 +5,7 @@ import { mainOrigin } from './sites.js';
 import { ICONS, isAppMode } from './app-shell.js';
 import {
   fmtDay, fmtRange, newSinceSaved, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
-  slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
+  bearerTitle, unlinkedBearers, slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
   joinFieldsFor, joinSettings,
   roundPastWindow, roundLocked, roundLockedFrom, fmtWhen,
   availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, firstGroup, membershipOf, standingOf, renewalPending, suspendedBefore, isNewMember, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, barred, 
@@ -2022,7 +2022,8 @@ export async function viewUmpires(ctx) {
   };
   // New: joined this year. It is a tag beside their type, so it has a filter choice of its own.
   const NEW = 'new-member', isNew = u => !past && isNewMember(store.org, u);
-  const hasKey = (u, k) => (k === NEW ? isNew(u) : standing(u).key === k);
+  const BEARER = 'office-bearer', titleOf = u => (past ? '' : bearerTitle(store.org, u.pid));
+  const hasKey = (u, k) => (k === NEW ? isNew(u) : k === BEARER ? !!titleOf(u) : standing(u).key === k);
   const inFilter = u => {
     const k = standing(u).key, ship = past ? ui.yearShip : ui.mship;
     return ship.length ? ship.some(x => hasKey(u, x)) : past || !['rejected', 'nonmember'].includes(k);
@@ -2053,6 +2054,26 @@ export async function viewUmpires(ctx) {
     draw();
     const b = wrap.querySelector('.year-btn'); if (b) b.focus({ preventScroll: true });
   });
+  // Office bearers and their profiles. Saving goes into the association's settings, so linking is for a Full Admin.
+  const later = new Set();                                       // notices closed with × : back the next time the page opens
+  const saveBearer = (at, patch) => guard(async () => {
+    const bearers = (store.org.bearers || []).map((b, i) => (i === at ? { ...b, ...patch(b) } : b));
+    await store.saveOrg({ bearers, updatedAt: new Date().toISOString() });
+    draw();
+  })();
+  const bearerNotices = () => (past || !isFullAdmin(ctx.S) ? [] : unlinkedBearers(store.org, members).filter(x => !later.has(x.at)).map(({ bearer, at, matches }) => {
+    const link = u => saveBearer(at, () => ({ pid: String(u.pid), name: nameOf(u) }));
+    const notThem = () => saveBearer(at, b => ({ not: [...(b.not || []), ...matches.map(u => String(u.pid))] }));
+    const choose = () => {
+      const pop = popup('list-acts', `${bearer.role}: ${bearer.name}`, matches.map(u => h('button', { type: 'button', class: 'btn', onclick: () => { pop.close(); link(u); } }, `${nameOf(u)} \u00b7 ${u.email}`)));
+    };
+    return h('div', { class: 'notice warn bearer-note', role: 'status' },
+      h('p', {}, h('strong', {}, bearer.name), ' is listed as ', h('strong', {}, bearer.role), matches.length === 1 ? ' and is now a member.' : `. ${matches.length} members have this name.`),
+      h('div', { class: 'bearer-note-acts' },
+        h('button', { type: 'button', class: 'btn small primary', onclick: () => (matches.length === 1 ? link(matches[0]) : choose()) }, matches.length === 1 ? 'Link profile' : 'Choose profile'),
+        h('button', { type: 'button', class: 'btn small', onclick: notThem }, matches.length === 1 ? 'Not the same person' : 'None of them')),
+      h('button', { type: 'button', class: 'bearer-x', 'aria-label': 'Close', onclick: () => { later.add(at); draw(); } }, '\u00d7'));
+  }));
   const change = (list, kind) => guard(async () => {
     for (const u of list) {
       Object.assign(u, MEMBER_CHANGE[kind](store.org, u));
@@ -2067,7 +2088,7 @@ export async function viewUmpires(ctx) {
     const n = fn => list.filter(fn).length;
     // Choices without counts; a membership nobody has is left out (unless it is ticked).
     const mshipOpts = past ? [...new Map(list.map(u => { const s = standing(u); return [s.key, s.label]; }))].sort((a, b) => a[1].localeCompare(b[1]))
-      : [...standings(store.org), [NEW, 'New umpire']].filter(([k]) => ui.mship.includes(k) || n(u => hasKey(u, k)) > 0);
+      : [...standings(store.org), [NEW, 'New umpire'], [BEARER, 'Office bearers']].filter(([k]) => ui.mship.includes(k) || n(u => hasKey(u, k)) > 0);
     const ship = past ? ui.yearShip : (ui.mship = ui.mship.filter(v => mshipOpts.some(o => o[0] === v)));
     const q = ui.q.trim().toLowerCase();
     // Default order: people waiting for approval first, then by first name. Clicking a column heading sorts by it
@@ -2077,6 +2098,8 @@ export async function viewUmpires(ctx) {
       last: { label: 'Last name', val: u => nameParts(u).lastName },
       membership: { label: 'Membership type', val: u => standing(u).label },
     };
+    const titles = list.some(u => titleOf(u));                    // the column is there once someone is linked
+    if (titles) SORTS.role = { label: 'Office bearer', val: titleOf };
     const text = (a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base', numeric: true });
     const sortBy = ui.sort && SORTS[ui.sort.key];
     const shown = list.filter(u => inFilter(u) && (!q || `${nameOf(u)} ${u.email}`.toLowerCase().includes(q)))
@@ -2113,7 +2136,7 @@ export async function viewUmpires(ctx) {
     const search = h('input', { type: 'search', class: 'member-search', placeholder: 'Search name or email', value: ui.q, 'aria-label': 'Search members' });
     search.classList.add('su-search');
     search.oninput = () => { ui.q = search.value; draw(); const s2 = wrap.querySelector('.member-search'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } };
-    const COLS = ['first', 'last', 'membership'];
+    const COLS = ['first', 'last', ...(titles ? ['role'] : []), 'membership'];
     // People who have asked to join, with the details they gave (the list below keeps those off the page).
     const requests = past ? [] : members.filter(u => membershipOf(u) === 'applied').sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || compareMembers(a, b));
     const needApproval = joinSettings(store.org).membershipRequired;
@@ -2178,8 +2201,9 @@ export async function viewUmpires(ctx) {
           acts.forEach(b => b.addEventListener('click', () => pop.close()));
         } }, '\u22ef')),
       past && h('p', { class: 'notice warn year-note' }, `Members from ${yearRange(ui.year, store.org)}, with the type each one had that year. Changes you make now don\u2019t alter it.`),
+      bearerNotices(),
       h('section', { class: 'card member-card' },
-        shown.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'board members' },        // stacks into cards on a phone
+        shown.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'board members' + (titles ? ' with-role' : '') },        // stacks into cards on a phone
           h('thead', {}, h('tr', {}, COLS.map(sortHead), h('th', { class: 'm-go', 'aria-hidden': 'true' }))),
           // The whole row opens the profile: one link (on the first name, read out as the full name), the row lights up
           // as one on hover, and a chevron at the end says it goes somewhere.
@@ -2187,7 +2211,8 @@ export async function viewUmpires(ctx) {
               onclick: e => { if (!e.target.closest('a, button, select, input')) { const a = e.currentTarget.querySelector('a.member-link'); if (a) a.click(); } } },
             h('td', { class: 'm-first' }, here ? h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, 'aria-label': `${nameOf(u)}, open profile` }, nameParts(u).firstName || u.name) : h('span', { class: 'm-name' }, u.firstName)),
             h('td', { class: 'm-last' }, nameParts(u).lastName ? h('span', { class: 'm-name' }, nameParts(u).lastName) : ''),
-            h('td', {}, membershipCell(u)),
+            titles && h('td', { class: 'm-role' }, titleOf(u) ? h('span', { class: 'chip bearer' }, titleOf(u)) : ''),
+            h('td', { class: 'm-type' }, membershipCell(u)),
             h('td', { class: 'm-go', 'aria-hidden': 'true' }, here ? '\u203a' : '')); }))))
           : h('p', { class: 'muted' }, list.length ? 'No one matches.' : 'No members yet. Add them one by one, bulk upload your membership list below, or send people the link from Settings so they can apply.')),
       !past && h('details', { class: 'card import-card', open: ui.importOpen || !members.length, ontoggle: e => { ui.importOpen = e.currentTarget.open; } },
