@@ -54,6 +54,8 @@ An import and a PlayHQ update get **one line for the whole**, with the number of
 | `people`: someone's own profile | Theirs to change; a copy would keep private details they removed |
 | `availability`, `member_answers`, `invite_details` | Everyday answers, some private. Not copied, also when an admin edits them |
 | `meeting_links`, `meeting_keys`, `playhq_links` | They hold a link or a key. Connecting PlayHQ is recorded without it |
+| `meeting_minutes` | Each save is recorded by `audit_minutes`: who, when, which version and whether published, not what they say |
+| `membership_ends` | Written by the database from `memberships`, which is recorded |
 | `membership_years` | Written by the database from `memberships`, which is recorded |
 | `game_notes` | Written with `appointments`, which is recorded |
 | `terms_acceptances`, `terms_versions` | A record of its own: who accepted which version, when |

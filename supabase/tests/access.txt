@@ -20,8 +20,10 @@ table match_reports: rls forced; signed out: nothing; signed in: select insert u
 table meeting_attendance: rls forced; signed out: nothing; signed in: select insert update delete
 table meeting_keys: rls forced; signed out: nothing; signed in: select
 table meeting_links: rls forced; signed out: nothing; signed in: select
+table meeting_minutes: rls forced; signed out: nothing; signed in: select
 table meetings: rls forced; signed out: nothing; signed in: select insert update delete
 table member_answers: rls forced; signed out: nothing; signed in: select
+table membership_ends: rls forced; signed out: nothing; signed in: nothing
 table membership_years: rls forced; signed out: nothing; signed in: select
 table memberships: rls forced; signed out: nothing; signed in: select insert update delete
 table officers: rls forced; signed out: nothing; signed in: select insert update delete
@@ -86,15 +88,20 @@ function keep_locks(aid text, rid text, gid text): definer; for signed in
 function leave_association(aid text): definer; for signed in
 function may_alert(aid text, address text): definer; for signed in
 function meeting_check_in(aid text, mid text, tok text): definer; for signed in
+function meeting_for_me(aid text, aud text, held date): definer; for signed in
 function meeting_join_online(aid text, mid text): definer; for signed in
 function meeting_visible(aid text, mid text): definer; for signed in
 function meeting_window(aid text, mid text, OUT opens timestamp with time zone, OUT closes timestamp with time zone): definer; for signed in
 function member_card(m memberships): definer; for signed in
 function membership_lines(p text): definer; for signed in
 function membership_stopped(aid text, e text): definer; for the server only
+function membership_year_at(config jsonb, d date): invoker; for the server only
 function membership_year_counts(aid text): invoker; for signed in
 function membership_year_of(config jsonb): invoker; for the server only
+function my_association(aid text): definer; for signed in
+function my_meeting(aid text, mid text): definer; for signed in
 function my_officers(): definer; for the server only
+function my_past_associations(): definer; for signed in
 function note_action(aid text, what text, about text, ref text, details jsonb, who text): definer; for the server only
 function note_turn(aid text, who text, what text, about text, started timestamp with time zone, ended timestamp with time zone, how text): definer; for the server only
 function officer_add_person(aid text, p jsonb): definer; for signed in
@@ -132,6 +139,7 @@ function round_published(aid text, rid text): definer; for the server only
 function round_shut(aid text, rid text): definer; for signed in
 function safe_zone(z text): invoker; for the server only
 function save_games(aid text, rid text, items jsonb): invoker; for signed in
+function save_minutes(aid text, mid text, items jsonb, publish boolean, seen integer): definer; for signed in
 function send_feedback_email(p_now boolean): definer; for the server only
 function start_context(): invoker; for signed in
 function take_postponed(aid text, gid text, rid text, days jsonb): definer; for signed in

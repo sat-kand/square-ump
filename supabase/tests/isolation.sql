@@ -11,6 +11,8 @@ insert into game_notes (association_id, game_id) values ('iso', 'g');
 insert into grades (association_id, name) values ('iso', 'A');
 insert into groups (association_id, key, name) values ('iso', 'k', 'Seniors');
 insert into meeting_attendance (association_id, meeting_id, email) values ('iso', 'm', 'iso@x.test');
+insert into meeting_minutes (association_id, meeting_id, items, saved_by) values ('iso', 'm', '[]', 'Iso');
+insert into membership_ends (association_id, year, email, until, how) values ('iso', 2001, 'iso@x.test', current_date, 'left');
 insert into playhq_links (association_id, secret_id, org_end, key_end, added_by) values ('iso', gen_random_uuid(), 'x', 'x', 'iso@x.test');
 insert into report_locked (association_id, game_id, day) values ('iso', 'g', current_date);
 insert into round_locked (association_id, round_id, day) values ('iso', 'r', current_date);

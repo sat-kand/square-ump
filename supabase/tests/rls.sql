@@ -1245,3 +1245,58 @@ alter table audit_log add constraint broken check (association_id is distinct fr
 select denied('AL-2 a change that can''t be written down is not made', $$update memberships set suspended = true where association_id = 'au' and email = 'u-2@x.test'$$); select denied('EXP-2 ...nor a download allowed', $$select record_export('au','attendance','mt',2,'csv')$$);
 reset role; select expect('AL-2 ...so nothing changed', (select not coalesce(suspended, false) from memberships where association_id = 'au' and email = 'u-2@x.test')); alter table audit_log drop constraint broken;
 delete from audit_log where table_name = 'keep'; drop function logged(text); drop function last_log(); drop function told(text); set role authenticated;
+
+-- ===== Minutes, and what someone who left still sees (0069) =====
+reset role; select as_user('');
+insert into associations (id, name, config) values ('mn','Minutes','{}');
+insert into people (email, name) values ('mn-f@x.test','Fay Full'), ('mn-a@x.test','Al Able'), ('mn-b@x.test','Bo Best'), ('mn-c@x.test','Cy Cole'), ('mn-n@x.test','Ny New');
+insert into officers (association_id, email, perms) values ('mn','mn-f@x.test',null), ('mn','mn-t@x.test','{meetings}');
+insert into memberships (association_id, email, pid, active, approved) select 'mn', 'mn-' || x || '@x.test', 'mn' || x, true, true from unnest('{a,b,c,n}'::text[]) x;
+create function said(sql text) returns text language plpgsql as $$ declare m text; begin execute sql; return 'yes'; exception when others then get stacked diagnostics m = message_text; return m; end $$;
+create function seen_by(who text) returns text language plpgsql as $$ declare r text; begin perform as_user(who); select string_agg(x ->> 'id', ',' order by x ->> 'id') into r from jsonb_array_elements(my_association('mn') -> 'meetings') x; return r; end $$;
+create function past(who text) returns text language plpgsql as $$ declare r text; begin perform as_user(who); select p.how || ':' || coalesce((p.until = assoc_today('mn'))::text, '-') into r from my_past_associations() p where p.association_id = 'mn'; return r; end $$;
+grant execute on function seen_by(text), past(text), said(text) to authenticated;
+-- one yesterday, one held the last day of the year before, one far off; the year in progress is put past any doubt by the dates it gives
+select as_user('mn-f@x.test'); update associations set config = jsonb_build_object('membership', jsonb_build_object('yearStart', to_char(current_date - 45, 'FMMM'))) where id = 'mn'; select as_user('');
+set session_replication_role = replica;
+insert into meetings (association_id, id, title, meeting_date, start_time, end_time, mode, venue, agenda) values
+  ('mn','yest','Yesterday',assoc_today('mn') - 1,'18:00','19:00','in_person','Rooms','1. Finals'), ('mn','next','Next',assoc_today('mn') + 20,'18:00','19:00','in_person','Rooms',null), ('mn','prev','Last year',assoc_today('mn') - 370,'18:00','19:00','in_person','Rooms',null);
+insert into membership_years (association_id, year, email, pid, type_name) values ('mn', membership_year_at((select config from associations where id = 'mn'), assoc_today('mn') - 370), 'mn-a@x.test', 'mna', 'Member');
+insert into meeting_attendance (association_id, meeting_id, email, reply, attended, officer_status) values ('mn','yest','mn-a@x.test',null,'in_person',null), ('mn','yest','mn-b@x.test','apology',null,null), ('mn','yest','mn-c@x.test',null,'online','absent'), ('mn','yest','mn-n@x.test','in_person',null,null);
+set session_replication_role = origin;
+set role authenticated;
+select expect('MTG-2 a member sees what was held in their own years, and nothing to come', seen_by('mn-a@x.test') = 'prev,yest' and seen_by('mn-b@x.test') = 'yest');
+select as_user('mn-b@x.test'); select expect('MTG-2 ...nor in the table itself', not exists (select 1 from meetings where id = 'prev') and exists (select 1 from meetings where id = 'yest'));
+select expect('MTG-8 no names and no minutes before they are published', my_meeting('mn','yest') ->> 'agenda' = '1. Finals' and not my_meeting('mn','yest') ?| '{minutes,attended}');
+select as_user('mn-f@x.test');
+select expect('MTG-7 not before the meeting', said($$select save_minutes('mn','next','[{"title":"A","text":"b"}]',false,0)$$) like 'Minutes can be written once%');
+select expect('MTG-7 saved for review, with the name of who saved them', (select r ->> 'saved_by' = 'Fay Full' and r ->> 'version' = '1' and r ->> 'published_at' is null from save_minutes('mn','yest','[{"title":"Finals","text":""}]',false,0) r));
+select expect('MTG-7 nothing written: not published', said($$select save_minutes('mn','yest','[{"title":"Finals","text":" "}]',true,1)$$) like 'Write something%');
+select expect('MTG-7 odd or oversized items are refused', said($$select save_minutes('mn','yest','{}',false,1)$$) like 'Minutes need between%' and said($$select save_minutes('mn','yest','[]',false,1)$$) like 'Minutes need between%'
+  and said($$select save_minutes('mn','yest',null,false,1)$$) like 'Minutes need between%' and said($$select save_minutes('mn','yest','[7]',false,1)$$) like 'Each item%' and said($$select save_minutes('mn','yest','[{"title":"a","text":7}]',false,1)$$) like 'Each item%'
+  and said($$select save_minutes('mn','yest','[{"title":" ","text":"x"}]',false,1)$$) like 'Each item%' and said($$select save_minutes('mn','yest','[{"title":"a","text":"x","by":"me"}]',false,1)$$) like 'Each item%'
+  and said($$select save_minutes('mn','yest',jsonb_build_array(jsonb_build_object('title','a','text',repeat('x',5001))),false,1)$$) like 'Each item%' and said($$select save_minutes('mn','yest',(select jsonb_agg(jsonb_build_object('title','a','text','x')) from generate_series(1,61)),false,1)$$) like 'Minutes need between%');
+select as_user('mn-t@x.test'); select expect('MTG-7 another admin publishes them; one without a name is An admin', (select r ->> 'saved_by' = 'An admin' and r ->> 'published_at' is not null from save_minutes('mn','yest','[{"title":"Finals","text":"On 1 March"}]',true,1) r));
+select as_user('mn-f@x.test'); select expect('MTG-7 a save over someone else''s is refused, and says whose', said($$select save_minutes('mn','yest','[{"title":"Finals","text":"Mine"}]',false,1)$$) like 'An admin saved these minutes%');
+select expect('MTG-7 corrected, they stay published', (select r ->> 'published_at' is not null and r ->> 'version' = '3' from save_minutes('mn','yest','[{"title":"Finals","text":"On 2 March"}]',false,2) r));
+select as_user('mn-b@x.test'); select expect('MTG-8 a member reads them, with who came and who apologised, by name', my_meeting('mn','yest') -> 'minutes' = '[{"title":"Finals","text":"On 2 March"}]' and my_meeting('mn','yest') -> 'attended' = '["Al Able"]' and my_meeting('mn','yest') -> 'apologies' = '["Bo Best"]');
+select expect('MTG-8 no address anywhere in it', my_meeting('mn','yest')::text || my_association('mn')::text not like '%@%');
+reset role; select expect('MTG-7 each save is in the history, without what they say', (select count(*) = 3 and bool_and(l.new_row::text not like '%March%') from audit_log l where l.table_name = 'meeting_minutes' and l.association_id = 'mn'));
+set role authenticated; select as_user('mn-a@x.test'); select leave_association('mn');
+select expect('MEM-15 someone who left: the day, and what was held until then', past('mn-a@x.test') = 'left:true' and seen_by('mn-a@x.test') = 'prev,yest');
+select as_user('mn-f@x.test'); update memberships set suspended = true where association_id = 'mn' and email = 'mn-b@x.test'; delete from memberships where association_id = 'mn' and email = 'mn-c@x.test';
+select expect('MEM-15 suspended, and taken off the list', past('mn-b@x.test') = 'suspended:-' and past('mn-c@x.test') = 'removed:true' and past('mn-n@x.test') is null);
+reset role; select as_user(''); insert into meetings (association_id, id, title, meeting_date, start_time, end_time, mode, venue) values ('mn','soon','Soon',assoc_today('mn') + 1,'18:00','19:00','in_person','Rooms');
+insert into meeting_minutes (association_id, meeting_id, items, saved_by, published_at) values ('mn','soon','[{"title":"A","text":"b"}]','x',now());      -- published, so only the dates decide
+set role authenticated;
+select expect('MTG-2 held after the day it stopped: not theirs', seen_by('mn-a@x.test') = 'prev,yest' and seen_by('mn-b@x.test') = 'yest' and seen_by('mn-c@x.test') = 'yest' and seen_by('mn-n@x.test') = 'soon,yest');
+select as_user('mn-b@x.test'); select expect('MTG-8 ...nor opened by its id', my_meeting('mn','soon') is null and my_meeting('mn','yest') ? 'minutes');
+select expect('MTG-3 what they still read, they can no longer answer', not exists (select 1 from meetings where association_id = 'mn') and not meeting_visible('mn','yest'));
+select as_user('mn-f@x.test'); update memberships set suspended = false where association_id = 'mn' and email = 'mn-b@x.test';
+select expect('MEM-15 a suspension lifted: all of it again, and not a past association', past('mn-b@x.test') is null and seen_by('mn-b@x.test') = 'soon,yest');
+reset role; select as_user(''); delete from people where email = 'mn-a@x.test'; select expect('MEM-15 deleting a person still works, and takes these with it', not exists (select 1 from membership_ends where email = 'mn-a@x.test'));
+select as_user('mn-f@x.test'); update associations set config = jsonb_build_object('membership', jsonb_build_object('yearStart', to_char(current_date + 40, 'FMMM'))) where id = 'mn';
+set role authenticated; select expect('MTG-2 the year''s start is moved: what they may see stays', seen_by('mn-c@x.test') = 'yest');
+reset role; select as_user(''); delete from associations where id = 'mn';
+select expect('MTG-7 deleting an association takes them all', not exists (select 1 from membership_ends where association_id = 'mn') and not exists (select 1 from meeting_minutes where association_id = 'mn'));
+drop function said(text); drop function seen_by(text); drop function past(text); set role authenticated;

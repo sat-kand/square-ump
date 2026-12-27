@@ -10,13 +10,14 @@ import { fmtDay } from './logic.js';
 import { nowIn, orgZone } from './reports.js';
 import { can } from './perms.js';
 import { logo } from './brand.js';
+import { minutesPanel } from './views-minutes.js';
 import { orgTile, orgLabel } from './org-logo.js';
 import { MODES, STATUS, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl, attendanceCsv,
-  record, invitedMembers, isInvited, fmtTime, fmtSpan, meetingProblems, nameOf, statusOf, running } from './meetings.js';
+  record, invitedMembers, isInvited, fmtTime, fmtSpan, meetingProblems, nameOf, statusOf, running, started } from './meetings.js';
 
 const whenLine = m => `${fmtDay(m.date)} · ${fmtSpan(m)}`;
-const whereLine = m => m.mode === 'online' ? 'Online' : m.mode === 'both' ? `${m.venue} · or online` : m.venue;
-const chip = (text, kind = '') => h('span', { class: `mt-chip ${kind}`.trim() }, text);
+export const whereLine = m => m.mode === 'online' ? 'Online' : m.mode === 'both' ? `${m.venue} · or online` : m.venue;
+export const chip = (text, kind = '') => h('span', { class: `mt-chip ${kind}`.trim() }, text);
 const STATUS_KIND = { in_person: 'ok', online: 'blue', apology: 'amber', absent: 'red', pending: '' };
 const field = (label, input, hint) => h('label', { class: 'mt-field' }, h('span', { class: 'mt-label' }, label, hint ? h('span', { class: 'muted' }, ' ' + hint) : null), input);
 const seg = (options, value, onPick) => {
@@ -25,15 +26,17 @@ const seg = (options, value, onPick) => {
   draw(value);
   return box;
 };
+export const minutesItems = items => h('div', { class: 'mt-min-read' }, items.map(i => h('div', {}, h('h4', {}, i.title), i.text ? h('p', { class: 'mt-text' }, i.text) : null)));
 const nowOf = org => nowIn(orgZone(org));
 
 // ===================================================== admins =====================================================
 
+const minutesChip = state => state === 'published' ? chip('Minutes published', 'ok') : state === 'review' ? chip('Minutes for review', 'amber') : chip('No minutes');
 // Meetings: the ones to come, then the ones held, newest first.
 const MEETINGS_FOCUS = '90% 50%';
 export async function viewMeetings(ctx) {
   const { store, S } = ctx;
-  const [meetings, rows] = await Promise.all([store.listMeetings(), store.listMeetingAttendance(null)]);
+  const [meetings, rows, minutes] = await Promise.all([store.listMeetings(), store.listMeetingAttendance(null), store.listMinutes().catch(e => { console.warn('minutes', e); return null; })]);
   const now = nowOf(S.org);
   const attendedBy = new Map();
   for (const r of rows) if (['in_person', 'online'].includes(statusOf(r, 'over'))) attendedBy.set(r.meetingId, (attendedBy.get(r.meetingId) || 0) + 1);
@@ -43,8 +46,8 @@ export async function viewMeetings(ctx) {
     const ph = phase(m, now);
     return h('li', {}, h('a', { class: 'mt-row', href: `/meeting/${encodeURIComponent(m.id)}` },
       h('span', { class: 'mt-row-date' }, fmtDay(m.date)),
-      h('span', { class: 'mt-row-main' }, h('strong', {}, m.title), h('span', { class: 'muted small' }, `${whereLine(m)} · ${fmtTime(m.start)}`)),
-      ph === 'open' ? chip(running(m, now) ? 'On now' : 'Check-in open', 'ok') : ph === 'upcoming' ? chip(m.audience === 'bearers' ? 'Office bearers' : 'Coming up', 'blue') : chip(`${attendedBy.get(m.id) || 0} attended`)));
+      h('span', { class: 'mt-row-main' }, h('strong', {}, m.title), h('span', { class: 'muted small' }, `${whereLine(m)} · ${fmtTime(m.start)}${ph === 'over' ? ` · ${attendedBy.get(m.id) || 0} attended` : ''}`)),
+      ph === 'open' ? chip(running(m, now) ? 'On now' : 'Check-in open', 'ok') : ph === 'upcoming' ? chip(m.audience === 'bearers' ? 'Office bearers' : 'Coming up', 'blue') : minutes ? minutesChip(minutes.get(m.id)) : null));
   };
   return h('div', { class: 'meetings-page su-redesign' },
     pageBanner({ title: 'Meetings', photo: 'meetings', focus: MEETINGS_FOCUS,
@@ -93,7 +96,8 @@ function meetingForm(ctx, old) {
 // One meeting: who attended, the check-in sheet, and changing a member's line for exceptions.
 export async function viewMeeting(ctx, mid) {
   const { store, S, go } = ctx;
-  const [meetings, umpires, rows] = await Promise.all([store.listMeetings(), store.listUmpires(), store.listMeetingAttendance(mid)]);
+  const [meetings, umpires, rows, saved] = await Promise.all([store.listMeetings(), store.listUmpires(), store.listMeetingAttendance(mid),
+    store.getMinutes(mid).catch(e => { if (isNetworkError(e)) throw e; console.warn('minutes', e); return undefined; })]);
   const m = meetings.find(x => x.id === mid);
   if (!m) return h('div', { class: 'narrow-page meeting-page su-redesign' }, ...titleBar('Meeting'), h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
   const now = nowOf(S.org), ph = phase(m, now);
@@ -148,11 +152,25 @@ export async function viewMeeting(ctx, mid) {
       h('a', { class: 'mt-link', href: m.link, target: '_blank', rel: 'noopener' }, m.link)));
 
   const del = async () => {
-    if (!(await ask(`Delete “${m.title}”?\n\nIt goes from your members' appointments, with its attendance.`, { ok: 'Delete', danger: true }))) return;
+    if (!(await ask(`Delete “${m.title}”?\n\nIt goes from your members' appointments, with its attendance${saved ? ' and minutes' : ''}.`, { ok: 'Delete', danger: true }))) return;
     try { await store.deleteMeeting(mid); toast('Meeting deleted', 'ok'); go('/meetings', { replace: true }); } catch (e) { console.error(e); toast('Could not delete it. Please try again.', 'err'); }
   };
   // The meeting's facts in one card (when, where, who, the agenda), then the counts, then the attendance list.
   const kv = (label, ...value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, ...value));
+  // Once it has started: Attendance and Minutes, as two tabs.
+  const minutes = saved !== undefined && started(m, now) ? minutesPanel(ctx, m, saved, () => ({ attended: lines.filter(l => l.status === 'in_person' || l.status === 'online'), apologies: lines.filter(l => l.status === 'apology') })) : null;
+  const attendance = h('div', {}, tiles, h('div', { class: 'mt-cols' },
+    h('section', { class: 'card mt-att' }, h('div', { class: 'row-between' }, h('h2', {}, 'Attendance'),
+      h('input', { type: 'search', class: 'mt-search', placeholder: 'Search members', 'aria-label': 'Search members', oninput: e => { query = e.target.value; draw(); } })),
+      list),
+    side));
+  const tabs = h('nav', { class: 'su-tabs mt-tabs', 'aria-label': 'Meeting' });
+  const show = key => {
+    setChildren(tabs, [['attendance', 'Attendance'], ['minutes', 'Minutes']].map(([k, label]) => h('button', { type: 'button', class: 'su-tab' + (k === key ? ' on' : ''), 'aria-current': k === key ? 'page' : null, onclick: () => show(k) }, label)));
+    attendance.hidden = key !== 'attendance'; minutes.el.hidden = key !== 'minutes';
+    if (key === 'minutes') minutes.refresh();                 // the names, after a change to the attendance
+  };
+  if (minutes) show('attendance');
   return h('div', { class: 'meeting-page su-redesign' },
     ...titleBar({ title: m.title,
       actions: [h('button', { type: 'button', class: 'btn', onclick: () => meetingForm(ctx, m) }, 'Edit'),
@@ -162,12 +180,7 @@ export async function viewMeeting(ctx, mid) {
     h('section', { class: 'card mt-facts' },
       kv('When', whenLine(m)), kv('Where', whereLine(m)), kv('Who', m.audience === 'bearers' ? 'Office bearers' : 'All members'),
       m.agenda ? kv('Agenda', h('span', { class: 'mt-facts-agenda' }, m.agenda)) : null),
-    tiles,
-    h('div', { class: 'mt-cols' },
-      h('section', { class: 'card mt-att' }, h('div', { class: 'row-between' }, h('h2', {}, 'Attendance'),
-        h('input', { type: 'search', class: 'mt-search', placeholder: 'Search members', 'aria-label': 'Search members', oninput: e => { query = e.target.value; draw(); } })),
-        list),
-      side));
+    ...(minutes ? [tabs, attendance, minutes.el] : [attendance]));
 }
 const tile = (label, n, sub, kind) => h('div', { class: `card mt-tile ${kind || ''}`.trim() }, h('span', { class: 'mt-tile-label' }, label), h('strong', {}, String(n)), sub ? h('span', { class: 'muted small' }, sub) : null);
 

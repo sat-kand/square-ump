@@ -149,6 +149,13 @@
 0043 column meeting_links.association_id|5761984865ea
 0043 column meeting_links.link|5761984865ea
 0043 column meeting_links.meeting_id|5761984865ea
+0069 column meeting_minutes.association_id|5761984865ea
+0069 column meeting_minutes.items|079178cc5804
+0069 column meeting_minutes.meeting_id|5761984865ea
+0069 column meeting_minutes.published_at|1d3ee3aa4207
+0069 column meeting_minutes.saved_at|4dd28bf20a31
+0069 column meeting_minutes.saved_by|5761984865ea
+0069 column meeting_minutes.version|d3b6fee23405
 0018 column meetings.agenda|58ad9d4f7384
 0018 column meetings.ask_reply|ed323d50d86f
 0018 column meetings.association_id|5761984865ea
@@ -167,6 +174,11 @@
 0043 column member_answers.association_id|5761984865ea
 0043 column member_answers.data|079178cc5804
 0043 column member_answers.email|5761984865ea
+0069 column membership_ends.association_id|5761984865ea
+0069 column membership_ends.email|5761984865ea
+0069 column membership_ends.how|5761984865ea
+0069 column membership_ends.until|eab6dba0c8ba
+0069 column membership_ends.year|1b1726dd10a8
 0028 column membership_years.association_id|5761984865ea
 0028 column membership_years.email|5761984865ea
 0028 column membership_years.first_name|58ad9d4f7384
@@ -356,6 +368,8 @@
 0018 constraint meeting_keys.meeting_keys_pkey|0f439ef50639
 0043 constraint meeting_links.meeting_links_association_id_meeting_id_fkey|aa3c2ea386e6
 0043 constraint meeting_links.meeting_links_pkey|0f439ef50639
+0069 constraint meeting_minutes.meeting_minutes_association_id_meeting_id_fkey|141dba763f39
+0069 constraint meeting_minutes.meeting_minutes_pkey|0f439ef50639
 0018 constraint meetings.meetings_agenda_check|28e2fd97682a
 0018 constraint meetings.meetings_association_id_fkey|b6e3b9c5b029
 0067 constraint meetings.meetings_audience_check|97fc40e9c91b
@@ -367,6 +381,10 @@
 0018 constraint meetings.meetings_venue_check|f3af42e78e50
 0043 constraint member_answers.member_answers_association_id_email_fkey|184318fc69ff
 0043 constraint member_answers.member_answers_pkey|ef3ff09089d1
+0069 constraint membership_ends.membership_ends_association_id_fkey|b6e3b9c5b029
+0069 constraint membership_ends.membership_ends_email_fkey|e8c79d20db53
+0069 constraint membership_ends.membership_ends_how_check|3725c18ec41b
+0069 constraint membership_ends.membership_ends_pkey|afc973dd8fb3
 0028 constraint membership_years.membership_years_association_id_fkey|b6e3b9c5b029
 0028 constraint membership_years.membership_years_email_fkey|e8c79d20db53
 0028 constraint membership_years.membership_years_pkey|8859cc0e14ab
@@ -436,6 +454,7 @@
 0054 function association_cards(text[])|3dda4f190c8d
 0066 function association_site(text)|875eedc718b8
 0061 function audit_actor()|cf555da0d8c9
+0069 function audit_minutes()|a74a80864587
 0061 function audit_part(jsonb,jsonb)|bb2590759095
 0043 function board_is_published(text,text)|2309b2171279
 0054 function can_give_availability(text)|f0eab9bbf858
@@ -486,6 +505,7 @@
 0036 function jwt_email()|097fba3343f2
 0051 function keep_day_locks()|feec26e2e885
 0040 function keep_locks(text,text,text)|c7025b2fd713
+0069 function keep_membership_end()|10bf6253a522
 0028 function keep_membership_year()|2b6cdad09e9e
 0054 function keep_past_answers()|1b69d77b34dc
 0054 function leave_association(text)|d2d22cb7a59d
@@ -495,17 +515,22 @@
 0059 function limit_size()|de04e97f6f89
 0054 function may_alert(text,text)|f24980347fdb
 0018 function meeting_check_in(text,text,text)|e79f701ae81b
+0069 function meeting_for_me(text,text,date)|0220662632fb
 0043 function meeting_join_online(text,text)|7df2b5a911f9
-0067 function meeting_visible(text,text)|cbe9f074700b
+0069 function meeting_visible(text,text)|f8b3e8c18bfc
 0058 function meeting_window(text,text)|a02b7c3cd656
 0054 function member_card(memberships)|7e1b140a76ec
 0034 function membership_lines(text)|b88be4f63e1d
 0054 function membership_stopped(text,text)|867023cc0c3f
+0069 function membership_year_at(jsonb,date)|8e8d07832f83
 0028 function membership_year_counts(text)|fbfe07875540
-0045 function membership_year_of(jsonb)|cfdfda0f4b34
+0069 function membership_year_of(jsonb)|99d384342e6d
 0036 function move_game_notes()|18ab64c022f7
-0028 function move_membership_year()|224ba4324b3c
+0069 function move_membership_year()|3abceaa49ceb
+0069 function my_association(text)|869181bcd65d
+0069 function my_meeting(text,text)|1dda799b6337
 0054 function my_officers()|596325cee09b
+0069 function my_past_associations()|87b763447fce
 0062 function note_action(text,text,text,text,jsonb,text)|eb7950262ec1
 0061 function note_connection()|84f4d99c1290
 0061 function note_turn(text,text,text,text,timestamp with time zone,timestamp with time zone,text)|1e9a5eb584b0
@@ -547,6 +572,7 @@
 0051 function round_shut(text,text)|41d90f89d764
 0045 function safe_zone(text)|3cc0b9bd1a37
 0061 function save_games(text,text,jsonb)|a3926b79fe3f
+0069 function save_minutes(text,text,jsonb,boolean,integer)|9cb911751a1b
 0026 function send_feedback_email(boolean)|3dda07341a4c
 0035 function spread_name()|f22b667dd3d5
 0028 function stamp_membership_year()|889164ffb060
@@ -609,8 +635,10 @@
 0018 index meeting_attendance_pkey|94b9b7ed0708
 0018 index meeting_keys_pkey|7dec5e7d50e9
 0043 index meeting_links_pkey|44b45f67cb5f
+0069 index meeting_minutes_pkey|f91a540e1169
 0018 index meetings_pkey|131b2cf3a78c
 0043 index member_answers_pkey|655696d8ec6e
+0069 index membership_ends_pkey|0819aa8d086d
 0028 index membership_years_pkey|bf77979ee4fb
 0001 index memberships_association_id_pid_key|13e0e819b2e0
 0001 index memberships_pkey|31e990e205b3
@@ -677,15 +705,20 @@
 0054 rights function leave_association(aid text): definer; for signed in
 0054 rights function may_alert(aid text, address text): definer; for signed in
 0018 rights function meeting_check_in(aid text, mid text, tok text): definer; for signed in
+0069 rights function meeting_for_me(aid text, aud text, held date): definer; for signed in
 0018 rights function meeting_join_online(aid text, mid text): definer; for signed in
 0018 rights function meeting_visible(aid text, mid text): definer; for signed in
 0018 rights function meeting_window(aid text, mid text, OUT opens timestamp with time zone, OUT closes timestamp with time zone): definer; for signed in
 0033 rights function member_card(m public.memberships): definer; for signed in
 0034 rights function membership_lines(p text): definer; for signed in
 0054 rights function membership_stopped(aid text, e text): definer; for the server only
+0069 rights function membership_year_at(config jsonb, d date): invoker; for the server only
 0028 rights function membership_year_counts(aid text): invoker; for signed in
 0028 rights function membership_year_of(config jsonb): invoker; for the server only
+0069 rights function my_association(aid text): definer; for signed in
+0069 rights function my_meeting(aid text, mid text): definer; for signed in
 0054 rights function my_officers(): definer; for the server only
+0069 rights function my_past_associations(): definer; for signed in
 0061 rights function note_action(aid text, what text, about text, ref text, details jsonb, who text): definer; for the server only
 0061 rights function note_turn(aid text, who text, what text, about text, started timestamp with time zone, ended timestamp with time zone, how text): definer; for the server only
 0009 rights function officer_add_person(aid text, p jsonb): definer; for signed in
@@ -723,6 +756,7 @@
 0051 rights function round_shut(aid text, rid text): definer; for signed in
 0045 rights function safe_zone(z text): invoker; for the server only
 0004 rights function save_games(aid text, rid text, items jsonb): invoker; for signed in
+0069 rights function save_minutes(aid text, mid text, items jsonb, publish boolean, seen integer): definer; for signed in
 0026 rights function send_feedback_email(p_now boolean): definer; for the server only
 0017 rights function start_context(): invoker; for signed in
 0052 rights function take_postponed(aid text, gid text, rid text, days jsonb): definer; for signed in
@@ -749,8 +783,10 @@
 0048 rights table meeting_attendance: rls forced; signed out: nothing; signed in: select insert update delete
 0048 rights table meeting_keys: rls forced; signed out: nothing; signed in: select
 0048 rights table meeting_links: rls forced; signed out: nothing; signed in: select
+0069 rights table meeting_minutes: rls forced; signed out: nothing; signed in: select
 0048 rights table meetings: rls forced; signed out: nothing; signed in: select insert update delete
 0048 rights table member_answers: rls forced; signed out: nothing; signed in: select
+0069 rights table membership_ends: rls forced; signed out: nothing; signed in: nothing
 0048 rights table membership_years: rls forced; signed out: nothing; signed in: select
 0048 rights table memberships: rls forced; signed out: nothing; signed in: select insert update delete
 0048 rights table officers: rls forced; signed out: nothing; signed in: select insert update delete
@@ -827,9 +863,10 @@
 0018 rule meeting_attendance.ma_upd|eb4ca72d3ac8
 0018 rule meeting_keys.mk_read|0fa6c99492b8
 0043 rule meeting_links.ml_read|0fa6c99492b8
+0069 rule meeting_minutes.mm_read|a2fb369c6d26
 0018 rule meetings.mt_del|acedcaeabc4d
 0018 rule meetings.mt_ins|ef690d74d0ca
-0067 rule meetings.mt_read|0038cde46e95
+0069 rule meetings.mt_read|cf37caff55f8
 0018 rule meetings.mt_upd|e9749b03530a
 0054 rule member_answers.mans_read|4fac989bc089
 0054 rule membership_years.my_read|34be6358a95e
@@ -893,8 +930,10 @@
 0018 table meeting_attendance|0b1056c1ea4a
 0018 table meeting_keys|0b1056c1ea4a
 0048 table meeting_links|0b1056c1ea4a
+0069 table meeting_minutes|0b1056c1ea4a
 0018 table meetings|0b1056c1ea4a
 0048 table member_answers|0b1056c1ea4a
+0069 table membership_ends|0b1056c1ea4a
 0028 table membership_years|0b1056c1ea4a
 0002 table memberships|0b1056c1ea4a
 0002 table officers|0b1056c1ea4a
@@ -968,6 +1007,8 @@
 0047 trigger meeting_attendance.audit_attendance_removed|75c8ee96d248
 0059 trigger meeting_attendance.limit_row|f5acf514ea40
 0018 trigger meeting_attendance.trg_guard_meeting_attendance|8da0d21596c5
+0069 trigger meeting_minutes.audit_meeting_minutes|788be0abd6c6
+0069 trigger meeting_minutes.limit_row|1f5e6d26674e
 0047 trigger meetings.audit_meetings|af7e656bad46
 0043 trigger meetings.hide_meeting_caller|36c6f30ac93b
 0059 trigger meetings.limit_adds|e022bd879aab
@@ -987,6 +1028,7 @@
 0035 trigger memberships.trg_guard_invite|2b43901ee929
 0013 trigger memberships.trg_guard_member_perms|542ca8138b56
 0002 trigger memberships.trg_guard_membership|21c9c89da197
+0069 trigger memberships.trg_keep_membership_end|90b3d2616c3b
 0028 trigger memberships.trg_keep_membership_year|d587e88a0542
 0028 trigger memberships.trg_stamp_membership_year|93f73f020331
 0044 trigger memberships.zz_put_away_answers|6a3105fbf3da
@@ -1037,7 +1079,7 @@ touched 0014: 2, standing 0, the rest replaced by 0017 0054
 touched 0015: 21, standing 14, the rest replaced by 0019 0033 0048
 touched 0016: 1, standing 1
 touched 0017: 25, standing 17, the rest replaced by 0029 0035 0036 0043 0047 0054 0061
-touched 0018: 77, standing 65, the rest replaced by 0023 0039 0043 0048 0054 0058 0067
+touched 0018: 77, standing 65, the rest replaced by 0023 0039 0043 0048 0054 0058 0067 0069
 touched 0019: 3, standing 2, the rest replaced by 0048
 touched 0020: 4, standing 3, the rest replaced by 0061
 touched 0021: 21, standing 18, the rest replaced by 0048 0054
@@ -1047,7 +1089,7 @@ touched 0024: 5, standing 2, the rest replaced by 0039 0045 0054
 touched 0025: 34, standing 31, the rest replaced by 0048 0054
 touched 0026: 12, standing 11, the rest replaced by 0047
 touched 0027: 1, standing 1
-touched 0028: 35, standing 31, the rest replaced by 0035 0045 0048 0054
+touched 0028: 35, standing 30, the rest replaced by 0035 0048 0054 0069
 touched 0029: 7, standing 5, the rest replaced by 0054 0066
 touched 0030: 19, standing 15, the rest replaced by 0040 0043 0048
 touched 0031: 10, standing 7, the rest replaced by 0046 0048
@@ -1064,7 +1106,7 @@ touched 0041: 5, standing 2, the rest replaced by 0043 0054
 touched 0042: 2, standing 1, the rest replaced by 0061
 touched 0043: 36, standing 27, the rest replaced by 0048 0054 0061
 touched 0044: 6, standing 5, the rest replaced by 0054
-touched 0045: 11, standing 11
+touched 0045: 11, standing 10, the rest replaced by 0069
 touched 0046: 10, standing 7, the rest replaced by 0048
 touched 0047: 6, standing 6
 touched 0048: 55, standing 54, the rest replaced by 0055
@@ -1086,5 +1128,6 @@ touched 0063: 1, standing 1
 touched 0064: 2, standing 1, the rest replaced by 0066
 touched 0065: 3, standing 0, the rest replaced by 0066
 touched 0066: 3, standing 3
-touched 0067: 7, standing 7
+touched 0067: 7, standing 5, the rest replaced by 0069
 touched 0068: 2, standing 2
+touched 0069: 46, standing 46

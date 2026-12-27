@@ -140,8 +140,13 @@ insert into meetings (association_id, id, title, meeting_date, start_time, end_t
   select a, m, m, (now() at time zone 'Australia/Sydney')::date + d, t.s, t.s + interval '40 minutes', o, au, 'https://x.test/' || m from unnest('{pm,ps}'::text[]) a,
     (values ('now','both',0,'all'),('person','in_person',0,'all'),('board','both',0,'bearers'),('later','both',3,'all'),('over','both',-3,'all')) v(m, o, d, au),
     (select least((now() at time zone 'Australia/Sydney')::time, time '23:00') as s) t;
+-- held in 2001, when M, RN, S and X were members (membership_years); S and X were stopped later that year
+insert into meetings (association_id, id, title, meeting_date, start_time, end_time, mode, audience, agenda) select a, m, m, date '2001-10-10', '18:00', '19:00', 'in_person', au, 'Agenda' from unnest('{pm,ps}'::text[]) a, (values ('old','all'),('oldb','bearers'),('oldd','all')) v(m, au);
+insert into membership_ends select 'pm', 2001, pm_mail(c), date '2001-12-01', h from (values ('S','suspended'),('X','left')) v(c, h);
+insert into membership_ends select 'ps', 2001, 'x@pm.test', date '2001-12-01', 'left';
+insert into meeting_minutes (association_id, meeting_id, items, saved_by, published_at) select a, m, '[{"title":"One","text":"Said"}]', 'Name F', p from unnest('{pm,ps}'::text[]) a, (values ('old', now()), ('oldb', now()), ('oldd', null)) v(m, p);
 insert into meeting_keys (association_id, meeting_id, token) select association_id, id, 'code-' || id from meetings where association_id in ('pm','ps');
-insert into meeting_links (association_id, meeting_id, link) select association_id, id, link from meetings where association_id in ('pm','ps');
+insert into meeting_links (association_id, meeting_id, link) select association_id, id, link from meetings where association_id in ('pm','ps') and link is not null;
 update meetings set link = null where association_id in ('pm','ps');
 insert into meeting_attendance (association_id, meeting_id, email, reply, attended) select a, 'now', 'free@pm.test', 'in_person', 'in_person' from unnest('{pm,ps}'::text[]) a;
 insert into feedback (kind, message, email) values ('bug', 'Broken here', 'm@pm.test');
@@ -348,6 +353,17 @@ select may('MTG-1','renames one already held','LT F',$$update meetings set title
 select may('MTG-1','cancels one','LT F',$$delete from meetings where association_id = 'pm' and id = 'later'$$);
 select may('MTG-2','a meeting for all members','M RN ADMINS',$$select 1 from meetings where association_id = 'pm' and id = 'now'$$);
 select may('MTG-2','a meeting for office bearers','M LT F',$$select 1 from meetings where association_id = 'pm' and id = 'board'$$);
+select may('MTG-2','one held in another year they were a member','M RN ADMINS',$$select 1 from meetings where association_id = 'pm' and id = 'old'$$);
+select may('MTG-2','their association''s past meetings','M RN S X',$$select 1 where my_association('pm') @> '{"meetings":[{"id":"old","minutes":true}]}'$$);
+select may('MTG-2','the agenda of one, minutes or not','M RN S X',$$select 1 where my_meeting('pm', 'oldd') ->> 'agenda' = 'Agenda'$$);
+select may('MTG-7','saves minutes for review','LT F',$$select save_minutes('pm', 'now', '[{"title":"One","text":"Said"}]', false, 0)$$);
+select may('MTG-7','publishes them','LT F',$$select save_minutes('pm', 'now', '[{"title":"One","text":"Said"}]', true, 0)$$);
+select may('MTG-7','reads minutes not published','LT F',$$select 1 from meeting_minutes where association_id = 'pm' and meeting_id = 'oldd'$$);
+select may('MTG-7','not straight into the table','',$$insert into meeting_minutes (association_id, meeting_id, items, saved_by) values ('pm', 'now', '[]', 'x')$$);
+select may('MTG-8','published minutes, and who came','M RN S X',$$select 1 where my_meeting('pm', 'old') ?& '{minutes,attended,apologies}'$$);
+select may('MTG-8','an office bearers'' meeting','M',$$select 1 where my_meeting('pm', 'oldb') ? 'minutes'$$);
+select may('MTG-8','not before they are published','',$$select 1 where my_meeting('pm', 'oldd') ?| '{minutes,attended,apologies}'$$, proof => $$select 1 from meeting_minutes where association_id = 'pm' and meeting_id = 'oldd' and published_at is null$$);
+select may('MEM-15','an association they are no longer in','S X',$$select 1 from my_past_associations() where association_id = 'pm'$$);
 select may('MTG-3','replies for themselves','M RN ADMINS',$$insert into meeting_attendance (association_id, meeting_id, email, reply) values ('pm', 'later', '{me}', 'apology')$$);
 select may('MTG-3','to a meeting for office bearers','M LT F',$$insert into meeting_attendance (association_id, meeting_id, email, reply) values ('pm', 'board', '{me}', 'online')$$);
 select may('MTG-3','not once it is over','',$$insert into meeting_attendance (association_id, meeting_id, email, reply) values ('pm', 'over', '{me}', 'apology')$$, 'LT F', proof => $$select 1 from meetings where association_id = 'pm' and id = 'over'$$);
@@ -445,7 +461,7 @@ select may('SUB-1','adds ' || k || ' in a suspended association','',s, proof => 
   ('a round', $$insert into rounds (association_id, id, published) values ('ps', 'n', false)$$), ('a member', $$insert into memberships (association_id, email, pid, active) values ('ps', '{me}', 'n', false)$$),
   ('an answer', $$insert into availability (association_id, season_id, email, data) values ('ps', 's1', '{me}', '{}')$$), ('a pull-out', $$insert into withdrawals (association_id, id, email, pid, data) values ('ps', 'n', '{me}', '{pid}', '{"games":[]}')$$),
   ('a report', $$insert into match_reports (association_id, game_id, pid, email, data) values ('ps', 'g-pa', '{pid}', '{me}', '{"answers":{}}')$$), ('a meeting', $$insert into meetings (association_id, title, meeting_date, start_time, end_time) values ('ps', 'N', current_date + 9, '18:00', '19:00')$$),
-  ('a reply', $$insert into meeting_attendance (association_id, meeting_id, email, reply) values ('ps', 'later', '{me}', 'online')$$), ('a check-in', $$select meeting_check_in('ps', 'now', 'code-now')$$), ('an answer to an invitation', $$select answer_invitation('ps', true)$$),
+  ('a reply', $$insert into meeting_attendance (association_id, meeting_id, email, reply) values ('ps', 'later', '{me}', 'online')$$), ('a check-in', $$select meeting_check_in('ps', 'now', 'code-now')$$), ('minutes', $$select save_minutes('ps', 'now', '[{"title":"One","text":"x"}]', false, 0)$$), ('an answer to an invitation', $$select answer_invitation('ps', true)$$),
   ('an admin', $$insert into officers (association_id, email) values ('ps', 'free@pm.test')$$), ('a season', $$insert into seasons (association_id, id) values ('ps', 'n')$$)) v(k, s);
 -- Adding people is a change too: no new name, and no blank filled in for a member who shares their details.
 insert into people (email, name) values ('blank-ps@pm.test', 'Blank Suspended');

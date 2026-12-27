@@ -29,6 +29,13 @@ export function running(m, now) {
   return at >= `${m.date}T${m.start}` && at < `${m.date}T${m.end}`;
 }
 
+export const started = (m, now) => `${now.date}T${now.time}` >= `${m.date}T${m.start}`;
+
+// Minutes start from the agenda: a heading for each of its lines, without the number or dash in front.
+export const agendaItems = agenda => String(agenda || '').split('\n').map(l => l.replace(/^\s*(?:\d{1,2}[.)]|[-*•–])\s*/, '').trim()).filter(Boolean).slice(0, 60).map(l => ({ title: l.slice(0, 200), text: '' }));
+// As they are saved: a line left with no heading and no notes goes.
+export const cleanItems = items => items.map(i => ({ title: i.title.trim(), text: i.text.trim() })).filter(i => i.title || i.text);
+
 export const hasVenue = m => m.mode === 'in_person' || m.mode === 'both';
 export const hasOnline = m => (m.mode === 'online' || m.mode === 'both') && !!m.link;
 

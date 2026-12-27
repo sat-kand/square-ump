@@ -26,6 +26,7 @@ import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
 import { SITE, mainOrigin, siteOrigin } from './sites.js';
 import { viewSite } from './views-site.js';
+import { viewAssociation, viewPastMeeting } from './views-association.js';
 import { membershipOf, hasLapsed } from './logic.js';
 import { newDatesAcross, totalOf, unviewed, markViewed } from './notify.js';
 import { viewReports, viewReportPreview, viewUmpireReport, warmReports } from './views-reports.js';
@@ -281,10 +282,10 @@ function siteStep(path) {
   if (path === '/join') { if (mine) leaveTo('/my'); return !!mine; }          // already in it, waiting, or not approved: their page says so
   if (OWN_PAGES.test(path)) { leaveTo(path); return true; }
   if (S.isAdmin) return false;
-  if (mine) { leaveTo(/^\/profile/.test(path) ? path : '/'); return true; }
+  if (mine) { leaveTo(/^\/(profile|association)(\/|$)/.test(path) ? path : '/'); return true; }
   if (path === '/') return false;                                              // the public page
   if (path === '/signin' && !(S.myOrgs || []).length) { go('/join', { replace: true }); return true; }      // signed in, and in no association yet
-  leaveTo(/^\/profile|^\/feedback$/.test(path) ? path : '/');
+  leaveTo(/^\/(profile|association)(\/|$)|^\/feedback$/.test(path) ? path : '/');
   return true;
 }
 // Signing in or out starts the app afresh, as if it had been closed and opened again: nothing from the
@@ -297,6 +298,7 @@ let homePath = null;                                 // where '/' took this pers
 // Allocate's two tabs (Upcoming, Past Allocations) look alike in the installed app: the logo in the bar and the big title on the banner.
 const isLanding = path => !S.user || path === (S.isAdmin ? adminHome(S) : (homePath || '/appointments'))
   || (!!S.isAdmin && adminHome(S) === '/allocate' && /^\/(allocate\/)?past$/.test(path));
+const ASSOC_PATH = /^\/association\/([^/]+)(?:\/meeting\/([^/]+))?$/;
 const ROUTES = [
   // Where they land: My Appointments once they are an approved member somewhere and have submitted availability
   // at least once; until then My Availability (joining, waiting for approval, or their first availability to give).
@@ -623,6 +625,7 @@ async function renderPage(quiet) {
     else if (SITE && path === '/join') view = await viewJoin(ctx, S.siteId);
     else if (joinId) view = await viewJoin(ctx, joinId);                 // the details that association asks for
     else if (!S.umpire && /^\/profile(\/edit)?$/.test(path)) view = await viewPersonProfile(ctx);     // not in an association yet: still their own details
+    else if (ASSOC_PATH.test(path)) { const [, a, m] = ASSOC_PATH.exec(path).map(x => x && decodeURIComponent(x)); view = m ? await viewPastMeeting(ctx, a, m) : await viewAssociation(ctx, a); }     // also for one they have left, when they are in no other
     else if (path === '/associations' && S.org) { go('/'); return; }                  // no page of its own once they are in one: profile has theirs, My availability what they can join
     else if (path === '/feedback' && S.owner) view = await viewFeedback(ctx);
     else if (!S.org || (!S.umpire && !S.isAdmin)) view = await viewAssociations(ctx);   // new here: choose an association to join

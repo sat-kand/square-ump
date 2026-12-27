@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shift, windowOf, phase, running, statusOf, attendanceLines, tally, record, invitedMembers, fmtTime, meetingProblems, checkinUrl, attendanceCsv } from '../js/meetings.js';
+import { shift, windowOf, phase, running, started, agendaItems, cleanItems, statusOf, attendanceLines, tally, record, invitedMembers, fmtTime, meetingProblems, checkinUrl, attendanceCsv } from '../js/meetings.js';
 import { canOpen } from '../js/perms.js';
 import { nowIn, orgZone } from '../js/reports.js';
 
@@ -67,6 +67,13 @@ test('[MTG-1 may] [MTG-1 may not] a new or moved meeting cannot start in the pas
   assert.deepEqual(bad({ start: '19:45' }), [], 'this minute');
   assert.deepEqual(bad({ title: 'Minutes' }, m), [], 'a held meeting can still be changed');
   assert.deepEqual(bad({ start: '19:00' }, m), ['start'], 'moved into the past');
+});
+
+test('minutes start from the agenda, from the start of the meeting', () => {
+  assert.deepEqual(agendaItems('1. Welcome\n\n 2) Finals \n- Next meeting\n12 games to go').map(i => i.title), ['Welcome', 'Finals', 'Next meeting', '12 games to go']);
+  assert.deepEqual([agendaItems(''), agendaItems(undefined), agendaItems('x\n'.repeat(99)).length, agendaItems('y'.repeat(300))[0].title.length], [[], [], 60, 200]);
+  assert.deepEqual(cleanItems([{ title: ' A ', text: ' b ' }, { title: ' ', text: '' }, { title: 'C', text: '' }]), [{ title: 'A', text: 'b' }, { title: 'C', text: '' }]);
+  assert.deepEqual(['19:29', '19:30', '23:00'].map(time => started(m, { date: m.date, time })), [false, true, true]);
 });
 
 test('times, checks and the check-in address', () => {

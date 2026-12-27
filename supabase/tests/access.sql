@@ -47,7 +47,7 @@ do $$ declare t record; f record; r text; begin
     select array_agg(c.relname::text order by c.relname) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
        and coalesce((select bit_or(g.tgtype) from pg_trigger g where g.tgrelid = c.oid and g.tgfoid = 'public.write_audit()'::regprocedure and g.tgenabled in ('O', 'A')), 0) & 28 <> 28) = array[
     'audit_log', 'availability', 'daily_adds', 'events', 'feedback', 'game_notes', 'import_turns', 'invite_details', 'mail_queue', 'meeting_keys', 'meeting_links',
-    'member_answers', 'membership_years', 'people', 'playhq_links', 'playhq_turns', 'playhq_use', 'report_locked', 'round_locked', 'sync_runs', 'terms_acceptances', 'terms_versions']);
+    'meeting_minutes', 'member_answers', 'membership_ends', 'membership_years', 'people', 'playhq_links', 'playhq_turns', 'playhq_use', 'report_locked', 'round_locked', 'sync_runs', 'terms_acceptances', 'terms_versions']);
   perform expect('nobody using the app can write in the change history', not exists (select 1 from unnest(array['anon', 'authenticated']) w(who), unnest(array['insert', 'update', 'delete']) d(what) where has_table_privilege(w.who, 'public.audit_log', d.what)));
   perform expect('every policy says which role it is for', not exists (select 1 from pg_policies where schemaname in ('public', 'storage') and 'public' = any(roles)));
   perform expect('every view runs with the rights of whoever asks', not exists (

@@ -352,6 +352,10 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       for (const id of officer) if (!out.some(x => x.orgId === id)) out.push({ orgId: id, u: null, officer: true });
       return out;
     },
+    // The associations they were in before and how that ended; one association's past meetings, for its members then; and one of those meetings (migration 0069).
+    async myPastAssociations() { return ((await ok(sb.rpc('my_past_associations'))) || []).map(r => ({ id: r.association_id, name: r.name, how: r.how, until: r.until || '' })); },
+    async myAssociation(aid) { return ok(sb.rpc('my_association', { aid })); },
+    async myMeeting(aid, mid) { return ok(sb.rpc('my_meeting', { aid, mid })); },
     // Ask to join: save the details they gave on their own profile, then add a membership that waits for approval.
     // Not tied to the association in use: a person can join one they have not opened. Safe to repeat.
     async joinOrg(orgId, details) {
@@ -576,6 +580,10 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async setMeetingStatus(mid, email, status) {
       await ok(sb.from('meeting_attendance').upsert({ association_id: A(), meeting_id: mid, email: String(email).toLowerCase(), officer_status: status || null }, { onConflict: 'association_id,meeting_id,email' }));
     },
+    // Minutes (migration 0069): which meetings have them ('review' or 'published'), one meeting's, and saving them. seen: the version on screen.
+    async listMinutes() { return new Map((await all(() => sb.from('meeting_minutes').select('meeting_id, published_at').eq('association_id', A()).order('meeting_id'))).map(r => [r.meeting_id, r.published_at ? 'published' : 'review'])); },
+    async getMinutes(mid) { return one(sb.from('meeting_minutes').select('items, version, saved_by, saved_at, published_at').eq('association_id', A()).eq('meeting_id', mid)); },
+    async saveMinutes(mid, items, publish, seen) { const r = await ok(sb.rpc('save_minutes', { aid: A(), mid, items, publish, seen })); track(publish ? 'minutes_published' : 'minutes_saved', A()); return r; },
     getMeeting: mid => view(A()).getMeeting(mid),
     listMyMeetings: email => view(A()).listMyMeetings(email),
     setMyMeetingReply: (mid, email, reply) => view(A()).setMyMeetingReply(mid, email, reply),
@@ -616,7 +624,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 // Each caller gets its own copy of every row, so a page that edits what it was given cannot change what is kept.
 const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
   'listGames', 'gamesByRound', 'gamesOfPerson', 'gamesAppointed', 'gamesWithIds', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists', 'listReports', 'listMyReports', 'listReopens', 'listMyReopens',
-  'listOfficers', 'listMeetings', 'membershipYearCounts', 'listMembershipYear', 'listYearsOf'];      // who came to a meeting is not kept: people check in while the page is open
+  'listOfficers', 'listMeetings', 'membershipYearCounts', 'listMembershipYear', 'listYearsOf', 'myPastAssociations'];      // who came to a meeting is not kept: people check in while the page is open
 // A read answered from a list already in memory (one member, or one umpire's availability, from the whole list).
 const FROM_LIST = {
   getUmpireByPid: { list: 'listUmpires', args: () => [], pick: (all, [pid]) => all.find(u => String(u.pid) === String(pid)) || null },

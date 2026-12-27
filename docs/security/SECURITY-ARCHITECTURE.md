@@ -344,6 +344,7 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 | Settings by permission | `guard_assoc_perms` | database (0054) | a new key in `config` | DB | `ASC-*` | Reusable |
 | Membership status | the table in 2.10 | database; `js/logic.js` | any rule about members | DB (App explains) | `MEM-*` | Separate: each asks a different question |
 | Association open | `assoc_open` | database | every write, and every request to another service | DB | `SUB-1`, `PHQ-3` | Reusable |
+| Which meetings are for someone | `meeting_for_me` | database (0069) | anything that shows a meeting to a member or past member | DB | `MTG-2`, `MTG-8` | Reusable |
 | Feature on | `assoc_feature` | database (0060) | a feature that gives a right or costs money | DB | `PHQ-3` | Reusable |
 | Own record | `own_pid`, `(select jwt_email())` | database | a member's own rows | DB | `rls.sql` | Reusable |
 | Who and when | `stamp_report`, `limit_mail` as models | database | a row that names its maker | DB | `rls.sql` | Reusable |

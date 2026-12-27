@@ -91,6 +91,7 @@ export function parentOf(path, isAdmin) {
   if (/^\/settings$/.test(path) || (['/my', '/profile', '/appointments', '/stats'].includes(path) && isAdmin)) return '/more';
   if (/^\/(availability|reports|members|meetings|appointments|settings)(\/|$)/.test(path)) return '/allocate';
   if (path === '/profile/edit') return '/profile';
+  if (/^\/association\//.test(path)) return path.includes('/meeting/') ? path.replace(/\/meeting\/.*$/, '') : '/profile';
   if (/^\/(join\/|associations$)/.test(path)) return '/my';            // joining is started from My Availability
   return '/';
 }
@@ -99,8 +100,8 @@ export function parentOf(path, isAdmin) {
 const lastIn = new Map();
 const tabsFor = isAdmin => isAdmin
   ? [['/allocate', /^\/(allocate|allocate\/past|past)$|^\/round\//], ['/availability', /^\/availability$/], ['/reports', /^\/reports(\/|$)/], ['/members', /^\/(members|member\/)/],
-    ['/more', /^\/(more|settings|my|profile|appointments|report|stats)(\/|$)/]]
-  : [['/appointments', /^\/(appointments$|report\/)/], ['/my', /^\/(my)?$/], ['/stats', /^\/stats$/], ['/profile', /^\/profile/]];
+    ['/more', /^\/(more|settings|my|profile|association|appointments|report|stats)(\/|$)/]]
+  : [['/appointments', /^\/(appointments$|report\/)/], ['/my', /^\/(my)?$/], ['/stats', /^\/stats$/], ['/profile', /^\/(profile|association\/)/]];
 export function rememberTab(path, isAdmin) {
   const t = tabsFor(isAdmin).find(([, re]) => re.test(path));
   // A member's profile is never what the Members tab returns to (it may have been opened from Availability or a round): that tab opens on the list.

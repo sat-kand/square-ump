@@ -9,6 +9,7 @@ import { orgLabel } from './org-logo.js';
 import { SITE, mainOrigin } from './sites.js';
 import { authPage } from './auth-page.js';
 import { siteTile } from './views-site.js';
+import { ICONS } from './app-shell.js';
 import { h, NAME_RULE, providerInput, toast, busy, routePath, ask , titleBar, sectionHead } from './ui.js';
 import { membershipOf, standingOf, joinSettings, joinFieldsFor, missingJoinDetails, nameParts, fullName, JOIN_STATUS_LABEL, JOIN_STATUS_CHIP } from './logic.js';
 
@@ -42,15 +43,15 @@ export function cancelButton(ctx, org) {
 }
 
 // Leave an association they are a member of. The database refuses while they have a game to come, and the message says so.
-function leaveButton(ctx, org) {
-  const b = h('button', { class: 'link', type: 'button', 'aria-label': `Leave ${org.name}` }, 'Leave');
+export function leaveButton(ctx, org) {
+  const b = h('button', { class: 'link', type: 'button', 'aria-label': `Leave ${org.name}` }, 'Leave association');
   b.onclick = busy(b, async () => {
-    if (!await ask(`Leave ${org.name}?\n\nYou come off its members list and can no longer give availability there. Your past games and match reports stay. You can ask to join again.`, { ok: 'Leave', danger: true })) return;
+    if (!await ask(`Leave ${org.name}?\n\nYou come off its members list and can no longer give availability there. Your past games and match reports stay, and you can still see the meetings held until today. You can ask to join again.`, { ok: 'Leave', danger: true })) return;
     try { await ctx.store.leaveOrg(org.id); }
     catch (e) { console.error(e); toast(e, 'err'); return; }
     toast(`You have left ${org.name}`, 'ok');
     await ctx.refreshUser();
-    ctx.go(routePath());
+    ctx.go('/profile');
   });
   return b;
 }
@@ -94,24 +95,50 @@ export async function shareNotices(ctx, { invites = false } = {}) {
   }));
 }
 
-// ---------- the associations someone is in ----------
-// One row each: the name, where they stand (Admin, Member, Waiting for approval...) and Cancel for a request still waiting.
-// Leave for one they are a member of. Shown on their profile. Null when they are in none.
-export async function myAssociationsList(ctx) {
+// ---------- the associations someone is in, and was in ----------
+// current: a member, waiting, invited, or an admin. past: left, taken off the list, suspended or not renewed. Each is
+// { org, st (their place now), was (how it ended), member (may leave), opens (has a page) }.
+export async function myAssociations(ctx) {
   const { store, S } = ctx;
-  const [orgs, standings] = await Promise.all([store.listJoinableOrgs(), store.listStandings(S.user.email)]);
-  const known = new Map([...(S.myOrgs || []), ...orgs].map(o => [o.id, o]));
-  const mine = standings.map(st => ({ st, org: known.get(st.orgId) })).filter(x => x.org).sort((a, b) => byName(a.org, b.org));
-  if (!mine.length) return null;
-  const mineRow = ({ st, org }) => {
-    const s = statusOf(st);
-    return h('li', { class: 'org-row', 'data-org': org.id },
-      h('div', { class: 'org-main' }, h('strong', { class: 'assoc-name' }, orgLabel(org, 40)), standingChip(st, org)),
-      s === 'applied' && joinSettings(org).membershipRequired && h('div', { class: 'org-actions' }, cancelButton(ctx, org)),
-      s === 'member' && h('div', { class: 'org-actions' }, leaveButton(ctx, org)));
-  };
-  return h('ul', { class: 'plain org-list' }, mine.map(mineRow));
+  const [orgs, standings, before] = await Promise.all([store.listJoinableOrgs(), store.listStandings(S.user.email),
+    store.myPastAssociations().catch(e => { console.warn('past associations', e); return []; })]);
+  const known = new Map([...(S.myOrgs || []), ...orgs].map(o => [o.id, o])), ended = new Map(before.map(w => [w.id, w]));
+  const current = [], past = [];
+  for (const st of standings) {
+    const org = known.get(st.orgId), was = ended.get(st.orgId), s = statusOf(st);
+    if (!org) continue;
+    if (was && ['suspended', 'rejected', 'nonmember', 'declined'].includes(s)) continue;      // in the second list
+    ended.delete(st.orgId);
+    current.push({ org, st, member: s === 'member', opens: s === 'member' || !!was });
+  }
+  for (const was of ended.values()) past.push({ org: known.get(was.id) || { id: was.id, name: was.name }, was, opens: true });
+  for (const l of [current, past]) l.sort((a, b) => byName(a.org, b.org));
+  return { current, past };
 }
+
+const ENDED = { left: 'Left', removed: 'Ended', ended: 'Ended', lapsed: 'Not renewed', suspended: 'Suspended' };
+export function associationChip({ st, was, org }) {
+  if (!was) return st ? standingChip(st, org) : null;
+  const month = was.until && ['left', 'removed'].includes(was.how) ? ` in ${new Date(`${was.until}T12:00`).toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })}` : '';
+  return h('span', { class: 'standing' }, h('span', { class: 'chip ' + ({ suspended: 'no', lapsed: 'warn' }[was.how] || 'muted-chip') }, (ENDED[was.how] || 'Ended') + month));
+}
+
+// One row each on their profile: the name and where they stand, opening the association's page, and Cancel for a request
+// still waiting. None in the first list: null.
+export async function myAssociationsList(ctx) {
+  const { current, past } = await myAssociations(ctx);
+  const row = x => {
+    const main = h('div', { class: 'org-main' }, h('strong', { class: 'assoc-name' }, orgLabel(x.org, 40)), associationChip(x));
+    return h('li', { class: 'org-row', 'data-org': x.org.id },
+      x.opens ? h('a', { class: 'org-open', href: `/association/${encodeURIComponent(x.org.id)}` }, main, ICONS.chevron()) : main,
+      x.st && statusOf(x.st) === 'applied' && joinSettings(x.org).membershipRequired && h('div', { class: 'org-actions' }, cancelButton(ctx, x.org)));
+  };
+  const list = l => (l.length ? h('ul', { class: 'plain org-list' }, l.map(row)) : null);
+  return { current: list(current), past: list(past) };
+}
+// The two lists as their profile shows them. none: what to say when they are in no association.
+export const associationSections = (lists, none) => [sectionHead('My associations'), lists && lists.current ? h('section', { class: 'card' }, lists.current) : none,
+  lists && lists.past ? [sectionHead('Past associations'), h('section', { class: 'card' }, lists.past)] : null];
 
 // ---------- the list of associations to join ----------
 // For someone who is in none yet: the first page after signing up. Everyone else finds what they can join on My availability.

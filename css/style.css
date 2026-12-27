@@ -1789,6 +1789,7 @@ html.lp-off #landing { display: none; }
   .mt-search { max-width: 150px; } .mt-person { flex-wrap: wrap; } .mt-person-reply { flex-basis: 100%; order: 3; }
   .mt-replies .btn { padding: .55rem .3rem; }
 }
+@media print { html:has(.past-meeting) :is(#top, #side, .site-foot, .tabbar, .demo-banner, .page-head, .assoc-back, .su-bluebar) { display: none !important; } }
 @media print {
   html:has(.mt-sheet-wrap) #top, html:has(.mt-sheet-wrap) .site-foot, html:has(.mt-sheet-wrap) .tabbar, html:has(.mt-sheet-wrap) .demo-banner, .no-print { display: none !important; }
   html:has(.mt-sheet-wrap) body, html:has(.mt-sheet-wrap) main { background: #fff !important; padding: 0 !important; margin: 0 !important; }

@@ -93,6 +93,7 @@ Appointments, match reports, memberships and statistics are kept for good (O). O
 | MEM-11 | See the members list: name, email, status, type | D | D | D | D | D | D | D | any | Everyone sees their own line | O (26 Dec 2026) R P | same | yes |
 | MEM-12 | See past years' lists | D | D | D | D | D | D | D | Members, Allocate or Availabilities | Everyone sees their own years | R | same | yes |
 | MEM-13 | See which other associations a member belongs to | D | D | D | D | D | D | D | Members | The person shares, and is a current member there. Nothing else from there | O P | same | yes |
+| MEM-15 | See which associations they were in before, and how that ended | D | D | D | D | A | D | A | D | Their own. S and X: left, taken off the list, suspended or not renewed. An admin only as such a person | O (27 Dec 2026) | same | yes |
 | MEM-14 | Move a membership to another person or association | D | D | D | D | D | D | D | D | | S | same | yes |
 
 ### Personal profile and information
@@ -177,11 +178,13 @@ There is no "accept": saying nothing means they are standing.
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | MTG-1 | Call, change or cancel a meeting | D | D | D | D | D | D | D | Meetings | A new or moved start cannot be in the past, on the association's own clock | O L (27 Dec 2026) | same | yes, and app |
-| MTG-2 | See a meeting | D | D | D | C | D | D | D | any | M: meetings for all members; those for office bearers only if linked as one | O (27 Dec 2026) | same | yes |
+| MTG-2 | See a meeting | D | D | D | C | C | D | C | any | M: meetings for all members, of the years they were a member; those for office bearers only if linked as one. S and X: on My profile, those held while they were members, never one to come | O (27 Dec 2026) | same | yes |
 | MTG-3 | Reply or send an apology | D | D | D | C | D | D | D | C | Their own, for a meeting they can see, until it is over | O | same | yes |
 | MTG-4 | Check in or join online | D | D | D | C | D | D | D | C | As MTG-3, from 30 minutes before until 30 minutes after, on the association's own clock. In person needs the code at the door | T | same | yes, and app |
 | MTG-5 | See the check-in code and online link | D | D | D | D | D | D | D | Meetings | Others get the link only by joining | R | same | yes |
 | MTG-6 | See or correct attendance | D | D | D | D | D | D | D | Meetings | Everyone sees their own line. Corrections are logged | L P | same | yes |
+| MTG-7 | Write, correct or publish minutes, or read them before they are published | D | D | D | D | D | D | D | Meetings | Once the meeting has started. The same admin may save and publish. Saves are logged | O L (27 Dec 2026) | same | yes |
+| MTG-8 | Read published minutes, with the names of who attended and who apologised | D | D | D | C | C | D | C | C | As MTG-2, as a member or past member. Office bearers' only while linked as one | O (27 Dec 2026) | same | yes |
 
 ### Notifications, feedback and usage
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
@@ -221,10 +224,10 @@ There is no "accept": saying nothing means they are standing.
 | TEN-1 Someone belongs to several associations | One login, one profile. Each association sees only its own data, plus MEM-13. The person sees all of their own together | O P | same | yes |
 | TEN-2 They are an admin in one and a member in another | Each right counts only where it was given | S | same | yes |
 | TEN-3 They switch association | Rights are worked out again for the new one. Nothing kept for the old one is shown | S | same | app |
-| TEN-4 Membership is suspended | At once: no availability, fixtures or lists; own games only. Admin rights pause (ADM-3). Games to come stay visible so they can pull out (ALC-5) | O | same | yes |
+| TEN-4 Membership is suspended | At once: no availability, fixtures or lists; own games only, and the meetings held until then (MTG-8). Admin rights pause (ADM-3). Games to come stay visible so they can pull out (ALC-5) | O | same | yes |
 | TEN-5 Membership is rejected or declined | As someone without a membership. They cannot remove the decision | O T | same | yes |
 | TEN-6 A new membership year starts (1 July unless set) | Members become *Renewal pending* and keep every right of a member | O R | same | yes |
-| TEN-7 A whole year without renewing | They become former: *Not a member*, own past games only, may ask to join again | O R | same | yes |
+| TEN-7 A whole year without renewing | They become former: *Not a member*, own past games and the meetings of their years only, may ask to join again | O R | same | yes |
 | TEN-8 A suspended member at the new year | Does not carry over; stays on last year's list | O R | app | yes, and app |
 | TEN-9 Admin permissions change | At once, on the next request | S | same | yes |
 | TEN-10 The association is suspended | Read-only for everyone, hidden from the public page and the join list | O R | same | yes |
@@ -260,6 +263,8 @@ The owner decided all 18 open questions on 26 December 2026, and more that came 
 | 19 | A Members admin may suspend or turn down anyone but a Full Admin | MEM-6, MEM-7 | 0056 |
 | 20 | Declining a membership invitation leaves the person's admin rights as they are | ADM-3 | 0054 |
 | 21 | Meetings are for all members or office bearers, never admins as a group | MTG-2 | 0067 (27 December 2026; replaces the admins' meeting of 0057) |
+| 23 | Minutes are published to members with the names of who attended and apologised. Office bearers' stay with office bearers | MTG-7, MTG-8 | 0069 |
+| 24 | Someone who left, was suspended or didn't renew still sees that association on their profile, and the full minutes of meetings held while they were a member | MEM-15, MTG-2, MTG-8 | 0069 (adds to "own past games only") |
 | 22 | The Privacy policy no longer promises to delete an account within 30 days | PRO-9 | The policy of 26 December 2026, second version |
 
 ## 8. Where each rule stands
@@ -286,16 +291,16 @@ The owner decided all 18 open questions on 26 December 2026, and more that came 
 
 Written by `node supabase/tests/coverage.mjs --write`; the **Database security** check fails when it is out of date or a rule has no test. Counted by rule, each cell of its row on its own.
 
-| Rules | 103 |
+| Rules | 106 |
 |---|---|
-| Covered: everyone the rule allows may, everyone it denies may not | 99 |
+| Covered: everyone the rule allows may, everyone it denies may not | 102 |
 | Covered as far as it is built; the rest is agreed and *to build*, and a test fails when it is | 0 |
 | Nothing that can be tested yet | 4 |
 | **Missing a test** | **0** |
 
 | File | What it proves |
 |---|---|
-| `permissions.sql` | each rule tried as 19 kinds of person, at least 5,122 tries, each undone; every pair of permissions; changes of status and permission taking effect at once; a new membership year; every table of a suspended association |
+| `permissions.sql` | each rule tried as 19 kinds of person, at least 5,407 tries, each undone; every pair of permissions; changes of status and permission taking effect at once; a new membership year; every table of a suspended association |
 | `rls.sql` | the conditions inside a rule, limits and locks |
 | `access.sql`, `access.txt` | every table is closed to visitors and has row-level security; nobody gains or loses a right without it showing in the commit |
 | `isolation.sql` | every table: nothing for a visitor, for someone in no association or for an admin of another one |
@@ -340,6 +345,7 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | MEM-11 | a member's line; their own line; umpire sees only own membership lines; officer reads no other association's membership row |
 | MEM-12 | a past year's list; their own years; ...no past member lists |
 | MEM-13 | where else a member belongs; not where they are only suspended; officer sees which other associations a member belongs to; ...and so do their other memberships; nobody else learns where someone belongs |
+| MEM-15 | an association they are no longer in; someone who left: the day, and what was held until then; suspended, and taken off the list; a suspension lifted: all of it again, and not a past association; deleting a person still works, and takes these with it |
 | MEM-14 | moves a membership to another …; a member cannot move their membership; an admin cannot move one either; a member id cannot be a reserved word |
 | PRO-1 | their own profile; reads their own profile; not the email address; umpire may set own wish; umpire edits own details; a new name reaches appointments in every association; ...and what was published; a profile has a size; a changed name still reaches a locked round (0035) |
 | PRO-2 | a member's mobile and accreditation; not of a member who does not share; while invited, only what the association entered; officer sees members profiles; an added person's private details stay hidden; ...in the people table too; a made-up membership gives nothing; a made-up sharing flag is not believed; once they share, their association sees them; Availabilities sees a mobile, not a date of birth or address; Allocate sees a mobile, not a date of birth or address; nothing of their own shows while invited; what was uploaded shows while invited; the association then sees their latest details |
@@ -383,11 +389,13 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | REP-4 | opens a closed report; not for longer than a day; a reopening cannot run longer than a day; an umpire sees their own reopening; an umpire cannot reopen their own report; another umpire cannot see it |
 | REP-5 | removes a report and says why; not without a reason; not straight from the table |
 | MTG-1 | calls a meeting; changes one; calls one that has already started; moves one into the past; renames one already held; cancels one; a meeting id over the size limit; (app) a new or moved meeting cannot start in the past |
-| MTG-2 | a meeting for all members; a meeting for office bearers |
-| MTG-3 | replies for themselves; to a meeting for office bearers; not once it is over; not for someone else; ...but still changes their reply |
+| MTG-2 | a meeting for all members; a meeting for office bearers; one held in another year they were a member; their association's past meetings; the agenda of one, minutes or not; a member sees what was held in their own years, and nothing to come; ...nor in the table itself; held after the day it stopped: not theirs; the year's start is moved: what they may see stays |
+| MTG-3 | replies for themselves; to a meeting for office bearers; not once it is over; not for someone else; ...but still changes their reply; what they still read, they can no longer answer |
 | MTG-4 | checks in with the code; joins online and gets the link; to a meeting for office bearers; joins an office bearers' meeting online; not …; not by writing it down themselves; no zone chosen: Sydney; an empty one: Sydney; an unknown one: Sydney, and nothing breaks; no such association or meeting: no window; a second before it opens: not yet; the moment it opens; the moment it closes; a second after it closes: over; the zone cannot be asked from the app; (app) the page opens and closes check-in on the association’s clock, whatever the phone’s |
 | MTG-5 | the check-in code; the online link; the link is put away and nobody is named; ...nor the meeting link |
 | MTG-6 | who attended; corrects it; a member's own reply is not logged; an admin's correction and removal are logged; a member cannot move their line to another association; ...or to another meeting; nor does an admin move it; ...and the admin's correction is still there |
+| MTG-7 | saves minutes for review; publishes them; reads minutes not published; not straight into the table; not before the meeting; saved for review, with the name of who saved them; nothing written: not published; odd or oversized items are refused; another admin publishes them; one without a name is An admin; a save over someone else's is refused, and says whose; corrected, they stay published; each save is in the history, without what they say; deleting an association takes them all |
+| MTG-8 | published minutes, and who came; an office bearers' meeting; not before they are published; no names and no minutes before they are published; a member reads them, with who came and who apologised, by name; no address anywhere in it; ...nor opened by its id |
 | NOT-1 | (app) someone who can give availability is told about a date they have not answered; (app) someone the season is closed to (AVL-6) is told nothing |
 | NOT-2 | an alert email to the association, by pulling out; without pulling out; after pulling out; ...without knowing the address; to no other address; a mail message has a size; and fifty a day is the most |
 | FBK-1 | a suggestion in their own name; not in someone else's; one bulk insert cannot pass the feedback limit; nor an eleventh report |

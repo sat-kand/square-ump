@@ -8,7 +8,7 @@ import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask,
 import { plainError } from './errors.js';
 import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, bearerTitle, renewalPending, suspendedBefore, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
 import { membershipYear, yearName, yearRange } from './membership-year.js';
-import { myAssociationsList, shareNotices } from './views-join.js';
+import { myAssociationsList, associationSections, shareNotices } from './views-join.js';
 import { phoneFrom } from './import-members.js';
 import { can, isFullAdmin } from './perms.js';
 import { memberMeetingsCard } from './views-meetings.js';
@@ -311,8 +311,7 @@ export async function viewMyProfile(ctx) {
       row('Date of birth', fmtLong(me.dob)), row('Address', me.address),
       row('Accreditation no.', me.accreditation), row('Accreditation provider', me.accreditationProvider),
       h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to your associations.')),
-    sectionHead('My associations'),
-    assocList ? h('section', { class: 'card' }, assocList) : h('p', { class: 'muted' }, 'No memberships yet.'));
+    associationSections(assocList, h('p', { class: 'muted' }, 'No memberships yet.')));
 }
 
 // The profile of someone who is not a member of any association yet (a new sign-up, or an officer with no
@@ -338,10 +337,8 @@ export async function viewPersonProfile(ctx) {
           row('Date of birth', fmtLong(p.dob)), row('Address', p.address),
           row('Accreditation no.', p.accreditation), row('Accreditation provider', p.accreditationProvider),
           h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to the associations you join.')),
-        sectionHead('My associations'),
-        h('section', { class: 'card' },
-          assocList || [h('p', { class: 'muted' }, 'You are not in an association yet.'),
-            h('a', { class: 'btn primary', href: '/associations' }, 'Join an association')]));
+        associationSections(assocList, h('section', { class: 'card' }, h('p', { class: 'muted' }, 'You are not in an association now.'),
+          h('a', { class: 'btn primary', href: '/associations' }, 'Join an association'))));
       return;
     }
     const first = h('input', { required: true, ...NAME_RULE, value: n.firstName, autocomplete: 'given-name' });
