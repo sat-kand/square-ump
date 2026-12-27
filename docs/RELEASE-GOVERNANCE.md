@@ -19,6 +19,16 @@ use dev and staging as agreed. **Without the owner's explicit approval of that e
 - Approval for dev or staging is not approval for production. Approval of one release is not approval of the next.
 - A material change to an approved release needs approval again.
 - Not clear? Production stays as it is.
+- Access to production needs its own yes for that one operation, reading included.
+
+**When something is blocked** (a permission, a login, a browser's or a platform's safeguard, a required approval), AI:
+
+- does not get round it: no other route to the same thing, no smaller steps, no disguised output, no other account or key
+- does not give itself more rights, or ask a tool to
+- says plainly what was blocked and why it wanted it, and leaves it to the owner
+- goes on only with work that does not depend on it
+
+Finishing a task is never a reason to pass a restriction.
 
 ## 2. Business decisions
 
@@ -70,8 +80,10 @@ Agreed direction. **Nothing here is permission to build it or to touch productio
 | Step | What |
 |---|---|
 | 6B | Record which migrations ran, and compare it with what is there. **Built, staging only** (27 December 2026): [DATABASE-MIGRATIONS.md](DATABASE-MIGRATIONS.md). Production's first record is proposed there, section 9, and waits for the owner |
-| 6C | Prepare database and Edge Function deployment that waits for approval |
-| 6D | Production's keys apart from AI's development access, a person's approval enforced, protected releases, steps to roll back |
+| 6C.1 | Design: a person's approval enforced, production apart from AI. **Written** (27 December 2026): [PRODUCTION-ACCESS.md](PRODUCTION-ACCESS.md) |
+| 6C.2, 6C.3 | Build that design, then prove it without production |
+| after | Production's first migration record, and database and Edge Function deployment that waits for approval |
+| 6D | What is left of production's keys, protected releases, steps to roll back |
 | 6E | A rehearsal on staging with made-up data |
 | 6F | Switching it on for production, only after a separate explicit approval |
 
@@ -79,5 +91,5 @@ The aim: AI prepares, machines check, the owner tries it and approves the exact 
 run afterwards, and the owner decides on recovery and rollback.
 
 - Approval belongs to the contents reviewed. A changed commit, migration, setting or built file cancels it.
-- **For 6D:** AI's development access must be technically unable to reach production, not only told not to. Today the rule in
+- **For 6C.2 and 6D:** AI's development access must be technically unable to reach production, not only told not to. Today the rule in
   section 1 rests on being followed.
