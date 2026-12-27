@@ -49,7 +49,10 @@ test('record counts only meetings that are over', () => {
 test('invited: approved members, or admins only', () => {
   const us = [{ email: 'a@x', approved: true }, { email: 'b@x', active: true }, { email: 'c@x' }, { email: 'd@x', approved: true, suspended: true }];
   assert.deepEqual(invitedMembers(m, us, []).map(u => u.email), ['a@x', 'b@x']);
-  assert.deepEqual(invitedMembers({ ...m, audience: 'admins' }, us, ['C@x']).map(u => u.email), ['c@x']);
+  // Office bearers: those a bearer is linked to, and only while they are still approved members.
+  const org = { bearers: [{ role: 'President', name: 'C', pid: 'p-c' }, { role: 'Secretary', name: 'Typed only' }, { role: 'Treasurer', name: 'S', pid: 'p-s' }] };
+  const board = [{ email: 'c@x', pid: 'p-c', approved: true }, { email: 'd@x', pid: 'p-d', approved: true }, { email: 's@x', pid: 'p-s', approved: true, suspended: true }, { email: 'n@x', approved: true }];
+  assert.deepEqual(invitedMembers({ ...m, audience: 'bearers' }, board, org).map(u => u.email), ['c@x']);
 });
 
 test('times, checks and the check-in address', () => {

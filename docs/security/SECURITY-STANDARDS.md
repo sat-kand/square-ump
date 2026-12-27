@@ -266,7 +266,7 @@ One account must not be able to fill the shared database, use up a quota or run 
 
 ## 14. External integrations and APIs
 
-- **EX-1** An Edge Function that uses the service key skips row-level security. Before it does, it asks the database one question with the caller's own sign-in (`ask_playhq` is the model): signed in, admin of *this* association, the exact permission, `assoc_open`, the feature, how often. An error or no answer is a no. The function itself decides none of these. The one public function, `contact-email`, has no caller to ask about: it gives out one thing, and only after Turnstile's check.
+- **EX-1** An Edge Function that uses the service key skips row-level security. Before it does, it asks the database one question with the caller's own sign-in (`ask_playhq` is the model): signed in, admin of *this* association, the exact permission, `assoc_open`, the feature, how often. An error or no answer is a no. The function itself decides none of these.
 - **EX-2** The action is one of a fixed list. No address, path or header for the outside call comes from the request.
 - **EX-3** An outside answer is not trusted: shape, types, IDs, dates, lengths and how many are checked before it is used, and it is shown as text. One that is not whole changes nothing. One bad entry is left as it is here, and said. Never saved cut short: it would look like things taken away.
 - **EX-4** Each association uses its own PlayHQ key. There is no shared fallback. PlayHQ stays behind its feature flag, off by default.

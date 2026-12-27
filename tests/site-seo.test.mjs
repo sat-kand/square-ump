@@ -14,15 +14,16 @@ test('the public page is described as the association, at its own address', () =
   assert.ok(s.description.length <= 160);
   assert.equal(s.data['@type'], 'SportsOrganization');
   assert.equal(s.data.logo, 'https://abc.supabase.co/storage/v1/object/public/association-logos/pdca/logo-ab12.webp');
-  assert.ok(!JSON.stringify(s).includes('sec@example.test'), 'the contact email is never in what is sent out: bots read it');
+  assert.equal(s.data.email, 'sec@example.test');
   assert.deepEqual(s.data.member.map(m => m.roleName), ['President'], 'rows without a role are left out');
 });
 
-test('joining has its own title and address; no logo leaves it out', () => {
+test('joining has its own title and address; no logo or contact leaves them out', () => {
   const s = seoFor(O, '/join', { name: 'Bay Umpires' });
   assert.equal(s.title, 'Become a member of Bay Umpires');
   assert.equal(s.url, O + '/join');
   assert.equal(s.data.logo, undefined);
+  assert.equal(s.data.contactPoint, undefined);
 });
 
 test('only production addresses are open to search engines, with their own sitemap', () => {

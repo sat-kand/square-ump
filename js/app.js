@@ -192,7 +192,7 @@ const WARM = [[/^\/members$/, st => [st.listUmpires(), st.getSeason()]], [/^\/av
   [/^\/allocate$/, st => [st.listRounds(), st.getSeason()]], [/^\/reports$/, st => [warmReports(st)]], [/^\/(allocate\/)?past$/, st => [st.listRounds()]],
   [/^\/settings(\/[a-z-]+)?$/, st => [st.listOfficers(), st.getSeason()]],
   // Only what every meeting, or every member's page, shares: pointing along a list does not read each one.
-  [/^\/meetings?(\/[^/]+)?$/, st => [st.listMeetings(), st.listUmpires(), st.listMeetingAdmins()]], [/^\/member\/[^/]+$/, st => [st.getSeason(), st.listRounds(), st.listWithdrawals()]],
+  [/^\/meetings?(\/[^/]+)?$/, st => [st.listMeetings(), st.listUmpires()]], [/^\/member\/[^/]+$/, st => [st.getSeason(), st.listRounds(), st.listWithdrawals()]],
   // A round's tabs: the reads all three make (its games, the people, the rounds), ready before the tap lands.
   [/^\/round\/[^/]+(\/(availability|report))?$/, (st, href) => { const rid = decodeURIComponent(href.split('/')[2]); return [st.listGames(rid), st.listUmpires(), st.listRounds(), st.getRound(rid)]; }]];
 // Pages that are tabs of one page (Allocate's Upcoming and Past, Settings' sections): moving between them swaps the
@@ -617,7 +617,7 @@ async function renderPage(quiet) {
   const viaNet = (bg || quiet === true) && S.store.fromNetwork ? S.store.fromNetwork : f => f();
   try { await viaNet(async () => {
     if (LEGAL_PATH.test(path)) view = viewLegal(path);                    // Terms of use and Privacy policy: open to everyone
-    else if (siteHome) { const o = await siteOrg(); if (o) document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + o.name; view = viewSite(o, { signedIn: !!S.user, askEmail: (site, token) => S.store.getContactEmail(site, token) }); }
+    else if (siteHome) { const o = await siteOrg(); if (o) document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + o.name; view = viewSite(o, { signedIn: !!S.user }); }
     else if (lp) view = h('div');                                         // the landing page is on screen: nothing behind it
     else if (!S.user) view = viewLogin(ctx, SITE ? { org: await siteOrg(), joining: path === '/join' } : null);
     else if (SITE && path === '/join') view = await viewJoin(ctx, S.siteId);

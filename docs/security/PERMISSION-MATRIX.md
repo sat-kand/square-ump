@@ -177,12 +177,11 @@ There is no "accept": saying nothing means they are standing.
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | MTG-1 | Call, change or cancel a meeting | D | D | D | D | D | D | D | Meetings | | O L | same | yes |
-| MTG-2 | See a meeting | D | D | D | C | D | D | D | any | M: meetings for all members, not those for admins | O | same | yes |
+| MTG-2 | See a meeting | D | D | D | C | D | D | D | any | M: meetings for all members; those for office bearers only if linked as one | O (27 Dec 2026) | same | yes |
 | MTG-3 | Reply or send an apology | D | D | D | C | D | D | D | C | Their own, for a meeting they can see, until it is over | O | same | yes |
 | MTG-4 | Check in or join online | D | D | D | C | D | D | D | C | As MTG-3, from 30 minutes before until 30 minutes after, on the association's own clock. In person needs the code at the door | T | same | yes, and app |
 | MTG-5 | See the check-in code and online link | D | D | D | D | D | D | D | Meetings | Others get the link only by joining | R | same | yes |
 | MTG-6 | See or correct attendance | D | D | D | D | D | D | D | Meetings | Everyone sees their own line. Corrections are logged | L P | same | yes |
-| MTG-7 | See who is invited to an admins' meeting | D | D | D | D | D | D | D | Meetings | Their addresses only. What each admin may do stays with ADM-1 | O (26 Dec 2026) | same | yes |
 
 ### Notifications, feedback and usage
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
@@ -260,7 +259,7 @@ The owner decided all 18 open questions on 26 December 2026, and more that came 
 | 18 | A rejection stands until an admin changes it, and the person is told whom to ask | MEM-1 | 0039; the message is on My availability |
 | 19 | A Members admin may suspend or turn down anyone but a Full Admin | MEM-6, MEM-7 | 0056 |
 | 20 | Declining a membership invitation leaves the person's admin rights as they are | ADM-3 | 0054 |
-| 21 | A Meetings admin sees who is invited to an admins' meeting | MTG-7 | 0057 |
+| 21 | Meetings are for all members or office bearers, never admins as a group | MTG-2 | 0067 (27 December 2026; replaces the admins' meeting of 0057) |
 | 22 | The Privacy policy no longer promises to delete an account within 30 days | PRO-9 | The policy of 26 December 2026, second version |
 
 ## 8. Where each rule stands
@@ -287,9 +286,9 @@ The owner decided all 18 open questions on 26 December 2026, and more that came 
 
 Written by `node supabase/tests/coverage.mjs --write`; the **Database security** check fails when it is out of date or a rule has no test. Counted by rule, each cell of its row on its own.
 
-| Rules | 104 |
+| Rules | 103 |
 |---|---|
-| Covered: everyone the rule allows may, everyone it denies may not | 100 |
+| Covered: everyone the rule allows may, everyone it denies may not | 99 |
 | Covered as far as it is built; the rest is agreed and *to build*, and a test fails when it is | 0 |
 | Nothing that can be tested yet | 4 |
 | **Missing a test** | **0** |
@@ -319,7 +318,7 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 |---|---|
 | AUT-1 | is the person they signed in as; a password session is nobody; and reads nothing of the person's; however the method is written; an emailed code is the person; the test accounts still sign in with a password |
 | AUT-2 | records the Terms tick; a made-up version is refused; nor a date no version was published on; the record cannot be written directly; someone not signed in cannot record a tick; the tick is written once for the person and version |
-| ASC-1 | the public page; not of a suspended association; a signed-out visitor reads the public page; the About text on the public page is at most 1,000 characters; an unknown address gives nothing; the associations table stays closed to them; a visitor cannot read the contact email from the database; ...nor a signed-in person; the service key reads it, and nothing for an unknown address; a linked office bearer shows the member's name as it is now; ...the typed one where their details are not shared, and never another association's member; the public page gives no member's id |
+| ASC-1 | the public page; not of a suspended association; a signed-out visitor reads the public page; the About text on the public page is at most 1,000 characters; an unknown address gives nothing; the associations table stays closed to them; a linked office bearer shows the member's name as it is now; ...the typed one where their details are not shared, and never another association's member; the public page gives no member's id |
 | ASC-2 | the card of an association to join; not of a suspended one; the card of an association has no office bearers; but gets its card, without addresses or answers |
 | ASC-3 | the settings; ...with the association; what showing their own past games needs, and no more; the card alone, where they have asked or were turned down; ...where membership is not required, waiting is enough; nothing of an association they have no place in; a member reads their association; an outsider reads no association row |
 | ASC-4 | the …; umpire cannot change settings; a Full Admin can change the contact; a Full Admin can write the About text; ...or an unlisted setting; an unknown time zone is refused; a real one is saved; huge settings are refused; a huge name is refused; a stored unknown zone reads as Sydney; a Full Admin adds a logo; not under any other kind of name; not in another association's folder; not in another store; a limited admin adds none; ...and removes none; a Full Admin removes it; the allocation settings over the size limit; ...and within it; as many as there may be |
@@ -384,12 +383,11 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | REP-4 | opens a closed report; not for longer than a day; a reopening cannot run longer than a day; an umpire sees their own reopening; an umpire cannot reopen their own report; another umpire cannot see it |
 | REP-5 | removes a report and says why; not without a reason; not straight from the table |
 | MTG-1 | calls a meeting; changes one; cancels one; a meeting id over the size limit |
-| MTG-2 | a meeting for all members; a meeting for admins |
-| MTG-3 | replies for themselves; to a meeting for admins; not once it is over; not for someone else; ...but still changes their reply |
-| MTG-4 | checks in with the code; joins online and gets the link; to a meeting for admins; not …; not by writing it down themselves; no zone chosen: Sydney; an empty one: Sydney; an unknown one: Sydney, and nothing breaks; no such association or meeting: no window; a second before it opens: not yet; the moment it opens; the moment it closes; a second after it closes: over; the zone cannot be asked from the app; (app) the page opens and closes check-in on the association’s clock, whatever the phone’s |
+| MTG-2 | a meeting for all members; a meeting for office bearers |
+| MTG-3 | replies for themselves; to a meeting for office bearers; not once it is over; not for someone else; ...but still changes their reply |
+| MTG-4 | checks in with the code; joins online and gets the link; to a meeting for office bearers; joins an office bearers' meeting online; not …; not by writing it down themselves; no zone chosen: Sydney; an empty one: Sydney; an unknown one: Sydney, and nothing breaks; no such association or meeting: no window; a second before it opens: not yet; the moment it opens; the moment it closes; a second after it closes: over; the zone cannot be asked from the app; (app) the page opens and closes check-in on the association’s clock, whatever the phone’s |
 | MTG-5 | the check-in code; the online link; the link is put away and nobody is named; ...nor the meeting link |
 | MTG-6 | who attended; corrects it; a member's own reply is not logged; an admin's correction and removal are logged; a member cannot move their line to another association; ...or to another meeting; nor does an admin move it; ...and the admin's correction is still there |
-| MTG-7 | who is invited to a meeting for admins |
 | NOT-1 | (app) someone who can give availability is told about a date they have not answered; (app) someone the season is closed to (AVL-6) is told nothing |
 | NOT-2 | an alert email to the association, by pulling out; without pulling out; after pulling out; ...without knowing the address; to no other address; a mail message has a size; and fifty a day is the most |
 | FBK-1 | a suggestion in their own name; not in someone else's; one bulk insert cannot pass the feedback limit; nor an eleventh report |

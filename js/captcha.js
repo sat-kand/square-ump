@@ -1,6 +1,6 @@
-// Cloudflare Turnstile: the check that stops bots asking for sign-in codes and reading a public page's contact email. It runs in the background and only shows
-// a tick box to a browser that looks suspicious. Supabase checks the token for codes (Authentication, Attack protection),
-// and the contact-email function for the email. The script is loaded only when it is needed, so no other page pays for it.
+// Cloudflare Turnstile: the check that stops bots asking for sign-in codes. It runs in the background and only shows
+// a tick box to a browser that looks suspicious. Supabase checks the token (Authentication, Attack protection).
+// The script is loaded only when someone asks for a code, so no other page pays for it.
 import { CONFIG } from './config.js';
 
 const SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
@@ -15,7 +15,7 @@ const load = () => loading || (loading = new Promise((ok, bad) => {
 }));
 
 // A fresh, single-use token. `box` is an empty element on the page where a tick box may appear if one is needed.
-// Returns '' when no site key is set (demo, local) so the page works without it.
+// Returns '' when no site key is set (demo, local) so the sign-in works as before.
 export async function captchaToken(box) {
   const sitekey = CONFIG.turnstileSiteKey;
   if (!sitekey || !box) return '';

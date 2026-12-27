@@ -12,7 +12,7 @@ import { can } from './perms.js';
 import { logo } from './brand.js';
 import { orgTile, orgLabel } from './org-logo.js';
 import { MODES, STATUS, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl, attendanceCsv,
-  record, invitedMembers, fmtTime, fmtSpan, meetingProblems, nameOf, statusOf } from './meetings.js';
+  record, invitedMembers, isInvited, fmtTime, fmtSpan, meetingProblems, nameOf, statusOf } from './meetings.js';
 
 const whenLine = m => `${fmtDay(m.date)} · ${fmtSpan(m)}`;
 const whereLine = m => m.mode === 'online' ? 'Online' : m.mode === 'both' ? `${m.venue} · or online` : m.venue;
@@ -44,7 +44,7 @@ export async function viewMeetings(ctx) {
     return h('li', {}, h('a', { class: 'mt-row', href: `/meeting/${encodeURIComponent(m.id)}` },
       h('span', { class: 'mt-row-date' }, fmtDay(m.date)),
       h('span', { class: 'mt-row-main' }, h('strong', {}, m.title), h('span', { class: 'muted small' }, `${whereLine(m)} · ${fmtTime(m.start)}`)),
-      ph === 'open' ? chip('On now', 'ok') : ph === 'upcoming' ? chip(m.audience === 'admins' ? 'Admins only' : 'Coming up', 'blue') : chip(`${attendedBy.get(m.id) || 0} attended`)));
+      ph === 'open' ? chip('On now', 'ok') : ph === 'upcoming' ? chip(m.audience === 'bearers' ? 'Office bearers' : 'Coming up', 'blue') : chip(`${attendedBy.get(m.id) || 0} attended`)));
   };
   return h('div', { class: 'meetings-page su-redesign' },
     pageBanner({ title: 'Meetings', photo: 'meetings', focus: MEETINGS_FOCUS,
@@ -81,7 +81,7 @@ function meetingForm(ctx, old) {
     h('div', { class: 'mt-3' }, field('Date', input('date', { type: 'date', required: true })), field('Starts', input('start', { type: 'time', required: true })), field('Ends', input('end', { type: 'time', required: true }))),
     h('div', { class: 'mt-field' }, h('span', { class: 'mt-label' }, 'How'), seg([['in_person', 'In person'], ['online', 'Online'], ['both', 'Both']], m.mode, v => { m.mode = v; showWhere(); })),
     venue, link,
-    h('div', { class: 'mt-field' }, h('span', { class: 'mt-label' }, "Who's invited"), seg([['all', 'All members'], ['admins', 'Admins only']], m.audience, v => { m.audience = v; })),
+    h('div', { class: 'mt-field' }, h('span', { class: 'mt-label' }, "Who's invited"), seg([['all', 'All members'], ['bearers', 'Office bearers']], m.audience, v => { m.audience = v; }), h('span', { class: 'muted small' }, 'Office bearers are invited once linked to their profile in Settings.')),
     field('Agenda (optional)', h('textarea', { rows: 3, maxlength: 2000, oninput: e => { m.agenda = e.target.value; } }, m.agenda || '')),
     h('label', { class: 'mt-check' }, h('input', { type: 'checkbox', checked: !!m.askReply, onchange: e => { m.askReply = e.target.checked; } }),
       h('span', {}, 'Ask members to reply (in person, online or apology)', h('span', { class: 'muted small mt-check-hint' }, 'Off: members can still send an apology.'))),
@@ -93,12 +93,12 @@ function meetingForm(ctx, old) {
 // One meeting: who attended, the check-in sheet, and changing a member's line for exceptions.
 export async function viewMeeting(ctx, mid) {
   const { store, S, go } = ctx;
-  const [meetings, umpires, admins, rows] = await Promise.all([store.listMeetings(), store.listUmpires(), store.listMeetingAdmins(), store.listMeetingAttendance(mid)]);
+  const [meetings, umpires, rows] = await Promise.all([store.listMeetings(), store.listUmpires(), store.listMeetingAttendance(mid)]);
   const m = meetings.find(x => x.id === mid);
   if (!m) return h('div', { class: 'narrow-page meeting-page su-redesign' }, ...titleBar('Meeting'), h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
   const ph = phase(m, nowOf(S.org));
-  const people = invitedMembers(m, umpires, admins);
-  // Someone with a line who is no longer on the list (left, or the meeting became admins only) still shows.
+  const people = invitedMembers(m, umpires, S.org);
+  // Someone with a line who is no longer on the list (left, or no longer an office bearer) still shows.
   for (const r of rows) if (!people.some(u => String(u.email).toLowerCase() === r.email)) { const u = umpires.find(x => String(x.email).toLowerCase() === r.email); people.push(u || { email: r.email, name: r.email }); }
   let lines = attendanceLines(people, rows, ph);
   let query = '';
@@ -160,7 +160,7 @@ export async function viewMeeting(ctx, mid) {
           await store.recordExport('attendance', mid, lines.length); downloadCsv(`${m.title} ${m.date}.csv`.replace(/[^\w .-]+/g, ''), attendanceCsv(m, lines)); })() }, 'Export'),
         h('button', { type: 'button', class: 'btn danger-text', onclick: del }, 'Delete')] }),
     h('section', { class: 'card mt-facts' },
-      kv('When', whenLine(m)), kv('Where', whereLine(m)), kv('Who', m.audience === 'admins' ? 'Admins only' : 'All members'),
+      kv('When', whenLine(m)), kv('Where', whereLine(m)), kv('Who', m.audience === 'bearers' ? 'Office bearers' : 'All members'),
       m.agenda ? kv('Agenda', h('span', { class: 'mt-facts-agenda' }, m.agenda)) : null),
     tiles,
     h('div', { class: 'mt-cols' },
@@ -200,7 +200,7 @@ export async function memberMeetingsCard(ctx, u) {
   try {
     const [meetings, rows] = await Promise.all([store.listMeetings(), store.listAttendanceOf(u.email)]);
     const now = nowOf(S.org), by = new Map(rows.map(r => [r.meetingId, r]));
-    const past = meetings.filter(m => phase(m, now) === 'over' && (m.audience === 'all' || rows.some(r => r.meetingId === m.id)));
+    const past = meetings.filter(m => phase(m, now) === 'over' && (isInvited(m, S.org, u.pid) || rows.some(r => r.meetingId === m.id)));
     const rec = record(past, rows, now);
     return h('section', { class: 'card' }, h('h2', {}, `Meetings (${rec.attended} of ${rec.of} attended)`),
       past.length ? h('ul', { class: 'plain' }, past.slice(0, 12).map(m => { const st = statusOf(by.get(m.id), 'over'); return h('li', { class: 'row-between' },
@@ -225,7 +225,8 @@ export async function myMeetingsSection(ctx, readers) {
       const now = nowOf(x.org);
       for (const m of meetings) {
         const ph = phase(m, now);
-        if (ph !== 'over') items.push({ x, m, ph, row: rows.find(r => r.meetingId === m.id) || null });
+        // Whoever runs meetings reads them all; their own list has only the ones they are invited to.
+        if (ph !== 'over' && isInvited(m, x.org, x.pid)) items.push({ x, m, ph, row: rows.find(r => r.meetingId === m.id) || null });
       }
     } catch (e) { console.warn('meetings', x.id, e); }
   }));
@@ -290,7 +291,7 @@ function meetingDetails(x, m) {
     h('p', {}, chip(x.org.name)),
     row('When', fmtDay(m.date), ' · ', fmtSpan(m)),
     row('Where', hasVenue(m) ? m.venue : 'Online', m.mode === 'both' ? ' · or online' : ''),
-    m.audience === 'admins' ? row('Who', 'Admins only') : null,
+    m.audience === 'bearers' ? row('Who', 'Office bearers') : null,
     h('h3', { class: 'mt-detail-agenda-h' }, 'Agenda'),
     m.agenda ? h('p', { class: 'mt-detail-agenda' }, m.agenda) : h('p', { class: 'muted' }, 'No agenda yet.'));
 }

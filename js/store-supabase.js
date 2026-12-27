@@ -29,7 +29,7 @@ const rowToMeeting = r => r && ({ id: r.id, title: r.title, date: r.meeting_date
   mode: r.mode, venue: r.venue || '', link: [].concat(r.meeting_links || [])[0]?.link || r.link || '', audience: r.audience, agenda: r.agenda || '', askReply: !!r.ask_reply, createdBy: r.created_by || '' });
 const meetingRow = (aid, m) => ({ association_id: aid, title: String(m.title).trim(), meeting_date: m.date, start_time: m.start, end_time: m.end, mode: m.mode,
   venue: m.mode === 'online' ? null : (String(m.venue || '').trim() || null), link: m.mode === 'in_person' ? null : (String(m.link || '').trim() || null),
-  audience: m.audience === 'admins' ? 'admins' : 'all', agenda: String(m.agenda || '').trim() || null, ask_reply: !!m.askReply });
+  audience: m.audience === 'bearers' ? 'bearers' : 'all', agenda: String(m.agenda || '').trim() || null, ask_reply: !!m.askReply });
 const rowToAttendance = r => ({ meetingId: r.meeting_id, email: r.email, reply: r.reply || '', attended: r.attended || '', officerStatus: r.officer_status || '' });
 const yearAgo = () => { const d = new Date(); d.setDate(d.getDate() - 400); return d.toISOString().slice(0, 10); };// Usage counts (migration 0015): one small row per key action, sent in the background. It never waits, never throws and
 // never carries a name or an email: a missing table or a lost connection simply means one count is not kept.
@@ -320,12 +320,6 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     // The association whose own address this is, as its public page shows it (null when there is none). Anyone may ask.
     async getSite(site) { return ok(sb.rpc('association_site', { p_site: site })); },
-    // Its contact email, from the `contact-email` Edge Function, which checks Turnstile's token first.
-    async getContactEmail(site, token) {
-      const { data, error } = await sb.functions.invoke('contact-email', { body: { site, token } });
-      if (error || !data?.email) throw new Error('Could not get the email');
-      return data.email;
-    },
     // Someone not in the association yet reads only its card (what it takes to list it and join).
     async getOrg(id) { return rowToOrg(await ownOrg(id) || (await ok(sb.rpc('association_cards', { ids: [id] })))[0]); },
     async listMyOrgs(email) {
@@ -453,7 +447,6 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     async removeLogo(path) { const { error } = await sb.storage.from(LOGO_BUCKET).remove([path]); if (error) throw error; },
     // Who is invited to an admins' meeting, for whoever runs meetings (migration 0057). Addresses only.
-    async listMeetingAdmins() { return await ok(sb.rpc('meeting_admins', { aid: A() })); },
     // Admins with what each may do (perms null = Full Admin). Before migration 0013 there are no permissions: all Full.
     async listOfficers() {
       const r = await sb.from('officers').select('email, perms').eq('association_id', A());
@@ -621,7 +614,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 // and identical reads in flight at the same moment share one request. Any write, sign-in or association switch
 // empties it, so the person's own changes always show straight away; other people's changes appear within TTL.
 // Each caller gets its own copy of every row, so a page that edits what it was given cannot change what is kept.
-const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'listMeetingAdmins', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
+const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
   'listGames', 'gamesByRound', 'gamesOfPerson', 'gamesAppointed', 'gamesWithIds', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists', 'listReports', 'listMyReports', 'listReopens', 'listMyReopens',
   'listOfficers', 'listMeetings', 'membershipYearCounts', 'listMembershipYear', 'listYearsOf'];      // who came to a meeting is not kept: people check in while the page is open
 // A read answered from a list already in memory (one member, or one umpire's availability, from the whole list).

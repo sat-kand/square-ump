@@ -73,11 +73,14 @@ export function record(meetings, myRows, now) {
   return { attended, of: past.length };
 }
 
-// Members invited to a meeting: everyone approved (not waiting, refused or suspended), or admins only.
-export function invitedMembers(m, umpires, adminEmails) {
-  const admins = new Set((adminEmails || []).map(e => String(e).toLowerCase()));
+// An office bearer: a member one of them is linked to in Settings. Whether a meeting is for this member.
+export const isBearer = (org, pid) => !!pid && ((org && org.bearers) || []).some(b => String(b.pid || '') === String(pid));
+export const isInvited = (m, org, pid) => m.audience !== 'bearers' || isBearer(org, pid);
+
+// Members invited to a meeting: everyone approved (not waiting, refused or suspended), or the office bearers among them.
+export function invitedMembers(m, umpires, org) {
   const ok = u => u && u.email && !u.rejected && !u.suspended && (u.approved || u.active);
-  return (umpires || []).filter(u => m.audience === 'admins' ? admins.has(String(u.email).toLowerCase()) : ok(u));
+  return (umpires || []).filter(u => ok(u) && isInvited(m, org, u.pid));
 }
 
 // '19:30' -> '7:30 pm'

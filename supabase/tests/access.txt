@@ -54,7 +54,6 @@ function assoc_open(aid text): definer; for signed in
 function assoc_today(aid text): definer; for signed in
 function assoc_zone(aid text): definer; for the server only
 function association_cards(ids text[]): definer; for signed in
-function association_contact(p_site text): definer; for the server only
 function association_site(p_site text): definer; for everyone, signed out too
 function audit_actor(): invoker; for the server only
 function audit_part(mine jsonb, theirs jsonb): invoker; for the server only
@@ -76,6 +75,7 @@ function in_assoc(aid text): invoker; for signed in
 function is_approved_member(aid text): definer; for signed in
 function is_full_officer(aid text): definer; for signed in
 function is_member(aid text): definer; for signed in
+function is_office_bearer(aid text): definer; for signed in
 function is_officer(aid text): definer; for signed in
 function is_platform_admin(): definer; for signed in
 function join_answers(m memberships): invoker; for signed in
@@ -85,7 +85,6 @@ function jwt_email(): invoker; for signed in
 function keep_locks(aid text, rid text, gid text): definer; for signed in
 function leave_association(aid text): definer; for signed in
 function may_alert(aid text, address text): definer; for signed in
-function meeting_admins(aid text): definer; for signed in
 function meeting_check_in(aid text, mid text, tok text): definer; for signed in
 function meeting_join_online(aid text, mid text): definer; for signed in
 function meeting_visible(aid text, mid text): definer; for signed in

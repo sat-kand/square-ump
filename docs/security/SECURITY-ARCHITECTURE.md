@@ -122,7 +122,7 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 
 - **Responsible for.** Contact and private details reaching only those who need them.
 - **Today.** Details come only through `member_card(memberships)`, which empties what the caller may not see. Sharing starts when the person accepts.
-- **Reuse.** `member_card`, `join_answers`, `meeting_admins`, `assoc_card` and `association_site`. App: `MEMBER` in `js/store-supabase.js`.
+- **Reuse.** `member_card`, `join_answers`, `assoc_card` and `association_site`. App: `MEMBER` in `js/store-supabase.js`.
 - **Enforced by.** Those functions, and side tables with their own policies.
 - **Pattern.** A new private field: a column on `people` emptied in `member_card`, or a side table. Decide the readers in the matrix first (PRO rows).
 - **Tests.** `PRO-*`, `MEM-11` and `ASC-1` in `permissions.sql`.
@@ -248,7 +248,7 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 ### 2.16 External integrations and Edge Functions
 
 - **Responsible for.** Everything that leaves for another service.
-- **Today.** `playhq` is the only code that calls PlayHQ. `contact-email` gives a public page's contact email after Cloudflare Turnstile's check (0065); anyone may call it, and it asks Turnstile once, with no retry (`supabase/functions/contact-email/contact.js`, `tests/contact-email.test.mjs`).
+- **Today.** `playhq` is the only Edge Function and the only code that calls PlayHQ.
 - **Reuse.** The database's answer: `ask_playhq` (0060). The function: `respond` (the order of one request), `makePhq` (time, tries, size), `checked` and `legacyMatches` (what was sent), `failure` and `logLine` (what is said), all in `supabase/functions/playhq/phq.js`. The app: `oneAtATime` and `staysIn` (`js/turns.js`), `mayFetch` (`js/fixtures.js`), `syncFixtures` (`js/rounds.js`).
 - **Enforced by.** `ask_playhq`, asked with the **caller's** sign-in before the service key is used: admin of this association, the exact permission, `assoc_open`, `assoc_feature`, the turn, how often. No answer, or an error, is a no.
 - **Pattern.** `index.ts` only connects things. Every rule sits in the plain `.js` file beside it, where tests can reach it.

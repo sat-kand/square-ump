@@ -9,7 +9,7 @@
 import { blobToDataUrl } from './org-logo.js';
 import { DEMO_ORG } from './config.js';
 import { newPid, hasLapsed, joinSettings } from './logic.js';
-import { phase } from './meetings.js';
+import { phase, isInvited } from './meetings.js';
 import { nowIn, orgZone } from './reports.js';
 
 const KEY = 'pdca-umpires-demo-v2';
@@ -60,9 +60,8 @@ export function createDemoStore() {
     async getSite(site) {
       fresh();
       const x = Object.values(db.orgs).map(y => y.org).find(y => y.site === site && y.plan !== 'suspended');
-      return x ? clone({ id: x.id, name: x.name, logo: x.logo || '', about: x.about || '', contact: { name: x.contact?.name || '', email: '', hasEmail: !!x.contact?.email }, bearers: (x.bearers || []).map(b => ({ role: b.role, name: (b.pid && Object.values(db.orgs[x.id].umpires).find(u => String(u.pid) === String(b.pid))?.name) || b.name })), joining: { open: joinSettings(x).open } }) : null;
+      return x ? clone({ id: x.id, name: x.name, logo: x.logo || '', about: x.about || '', contact: { name: '', email: '', ...x.contact }, bearers: (x.bearers || []).map(b => ({ role: b.role, name: (b.pid && Object.values(db.orgs[x.id].umpires).find(u => String(u.pid) === String(b.pid))?.name) || b.name })), joining: { open: joinSettings(x).open } }) : null;
     },
-    async getContactEmail(site) { return Object.values(db.orgs).map(y => y.org).find(y => y.site === site)?.contact?.email || ''; },
     async getOrg(id) { return db.orgs[id] ? clone(db.orgs[id].org) : null; },
     // Like the live back-end: the associations they are an officer of or have a membership in (waiting or not).
     async listMyOrgs(email) { fresh(); return Object.values(db.orgs).filter(x => x.admins.includes(email) || x.umpires[email]).map(x => clone(x.org)); },
@@ -158,7 +157,6 @@ export function createDemoStore() {
     async sendFeedback(f) { fresh(); (db.feedback ||= []).unshift({ ...clone(f), id: Date.now(), at: new Date().toISOString(), email: db.session, status: 'new', notes: '', orgName: cur ? o().org.name : '' }); save(); },
     async listFeedback() { fresh(); return clone(db.feedback || []); },
     async updateFeedback(id, patch) { Object.assign((db.feedback || []).find(f => f.id === id) || {}, clone(patch)); save(); },
-    async listMeetingAdmins() { return [...o().admins]; },
     async listOfficers() { return o().admins.map(email => ({ email, perms: (o().perms || {})[email] || null })); },
     async getMyPerms(email) { return (o().perms || {})[email] || null; },
     async setAdminPerms(email, perms) {
@@ -196,7 +194,7 @@ export function createDemoStore() {
         // Meetings: the same rules as the database (supabase/migrations/0018_meetings.sql), simply.
         async listMyMeetings(email) {
           const admin = (x().admins || []).includes(email);
-          const meetings = Object.values(clone(x().meetings || {})).filter(m => m.audience !== 'admins' || admin).sort((a, b) => a.date.localeCompare(b.date));
+          const meetings = Object.values(clone(x().meetings || {})).filter(m => admin || isInvited(m, x().org, Object.values(x().umpires || {}).find(u => u.email === email)?.pid)).sort((a, b) => a.date.localeCompare(b.date));
           const rows = Object.values(clone(x().attendance || {})).filter(r => r.email === email);
           return { meetings, rows };
         },

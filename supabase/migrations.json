@@ -63,5 +63,7 @@
  "0062": { "file": "0062_email_lists.sql", "sha256": "b9a56e7a4725982814fff41e350ece5e6f9ff87e9b0b7178ecdc7a9487a84561" },
  "0063": { "file": "0063_suspended_add_person.sql", "sha256": "ca9efe920b760bb31261d67dd7cd86a4bd1ac35af807abc9c3e13cdef086e098" },
  "0064": { "file": "0064_office_bearer_profiles.sql", "sha256": "6dcbe79a3bedc49a336f8583cae5f9a12b86d94f239acd951f766ae53611285e" },
- "0065": { "file": "0065_contact_email_check.sql", "sha256": "06c74a70219d3bf579a35845cd85936b336b1926a952619b7c40ebac75786a0a" }
+ "0065": { "file": "0065_contact_email_check.sql", "sha256": "06c74a70219d3bf579a35845cd85936b336b1926a952619b7c40ebac75786a0a" },
+ "0066": { "file": "0066_contact_email_shown.sql", "sha256": "96c2c5873279260b8803d78de379e347f15a1e13d5b0d3526c64b93ea9b19c99" },
+ "0067": { "file": "0067_meetings_office_bearers.sql", "sha256": "fb19963f91500f348f295d731143cd8f8236cdce2ac663ed0bda61d1bfaf5e1d" }
 }

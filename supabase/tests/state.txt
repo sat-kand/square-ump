@@ -358,7 +358,7 @@
 0043 constraint meeting_links.meeting_links_pkey|0f439ef50639
 0018 constraint meetings.meetings_agenda_check|28e2fd97682a
 0018 constraint meetings.meetings_association_id_fkey|b6e3b9c5b029
-0018 constraint meetings.meetings_audience_check|de65bc25df0a
+0067 constraint meetings.meetings_audience_check|97fc40e9c91b
 0018 constraint meetings.meetings_check|5e18f766ee2d
 0018 constraint meetings.meetings_link_check|4fcdeeb8e6c7
 0018 constraint meetings.meetings_mode_check|26a37782359f
@@ -434,8 +434,7 @@
 0058 function assoc_today(text)|3e335c749a87
 0058 function assoc_zone(text)|30ab2fe75a22
 0054 function association_cards(text[])|3dda4f190c8d
-0065 function association_contact(text)|aff0117527a0
-0065 function association_site(text)|b999d3877a6c
+0066 function association_site(text)|875eedc718b8
 0061 function audit_actor()|cf555da0d8c9
 0061 function audit_part(jsonb,jsonb)|bb2590759095
 0043 function board_is_published(text,text)|2309b2171279
@@ -477,6 +476,7 @@
 0018 function is_approved_member(text)|310f62a3f4a4
 0054 function is_full_officer(text)|2c2bc0b69a74
 0002 function is_member(text)|e3d3f00760ce
+0067 function is_office_bearer(text)|2ebd93d00cc4
 0054 function is_officer(text)|9418ecf931b9
 0002 function is_platform_admin()|98859fddab6e
 0043 function join_answers(memberships)|a41868bb896c
@@ -493,10 +493,9 @@
 0045 function limit_own_changes()|d80732548b9d
 0059 function limit_size()|de04e97f6f89
 0054 function may_alert(text,text)|f24980347fdb
-0057 function meeting_admins(text)|c71bea437905
 0018 function meeting_check_in(text,text,text)|e79f701ae81b
 0043 function meeting_join_online(text,text)|7df2b5a911f9
-0018 function meeting_visible(text,text)|d881138d4699
+0067 function meeting_visible(text,text)|cbe9f074700b
 0058 function meeting_window(text,text)|a02b7c3cd656
 0054 function member_card(memberships)|7e1b140a76ec
 0034 function membership_lines(text)|b88be4f63e1d
@@ -561,10 +560,14 @@
 0023 gone flag meetings
 0023 gone flag part_of_day_availability
 0023 gone flag setup_wizard
+0066 gone function association_contact(text)
 0061 gone function import_turn(text,text,text,boolean)
+0067 gone function meeting_admins(text)
 0048 gone new tables open to anon
 0048 gone new tables open to authenticated
+0066 gone rights function association_contact(p_site text)
 0061 gone rights function import_turn(aid text, kind text, token text, done boolean)
+0067 gone rights function meeting_admins(aid text)
 0033 gone rule association_settings.set_all
 0019 gone rule audit_log.audit_read
 0055 gone rule match_reports.mr_del
@@ -641,7 +644,6 @@
 0054 rights function assoc_today(aid text): definer; for signed in
 0058 rights function assoc_zone(aid text): definer; for the server only
 0041 rights function association_cards(ids text[]): definer; for signed in
-0065 rights function association_contact(p_site text): definer; for the server only
 0029 rights function association_site(p_site text): definer; for everyone, signed out too
 0061 rights function audit_actor(): invoker; for the server only
 0061 rights function audit_part(mine jsonb, theirs jsonb): invoker; for the server only
@@ -663,6 +665,7 @@
 0018 rights function is_approved_member(aid text): definer; for signed in
 0017 rights function is_full_officer(aid text): definer; for signed in
 0017 rights function is_member(aid text): definer; for signed in
+0067 rights function is_office_bearer(aid text): definer; for signed in
 0017 rights function is_officer(aid text): definer; for signed in
 0017 rights function is_platform_admin(): definer; for signed in
 0043 rights function join_answers(m public.memberships): invoker; for signed in
@@ -672,7 +675,6 @@
 0040 rights function keep_locks(aid text, rid text, gid text): definer; for signed in
 0054 rights function leave_association(aid text): definer; for signed in
 0054 rights function may_alert(aid text, address text): definer; for signed in
-0057 rights function meeting_admins(aid text): definer; for signed in
 0018 rights function meeting_check_in(aid text, mid text, tok text): definer; for signed in
 0018 rights function meeting_join_online(aid text, mid text): definer; for signed in
 0018 rights function meeting_visible(aid text, mid text): definer; for signed in
@@ -826,7 +828,7 @@
 0043 rule meeting_links.ml_read|0fa6c99492b8
 0018 rule meetings.mt_del|acedcaeabc4d
 0018 rule meetings.mt_ins|ef690d74d0ca
-0018 rule meetings.mt_read|a1a5ebd27712
+0067 rule meetings.mt_read|0038cde46e95
 0018 rule meetings.mt_upd|e9749b03530a
 0054 rule member_answers.mans_read|4fac989bc089
 0054 rule membership_years.my_read|34be6358a95e
@@ -1033,7 +1035,7 @@ touched 0014: 2, standing 0, the rest replaced by 0017 0054
 touched 0015: 21, standing 14, the rest replaced by 0019 0033 0048
 touched 0016: 1, standing 1
 touched 0017: 25, standing 17, the rest replaced by 0029 0035 0036 0043 0047 0054 0061
-touched 0018: 77, standing 68, the rest replaced by 0023 0039 0043 0048 0054 0058
+touched 0018: 77, standing 65, the rest replaced by 0023 0039 0043 0048 0054 0058 0067
 touched 0019: 3, standing 2, the rest replaced by 0048
 touched 0020: 4, standing 3, the rest replaced by 0061
 touched 0021: 21, standing 18, the rest replaced by 0048 0054
@@ -1044,10 +1046,10 @@ touched 0025: 34, standing 31, the rest replaced by 0048 0054
 touched 0026: 12, standing 11, the rest replaced by 0047
 touched 0027: 1, standing 1
 touched 0028: 35, standing 31, the rest replaced by 0035 0045 0048 0054
-touched 0029: 7, standing 5, the rest replaced by 0054 0065
+touched 0029: 7, standing 5, the rest replaced by 0054 0066
 touched 0030: 19, standing 15, the rest replaced by 0040 0043 0048
 touched 0031: 10, standing 7, the rest replaced by 0046 0048
-touched 0032: 2, standing 0, the rest replaced by 0054 0065
+touched 0032: 2, standing 0, the rest replaced by 0054 0066
 touched 0033: 59, standing 44, the rest replaced by 0034 0035 0039 0046 0053 0054 0063
 touched 0034: 12, standing 8, the rest replaced by 0035 0054
 touched 0035: 27, standing 23, the rest replaced by 0047 0048 0054 0063
@@ -1072,12 +1074,14 @@ touched 0053: 5, standing 5
 touched 0054: 53, standing 48, the rest replaced by 0055 0058 0061 0064
 touched 0055: 3, standing 2, the rest replaced by 0061
 touched 0056: 2, standing 2
-touched 0057: 3, standing 3
+touched 0057: 3, standing 1, the rest replaced by 0067
 touched 0058: 4, standing 4
 touched 0059: 52, standing 47, the rest replaced by 0061
 touched 0060: 39, standing 37, the rest replaced by 0061
 touched 0061: 45, standing 43, the rest replaced by 0062
 touched 0062: 3, standing 3
 touched 0063: 1, standing 1
-touched 0064: 2, standing 1, the rest replaced by 0065
-touched 0065: 3, standing 3
+touched 0064: 2, standing 1, the rest replaced by 0066
+touched 0065: 3, standing 0, the rest replaced by 0066
+touched 0066: 3, standing 3
+touched 0067: 7, standing 7

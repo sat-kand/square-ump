@@ -70,10 +70,10 @@ end $$;
 -- ===== The people and their associations =====
 -- pm: the association · px: another one · pn: membership not required · ps: suspended, with the same people as pm
 insert into associations (id, name, site, plan, notify_email, config) values
-  ('pm','Matrix','pmatrix','active','alerts@pm.test','{"timezone":"Australia/Sydney","about":"Hello","membership":{"default":"Member","types":[{"key":"t1","name":"Life"},{"key":"t2","name":"Auto","auto":true}]},"reportForm":{"questions":[]}}'),
+  ('pm','Matrix','pmatrix','active','alerts@pm.test','{"timezone":"Australia/Sydney","about":"Hello","bearers":[{"role":"President","name":"M","pid":"pm_m"},{"role":"Secretary","name":"S","pid":"pm_s"}],"membership":{"default":"Member","types":[{"key":"t1","name":"Life"},{"key":"t2","name":"Auto","auto":true}]},"reportForm":{"questions":[]}}'),
   ('px','Matrix other','pmother','active','x@pm.test','{}'),
   ('pn','Matrix open','pmopen','active','n@pm.test','{"joining":{"membershipRequired":false}}'),
-  ('ps','Matrix suspended','pmsusp','active','s@pm.test','{}');
+  ('ps','Matrix suspended','pmsusp','active','s@pm.test','{"bearers":[{"role":"President","name":"M","pid":"pm_m"}]}');
 insert into auth.users (id, email) select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, pm_mail(code) from pm_who where code <> 'V';
 insert into people (email, name, first_name, last_name, phone, dob, address, accreditation)
   select pm_mail(code), 'Name ' || code, 'Name', code, '04' || n, '1990-01-01', n || ' Street', 'L1' from pm_who where code <> 'V';
@@ -138,7 +138,7 @@ insert into playhq_links (association_id, secret_id, org_end, key_end, added_by)
 -- "now": at most an hour long and never past midnight, so the check-in window is open whenever the tests run
 insert into meetings (association_id, id, title, meeting_date, start_time, end_time, mode, audience, link)
   select a, m, m, (now() at time zone 'Australia/Sydney')::date + d, t.s, t.s + interval '40 minutes', o, au, 'https://x.test/' || m from unnest('{pm,ps}'::text[]) a,
-    (values ('now','both',0,'all'),('person','in_person',0,'all'),('admins','both',0,'admins'),('later','both',3,'all'),('over','both',-3,'all')) v(m, o, d, au),
+    (values ('now','both',0,'all'),('person','in_person',0,'all'),('board','both',0,'bearers'),('later','both',3,'all'),('over','both',-3,'all')) v(m, o, d, au),
     (select least((now() at time zone 'Australia/Sydney')::time, time '23:00') as s) t;
 insert into meeting_keys (association_id, meeting_id, token) select association_id, id, 'code-' || id from meetings where association_id in ('pm','ps');
 insert into meeting_links (association_id, meeting_id, link) select association_id, id, link from meetings where association_id in ('pm','ps');
@@ -344,21 +344,21 @@ select may('MTG-1','calls a meeting','LT F',$$insert into meetings (association_
 select may('MTG-1','changes one','LT F',$$update meetings set title = 'Moved' where association_id = 'pm' and id = 'later'$$);
 select may('MTG-1','cancels one','LT F',$$delete from meetings where association_id = 'pm' and id = 'later'$$);
 select may('MTG-2','a meeting for all members','M RN ADMINS',$$select 1 from meetings where association_id = 'pm' and id = 'now'$$);
-select may('MTG-2','a meeting for admins','ADMINS',$$select 1 from meetings where association_id = 'pm' and id = 'admins'$$);
+select may('MTG-2','a meeting for office bearers','M LT F',$$select 1 from meetings where association_id = 'pm' and id = 'board'$$);
 select may('MTG-3','replies for themselves','M RN ADMINS',$$insert into meeting_attendance (association_id, meeting_id, email, reply) values ('pm', 'later', '{me}', 'apology')$$);
-select may('MTG-3','to a meeting for admins','ADMINS',$$insert into meeting_attendance (association_id, meeting_id, email, reply) values ('pm', 'admins', '{me}', 'online')$$);
+select may('MTG-3','to a meeting for office bearers','M LT F',$$insert into meeting_attendance (association_id, meeting_id, email, reply) values ('pm', 'board', '{me}', 'online')$$);
 select may('MTG-3','not once it is over','',$$insert into meeting_attendance (association_id, meeting_id, email, reply) values ('pm', 'over', '{me}', 'apology')$$, 'LT F', proof => $$select 1 from meetings where association_id = 'pm' and id = 'over'$$);
 select may('MTG-3','not for someone else','LT F',$$insert into meeting_attendance (association_id, meeting_id, email, reply) values ('pm', 'later', 'free@pm.test', 'apology')$$);
 select may('MTG-4','checks in with the code','M RN ADMINS',$$select meeting_check_in('pm', 'now', 'code-now')$$, seen => $$select attended = 'in_person' from meeting_attendance where association_id = 'pm' and meeting_id = 'now' and email = '{me}'$$);
 select may('MTG-4','joins online and gets the link','M RN ADMINS',$$select 1 where meeting_join_online('pm', 'now') = 'https://x.test/now'$$);
-select may('MTG-4','to a meeting for admins','ADMINS',$$select meeting_check_in('pm', 'admins', 'code-admins')$$);
+select may('MTG-4','to a meeting for office bearers','M',$$select meeting_check_in('pm', 'board', 'code-board')$$);
+select may('MTG-4','joins an office bearers'' meeting online','M',$$select meeting_join_online('pm', 'board')$$);
 select may('MTG-4','not ' || k,'',s, proof => $$select 1 from meeting_keys k join meetings m on m.association_id = k.association_id and m.id = k.meeting_id where k.association_id = 'pm' and k.token = 'code-now'$$) from (values
   ('with the wrong code', $$select meeting_check_in('pm', 'now', 'code-later')$$), ('before the window', $$select meeting_check_in('pm', 'later', 'code-later')$$), ('after it', $$select meeting_check_in('pm', 'over', 'code-over')$$),
   ('online before the window', $$select meeting_join_online('pm', 'later')$$), ('online after it', $$select meeting_join_online('pm', 'over')$$), ('online when it is in person', $$select meeting_join_online('pm', 'person')$$)) v(k, s);
 select may('MTG-4','not by writing it down themselves','LT F',$$insert into meeting_attendance (association_id, meeting_id, email, attended) values ('pm', 'later', '{me}', 'in_person')$$);
 select may('MTG-5','the check-in code','LT F',$$select 1 from meeting_keys where association_id = 'pm' and meeting_id = 'now'$$);
 select may('MTG-5','the online link','LT F',$$select 1 from meeting_links where association_id = 'pm' and meeting_id = 'now'$$);
-select may('MTG-7','who is invited to a meeting for admins','LT F',$$select 1 from meeting_admins('pm') m where m = 'zero@pm.test'$$);
 select may('MTG-6','who attended','LT F',$$select 1 from meeting_attendance where association_id = 'pm' and email = 'free@pm.test'$$);
 select may('MTG-6','corrects it','LT F',$$update meeting_attendance set officer_status = 'absent' where association_id = 'pm' and email = 'free@pm.test'$$);
 
