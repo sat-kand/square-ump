@@ -2,9 +2,11 @@
 # One backup: copies the database and the logos, proves the copy can be restored and is complete, locks it, stores it,
 # checks what was stored, and only then removes copies older than KEEP_DAYS. Run by .github/workflows/backup.yml.
 #   SOURCE_DB (connection, no password) SOURCE_PASSWORD  PUBLIC_KEY (age, "age1…": it can only lock)
+#   STORE=no: everything but storing it, so no bucket and no keys to one are needed (staging, to try a change)
 #   PLACE (folder in the bucket)  BUCKET  R2_ENDPOINT  AWS_ACCESS_KEY_ID  AWS_SECRET_ACCESS_KEY  LOGO_SITE
 source "$(dirname "$0")/lib.sh"
-: "${SOURCE_DB:?}" "${SOURCE_PASSWORD:?}" "${PUBLIC_KEY:?}" "${PLACE:?}" "${BUCKET:?}" "${R2_ENDPOINT:?}" "${AWS_ACCESS_KEY_ID:?}" "${AWS_SECRET_ACCESS_KEY:?}" "${LOGO_SITE:?}"
+: "${SOURCE_DB:?}" "${SOURCE_PASSWORD:?}" "${PUBLIC_KEY:?}" "${LOGO_SITE:?}"
+STORE=${STORE:-yes}; case "$STORE" in yes) : "${PLACE:?}" "${BUCKET:?}" "${R2_ENDPOINT:?}" "${AWS_ACCESS_KEY_ID:?}" "${AWS_SECRET_ACCESS_KEY:?}";; no) ;; *) stop "STORE is yes or no";; esac
 KEEP_DAYS=${KEEP_DAYS:-30}
 [[ $PUBLIC_KEY == age1* ]] || stop "the public key must start with age1 (the key that starts AGE-SECRET-KEY must never be put on GitHub)"
 export AWS_DEFAULT_REGION=auto AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
@@ -59,6 +61,7 @@ say "Every table, row, rule and function matches"
 
 file="$(TZ=Australia/Sydney date +%Y-%m-%d-%H%M).tar.age"
 tar -C "$work/b" -cf - . | age -r "$PUBLIC_KEY" -o "$work/$file"
+if [ "$STORE" = no ]; then say "Locked, $(du -h "$work/$file" | cut -f1), and not stored: this was a trial"; [ "$missed" -eq 0 ] || stop "$missed logo(s) could not be copied"; exit 0; fi
 r2 s3 cp --only-show-errors "$work/$file" "s3://$BUCKET/$PLACE/$file"
 r2 s3 cp --only-show-errors "s3://$BUCKET/$PLACE/$file" "$work/again"
 cmp -s "$work/$file" "$work/again" || stop "what was stored is not what was sent"
@@ -74,4 +77,3 @@ say "Done: $kept kept, $gone older than $KEEP_DAYS days removed"
 [ "$odd" -eq 0 ] || say "Warning: $odd logo file(s) with an unexpected name were left out"
 # The backup above is stored either way; a logo that should have copied and did not still fails the run, so GitHub emails.
 [ "$missed" -eq 0 ] || stop "$missed logo(s) could not be copied (the database backup was stored)"
-
