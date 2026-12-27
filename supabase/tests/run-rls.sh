@@ -10,8 +10,8 @@
 # It only ever talks to this computer. It makes databases of its own and removes them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-AT_LEAST=574                                  # checks in rls.sql. It goes up with new ones; fewer than this fails.
-PERMISSIONS=5866                              # the same for permissions.sql
+AT_LEAST=600                                  # checks in rls.sql. It goes up with new ones; fewer than this fails.
+PERMISSIONS=6020                              # the same for permissions.sql
 TRACKING=45                                   # and for tracking.sh
 IMAGE=postgres:17-alpine                      # the same main version as Supabase runs
 

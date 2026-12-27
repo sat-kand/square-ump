@@ -26,7 +26,10 @@ insert into usage_events (id, at, session_id, name, association_id) values (gen_
 insert into error_groups (fingerprint, env, kind, severity) values (md5('iso'), 'staging', 'caught', 'error');
 insert into error_samples (id, at, env, fingerprint, association_id) values (gen_random_uuid(), now(), 'staging', md5('iso'), 'iso');
 insert into usage_days values (current_date, 'iso', gen_random_uuid(), 1, 1, true, false, true, false, false, true, false);
-insert into usage_features values (current_date, 'iso', gen_random_uuid(), 'round_published', 1, 1, true, false);
+insert into usage_features (month, association_id, who, name, times, days, admin, umpire, env) values (current_date, 'iso', gen_random_uuid(), 'round_published', 1, 1, true, false, 'staging');
+insert into usage_people (month, env, association_id, who, active, admin, umpire, phone, tablet, desktop, installed, in_browser, screens, kit) values (date_trunc('month', current_date)::date, 'staging', 'iso', gen_random_uuid(), 1, 1, 0, 1, 0, 0, 1, 0, 1, 1);
+insert into usage_sums (association_id, span, env, start, data) values ('iso', 'day', 'staging', current_date, '{"people":{"":9}}');
+insert into usage_left_out values ('iso', 'a test');
 insert into usage_metrics (day, association_id, metric, value) values (current_date, 'iso', 'day_people', 9);
 insert into feedback_diagnostics (feedback_id, data) values (-1, '{}');
 set session_replication_role = origin;

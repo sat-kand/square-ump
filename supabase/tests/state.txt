@@ -351,22 +351,40 @@
 0071 column usage_events.op|58ad9d4f7384
 0071 column usage_events.result|58ad9d4f7384
 0071 column usage_events.role|58ad9d4f7384
+0075 column usage_events.run|ab9611398c97
 0071 column usage_events.screen|58ad9d4f7384
 0071 column usage_events.session_id|32971471855f
 0071 column usage_features.admin|b41115eee4fb
 0071 column usage_features.association_id|28dfbfc3b254
 0071 column usage_features.days|1b1726dd10a8
+0075 column usage_features.env|5761984865ea
 0071 column usage_features.month|eab6dba0c8ba
 0071 column usage_features.name|5761984865ea
 0071 column usage_features.times|1b1726dd10a8
 0071 column usage_features.umpire|b41115eee4fb
 0071 column usage_features.who|32971471855f
+0075 column usage_left_out.association_id|5761984865ea
+0075 column usage_left_out.why|5761984865ea
 0071 column usage_metrics.association_id|28dfbfc3b254
 0071 column usage_metrics.day|eab6dba0c8ba
 0071 column usage_metrics.dim|28dfbfc3b254
 0071 column usage_metrics.made_at|4dd28bf20a31
 0071 column usage_metrics.metric|5761984865ea
 0071 column usage_metrics.value|ba4c9e17627c
+0075 column usage_people.active|1b1726dd10a8
+0075 column usage_people.admin|1b1726dd10a8
+0075 column usage_people.association_id|28dfbfc3b254
+0075 column usage_people.desktop|1b1726dd10a8
+0075 column usage_people.env|5761984865ea
+0075 column usage_people.in_browser|1b1726dd10a8
+0075 column usage_people.installed|1b1726dd10a8
+0075 column usage_people.kit|1b1726dd10a8
+0075 column usage_people.month|eab6dba0c8ba
+0075 column usage_people.phone|1b1726dd10a8
+0075 column usage_people.screens|33dd095d6dda
+0075 column usage_people.tablet|1b1726dd10a8
+0075 column usage_people.umpire|1b1726dd10a8
+0075 column usage_people.who|32971471855f
 0071 column usage_sessions.browser_major|33d7b153fc05
 0071 column usage_sessions.browser|58ad9d4f7384
 0071 column usage_sessions.dropped|b229ac7a8b71
@@ -385,6 +403,13 @@
 0071 column usage_sessions.started_at|4dd28bf20a31
 0071 column usage_sessions.version|58ad9d4f7384
 0071 column usage_sessions.who|32971471855f
+0075 column usage_sums.association_id|28dfbfc3b254
+0075 column usage_sums.data|079178cc5804
+0075 column usage_sums.env|5761984865ea
+0075 column usage_sums.made_at|4dd28bf20a31
+0075 column usage_sums.span|5761984865ea
+0075 column usage_sums.start|eab6dba0c8ba
+0075 column usage_sums.whole|54396bc4ac56
 0001 column withdrawals.association_id|5761984865ea
 0001 column withdrawals.created_at|4dd28bf20a31
 0001 column withdrawals.data|b40e2940899c
@@ -550,13 +575,18 @@
 0071 constraint usage_events.usage_events_role_check|287775457848
 0071 constraint usage_events.usage_events_screen_check|80938b8f8005
 0071 constraint usage_events.usage_events_session_id_fkey|ce7f0bf4e25b
-0071 constraint usage_features.usage_features_pkey|daf76ba7ecf9
+0075 constraint usage_features.usage_features_pkey|db0eefd4ee30
+0075 constraint usage_left_out.usage_left_out_association_id_check|19b2f92ad2c8
+0075 constraint usage_left_out.usage_left_out_pkey|2a74e71db828
+0075 constraint usage_left_out.usage_left_out_why_check|5d4b264abbce
 0071 constraint usage_metrics.usage_metrics_dim_check|734667bcd763
 0073 constraint usage_metrics.usage_metrics_metric_check|b45f9087cdb2
 0071 constraint usage_metrics.usage_metrics_pkey|89be62f540c3
+0075 constraint usage_people.usage_people_month_check|1c17df9ab727
+0075 constraint usage_people.usage_people_pkey|b7a7b64fa132
 0071 constraint usage_sessions.usage_sessions_browser_check|3c00ff669642
 0071 constraint usage_sessions.usage_sessions_browser_major_check|2e6a4194395f
-0071 constraint usage_sessions.usage_sessions_env_check|5afa6a86f4c9
+0075 constraint usage_sessions.usage_sessions_env_check|e6e7d8f1eaef
 0071 constraint usage_sessions.usage_sessions_form_check|395ffa88b653
 0071 constraint usage_sessions.usage_sessions_mode_check|accf4c662d14
 0071 constraint usage_sessions.usage_sessions_orientation_check|13e33df6357b
@@ -565,6 +595,9 @@
 0071 constraint usage_sessions.usage_sessions_pkey|fd510cc03742
 0071 constraint usage_sessions.usage_sessions_size_check|7d00ba22761d
 0071 constraint usage_sessions.usage_sessions_version_check|f1c35874f7c3
+0075 constraint usage_sums.usage_sums_data_check|7fa30b8bf10e
+0075 constraint usage_sums.usage_sums_pkey|91eb442b5ba0
+0075 constraint usage_sums.usage_sums_span_check|d2819bac8e43
 0001 constraint withdrawals.withdrawals_association_id_fkey|b6e3b9c5b029
 0001 constraint withdrawals.withdrawals_pkey|1e6fb9000c37
 0016 data 0016: no old umpire counts left|b326b5062b2f
@@ -599,6 +632,7 @@
 0059 function check_lists()|63c1999fe9e3
 0045 function check_report()|003c3ff9f509
 0071 function clean_diagnostics(jsonb)|d9da9435715e
+0075 function count_or_not()|c4697daa4210
 0028 function drop_lapsed_members()|98239a265e37
 0054 function edits_availability(text)|439acd3b69b3
 0046 function events_today()|3f2d2a6014cc
@@ -645,12 +679,13 @@
 0069 function keep_membership_end()|10bf6253a522
 0028 function keep_membership_year()|2b6cdad09e9e
 0054 function keep_past_answers()|1b69d77b34dc
+0075 function known_minor(text)|8bfca39c43a6
 0054 function leave_association(text)|d2d22cb7a59d
 0059 function limit_adds()|95ec011fe37b
 0054 function limit_mail()|5fc7c0a78f83
 0045 function limit_own_changes()|d80732548b9d
 0059 function limit_size()|de04e97f6f89
-0074 function log_usage(jsonb,jsonb)|66429d79a6d3
+0075 function log_usage(jsonb,jsonb)|293be53db200
 0054 function may_alert(text,text)|f24980347fdb
 0018 function meeting_check_in(text,text,text)|e79f701ae81b
 0069 function meeting_for_me(text,text,date)|0220662632fb
@@ -706,8 +741,9 @@
 0040 function report_editable(text,text,text)|c417394e390f
 0072 function request_op()|3c6db494a964
 0072 function request_step()|6d8f4f930c66
-0071 function roll_up_features(date)|79919dc53563
-0071 function roll_up_usage(date)|acc9e6d1b42c
+0075 function roll_up_features(date)|03f6a8bcf3e2
+0075 function roll_up_periods(date,date)|b2f30f9e52c9
+0075 function roll_up_usage(date)|ad55ce61194d
 0043 function round_editable(text,text)|aa9122f85e5f
 0040 function round_last_day(text,text)|b8a89798dcd4
 0002 function round_published(text,text)|1c89ed60239a
@@ -717,22 +753,32 @@
 0069 function save_minutes(text,text,jsonb,boolean,integer)|9cb911751a1b
 0071 function send_feedback(text,text,text,text,text,text,text,uuid,jsonb,uuid)|f6ae83cdb7bf
 0026 function send_feedback_email(boolean)|3dda07341a4c
-0071 function snapshot_associations()|c408c6f9631f
+0075 function snapshot_associations()|409e1ba1b0b9
 0035 function spread_name()|f22b667dd3d5
 0028 function stamp_membership_year()|889164ffb060
 0040 function stamp_report()|6861ae2444c7
 0054 function start_context()|930346e30cc0
-0072 function support_report(text,text)|36a549deff68
+0075 function support_report(text,text)|b78e02135b35
 0017 function sync_appointment_status()|5e063bf4a6a1
 0052 function take_postponed(text,text,text,jsonb)|c6ef3ee03f6a
 0071 function telemetry_on(text)|0753bb86228c
-0074 function tidy_usage()|9e78e23dc1e2
+0075 function tidy_usage()|16048a6dae26
 0018 function touch_meeting()|2815cabfa0ed
 0061 function trim_audit_log(integer)|ee491818c513
+0075 function usage_add_up(jsonb[])|7a0a7829e586
+0075 function usage_adoption(date,text,text)|3fbd441bea79
+0075 function usage_bits(date,date,date)|d2eec37f9f96
+0075 function usage_coverage(date,date)|04b4d826d89b
+0075 function usage_end(text,date)|6e97620137e9
+0075 function usage_env(text,text)|f339fc16e595
 0071 function usage_id(jsonb)|185bdbbd41e8
 0071 function usage_int(jsonb,integer,integer)|318c80e0c39c
+0075 function usage_people_between(date,date,text,text)|a63d6155fc8a
+0075 function usage_place()|5e8df1e76656
+0075 function usage_season(date)|7589edd9b75a
 0071 function usage_text(jsonb,text)|9a016c86e0c5
-0071 function usage_totals(date,date,text)|8f19cb816a08
+0075 function usage_totals(date,date,text,text,text)|292464fd7f96
+0075 function usage_words(text)|a0d9cdaddea6
 0061 function write_audit()|4fed7e4955a7
 0023 gone flag clash_checks
 0023 gone flag meetings
@@ -741,11 +787,13 @@
 0066 gone function association_contact(text)
 0061 gone function import_turn(text,text,text,boolean)
 0067 gone function meeting_admins(text)
+0075 gone function usage_totals(date,date,text)
 0048 gone new tables open to anon
 0048 gone new tables open to authenticated
 0066 gone rights function association_contact(p_site text)
 0061 gone rights function import_turn(aid text, kind text, token text, done boolean)
 0067 gone rights function meeting_admins(aid text)
+0075 gone rights function usage_totals(from_day date, to_day date, aid text)
 0033 gone rule association_settings.set_all
 0019 gone rule audit_log.audit_read
 0055 gone rule match_reports.mr_del
@@ -821,14 +869,17 @@
 0046 index terms_versions_pkey|1fd645ec86b6
 0071 index usage_days_pkey|6ffc4a52e6f3
 0071 index usage_days_who|8d96928b901c
-0071 index usage_events_at|43d1970d9221
+0075 index usage_events_at|dc002a104514
 0071 index usage_events_pkey|d3fed1b7203f
 0071 index usage_events_session|0a32ad5dfc29
-0071 index usage_features_pkey|0890ad59dafa
+0075 index usage_features_pkey|40e4f5937177
+0075 index usage_left_out_pkey|657fb1bce195
 0071 index usage_metrics_pkey|ce8b874f4cc6
+0075 index usage_people_pkey|1212429431e4
 0071 index usage_sessions_last|3f511676d183
 0071 index usage_sessions_pkey|7ea6780dfef5
 0071 index usage_sessions_who|ddf69cc0950b
+0075 index usage_sums_pkey|7050ac246760
 0001 index withdrawals_pkey|e012c707eea5
 0026 nightly job feedback-email-check|ecbb7d35430b
 0026 nightly job feedback-email|c7c57d9adabe
@@ -875,6 +926,7 @@
 0033 rights function joining_open(aid text): definer; for signed in
 0017 rights function jwt_email(): invoker; for signed in
 0040 rights function keep_locks(aid text, rid text, gid text): definer; for signed in
+0075 rights function known_minor(mail text): definer; for the server only
 0054 rights function leave_association(aid text): definer; for signed in
 0071 rights function log_usage(visit jsonb, items jsonb): definer; for signed in
 0054 rights function may_alert(aid text, address text): definer; for signed in
@@ -927,6 +979,7 @@
 0072 rights function request_op(): invoker; for the server only
 0072 rights function request_step(): invoker; for the server only
 0071 rights function roll_up_features(m date): definer; for the server only
+0075 rights function roll_up_periods(f date, t date): definer; for the server only
 0071 rights function roll_up_usage(d date): definer; for the server only
 0030 rights function round_editable(aid text, rid text): definer; for signed in
 0040 rights function round_last_day(aid text, rid text): definer; for the server only
@@ -944,10 +997,20 @@
 0071 rights function telemetry_on(what text): definer; for the server only
 0071 rights function tidy_usage(): definer; for the server only
 0020 rights function trim_audit_log(keep_days integer): definer; for the server only
+0075 rights function usage_add_up(list jsonb[]): invoker; for the server only
+0075 rights function usage_adoption(p_month date, aid text, p_env text): definer; for signed in
+0075 rights function usage_bits(m date, f date, t date): invoker; for the server only
+0075 rights function usage_coverage(from_day date, to_day date): definer; for signed in
+0075 rights function usage_end(span text, start date): invoker; for the server only
+0075 rights function usage_env(claimed text, place text): invoker; for the server only
 0071 rights function usage_id(v jsonb): invoker; for the server only
 0071 rights function usage_int(v jsonb, lo integer, hi integer): invoker; for the server only
+0075 rights function usage_people_between(f date, t date, aid text, e text): definer; for the server only
+0075 rights function usage_place(): definer; for the server only
+0075 rights function usage_season(d date): invoker; for the server only
 0071 rights function usage_text(v jsonb, pattern text): invoker; for the server only
-0071 rights function usage_totals(from_day date, to_day date, aid text): definer; for signed in
+0075 rights function usage_totals(from_day date, to_day date, aid text, p_span text, p_env text): definer; for signed in
+0075 rights function usage_words(what text): invoker; for the server only
 0048 rights table appointments: rls forced; signed out: nothing; signed in: select insert update delete
 0048 rights table association_flags: rls forced; signed out: nothing; signed in: select insert update delete
 0048 rights table association_settings: rls forced; signed out: nothing; signed in: select insert update delete
@@ -999,8 +1062,11 @@
 0071 rights table usage_days: rls forced; signed out: nothing; signed in: nothing
 0071 rights table usage_events: rls forced; signed out: nothing; signed in: nothing
 0071 rights table usage_features: rls forced; signed out: nothing; signed in: nothing
+0075 rights table usage_left_out: rls forced; signed out: nothing; signed in: nothing
 0071 rights table usage_metrics: rls forced; signed out: nothing; signed in: nothing
+0075 rights table usage_people: rls forced; signed out: nothing; signed in: nothing
 0071 rights table usage_sessions: rls forced; signed out: nothing; signed in: nothing
+0075 rights table usage_sums: rls forced; signed out: nothing; signed in: nothing
 0048 rights table withdrawals: rls forced; signed out: nothing; signed in: select insert update delete
 0048 rights view usage_actions: as the caller; signed out: nothing; signed in: select
 0048 rights view usage_daily: as the caller; signed out: nothing; signed in: select
@@ -1156,8 +1222,11 @@
 0071 table usage_days|0b1056c1ea4a
 0071 table usage_events|0b1056c1ea4a
 0071 table usage_features|0b1056c1ea4a
+0075 table usage_left_out|0b1056c1ea4a
 0071 table usage_metrics|0b1056c1ea4a
+0075 table usage_people|0b1056c1ea4a
 0071 table usage_sessions|0b1056c1ea4a
+0075 table usage_sums|0b1056c1ea4a
 0002 table withdrawals|0b1056c1ea4a
 0046 terms version 2026-12-07|c4ca4238a0b9
 0046 terms version 2026-12-23|c4ca4238a0b9
@@ -1183,6 +1252,7 @@
 0059 trigger availability.limit_row|900f1e03c842
 0037 trigger availability.limit_size|38c782d17856
 0037 trigger availability.real_season|62a8255ef43c
+0075 trigger events.count_or_not|ad6db19e8573
 0061 trigger feature_flags.audit_feature_flags|a0f11b095a1f
 0034 trigger feedback.trg_feedback_limit|d1f46960c80d
 0003 trigger game_days.audit_game_days|bd036515f962
@@ -1339,7 +1409,8 @@ touched 0067: 7, standing 5, the rest replaced by 0069
 touched 0068: 2, standing 2
 touched 0069: 46, standing 46
 touched 0070: 1, standing 1
-touched 0071: 199, standing 195, the rest replaced by 0072 0073 0074
-touched 0072: 8, standing 8
-touched 0073: 2, standing 1, the rest replaced by 0074
-touched 0074: 2, standing 2
+touched 0071: 199, standing 186, the rest replaced by 0073 0075
+touched 0072: 8, standing 7, the rest replaced by 0075
+touched 0073: 2, standing 1, the rest replaced by 0075
+touched 0074: 2, standing 0, the rest replaced by 0075
+touched 0075: 82, standing 82

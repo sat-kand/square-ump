@@ -60,7 +60,7 @@ An import and a PlayHQ update get **one line for the whole**, with the number of
 | `membership_years` | Written by the database from `memberships`, which is recorded |
 | `game_notes` | Written with `appointments`, which is recorded |
 | `terms_acceptances`, `terms_versions` | A record of its own: who accepted which version, when |
-| `usage_sessions`, `usage_events`, `usage_days`, `usage_features`, `usage_metrics`, `error_groups`, `error_samples`, `event_names` | The telemetry (docs/TELEMETRY.md): what the app says happened, kept apart from this history on purpose, and never proof of what someone changed |
+| `usage_sessions`, `usage_events`, `usage_days`, `usage_features`, `usage_metrics`, `usage_people`, `usage_sums`, `usage_left_out`, `error_groups`, `error_samples`, `event_names` | The telemetry (docs/TELEMETRY.md): what the app says happened, kept apart from this history on purpose, and never proof of what someone changed |
 | `feedback_diagnostics` | What someone attached to a report. Opening it is recorded (`ACCESS`) |
 | `feedback`, `events`, `mail_queue`, `sync_runs`, `daily_adds`, `playhq_turns`, `playhq_use`, `import_turns`, `report_locked`, `round_locked`, `audit_log` | The app's own working tables and logs |
 | Opening pages, searching, a member's own replies to meetings | Ordinary use. Recording it would be watching people |

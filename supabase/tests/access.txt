@@ -52,8 +52,11 @@ table usage_days: rls forced; signed out: nothing; signed in: nothing
 view usage_devices: as the caller; signed out: nothing; signed in: select
 table usage_events: rls forced; signed out: nothing; signed in: nothing
 table usage_features: rls forced; signed out: nothing; signed in: nothing
+table usage_left_out: rls forced; signed out: nothing; signed in: nothing
 table usage_metrics: rls forced; signed out: nothing; signed in: nothing
+table usage_people: rls forced; signed out: nothing; signed in: nothing
 table usage_sessions: rls forced; signed out: nothing; signed in: nothing
+table usage_sums: rls forced; signed out: nothing; signed in: nothing
 table withdrawals: rls forced; signed out: nothing; signed in: select insert update delete
 function accept_terms(v text): definer; for signed in
 function answer_invitation(aid text, accept boolean, details jsonb): definer; for signed in
@@ -95,6 +98,7 @@ function joining_ok(j jsonb): invoker; for the server only
 function joining_open(aid text): definer; for signed in
 function jwt_email(): invoker; for signed in
 function keep_locks(aid text, rid text, gid text): definer; for signed in
+function known_minor(mail text): definer; for the server only
 function leave_association(aid text): definer; for signed in
 function log_usage(visit jsonb, items jsonb): definer; for signed in
 function may_alert(aid text, address text): definer; for signed in
@@ -147,6 +151,7 @@ function report_editable(aid text, gid text, p text): definer; for signed in
 function request_op(): invoker; for the server only
 function request_step(): invoker; for the server only
 function roll_up_features(m date): definer; for the server only
+function roll_up_periods(f date, t date): definer; for the server only
 function roll_up_usage(d date): definer; for the server only
 function round_editable(aid text, rid text): definer; for signed in
 function round_last_day(aid text, rid text): definer; for the server only
@@ -164,7 +169,17 @@ function take_postponed(aid text, gid text, rid text, days jsonb): definer; for 
 function telemetry_on(what text): definer; for the server only
 function tidy_usage(): definer; for the server only
 function trim_audit_log(keep_days integer): definer; for the server only
+function usage_add_up(list jsonb[]): invoker; for the server only
+function usage_adoption(p_month date, aid text, p_env text): definer; for signed in
+function usage_bits(m date, f date, t date): invoker; for the server only
+function usage_coverage(from_day date, to_day date): definer; for signed in
+function usage_end(span text, start date): invoker; for the server only
+function usage_env(claimed text, place text): invoker; for the server only
 function usage_id(v jsonb): invoker; for the server only
 function usage_int(v jsonb, lo integer, hi integer): invoker; for the server only
+function usage_people_between(f date, t date, aid text, e text): definer; for the server only
+function usage_place(): definer; for the server only
+function usage_season(d date): invoker; for the server only
 function usage_text(v jsonb, pattern text): invoker; for the server only
-function usage_totals(from_day date, to_day date, aid text): definer; for signed in
+function usage_totals(from_day date, to_day date, aid text, p_span text, p_env text): definer; for signed in
+function usage_words(what text): invoker; for the server only
