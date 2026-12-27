@@ -138,7 +138,8 @@ export function createTelemetry({ now = () => Date.now(), uuid = () => crypto.ra
 }
 
 const root = typeof document === 'undefined' ? null : document.documentElement;
-export const BUILD = { env: (root && root.dataset.env) || 'production', version: (root && root.dataset.build) || undefined };
+const STAMP = '__BUILD__';                                    // the commit, put here by scripts/build.mjs
+export const BUILD = { env: (root && root.dataset.env) || 'production', version: /^[0-9a-f]{7}$/.test(STAMP) ? STAMP : undefined };
 export const telemetry = createTelemetry({ build: BUILD });
 
 /** Faults nobody caught, and those a page caught and only wrote to the console. Once, when the app starts. */
