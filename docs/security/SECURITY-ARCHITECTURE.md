@@ -333,7 +333,7 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 - **Responsible for.** Getting data back without bringing old rules back.
 - **Today.** Nightly, encrypted, restored and compared by a workflow. Steps are in the README under "Backups".
 - **Reuse.** `scripts/backup/` (`lib.sh`, `restore.sh`, `open.sh`), `supabase/after-restore.sql`, the `backup_reader` role.
-- **Enforced by.** `backup.yml`, `backup-test.yml`, the owner's private key.
+- **Enforced by.** `backup.yml`, `backup-test.yml`, the owner's private key, and the environment `production-backup` (`main` only), which alone holds production's backup keys.
 - **Pattern.** A migration that adds a job, a bucket or a role is checked by the Backup test before the merge.
 - **Tests.** `scripts/backup/test.sh`.
 - **Avoid.** Running old migrations after a restore.

@@ -203,7 +203,7 @@ Each part waits for the owner's yes. The owner makes accounts and settings; Clau
 3. **Owner:** connect Claude to GitHub again, as the machine account. Other repositories Claude works on need the same invitation. **Claude:** push a harmless commit to `dev`. *If this connection does not work with it, stop here; nothing else has changed.*
 4. **Claude:** `CODEOWNERS` and the release sheet script, on `dev` and `staging`. **Owner:** merge them, the last time the old way.
 5. **Owner:** rulesets A and B first on a branch `practice-main` (section 11), then on `main`. Then D and E.
-6. **Owner:** environment `production-backup`; type its keys in again. **Claude:** one line in `backup.yml`. **Owner:** after one good night, delete the old secrets.
+6. **Owner:** environment `production-backup`; type its keys in again. **Claude:** `backup.yml` uses it, and staging tries the backup without its keys. **Owner:** after one good night, delete the old secrets, then run the backup once by hand (README, Backups).
 7. **Owner:** Supabase: a second organization, move staging into it, invite Claude's account as *Developer*. Production does not move.
 
 To go back at any point: switch a ruleset off, or invite and connect as before. The app and its data are not touched by any of it.

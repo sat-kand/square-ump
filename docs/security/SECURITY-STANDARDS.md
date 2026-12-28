@@ -286,7 +286,8 @@ One account must not be able to fill the shared database, use up a quota or run 
 | Public by design (in the code) | Supabase address, publishable key, Turnstile site key |
 | Supabase Vault | associations' PlayHQ keys, email service key |
 | Edge Function secrets | service key |
-| GitHub Actions secrets | staging test passwords, backup password and storage keys |
+| GitHub Actions secrets | staging test passwords, staging's backup password |
+| GitHub environment `production-backup` (`main` only) | production's backup password and storage keys |
 | The owner only | the key that opens backups, production dashboards |
 
 - **SE-1** No secret in the repository, a page, a log, a chat or a screenshot. Claude never asks for, types or reads one; the owner enters it.

@@ -186,6 +186,12 @@ GitHub holds only the key that locks. The key that opens is the owner's alone: *
 
 `.github/workflows/backup-test.yml` tries all of it on made-up data whenever the backup or a migration changes, including the two recoveries below.
 
+**Where the keys are.** Production's backup password and storage keys (`BACKUP_PROD_DB_PASSWORD`, `BACKUP_PROD_R2_KEY_ID`, `BACKUP_PROD_R2_SECRET`) are secrets of the GitHub environment `production-backup` (Settings, Environments), which is limited to `main` and has no reviewer, as the backup runs at night. The repository's own secrets hold only `BACKUP_DB_PASSWORD_STAGING` for the backup. A change to the backup pushed to `staging` is tried on staging's data, restored and compared, and not stored: that job has no storage key and no production password.
+
+**After changing the backup's keys or workflow:** run Actions, Backup, Run workflow (branch `main`, database `production`). The `production` job must pass with a line `Stored production/<date>-<time>.tar.age`. Then download that file from R2 and open it with your own key (`open.sh`, below, then `open.sh --close`).
+
+**To consider later (monitoring).** GitHub can start a scheduled run hours late: the run due at 2:23 am on 28 December 2026 started at 6:53 am, 4 hours 30 minutes late, and passed. GitHub emails about a run that fails, not about one that is late. A monitor, if added, should check that a backup arrived each day.
+
 **Getting something back** (needs `age` 1.3 or newer and Docker Desktop; the live database is not touched):
 1. Cloudflare, R2, the bucket: download the night you want.
 2. `scripts/backup/open.sh <the file> <your key file>` opens it as a temporary database on your computer and prints its address, with a password made for that opening.
