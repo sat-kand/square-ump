@@ -324,7 +324,7 @@ The nightly copy, how to get rows back and how to rebuild are in the README unde
 - **BK-4** After a full restore, run `supabase/after-restore.sql`, never old migrations: they bring old rules back.
 - **BK-5** A migration that adds a table, job, bucket or role is checked by the Backup test before merging. A new bucket is added to the backup.
 - **BK-6** Restoring rows for one association must not touch another's.
-- **BK-7** An opened backup is production data: use it on the owner's computer only, and close it with `open.sh --close`.
+- **BK-7** An opened backup is production data: use it on the owner's computer only, and close it with `open.sh --close`. It opens only into a private folder outside Git; keep it that way (`SR-29`).
 - **BK-8** Before a migration that changes or deletes stored data, make a fresh backup and write the way back in the migration's comment.
 - **BK-9** Once a year, and after a big change to the database, the owner opens a real backup with their own key.
 

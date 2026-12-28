@@ -194,15 +194,15 @@ GitHub holds only the key that locks. The key that opens is the owner's alone: *
 
 **Getting something back** (needs `age` 1.3 or newer and Docker Desktop; the live database is not touched):
 1. Cloudflare, R2, the bucket: download the night you want.
-2. `scripts/backup/open.sh <the file> <your key file>` opens it as a temporary database on your computer and prints its address, with a password made for that opening.
+2. `scripts/backup/open.sh <the file> <your key file>` opens it as a temporary database on your computer and prints its address, with a password made for that opening. The unlocked files go into `~/.square-ump-restore`, which only you can read (`OPENED=<a new folder>` chooses another, never inside a Git folder). If an opening fails or you press Ctrl-C, it cleans up; if it was cut off some other way, `open.sh --close` does.
 3. Copy the missing rows across. As in `scripts/backup/test.sh`, the table's own guards must be off while rows go back (`alter table appointments disable trigger user`, then `enable`).
-4. `scripts/backup/open.sh --close` removes the database and the unlocked files.
+4. `scripts/backup/open.sh --close` removes the database and the unlocked files. It removes only what `open.sh` made; with `OPENED`, give the same one. An opening made by the older script is pointed out and left for you to remove.
 
 **Everything is lost:**
 1. Make a new Supabase project, and open the backup as above.
-2. `TARGET_URL="postgresql://postgres.<ref>:<password>@<session pooler host>:5432/postgres" scripts/backup/restore.sh opened-backup` (refused unless the project is empty, and unless the server proves it is Supabase's, against `scripts/backup/supabase-ca.crt`; if Supabase changes its certificate, download the new one from Database settings).
+2. `TARGET_URL="postgresql://postgres.<ref>:<password>@<session pooler host>:5432/postgres" scripts/backup/restore.sh ~/.square-ump-restore` (refused unless the project is empty, and unless the server proves it is Supabase's, against `scripts/backup/supabase-ca.crt`; if Supabase changes its certificate, download the new one from Database settings).
 3. Run `supabase/after-restore.sql` in the SQL editor (nightly jobs, logo storage, backup account). Do not run old migrations again: they would bring old rules back.
-4. Upload the folders in `opened-backup/logos` to the `association-logos` bucket.
+4. Upload the folders in `~/.square-ump-restore/logos` to the `association-logos` bucket.
 5. Set again: the Vault secrets, sign-in settings (Google, email through Resend, addresses), the `playhq` function, `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Cloudflare Pages, and the new project's reference in `backup.yml`. Everyone signs in again.
 
 ## Notes

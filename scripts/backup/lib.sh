@@ -22,18 +22,20 @@ get_image() {
   { docker pull --quiet "$other" >/dev/null 2>&1 && docker tag "$other" "$DB_IMAGE"; } || stop "the temporary database could not be downloaded"
 }
 
-# A blank Supabase-style database in Docker, removed with drop_db.
-start_db() { # name [port]
+# A blank Supabase-style database in Docker, removed with drop_db. With more options (a label), whatever else already has
+# the name is left alone, and starting fails instead.
+start_db() { # name [port] [more options for docker run]
+  local name=$1 port=${2:-}; shift; [ $# = 0 ] || shift
   get_image
-  docker rm -f "$1" >/dev/null 2>&1 || true
-  POSTGRES_PASSWORD=$DB_PASSWORD docker run -d --quiet --name "$1" --network "${DB_NETWORK:-bridge}" ${2:+-p "127.0.0.1:$2:5432"} -e POSTGRES_PASSWORD "$DB_IMAGE" >/dev/null
+  [ $# -gt 0 ] || drop_db "$name"
+  POSTGRES_PASSWORD=$DB_PASSWORD docker run -d --quiet --name "$name" --network "${DB_NETWORK:-bridge}" ${port:+-p "127.0.0.1:$port:5432"} ${@+"$@"} -e POSTGRES_PASSWORD "$DB_IMAGE" >/dev/null
   local i ok=0
   for i in $(seq 1 90); do      # it restarts once while it sets itself up: wait until it answers three times running
-    if PGPASSWORD=$DB_PASSWORD docker exec -e PGPASSWORD "$1" psql -h 127.0.0.1 -U supabase_admin -d postgres -qAtc 'select 1' >/dev/null 2>&1; then ok=$((ok + 1)); else ok=0; fi
+    if PGPASSWORD=$DB_PASSWORD docker exec -e PGPASSWORD "$name" psql -h 127.0.0.1 -U supabase_admin -d postgres -qAtc 'select 1' >/dev/null 2>&1; then ok=$((ok + 1)); else ok=0; fi
     [ "$ok" -ge 3 ] && return 0
     sleep 1
   done
   stop "the temporary database did not start"
 }
-drop_db() { docker rm -f "$1" >/dev/null 2>&1 || true; }
+drop_db() { docker rm -f -v "$1" >/dev/null 2>&1 || true; }      # -v: its data too, which is in a volume of its own
 in_db() { local name=$1 role=$2; shift 2; PGPASSWORD=$DB_PASSWORD docker exec -i -e PGPASSWORD "$name" psql -h 127.0.0.1 -U "$role" -d postgres -XqAt -v ON_ERROR_STOP=1 "$@"; }

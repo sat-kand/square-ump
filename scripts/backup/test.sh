@@ -5,7 +5,7 @@ source "$(dirname "$0")/lib.sh"
 export DB_NETWORK=backup-test CHECK_DB=backup-check
 t=$(mktemp -d); port=5599
 docker network create "$DB_NETWORK" >/dev/null 2>&1 || true
-cleanup() { drop_db backup-live; drop_db backup-check; drop_db backup-new; docker network rm "$DB_NETWORK" >/dev/null 2>&1 || true; kill $(jobs -p) 2>/dev/null || true; rm -rf "$t"; }
+cleanup() { drop_db backup-live; drop_db backup-check; drop_db backup-new; drop_db backup-bystander; docker volume rm backup-keep >/dev/null 2>&1 || true; docker network rm "$DB_NETWORK" >/dev/null 2>&1 || true; kill $(jobs -p) 2>/dev/null || true; rm -rf "$t"; }
 trap cleanup EXIT
 pass() { echo "  ok: $*"; }
 or_stop() { stop "NOT TRUE: $*"; }
@@ -71,7 +71,10 @@ live postgres -c "delete from appointments" -c "insert into people (email, first
 [ "$(live postgres -c 'select count(*) from appointments')" = 0 ] || stop "they were not deleted"
 age-keygen -pq -o "$t/wrong" 2>/dev/null
 if OPENED="$t/open" bash "$here/open.sh" "$t/$file" "$t/wrong" >/dev/null 2>&1; then stop "another key opened it"; else pass "another key cannot open it"; fi
-OPENED="$t/open" bash "$here/open.sh" "$t/$file" "$t/key"
+if [ ! -e "$t/open" ]; then pass "[SR-29] and it leaves no folder behind"; else or_stop "a failed opening leaves no folder"; fi
+# Its output holds the temporary database's password: kept out of this public log.
+OPENED="$t/open" bash "$here/open.sh" "$t/$file" "$t/key" >"$t/opened" 2>&1 || { sed -E 's#postgres:[0-9a-f]+@#postgres:…@#' "$t/opened"; stop "it could not be opened"; }
+if [ "$(stat -c %a "$t/open")" = 700 ] && [ -z "$(find "$t/open" -perm /077)" ]; then pass "[SR-29] the unlocked files are the owner's alone"; else or_stop "the unlocked files are the owner's alone"; fi
 if cmp "$t/open/logos/tst/a1.webp" "$t/logos/tst/a1.webp"; then pass "the logo is there"; else or_stop "the logo is there"; fi
 if [ "$(in_db backup-check supabase_admin -c "select email from auth.users")" = sam@example.com ]; then pass "the sign-in account is there"; else or_stop "the sign-in account is there"; fi
 in_db backup-check postgres -c "copy (select * from appointments) to stdout" | live postgres -c "alter table appointments disable trigger user" -c "copy appointments from stdin" -c "alter table appointments enable trigger user"
@@ -103,4 +106,49 @@ if in_db backup-check supabase_admin < "$here/fingerprint.sql" | cmp -s - "$t/op
 say "Supabase's private column marks are left out, and rows are not touched"
 printf '%s\n' 'ALTER TABLE ONLY public.people ALTER COLUMN email SET (pg_attver=744);' 'ALTER TABLE ONLY public.people ALTER COLUMN email SET NOT NULL;' 'COPY public.feedback (message) FROM stdin;' 'ALTER TABLE ONLY public.people ALTER COLUMN email SET (pg_attver=744);' '\.' 'ALTER TABLE ONLY public.people ALTER COLUMN name SET (pg_attver=745);' > "$t/in"
 if [ "$(sed -E -f "$here/clean.sed" "$t/in")" = "$(sed -n 2,5p "$t/in")" ]; then pass "only the marks are gone"; else or_stop "only the marks are gone"; fi
+say "Closing removes only what the opening made"
+docker run -d --quiet --name backup-bystander --entrypoint sleep "$DB_IMAGE" 900 >/dev/null
+docker volume create backup-keep >/dev/null
+volumes=$(docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}' backup-check)
+say "The temporary database keeps its data in $(wc -w <<<"$volumes") volume(s) of its own"
+gone() { [ ! -e "$t/open" ] && ! docker container inspect backup-check >/dev/null 2>&1; }
+running() { [ "$(docker inspect -f '{{.State.Running}}' backup-bystander)" = true ]; }
+close() { OPENED="$t/open" bash "$here/open.sh" --close >/dev/null 2>&1; }
+close || stop "it could not be closed"
+left=0; for v in $volumes; do ! docker volume inspect "$v" >/dev/null 2>&1 || left=$((left + 1)); done
+if gone && [ "$left" = 0 ]; then pass "[SR-29] the folder, the database and its data are gone"; else or_stop "closing leaves nothing"; fi
+if running && docker volume inspect backup-keep >/dev/null 2>&1; then pass "[SR-29] another container and another volume are untouched"; else or_stop "unrelated things are untouched"; fi
+if close; then pass "[SR-29] closing again is safe"; else or_stop "closing again is safe"; fi
+
+say "Openings that fail or are cut off"
+refused() { if OPENED="$t/open" bash "$here/open.sh" "$1" "$t/key" >/dev/null 2>&1; then return 1; fi; gone; }
+pub=$(age-keygen -y "$t/key")
+echo 'not an archive' | age -r "$pub" -o "$t/damaged.tar.age"
+if refused "$t/damaged.tar.age"; then pass "[SR-29] a damaged archive leaves nothing"; else or_stop "a damaged archive leaves nothing"; fi
+mkdir "$t/bad"; echo x > "$t/bad/public.dump"; echo x > "$t/bad/auth.dump"
+tar -C "$t/bad" -cf - . | age -r "$pub" -o "$t/unrestorable.tar.age"
+if refused "$t/unrestorable.tar.age"; then pass "[SR-29] a restore that fails leaves nothing"; else or_stop "a failed restore leaves nothing"; fi
+ln -s /etc "$t/bad/logos"
+tar -C "$t/bad" -cf - . | age -r "$pub" -o "$t/linked.tar.age"
+if refused "$t/linked.tar.age"; then pass "[SR-29] an archive with a link in it is not opened"; else or_stop "an archive with a link is refused"; fi
+python3 -c 'import socket, time; s = socket.socket(); s.bind(("127.0.0.1", 54399)); s.listen(); time.sleep(600)' & busy=$!
+sleep 1
+if refused "$t/$file"; then pass "[SR-29] Docker failing to start the database leaves nothing"; else or_stop "a Docker failure leaves nothing"; fi
+kill "$busy"; wait "$busy" 2>/dev/null || true
+set -m                                    # each opening below gets a process group of its own, as one typed at a terminal does
+cut_off() { # signal
+  local i
+  OPENED="$t/open" bash "$here/open.sh" "$t/$file" "$t/key" >/dev/null 2>&1 & local opening=$!
+  for i in $(seq 1 300); do docker container inspect backup-check >/dev/null 2>&1 && break; sleep 0.2; done
+  docker container inspect backup-check >/dev/null 2>&1 || stop "the opening never started its database"
+  kill -"$1" -- -"$opening"; wait "$opening" 2>/dev/null || true
+}
+for signal in INT TERM; do
+  cut_off "$signal"
+  if gone; then pass "[SR-29] cut off by $signal, it cleans up"; else or_stop "cut off by $signal, it cleans up"; fi
+done
+cut_off KILL
+if [ -e "$t/open" ] && ! OPENED="$t/open" bash "$here/open.sh" "$t/$file" "$t/key" >/dev/null 2>&1; then pass "[SR-29] an opening that was killed is noticed"; else or_stop "a killed opening is noticed"; fi
+if close && gone && running; then pass "[SR-29] and --close recovers it"; else or_stop "--close recovers it"; fi
+set +m
 say "All good"

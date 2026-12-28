@@ -38,7 +38,7 @@ The last column is about tests and routines. A place where the app is found not 
 | File imports and exports | `EXP-*` `SR-18` `SR-23` `SR-28` | `import-guard.test.mjs` `audit.test.mjs` `imports.spec.ts` `downloads.spec.ts` | Gate; browser part After | | – |
 | External integration controls | `PHQ-*` `SR-8` `SR-11` `SR-24` | `playhq-limits.test.mjs` `integration-guard.test.mjs` `meeting-safety.spec.ts` | Gate; browser part After | The function deployed is the one in the repository | Real PlayHQ is never called by a test |
 | Audit logging | `AUD-*` `PLT-2` `SR-28` | `rls.sql` `audit.test.mjs` | Gate | Oxley Tech's own access is written down when the dashboard is used | The dashboard can't enforce it (backlog 12) |
-| Backup and recovery | `SR-12` `SR-13` `SR-14` `SR-15` | `config-check.test.mjs` `scripts/backup/test.sh` | Settings: Gate. Whole run: After, when the backup or a migration changes | A real backup opened with the owner's key now and then | No record of a restore into a real, new project having been tried |
+| Backup and recovery | `SR-12` `SR-13` `SR-14` `SR-15` `SR-29` | `config-check.test.mjs` `open-backup.test.mjs` `scripts/backup/test.sh` | Settings: Gate. Whole run: After, when the backup or a migration changes | A real backup opened with the owner's key now and then | No record of a restore into a real, new project having been tried |
 | Secrets management | `SR-10` `SR-24` | `config-check.test.mjs` `security-scan.yml` | Key check: Gate. Secret scan: After | Keys changed when someone leaves or a key may have leaked | Most workflows use movable version tags (backlog 8) |
 | Deployment configuration | `MTG-*` `SR-9` `SR-10` `SR-11` `SR-27` | `config-check.test.mjs` `site.spec.ts` `meeting-safety.spec.ts` | Settings: Gate. Live site: After, and production every morning | Supabase and Cloudflare dashboard settings | No record of which migrations ran on production (backlog 14) |
 
@@ -74,6 +74,7 @@ The last column is about tests and routines. A place where the app is found not 
 | SR-26 | Signed out, every table and function refuses | `e2e/tests/outside/signed-out.spec.ts` |
 | SR-27 | The live site sends its security headers and runs only its own code | `e2e/tests/outside/site.spec.ts` |
 | SR-28 | Every list taken out of the app is written down | `tests/audit.test.mjs` |
+| SR-29 | An opened backup stays in a private folder, and cleaning up removes only what the opening made | `tests/open-backup.test.mjs` `scripts/backup/test.sh` |
 
 ## 4. Running them
 

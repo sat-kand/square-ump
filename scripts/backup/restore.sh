@@ -3,7 +3,7 @@
 #   restore.sh <folder>                     into the temporary database in Docker (lib.sh, start_db)
 #   TARGET_URL=… restore.sh <folder>        into a NEW, EMPTY Supabase project (README, "Backups"). Refused if it holds tables.
 source "$(dirname "$0")/lib.sh"
-from=$(cd "$1" && pwd); log=$(mktemp); script=$(mktemp); trap 'rm -f "$log" "$script"' EXIT
+from=$(cd "$1" && pwd); log=$(mktemp "${TMPDIR:-/tmp}/restore.XXXXXX"); script=$(mktemp "${TMPDIR:-/tmp}/restore.XXXXXX"); trap 'rm -f "$log" "$script"' EXIT
 if [ -n "${TARGET_URL:-}" ]; then
   # The password and everyone's details go only to a server that proves it is Supabase's. TARGET_UNVERIFIED=1 is for
   # test.sh, whose database is on this computer.
