@@ -17,7 +17,7 @@ export function memberTypesCard(ctx) {
   const save = async (next, msg) => {
     const prev = set;
     set = next; draw();
-    try { await store.saveOrg({ membership: next, updatedAt: new Date().toISOString() }); toast(msg, 'ok'); }
+    try { await store.saveOrg({ membership: next, updatedAt: new Date().toISOString() }, { membership: prev }); toast(msg, 'ok'); }
     catch (e) { set = prev; draw(); toast(e, 'err'); }
   };
 

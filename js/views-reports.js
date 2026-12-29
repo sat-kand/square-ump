@@ -306,9 +306,11 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
     const prev = form;
     form = next;
     draw();
+    const kept = f => ({ enabled: f.enabled, dueDays: f.dueDays, questions: f.questions.map(cleanQuestion) });
     try {
-      await store.saveOrg({ reportForm: { enabled: form.enabled, dueDays: form.dueDays, questions: form.questions.map(cleanQuestion) },
-        ...(store.org.timezone ? {} : { timezone: deviceZone() || orgZone(store.org) }) });          // the time zone is kept once match reports are set up (Settings > Association changes it)
+      await store.saveOrg({ reportForm: kept(form),
+        ...(store.org.timezone ? {} : { timezone: deviceZone() || orgZone(store.org) }) },          // the time zone is kept once match reports are set up (Settings > Association changes it)
+      { reportForm: kept(prev) });
       toast(msg, 'ok');
     } catch (e) { form = prev; draw(); toast(e, 'err'); }
   };

@@ -256,5 +256,12 @@ test('two settings changed quickly are both kept, and another admin’s change m
   db.config = { ...db.config, membership: { by: 'another admin' } };                            // saved on another device since
   await s.saveOrg({ groups: [] }); assert.deepEqual(db.config.membership, { by: 'another admin' }); assert.deepEqual(s.org.membership, { by: 'another admin' }); assert.ok(s.org.flags);
   fail = true; await assert.rejects(s.saveOrg({ name: 'Lost' })); await s.saveOrg({ name: 'Kept' }); assert.equal(db.name, 'Kept', 'one that fails does not hold up the next');
+  // [U12] A window opened earlier still holds the old values: saving one of them does not write the others back.
+  const loaded = { about: 'Old', contact: { name: 'Ann', email: 'a@x.test' }, bearers: [] };
+  db.config = { ...db.config, about: 'Changed elsewhere', contact: { name: 'Ann', email: 'new@x.test' }, bearers: [] };
+  await s.saveOrg({ about: 'Old', contact: { name: 'Bea', email: 'a@x.test' }, bearers: [] }, loaded);
+  assert.deepEqual([db.config.about, db.config.contact], ['Changed elsewhere', { name: 'Bea', email: 'new@x.test' }]);
+  // What is not stored yet is kept, even unchanged: the groups first suggested.
+  await s.saveOrg({ gradeGroups: { x: 'k' } }, { gradeGroups: { x: 'k' } }); assert.deepEqual(db.config.gradeGroups, { x: 'k' });
   slow = 20; const mine = s.saveOrg({ name: 'Still A' }); await s.useOrg('b'); await mine; assert.equal(db.name, 'Still A'); assert.equal(s.org.id, 'b', 'a save under way stays in its own association');
 });
