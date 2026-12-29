@@ -7,9 +7,11 @@
 # It asks nobody for approval: the backup runs at night. Its names are its own, so an old key of the repository can never stand
 # in for one that is missing there.
 #   Environment secrets:  BACKUP_PROD_DB_PASSWORD, BACKUP_PROD_R2_KEY_ID, BACKUP_PROD_R2_SECRET
+#     and, checked against scripts/backup/approved-config.sha256:  BACKUP_PROD_PUBLIC_KEY, BACKUP_PROD_R2_ACCOUNT, BACKUP_PROD_BUCKET
+#     and, for the monitor:  BACKUP_PROD_MONITOR_URL
 # Settings, Secrets and variables, Actions:
 #   Secret:    BACKUP_DB_PASSWORD_STAGING
-#   Variables: BACKUP_PUBLIC_KEY (age1…), BACKUP_R2_ACCOUNT (Cloudflare account ID), BACKUP_BUCKET
+#   Variables: BACKUP_PUBLIC_KEY, BACKUP_R2_ACCOUNT, BACKUP_BUCKET. Used only until approved-config.sha256 is there (README, "Backups")
 name: Backup
 
 on:
@@ -41,35 +43,51 @@ jobs:
       actions: write               # only to keep the schedule switched on, below
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      mode: ${{ steps.config.outputs.mode }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
         with: { persist-credentials: false }
 
-      - name: Is everything there?
+      # First, and before any step is given a password: is it the owner's key, and the owner's storage?
+      - name: Is this the configuration the owner approved?
+        id: config
+        env:
+          BACKUP_PROD_PUBLIC_KEY: ${{ secrets.BACKUP_PROD_PUBLIC_KEY }}
+          BACKUP_PROD_R2_ACCOUNT: ${{ secrets.BACKUP_PROD_R2_ACCOUNT }}
+          BACKUP_PROD_BUCKET: ${{ secrets.BACKUP_PROD_BUCKET }}
+        run: |
+          mode=$(bash scripts/backup/config.sh mode); echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          if [ "$mode" = approved ]; then bash scripts/backup/config.sh check
+          else echo "::warning::The backup's key and storage are not checked yet: scripts/backup/approved-config.sha256 is not there. The repository's variables are used, as before."; fi
+
+      - name: Are the passwords there?
         env:
           BACKUP_PROD_DB_PASSWORD: ${{ secrets.BACKUP_PROD_DB_PASSWORD }}
           BACKUP_PROD_R2_KEY_ID: ${{ secrets.BACKUP_PROD_R2_KEY_ID }}
           BACKUP_PROD_R2_SECRET: ${{ secrets.BACKUP_PROD_R2_SECRET }}
-          BACKUP_PUBLIC_KEY: ${{ vars.BACKUP_PUBLIC_KEY }}
-          BACKUP_R2_ACCOUNT: ${{ vars.BACKUP_R2_ACCOUNT }}
-          BACKUP_BUCKET: ${{ vars.BACKUP_BUCKET }}
         run: |
-          missing=(); for n in BACKUP_PROD_DB_PASSWORD BACKUP_PROD_R2_KEY_ID BACKUP_PROD_R2_SECRET BACKUP_PUBLIC_KEY BACKUP_R2_ACCOUNT BACKUP_BUCKET; do [ -n "${!n}" ] || missing+=("$n"); done
+          missing=(); for n in BACKUP_PROD_DB_PASSWORD BACKUP_PROD_R2_KEY_ID BACKUP_PROD_R2_SECRET; do [ -n "${!n}" ] || missing+=("$n"); done
           [ "${#missing[@]}" = 0 ] || { echo "::error::No backup of production was made. Missing: ${missing[*]}"; exit 1; }
 
       - name: Install the lock
         run: bash scripts/backup/install-age.sh
 
+      # The old variables are only handed over while there is no approved configuration.
       - name: Back up, check and store
         env:
           PLACE: production
           SOURCE_PASSWORD: ${{ secrets.BACKUP_PROD_DB_PASSWORD }}
-          PUBLIC_KEY: ${{ vars.BACKUP_PUBLIC_KEY }}
-          BUCKET: ${{ vars.BACKUP_BUCKET }}
-          R2_ENDPOINT: https://${{ vars.BACKUP_R2_ACCOUNT }}.r2.cloudflarestorage.com
+          BACKUP_PROD_PUBLIC_KEY: ${{ secrets.BACKUP_PROD_PUBLIC_KEY }}
+          BACKUP_PROD_R2_ACCOUNT: ${{ secrets.BACKUP_PROD_R2_ACCOUNT }}
+          BACKUP_PROD_BUCKET: ${{ secrets.BACKUP_PROD_BUCKET }}
+          OLD_PUBLIC_KEY: ${{ steps.config.outputs.mode == 'before' && vars.BACKUP_PUBLIC_KEY || '' }}
+          OLD_R2_ACCOUNT: ${{ steps.config.outputs.mode == 'before' && vars.BACKUP_R2_ACCOUNT || '' }}
+          OLD_BUCKET: ${{ steps.config.outputs.mode == 'before' && vars.BACKUP_BUCKET || '' }}
           AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_PROD_R2_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_PROD_R2_SECRET }}
         run: |
+          source scripts/backup/config.sh; use_config
           ref=qkgsvnqnutechuoaklic
           export LOGO_SITE="https://$ref.supabase.co/storage/v1/object/public/association-logos"
           export SOURCE_DB="host=aws-1-ap-southeast-2.pooler.supabase.com port=5432 user=backup_reader.$ref dbname=postgres sslmode=verify-full sslrootcert=/tmp/supabase-ca.crt require_auth=scram-sha-256"
@@ -81,7 +99,27 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: gh workflow enable backup.yml --repo "$GITHUB_REPOSITORY"
 
-  # Reads staging, restores the copy, compares and locks it, then throws it away. It has no key to where the backups are.
+  # Only after the job above stored a copy that was restored, compared and read back. A failure here is the monitor's, not the backup's.
+  monitor:
+    name: Tell the monitor
+    needs: production
+    if: needs.production.result == 'success'
+    environment: production-backup
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
+        with: { persist-credentials: false }
+      - name: A good backup is stored
+        env:
+          MONITOR_URL: ${{ secrets.BACKUP_PROD_MONITOR_URL }}
+          REQUIRED: ${{ needs.production.outputs.mode == 'approved' && 'yes' || 'no' }}
+        run: bash scripts/backup/notify.sh
+
+  # Reads staging, restores the copy, compares and locks it, then throws it away. It has no key to where the backups are, and
+  # locks with a key made for this one run.
   staging:
     if: github.event_name == 'push' || inputs.which == 'staging'
     runs-on: ubuntu-latest
@@ -94,8 +132,8 @@ jobs:
         env:
           STORE: 'no'
           SOURCE_PASSWORD: ${{ secrets.BACKUP_DB_PASSWORD_STAGING }}
-          PUBLIC_KEY: ${{ vars.BACKUP_PUBLIC_KEY }}
         run: |
+          PUBLIC_KEY=$(age-keygen -pq 2>/dev/null | age-keygen -y); export PUBLIC_KEY
           ref=vziphltqtkuzlpltudqy
           export LOGO_SITE="https://$ref.supabase.co/storage/v1/object/public/association-logos"
           export SOURCE_DB="host=aws-1-ap-southeast-2.pooler.supabase.com port=5432 user=backup_reader.$ref dbname=postgres sslmode=verify-full sslrootcert=/tmp/supabase-ca.crt require_auth=scram-sha-256"
