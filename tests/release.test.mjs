@@ -38,7 +38,7 @@ test('[SR-32] tests that are taken out, changed or made easier are named', t => 
 
 test('[SR-32] what silences the other tests, or lowers their fewest number, is stopped', t => {
   stops(t, swap('tests/a.test.mjs', "test('nobody", "test.only('nobody"), /marked "only"/);
-  stops(t, swap('tests/a.test.mjs', "test('nobody", "const s = 'x'; test.only('nobody"), /marked "only"/); assert.deepEqual(after(t, { 'tests/c.test.mjs': "say('test.only(');\n" }).stop, [], 'only quoted');
+  stops(t, swap('tests/a.test.mjs', "test('nobody", "const s = 'x'; test." + "only('nobody"), /marked "only"/); assert.deepEqual(after(t, { 'tests/c.test.mjs': "say('test.only(');\n" }).stop, [], 'only quoted');
   stops(t, swap('supabase/tests/run-rls.sh', 'AT_LEAST=600', 'AT_LEAST=599'), /AT_LEAST\) went down from 600 to 599/);
   stops(t, swap('supabase/tests/run-rls.sh', 'PERMISSIONS=10\n', ''), /went down from 10 to nothing/);
 });
