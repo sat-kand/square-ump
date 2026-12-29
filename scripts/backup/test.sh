@@ -107,7 +107,8 @@ say "Supabase's private column marks are left out, and rows are not touched"
 printf '%s\n' 'ALTER TABLE ONLY public.people ALTER COLUMN email SET (pg_attver=744);' 'ALTER TABLE ONLY public.people ALTER COLUMN email SET NOT NULL;' 'COPY public.feedback (message) FROM stdin;' 'ALTER TABLE ONLY public.people ALTER COLUMN email SET (pg_attver=744);' '\.' 'ALTER TABLE ONLY public.people ALTER COLUMN name SET (pg_attver=745);' > "$t/in"
 if [ "$(sed -E -f "$here/clean.sed" "$t/in")" = "$(sed -n 2,5p "$t/in")" ]; then pass "only the marks are gone"; else or_stop "only the marks are gone"; fi
 say "Closing removes only what the opening made"
-docker run -d --quiet --name backup-bystander --entrypoint sleep "$DB_IMAGE" 900 >/dev/null
+# It names the same folder, as another session: --close must still leave it.
+docker run -d --quiet --name backup-bystander --label "square-ump.restore=ffffffffffffffffffffffffffffffff" --label "square-ump.restore.folder=$t/open" --entrypoint sleep "$DB_IMAGE" 900 >/dev/null
 docker volume create backup-keep >/dev/null
 volumes=$(docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}' backup-check)
 say "The temporary database keeps its data in $(wc -w <<<"$volumes") volume(s) of its own"

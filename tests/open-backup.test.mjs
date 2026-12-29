@@ -18,7 +18,8 @@ case "$1" in
   info) ! fails info;;
   image) exit 0;;
   container) [ -e "$s/c/$3" ];;
-  ps) fails ps && exit 1; want=\${4#label=}; for f in "$s"/c/*; do [ -e "$f" ] && grep -qxF -- "$want" "$f" && basename "$f"; done; exit 0;;
+  ps) fails ps && exit 1; shift 2; for f in "$s"/c/*; do [ -e "$f" ] || continue; all=1; prev=
+        for a in "$@"; do [ "$prev" != --filter ] || grep -qxF -- "\${a#label=}" "$f" || all=; prev=$a; done; [ -z "$all" ] || basename "$f"; done; exit 0;;
   rm) shift; fails rm && exit 1; echo "rm $*" >> "$s/log"; for a in "$@"; do case $a in -*) ;; *) rm -f "$s/c/$a";; esac; done;;
   run) shift; name=; labels=(); while [ $# -gt 0 ]; do case $1 in --name) name=$2; shift;; --label) labels+=("$2"); shift;; esac; shift; done
        [ ! -e "$s/c/$name" ] || exit 1; printf '%s\\n' \${labels[@]+"\${labels[@]}"} > "$s/c/$name"; ! fails run;;
@@ -124,6 +125,18 @@ test('[SR-29] a container that already has the name is left alone', t => {
   assert.match(c.close().out, /LEFT ALONE: a container named square-ump-restore/);
   assert.deepEqual(c.containers(), ['square-ump-restore']);
   assert.ok(!existsSync(c.folder));
+});
+
+test('[SR-29] --close removes the containers of its own session only', t => {
+  const c = computer(t);
+  const theirs = `square-ump.restore=${'f'.repeat(32)}\nsquare-ump.restore.folder=${c.folder}\n`;
+  c.someoneElses('another-session', theirs);                                  // names the same folder, another session
+  assert.ok(c.open().ok);
+  const r = c.close();
+  assert.ok(r.ok, r.out);
+  assert.deepEqual(c.containers(), ['another-session']);
+  assert.ok(c.close().ok);                                                    // and with no session here, none is touched
+  assert.deepEqual(c.containers(), ['another-session']);
 });
 
 // Ctrl-C reaches the script and whatever it is running; kill -9 gives it no chance to tidy up.

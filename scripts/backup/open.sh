@@ -5,7 +5,7 @@
 #
 # An opened backup is everyone's details. It goes into a new folder that only you can read (~/.square-ump-restore, or
 # OPENED=…), never into this project or a Git folder. Cleaning up removes only what an opening made: the folder that
-# holds its mark, and the containers that carry its label.
+# holds its mark, and the containers that carry its session's label.
 source "$(dirname "$0")/lib.sh"
 umask 077
 mark=.square-ump-restore
@@ -28,10 +28,11 @@ session_of() {
   read -r id < "$folder/$mark" || true
   [[ $id =~ ^[0-9a-f]{32}$ ]] && echo "$id"
 }
-# The containers with this label, and the volumes that held their data (-v). Nothing else.
-remove_containers() { # label=value
-  local ids
-  ids=$(docker ps -aq --filter "label=$1") || return 1
+# The containers that carry every one of these labels, and the volumes that held their data (-v). Nothing else.
+remove_containers() { # label=value [label=value]
+  local ids one filters=()
+  for one in "$@"; do filters+=(--filter "label=$one"); done
+  ids=$(docker ps -aq "${filters[@]}") || return 1
   [ -z "$ids" ] || docker rm -f -v $ids >/dev/null
 }
 remove_files() { find "$folder" -mindepth 1 -maxdepth 1 ! -name "$mark" -exec rm -rf {} +; }      # the mark stays, for --close
@@ -44,7 +45,8 @@ if [ "${1:-}" = --close ]; then
     [ -z "$id" ] || remove_files
     stop "Docker is not running, so a temporary database may remain (any unlocked files are removed): start Docker and run open.sh --close again"
   fi
-  remove_containers "$label.folder=$folder" || { [ -z "$id" ] || remove_files; stop "the temporary database could not be removed: run open.sh --close again"; }
+  # Only the session the folder's mark names: a container of another one is left alone, even if it names this folder.
+  [ -z "$id" ] || remove_containers "$label=$id" "$label.folder=$folder" || { remove_files; stop "the temporary database could not be removed: run open.sh --close again"; }
   if [ -n "$id" ]; then rm -rf "$folder"; say "Closed: the temporary database and the unlocked files are gone"
   else say "Nothing is open at $folder"; fi
   # What the earlier version of this script may have left. It carries no mark, so it is only pointed out.
