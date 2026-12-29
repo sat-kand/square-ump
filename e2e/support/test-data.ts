@@ -2,7 +2,6 @@
 
 /** The real association the officer and umpire smoke tests look at. */
 export const ORG_NAME = process.env.TEST_ORG_NAME || 'Parramatta';
-export const TEST_MOBILE = '0400 123 987';
 
 /** The staging-only test association (supabase/staging-only/test_association.sql). Its PlayHQ is faked (support/fake-playhq.ts),
  *  with fixtures dated from today, so its tests never depend on a real season being on. */

@@ -20,7 +20,7 @@ the test, never into a constant at the top of the file. Anything that signs in a
 | `fixtures/test-association.setup.ts` | Clears and fills each test association before its tests |
 | `fixtures/test.ts` | Our `test`: `officerPage` (desktop), `umpirePage`, `applicantPage` (phone), and `testOfficerPage`, `testUmpirePage` opened in the test association; each signed in, in its own browser; a script error on a page fails the test |
 | `pages/` | Page objects: what a person can do on each screen, and how to find things on it |
-| `support/` | Helpers: `env` (accounts, site), `api` (Supabase with the user's own session), `app` (moving between pages), `dates`, `fake-playhq`, `seed` (test association data), `snap` (named screenshots), `test-data` |
+| `support/` | Helpers: `env` (accounts, site), `api` (Supabase with the user's own session), `app` (moving between pages), `dates`, `fake-playhq`, `mobile` (change a mobile number and prove it was kept), `seed` (test association data), `snap` (named screenshots), `test-data` |
 | `tests/<area>/*.spec.ts` | The tests, one file per scenario |
 | `scripts/single-file-report.mjs` | Turns Playwright's report into one `playwright-report.html` with the screenshots inside |
 
@@ -65,6 +65,20 @@ Nothing else ever runs against production. `.github/workflows/security-scan.yml`
 bundled libraries (`vendor/package.json`) for known security holes.
 
 Every test is a BDD scenario: a `Feature:` (`test.describe`) with `Scenario:` tests, written with `Given` / `When` / `Then` / `And` / `But` from `support/bdd.ts`. Each is a named step, so the report reads as the scenario. The setup (`fixtures/*.setup.ts`) is written as `Background:` scenarios the same way.
+
+## Tests that change data
+
+A test that saves something follows these, so it can only pass when the save really happened:
+
+1. **Its own data.** A made-up account or record that no test running beside it changes. Made-up mobile numbers come from
+   [ACMA's numbers for fiction](https://www.acma.gov.au/phone-numbers-use-tv-shows-films-and-creative-works).
+2. **A real change.** Set a known starting value first, then save a different one.
+3. **Proof it was kept.** Wait for the app to finish saving, check the stored line with the person's own session, then load
+   the app afresh and check the screen.
+4. **Cleanup that always runs.** Put the starting value back in `afterEach` (not `finally`, whose error replaces the test's
+   own), without depending on the screen under test, and read it back. A cleanup failure is then reported beside the test's.
+
+`support/mobile.ts` does this for the mobile number.
 
 ## Visual checks
 

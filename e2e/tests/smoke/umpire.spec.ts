@@ -2,7 +2,11 @@ import { test, expect } from '../../fixtures/test';
 import { AppShell } from '../../pages/AppShell';
 import { MyAvailabilityPage } from '../../pages/MyAvailabilityPage';
 import { ProfilePage } from '../../pages/ProfilePage';
-import { ORG_NAME, TEST_MOBILE } from '../../support/test-data';
+import { ORG_NAME } from '../../support/test-data';
+import { api, type ApiResult } from '../../support/api';
+import { ACCOUNTS } from '../../support/env';
+import { BASELINE_MOBILE, changeMobile, restoreMobile, setMobile, type Stored } from '../../support/mobile';
+import type { Page } from '@playwright/test';
 import { Given, When, Then, And } from '../../support/bdd';
 import { snap } from '../../support/snap';
 
@@ -39,27 +43,37 @@ test.describe(`Feature: the umpire's app in ${ORG_NAME}`, () => {
     await And('the page never says officer', async () => expect((await profile.bodyText()).toLowerCase()).not.toContain('officer'));
   });
 
-  test('Scenario: an approved member can edit and save their own mobile', async ({ umpirePage }) => {
-    const profile = new ProfilePage(umpirePage);
-    await Given('the umpire is signed in and has their details open to edit', () => profile.start());
-    await profile.openEdit();
-    const was = await profile.mobile.inputValue();
-    try {
-      await When('they save a new mobile number', async () => {
-        const msg = await profile.saveMobile(TEST_MOBILE);
-        expect(msg.toLowerCase()).toContain('saved');
-        expect(msg.toLowerCase(), 'the database rules let a member edit their own details').not.toContain('security');
-      });
-      await Then('the new mobile number is kept', async () => {
-        await profile.openEdit();
-        await expect(profile.mobile).toHaveValue(TEST_MOBILE);
-        await snap(umpirePage, 'profile with the new mobile');
-      });
-    } finally {
-      await And('the mobile number is put back as it was', async () => {
-        await profile.openEdit();
-        await profile.saveMobile(was);
-      });
-    }
+  test.describe('their mobile', () => {
+    test.beforeEach(async ({ umpirePage }) => {
+      await Given('the made-up umpire\'s mobile is the agreed one', () => setMobile(ownMobile(umpirePage), BASELINE_MOBILE));
+    });
+    test.afterEach(async ({ umpirePage }) => {
+      await And('cleanup: the mobile is the agreed one again', () => restoreMobile(umpirePage, ownMobile(umpirePage)));
+    });
+
+    test('Scenario: an approved member can edit and save their own mobile', async ({ umpirePage }) => {
+      const profile = new ProfilePage(umpirePage);
+      await Given('the umpire is signed in', () => profile.start());
+      await changeMobile(profile, ownMobile(umpirePage));
+      await snap(umpirePage, 'profile with the new mobile');
+    });
   });
 });
+
+/** The test umpire's own stored number, with their own session. Only ever a made-up test account. */
+function ownMobile(page: Page): Stored {
+  const email = ACCOUNTS.umpire.email.toLowerCase();
+  const mine = `people?email=eq.${encodeURIComponent(email)}`;
+  const one = (r: ApiResult<{ phone: string | null }[]>) => {
+    expect(r.status, 'the test umpire\'s own line').toBe(200);
+    expect(r.body).toHaveLength(1);
+    return r.body[0].phone ?? '';
+  };
+  return {
+    read: async () => one(await api(page, 'GET', `${mine}&select=phone`)),
+    write: async phone => {
+      expect(email, 'only a made-up test account is ever changed').toMatch(/@thirdumpire\.test$/);
+      one(await api(page, 'PATCH', `${mine}&select=phone`, { phone }));
+    },
+  };
+}
