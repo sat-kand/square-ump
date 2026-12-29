@@ -18,6 +18,7 @@ use dev and staging as agreed. **Without the owner's explicit approval of that e
 - Words from the owner that name this change. Being signed in to a browser, dashboard, API or GitHub account is not approval.
 - Approval for dev or staging is not approval for production. Approval of one release is not approval of the next.
 - A material change to an approved release needs approval again.
+- On a release: the approval on GitHub, and the exact words of [RELEASE-RUNBOOK.md](RELEASE-RUNBOOK.md), section 1. Thanks, satisfaction or silence are none.
 - Not clear? Production stays as it is.
 - Access to production needs its own yes for that one operation, reading included.
 
@@ -37,6 +38,9 @@ Routine technical choices within agreed rules are AI's to make. Agreed and writt
 permissions and admin rights, sign-in, who can be a member, access to an association, subscriptions and billing, what personal
 details are collected, shared or kept, permanent deletion, published or past records, money, or an established way of working.
 
+**Before building** such a change: who and what it touches (people, permissions, associations, ways of working), what is assumed or unclear, and how we will know it works. The rule's number in the
+permission matrix ties the requirement, its tests and the release summary together, and the summary names every agreed rule that reads differently.
+
 Never reinterpret a requirement to make it easier to build or to make a test pass. Earlier decisions stand, among them sign-in
 without passwords and without a second step for admins.
 
@@ -49,6 +53,7 @@ without passwords and without a second step for admins.
 | Backup test | when the backup or a migration changes | the same | those files are the same |
 | Staging end-to-end | – | every push but wording | never: it tests the real site and database |
 | Security scan | every push | every push | never: new holes are found in old versions |
+| Release guard, on a pull request into `main` | – | – | never: it is about one commit on one `main` |
 
 **Reuse** (`scripts/ci/passed-before.sh`) counts only a push to this repository where that very step ran and passed, less than
 7 days ago, with the same files, workflow and script. Failed, stopped, left out, older, from a copy of the repository, or not
@@ -81,11 +86,11 @@ Agreed direction. **Nothing here is permission to build it or to touch productio
 |---|---|
 | 6B | Record which migrations ran, and compare it with what is there. **Built, staging only** (27 December 2026): [DATABASE-MIGRATIONS.md](DATABASE-MIGRATIONS.md). Production's first record is proposed there, section 9, and waits for the owner |
 | 6C.1 | Design: a person's approval enforced, production apart from AI. **Written** (27 December 2026): [PRODUCTION-ACCESS.md](PRODUCTION-ACCESS.md) |
-| 6C.2, 6C.3 | Build that design, then prove it without production |
-| after | Production's first migration record, and database and Edge Function deployment that waits for approval |
-| 6D | What is left of production's keys, protected releases, steps to roll back |
-| 6E | A rehearsal on staging with made-up data |
-| 6F | Switching it on for production, only after a separate explicit approval |
+| 6C.2, 6C.3 | Build that design, then prove it without production. **Files and checks built** (29 December 2026); the accounts and settings are the owner's to make |
+| after | Production's first migration record: **prepared**, two operations that each wait for the owner ([RELEASE-RUNBOOK.md](RELEASE-RUNBOOK.md), section 6) |
+| 6D | What is left of production's keys, protected releases, steps to roll back. **Built**: summary, Release guard, approval check, runbook |
+| 6E | A rehearsal with made-up data. **Built**: `tests/release-rehearsal.test.mjs`, on every push |
+| 6F | Switching on automation for production. **Not built, on purpose**: releases stay manual until the owner decides otherwise |
 
 The aim: AI prepares, machines check, the owner tries it and approves the exact release, a fixed workflow carries it out, checks
 run afterwards, and the owner decides on recovery and rollback.

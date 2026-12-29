@@ -287,7 +287,7 @@ One account must not be able to fill the shared database, use up a quota or run 
 | Supabase Vault | associations' PlayHQ keys, email service key |
 | Edge Function secrets | service key |
 | GitHub Actions secrets | staging test passwords, staging's backup password |
-| GitHub environment `production-backup` (`main` only) | production's backup password and storage keys |
+| GitHub environment `production-backup` (`main` only) | production's backup password and storage keys; its public key, account, bucket and monitor address |
 | The owner only | the key that opens backups, production dashboards |
 
 - **SE-1** No secret in the repository, a page, a log, a chat or a screenshot. Claude never asks for, types or reads one; the owner enters it.
@@ -325,6 +325,7 @@ The nightly copy, how to get rows back and how to rebuild are in the README unde
 - **BK-5** A migration that adds a table, job, bucket or role is checked by the Backup test before merging. A new bucket is added to the backup.
 - **BK-6** Restoring rows for one association must not touch another's.
 - **BK-7** An opened backup is production data: use it on the owner's computer only, and close it with `open.sh --close`. It opens only into a private folder outside Git; keep it that way (`SR-29`).
+- **BK-10** Production's backup is locked and stored only as `approved-config.sha256` says (`SR-30`). Never add another way to choose the key or the storage, nor a default for a missing one.
 - **BK-8** Before a migration that changes or deletes stored data, make a fresh backup and write the way back in the migration's comment.
 - **BK-9** Once a year, and after a big change to the database, the owner opens a real backup with their own key.
 

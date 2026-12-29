@@ -26,7 +26,7 @@ test('every requirement has its tests, where the document says, and no test name
 
 test('every category names requirements and tests that exist, and every rule belongs to one', () => {
   const rules = [...read('docs/security/PERMISSION-MATRIX.md').matchAll(/^\| ([A-Z]{3}-\d+) /gm)].map(m => m[1]), seen = new Set(), all = rows(2);
-  assert.equal(all.length, 19);
+  assert.equal(all.length, 20);
   for (const [name, needs, tests, enforced] of all) {
     assert.ok(ticks(needs).length && ticks(tests).length && /Gate|After/.test(enforced), name);
     for (const id of ticks(needs)) {

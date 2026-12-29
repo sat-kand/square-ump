@@ -128,6 +128,7 @@ test('Database security always runs: no path, wording or condition can leave the
 test('no workflow of ours can write to the repository but the one that saves new pictures, and none deploys', () => {
   for (const [f, s] of Object.entries(flows)) {
     if (f !== 'visual-checks.yml') assert.doesNotMatch(s, /contents: write/, f);
-    assert.doesNotMatch(s, /pull_request_target|wrangler|supabase (db push|functions deploy)|CLOUDFLARE_API|SERVICE_ROLE/i, f);
+    assert.doesNotMatch(s, /wrangler|supabase (db push|functions deploy)|CLOUDFLARE_API|SERVICE_ROLE/i, f);
+    if (f !== 'release-guard.yml') assert.doesNotMatch(s, /pull_request_target|workflow_run/, f);      // that one: tests/release.test.mjs
   }
 });

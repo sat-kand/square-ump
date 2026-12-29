@@ -16,6 +16,10 @@
     "db:add": "node supabase/tracking/db.mjs add",
     "db:baseline": "node supabase/tracking/db.mjs baseline",
     "db:apply": "node supabase/tracking/db.mjs apply",
+    "release:summary": "node scripts/release/release.mjs summary",
+    "release:candidate": "node scripts/release/release.mjs candidate",
+    "release:approved": "node scripts/release/release.mjs approved",
+    "release:record": "node scripts/release/release.mjs record",
     "build": "node scripts/build.mjs"
   }
 }

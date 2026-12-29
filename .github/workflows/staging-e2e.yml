@@ -50,6 +50,9 @@ jobs:
       - run: npm ci --no-audit --no-fund && npx playwright install --with-deps --only-shell chromium
       - name: Wait for the staging deploy of this commit
         run: ../scripts/ci/wait-for-deploy.sh "$STAGING_URL" "$GITHUB_SHA"
+      - name: Staging runs exactly this commit
+        working-directory: .
+        run: node scripts/release/verify-site.mjs "$STAGING_URL"
       - name: Test the staging site from the outside
         run: npx playwright test --project outside
 

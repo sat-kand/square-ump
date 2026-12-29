@@ -13,7 +13,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 | 3 | Admins have no second sign-in step | High | Decided: not built (owner, 26 December 2026). Accepted risk |
 | 4 | 12 tables do not force row-level security | Low | Done (0048), run on production 26 December 2026 |
 | 5 | Unused table rights given by Supabase's defaults | Medium | Done (0048), run on production 26 December 2026 |
-| 6 | Real databases are not compared with the agreed rights | Medium | Staging: `npm run db:verify` compares everything (27 December 2026). Production: matched by hand, 26 December 2026; no routine yet |
+| 6 | Real databases are not compared with the agreed rights | Medium | Staging: `npm run db:verify` compares everything (27 December 2026). Production: matched by hand, 26 December 2026; the same command is ready and waits for the owner's yes |
 | 7 | Older functions fix their path to `public` | Low | Open |
 | 8 | Workflows use movable version tags | Medium | Open. New workflow is pinned |
 | 9 | Inline styles are allowed by the page's policy | Low | Open |
@@ -21,7 +21,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 | 11 | Closing an association | Before commercial launch | Decided, not started: with 10 |
 | 12 | Recording when Oxley Tech looks at an association's data | Before commercial launch | Built (0061), run on production 26 December 2026. Open: the first real use in the dashboard |
 | 13 | A subscription that is not paid | Before payments are switched on | Decided: read-only from the day after a missed payment. Not started |
-| 14 | No record of which migrations ran on production | Medium | Staging: done 27 December 2026 ([DATABASE-MIGRATIONS.md](../DATABASE-MIGRATIONS.md)). Production: proposed, waits for the owner |
+| 14 | No record of which migrations ran on production | Medium | Staging: done 27 December 2026 ([DATABASE-MIGRATIONS.md](../DATABASE-MIGRATIONS.md)). Production: built and tried, waits for the owner's two approvals |
 | 15 | An Activity history page for an association | Future feature | Not started, on purpose |
 
 ## 1. Database security tests are not automatic

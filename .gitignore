@@ -11,3 +11,4 @@ CLAUDE-SECURITY-*/
 opened-backup/
 *.tar.age
 age-key*
+release-summary.md

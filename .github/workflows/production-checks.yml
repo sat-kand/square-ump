@@ -1,7 +1,8 @@
 # Read-only security checks of PRODUCTION (www.squareump.com.au), from the outside: signed out, with only what every
 # visitor has. Nothing signs in and nothing is changed. They check that the database gives a signed-out visitor nothing
 # (every table and function refused), that sign-up needs an email check, the security headers, https, the www address
-# and that Google may list the site. Runs after every merge to main (once production shows that build), every morning,
+# and that Google may list the site; that the site, an association's page and the fixture service answer; that what runs is exactly
+# main; and that last night's backup is there. Read about a failure in docs/RELEASE-RUNBOOK.md, section 5. Runs after every merge to main (once production shows that build), every morning,
 # and from the Actions tab (Run workflow). If a check fails, GitHub emails the repository owner.
 name: Production checks
 
@@ -15,6 +16,10 @@ on:
 concurrency:
   group: production-checks
   cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read                     # only to see that the backup ran
 
 env:
   SITE_URL: https://www.squareump.com.au
@@ -51,6 +56,19 @@ jobs:
 
       - name: Check production from the outside (read-only)
         run: npx playwright test --project outside
+
+      # Every day too: it also finds a build that was put there, or rolled back, without main. After going back on purpose it fails
+      # until main is put right, which is meant.
+      - name: Production runs exactly main
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: node scripts/release/verify-site.mjs "$SITE_URL"
+
+      - name: The nightly backup is there
+        if: ${{ !cancelled() }}
+        working-directory: .
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: bash scripts/release/backup-alive.sh
 
       - name: Keep the report
         if: ${{ always() && hashFiles('e2e/playwright-report/index.html') != '' }}
