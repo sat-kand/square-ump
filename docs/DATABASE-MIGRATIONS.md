@@ -14,7 +14,7 @@ A later migration being there does not prove an earlier one ran. A history line 
 
 ## 1. Commands
 
-None of them connects to a database. They check files, or print SQL that a person pastes into the **staging** SQL editor.
+None of them connects to a database. They check files, or print SQL that a person pastes into the SQL editor.
 
 | Command | What it does |
 |---|---|
@@ -26,7 +26,8 @@ None of them connects to a database. They check files, or print SQL that a perso
 | `npm run db:apply` | Prints the SQL that runs what is pending on staging, checks it and records it |
 | `npm run db:baseline` | Prints the SQL for a database's first record |
 
-The SQL looks for something only staging has and stops anywhere else. The commands refuse to print SQL for production.
+The SQL looks for something only staging has and stops anywhere else. For production, `verify`, `baseline` and `apply` print nothing without `--approved "the owner's words for this one thing"`, which go into the SQL and the record; that SQL stops on staging. It is
+no lock: only the owner can sign in there and paste it.
 
 ## 2. A new migration
 
@@ -119,10 +120,10 @@ data, not this record: after a restore, make a first record again.
 
 **Step A, read only**
 
-- *Needed:* the owner signed in to Supabase, about five minutes. Until then the commands refuse; allowing A is a small change to them that the owner sees first, with the exact SQL.
+- *Needed:* the owner signed in to Supabase, about five minutes. `npm run db:verify -- production --approved "…"` prints the exact SQL, which the owner sees first.
 - *Read:* names and fingerprints of tables, columns, rules, rights, functions, triggers and nightly jobs; the switches; published terms versions; yes or no to four questions about stored data (0016, 0036, 0042, 0044). No names, emails or games.
 - *Written:* nothing. It runs as `read only`, which the database itself enforces.
-- *Then:* we compare. Anything unexpected is explained before step B is even proposed.
+- *Then:* we compare. Anything unexpected is explained before step B is even proposed: `db:baseline` prints nothing while one difference is left. An agreed one is written in `environments/production.json` under `exceptions`, with its reason.
 
 **Step B, the record**
 
@@ -137,4 +138,4 @@ data, not this record: after a restore, make a first record again.
 ## 10. Production releases later
 
 Steps 6C to 6F, not built. Whatever carries a release out must: run only the migrations of the exact approved commit; check history, fingerprints and
-state first and stop on any doubt; run and record as section 3 says; and leave recovery to the owner. Until then the owner runs each file by hand, and what was run is written in `environments/production.json` as reported.
+state first and stop on any doubt; run and record as section 3 says; and leave recovery to the owner. Until production has its record the owner runs each file by hand, and what was run is written in `environments/production.json` as reported. Afterwards `db:apply -- production --approved "…"` prints one SQL that checks, runs and records, for the owner to paste.

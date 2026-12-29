@@ -91,4 +91,23 @@ q -c "alter table release_log.environment disable row level security; update rel
 stops "a database whose record says it is another" good 'does not say staging'
 q -c "set session_replication_role = replica; delete from associations where id = 'testassoc'" >/dev/null
 stops "a database that is not staging" good 'this is not staging'
+
+# Production's own SQL, on a copy that has what production has: associations, and none of staging's.
+PRODUCTION="set session_replication_role = replica; insert into associations (id, name, config) values ('real', 'R', '{}')"
+fresh; stops "production's first record is refused on staging" baseline-production 'this is not production'
+stops "...and so is a migration meant for production" good-production 'this is not production'
+fresh empty; stops "...and an empty database is not production" baseline-production 'this is not production'
+q -c "$PRODUCTION" >/dev/null
+out=$(run verify-production); grep -q '"environment" : "production"' <<< "$out" && grep -q '"differs" : {}' <<< "$out" || fail "production is read" "$out"; ok "production is read, and compared with the code"
+is "...without leaving anything" "select to_regnamespace('release_log') is null and to_regnamespace('supabase_migrations') is null" t
+if q -c "$(sed 's/^with now/with written as (select 1), now/; s/^commit;/create table public.x (); commit;/' "$dir/verify-production.sql")" >/dev/null; then fail "reading production could write"; fi; ok "...in a transaction that cannot write"
+stops "staging's SQL is refused there" baseline 'this is not staging'
+q -c "alter table associations add column by_hand int" >/dev/null
+stops "no first record of production while one thing differs" baseline-production 'not what the migrations say'
+q -c "alter table associations drop column by_hand" >/dev/null
+works "production's first record is made" baseline-production
+is "...with the words it was approved with" "select count(*) from release_log.entries where note like '%Approved: made up for the tests%'" "$all"
+works "a migration runs there, checked and recorded" good-production
+is "...with its approval" "select note from release_log.entries where version = '$next' and event = 'started'" 'Approved: made up for the tests, never a real yes'
+stops "...and never twice" good-production 'already recorded as run'
 echo "PASSED $n"

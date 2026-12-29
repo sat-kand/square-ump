@@ -1,6 +1,6 @@
 // Which migrations each database has had. docs/DATABASE-MIGRATIONS.md explains it; the commands are npm run db:… (package.json).
 // It never connects to anything: it checks files, and prints SQL for a person to run in the Supabase SQL editor. It has no way to
-// a real database, and refuses to print anything that changes production.
+// a real database. For production it prints nothing without the owner's own words of approval, which it writes into the SQL and its record.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -84,17 +84,20 @@ export function difference(expected, actual) {
 const ENVIRONMENTS = ['staging', 'production'];
 // Something only staging has, so its SQL stops by itself anywhere else, whatever tab it is pasted in.
 const PLACE = { staging: { sql: "exists (select 1 from public.associations where id = 'testassoc') and exists (select 1 from public.people where email like '%@thirdumpire.test')", ref: 'vziphltqtkuzlpltudqy' } };
+PLACE.production = { sql: `exists (select 1 from public.associations) and not exists (select 1 from public.associations where id = 'testassoc') and not exists (select 1 from public.people where email like '%@thirdumpire.test')` };
 const known = env => { if (!ENVIRONMENTS.includes(env)) throw new Error(`Which database? One of: ${ENVIRONMENTS.join(', ')}`); };
-const writable = env => { known(env); if (env !== 'staging') throw new Error('Nothing here changes production. Its first record and its releases wait for the owner’s own approval (docs/DATABASE-MIGRATIONS.md, sections 9 and 10).'); };
+// Production: only with what the owner wrote to approve this one thing. It is no lock (the SQL still has to be pasted by the owner, who alone can
+// sign in there): it makes the approval part of the SQL and of the record.
+const approvedFor = (env, words) => { known(env); if (env === 'production' && !/\S.{14,}/.test(words || '')) throw new Error('Production waits for the owner’s own approval of this one thing: give the words with --approved "…" (docs/DATABASE-MIGRATIONS.md, sections 9 and 10).'); };
+const by = (env, words) => (env === 'production' ? `\n-- For the owner alone to paste, in production's SQL editor. Approved with the words: ${words.replace(/\s+/g, ' ')}` : '');
 const stop = (test, words) => `  if ${test} then raise exception 'STOPPED, nothing was changed: %', ${words}; end if;`;
 const here = env => stop(`not (${PLACE[env].sql})`, lit(`this is not ${env}`));
 
 /** Read-only: the state, the history and the log of the database it is run in, as one line of JSON. */
-export function verifySql(r, env = 'staging') {
-  known(env);
+export function verifySql(r, env = 'staging', { approved } = {}) {
+  approvedFor(env, approved);
   const ex = (r[env] && r[env].exceptions) || {};
-  if (env === 'production') throw new Error('Reading production waits for the owner’s own approval (docs/DATABASE-MIGRATIONS.md, section 9).');
-  return `-- Reads ${env} and changes nothing. Copy the answer into a file, then: npm run db:verify -- ${env} --answer <file>
+  return `-- Reads ${env} and changes nothing: names, fingerprints and counts, no person's details. Copy the answer into a file, then: npm run db:verify -- ${env} --answer <file>${by(env, approved)}
 begin read only;
 set local search_path = '';
 with ${compare(r, ex)}
@@ -115,12 +118,17 @@ ${stop('bad is not null', `'the database is not what the migrations say it shoul
 end $verify$;`;
 
 /** The first record of a database that had its migrations by hand. Only when what is there is exactly what they leave. */
-export function baselineSql(r, env, commit, today) {
-  writable(env);
+export function baselineSql(r, env, commit, today, { approved } = {}) {
+  approvedFor(env, approved);
   if (r[env] && r[env].history) throw new Error(`${env} already has its first record`);
+  if (env === 'production') {
+    const v = r.production && r.production.verified, d = doubts(r, 'production');
+    if (!v || v.expected !== last(r)) throw new Error('Read production first, for the newest migration: npm run db:verify -- production');
+    if (d.length) throw new Error(`Production is not what the migrations say. Each difference has to be explained first:\n${d.join('\n')}`);
+  }
   const missing = Object.fromEntries(Object.values((r[env] && r[env].exceptions) || {}).filter(x => x.conflict).map(x => [x.conflict, x.why]));
   const rows = Object.entries(r.manifest).map(([v, e]) => { const t = r.touched[v]; return `(${[v, e.file, e.sha256].map(lit).join(', ')}, ${t.standing}, ${t.all}, ${lit(t.by.join(' '))}, ${lit(missing[v] || '')})`; });
-  return `-- The first record of ${env}: which migrations it has had. All or nothing. Nothing of the app is touched, and no migration is run.
+  return `-- The first record of ${env}: which migrations it has had. All or nothing. Nothing of the app is touched, and no migration is run.${by(env, approved)}
 begin;
 do $check$ begin
 ${here(env)}
@@ -133,7 +141,7 @@ insert into supabase_migrations.schema_migrations (version, name) values
 ${Object.entries(r.manifest).map(([v, e]) => `(${lit(v)}, ${lit(e.file.slice(5, -4))})`).join(', ')};
 insert into release_log.entries (version, file, sha256, commit, event, evidence, note)
 select v, file, print, ${lit(commit)}, 'baseline', case when missing <> '' then 'its effect is not there' when standing > 0 then 'definitions match' else 'replaced, and what replaced it matches' end,
-  ${lit(`First record, made ${today}. When it ran is not known. The fingerprint is the file's on that day, not proof of what ran. `)}
+  ${lit(`First record, made ${today}. When it ran is not known. The fingerprint is the file's on that day, not proof of what ran. ${approved ? `Approved: ${approved}. ` : ''}`)}
   || case when missing <> '' then missing else standing || ' of the ' || total || ' things it set still stand' || case when by <> '' then ', the rest replaced by ' || by else '' end end || '.'
 from (values
 ${rows.join(',\n')}) m(v, file, print, standing, total, by, missing) order by v;
@@ -143,8 +151,8 @@ select 'Recorded: ' || count(*) || ' migrations' as answer from supabase_migrati
 }
 
 /** Runs the pending migrations as one step, checks the result and only then records them. */
-export function applySql(r, env, commit, { failed } = {}) {
-  writable(env);
+export function applySql(r, env, commit, { failed, approved } = {}) {
+  approvedFor(env, approved);
   const bad = problems(r); if (bad.length) throw new Error(`Put the files in order first:\n${bad.join('\n')}`);
   const e = r[env], todo = pending(r, env);
   if (!e || !e.history) throw new Error(`${env} has no first record yet: npm run db:baseline`);
@@ -169,11 +177,11 @@ ${failed ? stop('x is null', "'no earlier run was left open, so there is none to
 end $check$;`;
   const log = (event, evidence, note) => `${LOG}${todo.map(v => entry(v, r.manifest[v], commit, event, evidence, note)).join(',\n')};`;
   return `-- For ${env}: ${todo.map(v => r.manifest[v].file).join(', ')}
--- First it is written down that they start. Then they run as one step: all of them, checked and recorded, or none.
+-- First it is written down that they start. Then they run as one step: all of them, checked and recorded, or none.${by(env, approved)}
 begin;
 set local search_path = '';
 ${start}
-${failed ? log('failed', 'did not run', failed) + '\n' : ''}${log('started', 'did not run', null)}
+${failed ? log('failed', 'did not run', failed) + '\n' : ''}${log('started', 'did not run', approved ? `Approved: ${approved}` : null)}
 commit;
 begin;
 set local lock_timeout = '15s';
@@ -189,7 +197,7 @@ select 'Run, checked and recorded: ${todo.join(', ')}' as answer;
 }
 
 // ----- the reports
-export const pending = (r, env) => { known(env); const have = env === 'production' ? Object.keys((r.production && r.production.reported) || {}) : recorded(r[env]); return Object.keys(r.manifest).filter(v => !have.includes(v)); };
+export const pending = (r, env) => { known(env); const have = env === 'production' && !(r.production && r.production.history) ? Object.keys((r.production && r.production.reported) || {}) : recorded(r[env]); return Object.keys(r.manifest).filter(v => !have.includes(v)); };
 
 /** What an answer of verifySql says, as it is kept in environments/<name>.json. Throws when it cannot be about that database. */
 export function readAnswer(r, env, a) {
@@ -198,14 +206,14 @@ export function readAnswer(r, env, a) {
   const exceptions = (r[env] && r[env].exceptions) || {}, off = Object.keys(exceptions), sum = { missing: [], changed: [], extra: [] };
   for (const [k, lines] of Object.entries(a.differs)) { const d = difference(r.lines.filter(l => kind(l) === k && !off.includes(key(l))), lines || []); for (const x of Object.keys(sum)) sum[x].push(...d[x]); }
   const list = s => (s ? s.split(',') : null), log = (list(a.log) || []).map(x => { const [version, event, print, at] = x.split('/'); return { version, event, print, at }; });
-  return { environment: env, verified: { at: a.at, postgres: a.postgres, expected: a.expected, things: a.things, ...sum, exceptions_wrong: a.exceptions_wrong }, exceptions, history: list(a.history), log };
+  return { environment: env, verified: { at: a.at, postgres: a.postgres, expected: a.expected, things: a.things, ...sum, exceptions_wrong: a.exceptions_wrong }, exceptions, history: list(a.history), log, ...(env === 'production' && r.production && r.production.reported ? { reported: r.production.reported } : {}) };
 }
 /** Everything about one environment that a person has to look at before the next migration. */
 export function doubts(r, env) {
   const e = r[env], out = []; if (!e) return [`Nothing is known about ${env}`];
-  if (env === 'production') return out;
+  if (env === 'production' && !e.verified) return out;                       // never read: status says so
   const h = recorded(e), v = e.verified, log = e.log || [];
-  if (!e.history) out.push('It has no record of its migrations');
+  if (!e.history && env !== 'production') out.push('It has no record of its migrations');
   h.filter(x => !r.manifest[x]).forEach(x => out.push(`${x} is recorded there, and this copy of the code does not have it`));
   const todo = pending(r, env); if (h.length && todo.length && todo[0] < h.at(-1)) out.push(`${todo.filter(x => x < h.at(-1)).join(', ')} is missing, though later ones are recorded`);
   for (const x of h) {
@@ -218,7 +226,7 @@ export function doubts(r, env) {
     if (end === 'started') out.push(`${x} was started and not finished`);
     if (['baseline', 'applied'].includes(end) && !h.includes(x)) out.push(`${x} is in the log as run, and not in the history`);
   }
-  if (v && v.expected === last(r) && !todo.length) for (const [k, words] of [['missing', 'not there'], ['changed', 'different'], ['extra', 'not from any migration'], ['exceptions_wrong', 'a known difference that is not as written down']]) if (v[k].length) out.push(`${words}: ${v[k].join('; ')}`);
+  if (v && v.expected === last(r) && (!todo.length || !e.history)) for (const [k, words] of [['missing', 'not there'], ['changed', 'different'], ['extra', 'not from any migration'], ['exceptions_wrong', 'a known difference that is not as written down']]) if (v[k].length) out.push(`${words}: ${v[k].join('; ')}`);
   return out;
 }
 export function status(r) {
@@ -234,8 +242,11 @@ export function status(r) {
     for (const [k, e] of Object.entries(s.exceptions)) out.push(e.conflict ? `  Conflicting: ${e.conflict}. ${e.why}` : `  Known difference: ${k}. ${e.why}`);
     const d = doubts(r, 'staging'); if (d.length) out.push('  STOP, a person has to look first:', ...d.map(x => `    ${x}`));
   }
-  const p = r.production, seen = p ? Object.values(p.reported) : [];
-  out.push('', 'PRODUCTION (not read now: what is known from before)', ...(p ? [`  Known from before: ${Object.keys(p.reported).at(-1)}, ${seen.length} migrations. Definitions matched the code when last read: ${seen.filter(x => x.startsWith('compared')).length}. Only reported by the owner: ${Object.keys(p.reported).filter(v => p.reported[v].startsWith('reported')).join(', ')}`, `  Pending, as far as known: ${pending(r, 'production').join(', ') || 'none'}`, '  Verified: no. Needs the owner’s own approval'] : ['  Nothing is written down']));
+  const p = r.production, seen = p ? Object.values(p.reported || {}) : [], v = p && p.verified;
+  out.push('', `PRODUCTION (${v ? `read ${v.at}, not now` : 'not read now: what is known from before'})`, ...(p ? [`  Known from before: ${Object.keys(p.reported || {}).at(-1)}, ${seen.length} migrations. Definitions matched the code when last read: ${seen.filter(x => x.startsWith('compared')).length}. Only reported by the owner: ${Object.keys(p.reported || {}).filter(x => p.reported[x].startsWith('reported')).join(', ')}`,
+    ...(v ? [`  History (what is recorded): ${p.history ? `${p.history.at(-1)}, ${p.history.length} migrations` : 'none yet'}`] : []), `  Pending, ${p.history ? 'by its record' : 'as far as known'}: ${pending(r, 'production').join(', ') || 'none'}`,
+    ...(!v ? ['  Verified: no. Needs the owner’s own approval'] : v.expected !== last(r) ? [`  Verified: for ${v.expected}, before the newest migration`] : doubts(r, 'production').length ? ['  Verified: NOT as the code says. A person has to look first:', ...doubts(r, 'production').map(x => `    ${x}`)] : ['  Verified: the same as the code'])] : ['  Nothing is written down']));
+  for (const [k, e] of Object.entries((p && p.exceptions) || {})) out.push(`  Known difference: ${k}. ${e.why}`);
   const todo = []; if (files.length) todo.push('put the files in order'); if (s && doubts(r, 'staging').length) todo.push('look at staging, above'); else if (s && s.history && pending(r, 'staging').length) todo.push('staging: npm run db:apply');
   if (p && pending(r, 'production').length) todo.push(`production, by the owner: ${pending(r, 'production').join(', ')}, in this order`);
   out.push('', `To do: ${todo.join('; ') || 'nothing'}`);
@@ -264,6 +275,10 @@ export function samples(r, dir) {
   const n = i => String(all.length + i).padStart(4, '0'), good = next(n(1), flag('try'), ['try'], all);
   put('baseline', baselineSql(first, 'staging', at, '2026-12-27')); put('verify', verifySql(first)); put('verify-next', verifySql({ ...good, staging: { exceptions: {} } }));
   put('baseline-known', baselineSql({ ...r, staging: { exceptions: { 'data 0016: no old umpire counts left': { is: md5('false').slice(0, 12), why: 'Old settings are still there', conflict: '0016' } } } }, 'staging', at, '2026-12-27'));
+  const words = { approved: 'made up for the tests, never a real yes' }, clean = { at, postgres: '17', expected: all.at(-1), things: 1, missing: [], changed: [], extra: [], exceptions_wrong: [] }, prod = { ...first, production: { exceptions: {}, verified: clean, history: null, log: [], reported: {} } };
+  put('verify-production', verifySql(prod, 'production', words)); put('baseline-production', baselineSql(prod, 'production', at, '2026-12-27', words));
+  const ready = next(n(1), flag('try'), ['try'], all); for (const [v, e] of Object.entries(ready.manifest)) if (+v > all.length) { ready.manifest[v] = { ...e, sha256: fingerprint(ready.text[e.file]) }; ready.touched = { ...ready.touched, [v]: { all: 1, standing: 1, by: [] } }; }
+  put('good-production', applySql({ ...ready, production: { exceptions: {}, history: all, verified: clean, log: [] } }, 'production', at, words));
   put('good', sql(good)); put('good-after-failure', sql(good, { failed: 'Looked at: the first run stopped on an error' }));
   put('breaks', sql(next(n(1), flag('try') + '\nselect 1 / 0;', ['try'], all)));
   put('more-than-said', sql(next(n(1), flag('try') + flag('hidden'), ['try'], all)));
@@ -273,19 +288,18 @@ export function samples(r, dir) {
 }
 
 function main([what = 'status', ...args]) {
-  const r = load(), flag = n => { const i = args.indexOf(n); return i < 0 ? undefined : args.splice(i, 2)[1]; }, answer = flag('--answer'), failed = flag('--after-failure'), env = args[0] || 'staging';
+  const r = load(), flag = n => { const i = args.indexOf(n); return i < 0 ? undefined : args.splice(i, 2)[1]; }, answer = flag('--answer'), failed = flag('--after-failure'), approved = flag('--approved'), env = args[0] || 'staging';
   const commit = () => { const c = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: HERE }).toString().trim(); if (execFileSync('git', ['status', '--porcelain', '--', 'migrations', 'tests', 'migrations.json'], { cwd: HERE }).toString()) throw new Error('Commit the migrations first: the record names the commit they are from'); return c; };
   if (what === 'status') console.log(status(r));
   else if (what === 'validate') { const p = problems(r); console.log(p.length ? p.join('\n') : `${r.files.length} migrations in order; none has changed since it was recorded.`); if (p.length) process.exitCode = 1; }
-  else if (what === 'pending') { if (env === 'staging' && !(r.staging && r.staging.history)) return console.log('Staging has no record yet, so nobody can say. First: npm run db:baseline'); const p = pending(r, env); console.log(p.length ? p.map(v => r.manifest[v].file).join('\n') : `Nothing is pending on ${env}${env === 'production' ? ', by what was reported. It was not read' : ''}.`); }
+  else if (what === 'pending') { if (env === 'staging' && !(r.staging && r.staging.history)) return console.log('Staging has no record yet, so nobody can say. First: npm run db:baseline'); const p = pending(r, env); console.log(p.length ? p.map(v => r.manifest[v].file).join('\n') : `Nothing is pending on ${env}${env === 'production' ? ', by what is written down. It was not read now' : ''}.`); }
   else if (what === 'verify') {
-    if (!answer) return console.log(verifySql(r, env));
+    if (!answer) return console.log(verifySql(r, env, { approved }));
     known(env); const next = readAnswer(r, env, json(answer)); mkdirSync(HERE + 'environments', { recursive: true }); save(`${HERE}environments/${env}.json`, next);
     const after = load(); console.log(status(after)); if (doubts(after, env).length) process.exitCode = 1;
   } else if (what === 'add') { const { next, done } = add(r); save(HERE + 'migrations.json', next); console.log(done.length ? `Written down: ${done.join(', ')}` : 'Nothing new'); }
-  else if (['baseline', 'apply'].includes(what) && writable(env)) return;
-  else if (what === 'baseline') console.log(baselineSql(r, env, commit(), new Date().toISOString().slice(0, 10)));
-  else if (what === 'apply') console.log(applySql(r, env, commit(), { failed }));
+  else if (what === 'baseline') console.log(baselineSql(r, env, commit(), new Date().toISOString().slice(0, 10), { approved }));
+  else if (what === 'apply') console.log(applySql(r, env, commit(), { failed, approved }));
   else if (what === 'samples') samples(r, args[0]);
   else throw new Error('One of: status, validate, pending, verify, add, baseline, apply');
 }

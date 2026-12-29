@@ -139,3 +139,20 @@ test('nothing is run out of order, twice, without a first record or from files t
   assert.throws(() => applySql({ ...code({ more: { '0065_new.sql': good } }), staging: staging() }, 'staging', 'x'), /There is no 0064/);
   assert.throws(() => baselineSql({ ...real, staging: staging() }, 'staging', 'x', 'y'), /already has its first record/);
 });
+
+// ----- production: two steps, each with the owner's own words, and nothing is printed for the second before the first is clean
+const approved = 'Owner, made up for the tests: yes to this one', prod = more => ({ ...real, production: { exceptions: {}, reported: real.production.reported, history: null, log: [], verified: seen, ...more } });
+test('production: reading and recording are approved apart, and a difference stops the record', () => {
+  assert.match(verifySql(real, 'production', { approved }), /made up for the tests[\s\S]*begin read only;/); assert.throws(() => verifySql(real, 'production', { approved: 'ok' }), /owner’s own approval/, 'one word is no approval');
+  assert.throws(() => baselineSql(real, 'production', 'x', 'y', { approved }), /Read production first/); assert.throws(() => baselineSql(prod({ verified: { ...seen, expected: '0062' } }), 'production', 'x', 'y', { approved }), /for the newest migration/);
+  for (const k of ['missing', 'changed', 'extra']) assert.throws(() => baselineSql(prod({ verified: { ...seen, [k]: ['rule a.b'] } }), 'production', 'x', 'y', { approved }), /not what the migrations say[\s\S]*rule a\.b/, k);
+  assert.throws(() => baselineSql(prod(), 'production', 'x', 'y'), /owner’s own approval/); const sql = baselineSql(prod(), 'production', 'x', 'y', { approved }); assert.match(sql, /this is not production/); assert.match(sql, /Approved: Owner, made up for the tests/); assert.doesNotMatch(sql, /this is not staging/);
+  assert.throws(() => applySql({ ...code({ more: { '0064_new.sql': good } }), production: prod().production }, 'production', 'x', { approved }), /no first record yet/);
+});
+
+test('production: what was read, what was only reported, and what is meant to differ are told apart', () => {
+  const a = { environment: 'production', at: '2026-12-30T00:00Z', postgres: '17', expected: all.at(-1), things: 1, differs: { flag: ['flag x|1'] }, exceptions_wrong: [], history: null, log: null }, got = readAnswer(real, 'production', a);
+  assert.deepEqual(got.reported, real.production.reported, 'what was reported is kept'); assert.match(status({ ...real, production: got }), /PRODUCTION \(read 2026-12-30[\s\S]*Only reported by the owner[\s\S]*Verified: NOT as the code says[\s\S]*flag x/);
+  assert.match(status(prod({ exceptions: { 'flag x': { is: '1', why: 'Agreed by the owner' } } })), /Verified: the same as the code[\s\S]*Known difference: flag x\. Agreed by the owner/);
+  assert.throws(() => readAnswer(real, 'production', { ...a, environment: 'not production' }), /not from production/);
+});

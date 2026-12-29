@@ -12,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 AT_LEAST=600                                  # checks in rls.sql. It goes up with new ones; fewer than this fails.
 PERMISSIONS=6020                              # the same for permissions.sql
-TRACKING=45                                   # and for tracking.sh
+TRACKING=58                                   # and for tracking.sh
 IMAGE=postgres:17-alpine                      # the same main version as Supabase runs
 
 # The SQL that keeps the record of migrations, made here: there is no Node inside the container.
