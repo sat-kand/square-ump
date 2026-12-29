@@ -45,3 +45,15 @@ test('a field I cleared stays cleared, and member fields merge one by one', () =
   assert.deepEqual(r.conflicts, []);
   assert.deepEqual(r.merged, { firstName: 'Ava', phone: '0411' });
 });
+
+test('two officers, one empty game: whoever saves second keeps the first one\'s umpire, whichever slot each filled', () => {
+  const D = '2026-12-31', at = l => ({ id: 'g', slots: 2, alloc: { [D]: l } }), none = { id: 'g', slots: 2, alloc: {} }, ann = { p: 'p1', n: 'Ann' }, bob = { p: 'p2', n: 'Bob' };
+  for (const base of [none, at([]), at([null, null])]) {
+    let r = merge3(base, at([null, bob]), at([ann])); assert.deepEqual(r.merged.alloc[D], [ann, bob]); assert.equal(r.conflicts.length, 0);
+    r = merge3(base, at([bob]), at([null, ann])); assert.deepEqual(r.merged.alloc[D], [bob, ann]); assert.equal(r.conflicts.length, 0);
+    assert.ok(merge3(base, at([bob]), at([ann])).conflicts.length > 0, 'the same slot is still asked about');
+  }
+  assert.deepEqual(merge3(at([ann, bob]), at([null, bob]), at([ann, bob])).merged.alloc[D], [null, bob], 'a slot I cleared stays cleared');
+  assert.deepEqual(merge3(at([ann]), at([null]), at([ann, bob])).merged.alloc[D], [null, bob], '...beside one they filled meanwhile');
+  assert.deepEqual(merge3({ days: {} }, { days: { a: 'yes' } }, { days: { b: 'no' } }).merged.days, { a: 'yes', b: 'no' }, 'and the first answers of a season, on two devices');
+});

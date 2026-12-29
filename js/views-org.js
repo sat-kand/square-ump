@@ -3,16 +3,17 @@
 
 import { h, toast, busy, setChildren, todayLocal, ask, popup, checkFields, pageHead, titleBar, sectionHead, emptyState, navigate, hasUnsaved } from './ui.js';
 import { openNewSeason, seasonIsOver } from './added-dates.js';
-import { syncFixtures } from './rounds.js';
+import { syncFixtures, UNFINISHED } from './rounds.js';
 import { regroupStored } from './own-fixtures.js';
 import { fixturesSection, fixturesSummary } from './views-fixtures.js';
-import { fixtureApi, fetchSeasons, fetchCompetitions, syncsFromPlayhq, playhqOn } from './fixtures.js';
+import { fixtureApi, fetchSeasons, fetchCompetitions, mayFetch, playhqOn } from './fixtures.js';
 import { playerUmpireAllowed } from './player-umpire.js';
-import { emailKey, joinSettings, COMPS, DEFAULT_GROUPS, firstGroup, guessGroup, groupKeyOf, suggestGroupName, suggestGroups, compareGrades, gradeShort } from './logic.js';
+import { emailKey, joinSettings, COMPS, DEFAULT_GROUPS, firstGroup, guessGroup, groupKeyOf, suggestGroupName, suggestGroups, compareGrades, gradeShort, fullName, standingOf, suggestMembers, bearerMatches, bearerLinked } from './logic.js';
 import { applyOrg } from './org-setup.js';
 import { orgTile, shrinkLogo, blobToDataUrl } from './org-logo.js';
 import { isAppMode, ICONS } from './app-shell.js';
 import { viewReportForm } from './views-reports.js';
+import { plainError } from './errors.js';
 import { memberTypesCard } from './views-member-types.js';
 import { viewJoinForm } from './views-join-form.js';
 import { reportForm, TIME_ZONES, orgZone } from './reports.js';
@@ -299,7 +300,7 @@ export async function viewOrgSettings(ctx, section) {
         await store.saveSeason(season);
       }
       if (bgSync) await bgSync.catch(() => {});                 // let the background update finish first
-      if (syncsFromPlayhq(store) && store.mode !== 'demo') {     // the demo's made-up fixtures are rebuilt when Allocate opens
+      if (mayFetch(S) && store.mode !== 'demo') {     // the demo's made-up fixtures are rebuilt when Allocate opens
         // A status line that stays until the update finishes, so it never looks done while it is still working.
         const label = h('span', {}, 'Updating the availability dates from PlayHQ…');
         const status = h('p', { class: 'notice sync-status', role: 'status', 'aria-live': 'polite' }, h('span', { class: 'spin-dot', 'aria-hidden': 'true' }), label);
@@ -310,7 +311,8 @@ export async function viewOrgSettings(ctx, section) {
           toast('Availability dates and Allocate are up to date.', 'ok');
         } catch (err) {
           console.error(err);
-          if (season) await store.saveSeason({ ...season, updatedAt: '1970-01-01T00:00:00.000Z' });
+          const now = await store.getSeason();                      // as it is now: whoever is updating may have saved it since
+          if (now) await store.saveSeason({ ...now, updatedAt: UNFINISHED });
           toast('Saved, but the dates could not be updated now. They will be next time Allocate opens.', 'warn');
         } finally { status.remove(); }
       } else if (store.playhq && store.mode !== 'demo') {         // fixtures uploaded or added manually: regrouped from what is stored
@@ -318,7 +320,7 @@ export async function viewOrgSettings(ctx, section) {
         try { await regroupStored(store, todayLocal()); toast('Availability dates and Allocate are up to date.', 'ok'); }
         catch (err) { console.error(err); toast('Saved, but Allocate could not be regrouped just now. Save again to retry.', 'warn'); }
       } else {
-        if (season) await store.saveSeason({ ...season, updatedAt: '1970-01-01T00:00:00.000Z' });
+        if (season) await store.saveSeason({ ...season, updatedAt: UNFINISHED });
         toast('Saved. Allocate will regroup the fixtures next time it opens.', 'ok');
       }
     };
@@ -340,7 +342,7 @@ export async function viewOrgSettings(ctx, section) {
   // requests. Only when the grades or competitions have changed, or the fixtures are more than a few minutes old,
   // are all the fixtures read again; the list is then redrawn (or, if something has been changed here, a line says so).
   async function checkPlayhq(seen, line, card) {
-    if (!syncsFromPlayhq(store) || store.mode === 'demo') return;
+    if (!mayFetch(S) || store.mode === 'demo') return;
     const say = (t, spin) => { line.hidden = !t; setChildren(line, spin && h('span', { class: 'spin-dot', 'aria-hidden': 'true' }), t || ''); };
     say('Checking PlayHQ for the latest grades…', true);
     try {
@@ -366,7 +368,7 @@ export async function viewOrgSettings(ctx, section) {
       else say('PlayHQ has new or changed grades. Save or reload this page to see them.');
     } catch (e) {
       console.error(e);
-      if (card.isConnected) say(`Could not reach PlayHQ just now (${e.message || e}). Showing the grades from the last update.`);
+      if (card.isConnected) say(`Could not reach PlayHQ just now. ${plainError(e)} Showing the grades from the last update.`);
     }
   }
 
@@ -423,13 +425,13 @@ export async function viewOrgSettings(ctx, section) {
           await store.setAdminPerms(o.email, perms);
           toast('Saved', 'ok');
         }
-      } catch (err) { toast(err.message || String(err), 'err'); return; }
+      } catch (err) { toast(err, 'err'); return; }
       p.close(); await redrawAdmins();
     });
     if (remove) remove.onclick = busy(remove, async () => {
       if (!o.perms && officers.filter(x => !x.perms).length < 2) { toast('An association needs at least one Full Admin', 'err'); return; }
       if (!await ask(`Remove ${o.email} as an admin?`, { ok: 'Remove', danger: true })) return;
-      try { await store.removeAdmin(o.email); } catch (err) { toast(err.message || String(err), 'err'); return; }
+      try { await store.removeAdmin(o.email); } catch (err) { toast(err, 'err'); return; }
       p.close(); await redrawAdmins();
     });
   }
@@ -470,7 +472,7 @@ export async function viewOrgSettings(ctx, section) {
       const file = e.target.files[0];
       if (!file) return;
       try { chosen = await shrinkLogo(file); shown = await blobToDataUrl(chosen); drawLogo(); form.dispatchEvent(new Event('input')); }
-      catch (err) { toast(err.message || String(err), 'err'); e.target.value = ''; }
+      catch (err) { toast(err, 'err'); e.target.value = ''; }
     };
     drawLogo();
     form.append(h('h2', {}, 'Association'), h('label', {}, 'Name', name), h('label', {}, 'Time zone', tz), logoRow);
@@ -500,13 +502,51 @@ export async function viewOrgSettings(ctx, section) {
     const mail = h('input', { type: 'email', value: contact.email || '', maxlength: 120, autocomplete: 'off' });
     const about = h('textarea', { rows: 5, maxlength: 1000, value: org.about || '' });
     // Office bearers: a role and a name for each. A row with one filled in needs the other; an empty row is left out.
+    // A name can be linked to a member (pid): it then shows as a link to their profile, not a box; Remove the row to
+    // change who it is. The members are read once, and only when they are needed: at the third
+    // letter of a name, or for a name already there that is not linked. Typing is then matched on the device.
+    let members = null, asked = null;
+    const need = () => asked || (asked = store.listUmpires().then(all => (members = all)).catch(e => { asked = null; console.warn('members', e); return (members = []); }));
     const list = h('ul', { class: 'plain bearer-list' });
+    const link = (b, u) => { b.pid = String(u.pid); b.name = u.name || fullName(u.firstName, u.lastName); list.dispatchEvent(new Event('input', { bubbles: true })); drawPeople(); };
     const drawPeople = () => setChildren(list, people.map((b, i) => {
-      const both = () => { const need = !!(b.role.trim() || b.name.trim()); role.required = need; who2.required = need; };
+      const both = () => { const must = !!(b.role.trim() || b.name.trim()); role.required = must; who2.required = must; };
       const role = h('input', { value: b.role, maxlength: 40, placeholder: 'President', 'aria-label': `Office bearer ${i + 1} role`, autocomplete: 'off', oninput: e => { b.role = e.target.value; both(); } });
-      const who2 = h('input', { value: b.name, maxlength: 80, placeholder: 'Name', 'aria-label': `Office bearer ${i + 1} name`, autocomplete: 'off', oninput: e => { b.name = e.target.value; both(); } });
+      const who2 = h('input', { value: b.name, maxlength: 80, placeholder: 'Name', 'aria-label': `Office bearer ${i + 1} name`, autocomplete: 'off' });
+      const offer = h('span', { class: 'bearer-offer' }), found = h('div', { class: 'bearer-found', hidden: true });
+      // Linked: the name opens their profile. (If the member has since gone, the box is back so it can be linked again.)
+      const linked = !!b.pid && (!members || bearerLinked(b, members));
+      const field = linked ? h('div', { class: 'bearer-name' }, h('a', { class: 'bearer-member', href: `/member/${b.pid}` }, b.name))
+        : h('div', { class: 'bearer-name' }, who2, offer, found);
+      const close = () => { found.hidden = true; };
+      const pick = u => h('button', { type: 'button', class: 'bearer-pick', onclick: () => link(b, u) },
+        h('span', {}, h('strong', {}, u.name || fullName(u.firstName, u.lastName)), h('span', { class: 'muted small' }, u.email)),
+        h('span', { class: 'chip ' + standingOf(store.org, u).chip }, standingOf(store.org, u).label));
+      const show = (found_, title) => {
+        setChildren(found, h('div', { class: 'bearer-found-head' }, h('span', { class: 'muted small' }, title),
+          h('button', { type: 'button', class: 'bearer-x', 'aria-label': 'Close', onclick: () => { close(); who2.focus(); } }, '\u00d7')),
+          found_.map(pick), h('p', { class: 'muted small' }, 'Not a member? Keep typing the name.'));
+        found.hidden = !found_.length;
+      };
+      // Beside a name that is not linked and is a member's: the way to link it.
+      const decorate = () => {
+        const m = members ? bearerMatches({ name: b.name }, members) : [];
+        setChildren(offer, m.length > 0 && h('button', { type: 'button', class: 'bearer-link', onclick: () => (m.length === 1 ? link(b, m[0]) : show(m, 'Members with this name')) },
+          m.length === 1 ? 'Link profile' : `${m.length} matches`));
+      };
+      who2.oninput = async e => {
+        b.name = e.target.value; delete b.pid; delete b.not; both();      // another name, so no longer that member
+        if (b.name.trim().length < 3) { close(); setChildren(offer); return; }
+        await need();
+        if (who2.value !== b.name) return;                               // typed on since
+        show(suggestMembers(members, b.name), 'Members with this name');
+        decorate();
+      };
+      field.addEventListener('focusout', e => { if (!field.contains(e.relatedTarget)) setTimeout(() => { if (!field.contains(document.activeElement)) close(); }, 150); });
+      field.addEventListener('keydown', e => { if (e.key === 'Escape' && !found.hidden) { e.stopPropagation(); close(); who2.focus(); } });
       both();
-      return h('li', { class: 'bearer-row' }, role, who2, h('button', { class: 'link', type: 'button', onclick: () => { people.splice(i, 1); drawPeople(); } }, 'Remove'));
+      if (!linked && members) decorate(); else if (!linked && b.name.trim()) need().then(decorate);
+      return h('li', { class: 'bearer-row' }, role, field, h('button', { class: 'link', type: 'button', onclick: () => { people.splice(i, 1); drawPeople(); list.dispatchEvent(new Event('input', { bubbles: true })); } }, 'Remove'));
     }));
     drawPeople();
     const addPerson = h('button', { class: 'btn small', type: 'button', onclick: () => { people.push({ role: '', name: '' }); drawPeople(); list.lastChild.querySelector('input').focus(); } }, 'Add office bearer');
@@ -516,10 +556,10 @@ export async function viewOrgSettings(ctx, section) {
       h('div', { class: 'two-up' }, h('label', {}, 'Contact name', who), h('label', {}, 'Contact email', mail)),
       h('h3', {}, 'Office bearers'), list, h('p', {}, addPerson));
     const patch = () => ({ about: about.value.trim(), contact: { name: who.value.trim(), email: mail.value.trim().toLowerCase() },
-      bearers: people.map(b => ({ role: b.role.trim(), name: b.name.trim() })).filter(b => b.role && b.name) });
+      bearers: people.map(b => ({ role: b.role.trim(), name: b.name.trim(), ...(b.pid ? { pid: b.pid } : {}), ...(b.not ? { not: b.not } : {}) })).filter(b => b.role && b.name) });
     return {
       form, patch,
-      snap: () => JSON.stringify([about.value.trim(), who.value.trim(), mail.value.trim(), people.map(b => [b.role.trim(), b.name.trim()]).filter(([r, n]) => r || n)]),
+      snap: () => JSON.stringify([about.value.trim(), who.value.trim(), mail.value.trim(), people.map(b => [b.role.trim(), b.name.trim(), b.pid || '']).filter(([r, n]) => r || n)]),
       valid: () => checkFields(form),
     };
   }

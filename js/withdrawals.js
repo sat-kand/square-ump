@@ -7,6 +7,7 @@
 
 import { compLabel, fmtDay, gradeShort, summarise, publishedAllocFor, firstGroup, gameCount } from './logic.js';
 import { todayLocal } from './ui.js';
+import { kindOf } from './errors.js';
 
 const dateOf = key => key.slice(key.indexOf(':') + 1);
 const compOf = key => key.slice(0, key.indexOf(':'));
@@ -39,27 +40,34 @@ export async function affectedGames(store, { umpire, dropped, today = todayLocal
   return out;
 }
 
+export const UNTOLD = 'Your answer is saved, but the association could not be told that you pulled out of a game. Please contact them.';
 // Called when an umpire saves their availability. Returns the withdrawal, or null when nothing published
-// is affected (the usual case). Never throws: a failure here must not lose the umpire's own save.
+// is affected (the usual case). Never throws: a failure here must not lose the umpire's own save. But it is not kept quiet either:
+// `untold` says the association does not know, so the person is asked to tell it (UNTOLD).
 // `also` adds days they turned down that were not a 'yes' before, such as a game they chose as a player umpire.
 export async function recordWithdrawal(store, { umpire, before, after, also = [], today = todayLocal() }) {
+  let w = null;
   try {
     const seen = new Set();
     const dropped = [...turnedDown(before, after), ...also].filter(d => d.date >= today && !seen.has(d.comp + d.date) && seen.add(d.comp + d.date));
     if (!dropped.length) return null;
     const games = await affectedGames(store, { umpire, dropped, today });
     if (!games.length) return null;
-    const w = {
+    w = {
       id: `w-${umpire.pid}-${Date.now().toString(36)}`,
       email: umpire.email, name: umpire.name, pid: umpire.pid,
       games, handled: false, createdAt: new Date().toISOString(),
     };
-    await store.saveWithdrawal(w);
-    await queueEmail(store, w);
+    try { await store.saveWithdrawal(w); }
+    catch (e) {
+      if (!['network', 'unknown'].includes(kindOf(e))) throw e;
+      await store.saveWithdrawal(w).catch(again => { if (again.code !== '23505' && again.kind !== 'nothing') throw again; });      // asked once more; there already: the first one got through
+    }
+    await queueEmail(store, w).catch(e => console.warn('pull-out email', e));                          // the board shows the pull-out with or without it
     return w;
   } catch (e) {
     console.error('could not record the withdrawal', e);
-    return null;
+    return { games: [], ...(w || {}), untold: true };
   }
 }
 

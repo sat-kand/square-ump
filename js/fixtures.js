@@ -1,6 +1,9 @@
 // Fixtures: from PlayHQ (through the app's `playhq` Edge Function), or from PlayHQ's fixture report uploaded as a file.
 
 import { sectionKey } from './logic.js';
+import { can } from './perms.js';
+import { readText, realDay, tooLong } from './import-sheet.js';
+import { LENGTHS } from './import-limits.js';
 
 // The association's 'playhq' feature flag (see flags.js). Off, PlayHQ is not used for it: no connecting, no syncing.
 export const playhqOn = org => !!(org && org.flags && org.flags.playhq);
@@ -10,10 +13,14 @@ export const fixtureSource = org => !playhqOn(org) ? 'manual' : (org.fixtureSour
 // Whether this association's fixtures are fetched from PlayHQ (on Allocate, and when grades move in Settings).
 export const syncsFromPlayhq = store => !!(store && store.playhq && store.org && fixtureSource(store.org) === 'playhq'
   && store.org.playhqLinked);
+// ...and this admin may have that done now: with Allocate, in an association that is not read-only. Only so that nothing is asked for
+// that would be refused: the database decides (ask_playhq, migration 0060).
+export const mayFetch = S => syncsFromPlayhq(S && S.store) && can(S, 'allocate') && ['trial', 'active'].includes(S.store.org.plan);
 
 // Live back-end: the app asks the `playhq` Edge Function (which holds the PlayHQ key and reads the
 // association's organisation ID itself). The function answers in the same shape as the paths below.
-export function makePlayhqApi(store) {
+// turn: the token of the update this is part of (oneAtATime), so it is not taken for a second one.
+export function makePlayhqApi(store, turn) {
   const api = async function api(path) {
     const [p, qs = ''] = path.split('?');
     let m;
@@ -22,14 +29,14 @@ export function makePlayhqApi(store) {
     if ((m = /\/grades\/([^/]+)\/matches$/.exec(p))) return store.playhq('matches', { gradeId: decodeURIComponent(m[1]) });
     throw new Error('Unsupported fixture request: ' + p);
   };
-  api.many = async gradeIds => (await store.playhq('matchesMany', { gradeIds })).grades || {};   // all grades in one trip
+  api.many = async gradeIds => (await store.playhq('matchesMany', { gradeIds, ...(turn ? { turn } : {}) })).grades || {};   // all grades in one trip
   return api;
 }
 
 // Only the live store has `playhq`. Demo mode has no fixture service: its fixtures are made up when sample data is loaded.
-export function fixtureApi(store) {
+export function fixtureApi(store, turn) {
   if (!store || !store.playhq) throw new Error('Fixtures can only be loaded from PlayHQ once the app is set up with a database');
-  return makePlayhqApi(store);
+  return makePlayhqApi(store, turn);
 }
 
 export async function fetchSeasons(api, orgId) {
@@ -86,13 +93,17 @@ async function mapLimit(items, limit, fn) {
 }
 
 // All games for the chosen competitions whose FIRST day falls within [from, to].
-export async function loadFixtures({ api, comps, from, to, onProgress }) {
+// onHeld({ id } or { grade }): a game, or a whole grade, that PlayHQ has but sent in a form that can't be read (phq.js). A grade with no
+// answer at all stops everything: its games would be taken for gone.
+export async function loadFixtures({ api, comps, from, to, onProgress, onHeld = () => {} }) {
   const grades = comps.flatMap(c => c.grades.map(g => ({ grade: g, comp: c })));
   let done = 0;
   if (api.many && grades.length) {
     const byId = await api.many(grades.map(x => x.grade.id));
+    if (!byId || grades.some(x => !Array.isArray((byId[x.grade.id] || {}).matches))) throw new Error('The answer from PlayHQ was not complete. Nothing was changed. Try again in a few minutes.');
+    for (const { grade } of grades) { const r = byId[grade.id]; if (r.unread) onHeld({ grade: grade.name }); for (const id of r.held || []) onHeld({ id }); }
     onProgress && onProgress(grades.length, grades.length);
-    const out = grades.flatMap(({ grade, comp }) => ((byId[grade.id] || {}).matches || []).map(m => normaliseMatch(m, grade, comp)).filter(Boolean));
+    const out = grades.flatMap(({ grade, comp }) => byId[grade.id].matches.map(m => normaliseMatch(m, grade, comp)).filter(Boolean));
     return out.filter(g => g.days[0].date >= from && g.days[0].date <= to);
   }
   const lists = await mapLimit(grades, 4, async ({ grade, comp }) => {
@@ -105,37 +116,14 @@ export async function loadFixtures({ api, comps, from, to, onProgress }) {
 
 // ---------- fixtures uploaded as a file ------------------------------------
 
-export function parseCsv(text) {
-  const rows = [];
-  let row = [], cur = '', q = false;
-  const s = text.replace(/^﻿/, '');
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (q) {
-      if (c === '"' && s[i + 1] === '"') { cur += '"'; i++; }
-      else if (c === '"') q = false;
-      else cur += c;
-    } else if (c === '"') q = true;
-    else if (c === ',' || c === '\t') { row.push(cur); cur = ''; }
-    else if (c === '\n' || c === '\r') {
-      if (c === '\r' && s[i + 1] === '\n') i++;
-      row.push(cur); cur = '';
-      if (row.some(x => x.trim() !== '')) rows.push(row);
-      row = [];
-    } else cur += c;
-  }
-  row.push(cur);
-  if (row.some(x => x.trim() !== '')) rows.push(row);
-  return rows;
-}
-
+const real = d => (realDay(d) ? d : null);                        // 31/02/2026 is no date
 export function parseDate(s) {
   const t = (s || '').trim();
   let m;
-  if ((m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t))) return `${m[1]}-${m[2]}-${m[3]}`;
+  if ((m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t))) return real(`${m[1]}-${m[2]}-${m[3]}`);
   if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(t))) {
     const y = m[3].length === 2 ? '20' + m[3] : m[3];
-    return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    return real(`${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`);
   }
   return null;
 }
@@ -169,8 +157,9 @@ const REPORT_STATUS = { FINAL: 'COMPLETED' };
 export function groundOf(venue, surface) {
   return !surface ? (venue || '') : (!venue || surface.toLowerCase().startsWith(venue.toLowerCase()) ? surface : `${venue} – ${surface}`);
 }
-export function gamesFromReport(text) {
-  const rows = parseCsv(text);
+// report: its rows (readSheet with commas), or its text.
+export function gamesFromReport(report) {
+  const rows = Array.isArray(report) ? report : readText(report, { commas: true });
   const head = (rows[0] || []).map(x => x.trim().toLowerCase());
   const cols = reportColumns(rows[0]);
   if (cols.missing.length) {
@@ -179,6 +168,9 @@ export function gamesFromReport(text) {
     throw e;
   }
   const col = k => head.indexOf(k);
+  const long = tooLong(rows, [...REPORT_NEEDS, 'competition', 'game status', 'playing surface'].filter(k => col(k) >= 0).map(k => ({ i: col(k), label: rows[0][col(k)].trim(), max: LENGTHS.fixture })));
+  if (long) throw new Error(long);
+  const at = i => (rows.nos ? rows.nos[i + 1] : i + 2), byId = new Map();             // the row's number in the file
   const games = [], errors = [], comps = new Map();
   let season = '';
   rows.slice(1).forEach((r, i) => {
@@ -186,14 +178,18 @@ export function gamesFromReport(text) {
     const home = get('home team'), away = get('away team');
     if (!home.trim() || !away.trim()) return;                     // a bye: one team, no game
     const dates = get('game date').split(',').map(parseDate).filter(Boolean);
-    if (!dates.length) { errors.push(`Row ${i + 2}: the date isn’t understood ("${get('game date').trim()}")`); return; }
+    if (!dates.length) { errors.push(`Row ${at(i)}: the date isn’t understood ("${get('game date').trim()}")`); return; }
     const time = /^\d{1,2}:\d{2}/.test(get('time').trim()) ? get('time').trim().padStart(5, '0').slice(0, 5) : '';
     const grade = get('grade'), comp = get('competition') || 'Imported';
     const status = get('game status').trim().toUpperCase();
     season = season || get('season').trim();
+    const id = get('game id').trim() || 'csv-' + simpleHash([grade, home, away, dates[0]].join('|'));
+    // The same game twice: the later row is the one kept, as it always was when saving; now it is said.
+    const twin = byId.get(id);
+    if (twin) { errors.push(`Row ${at(twin.i)}: the same game as row ${at(i)}, which is used instead`); games.splice(games.indexOf(twin.g), 1); comps.set(twin.g.comp, comps.get(twin.g.comp) - 1); }
     comps.set(comp, (comps.get(comp) || 0) + 1);
-    games.push({
-      id: get('game id').trim() || 'csv-' + simpleHash([grade, home, away, dates[0]].join('|')),
+    const g = {
+      id,
       comp, grade, roundName: get('round'),
       matchType: get('game type') || (dates.length > 1 ? 'Two Day' : 'One Day'),
       status: REPORT_STATUS[status] || status,
@@ -201,9 +197,10 @@ export function gamesFromReport(text) {
       home: { name: home, org: '' }, away: { name: away, org: '' },
       ground: groundOf(get('venue'), get('playing surface')),
       address: '', lat: null, lng: null,
-    });
+    };
+    games.push(g); byId.set(id, { g, i });
   });
-  return { games, errors, season, comps: [...comps].map(([name, n]) => ({ name, n })) };
+  return { games, errors, season, comps: [...comps].filter(([, n]) => n).map(([name, n]) => ({ name, n })) };
 }
 
 function simpleHash(s) {

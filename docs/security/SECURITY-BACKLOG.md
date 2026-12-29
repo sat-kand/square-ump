@@ -1,6 +1,6 @@
 # Security backlog
 
-What is known to be missing, why it matters and what would close it. Rules are in [SECURITY-STANDARDS.md](SECURITY-STANDARDS.md); decisions not to follow one are in its last section.
+What is known to be missing, why it matters and what would close it. Rules are in [SECURITY-STANDARDS.md](SECURITY-STANDARDS.md); where each missing part belongs is in [SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md), section 5; decisions not to follow one are in its last section.
 
 **This file is public.** It holds missing safeguards, not ways in. Anything a person could use today goes to the owner directly and is fixed first.
 
@@ -9,18 +9,20 @@ What is known to be missing, why it matters and what would close it. Rules are i
 | # | Item | Priority | Status |
 |---|---|---|---|
 | 1 | Database security tests are not automatic | High | Done |
-| 2 | Imports have no size limit | Medium | Open |
-| 3 | Admins have no second sign-in step | High | Open, owner to decide |
+| 2 | Imports have no size limit | Medium | Done (0059), run on production 26 December 2026 |
+| 3 | Admins have no second sign-in step | High | Decided: not built (owner, 26 December 2026). Accepted risk |
 | 4 | 12 tables do not force row-level security | Low | Done (0048), run on production 26 December 2026 |
 | 5 | Unused table rights given by Supabase's defaults | Medium | Done (0048), run on production 26 December 2026 |
-| 6 | Real databases are not compared with the agreed rights | Medium | Open. Staging matched by hand |
+| 6 | Real databases are not compared with the agreed rights | Medium | Staging: `npm run db:verify` compares everything (27 December 2026). Production: matched by hand, 26 December 2026; the same command is ready and waits for the owner's yes |
 | 7 | Older functions fix their path to `public` | Low | Open |
 | 8 | Workflows use movable version tags | Medium | Open. New workflow is pinned |
 | 9 | Inline styles are allowed by the page's policy | Low | Open |
-| 10 | Deleting a person's account and details | Before commercial launch | Decided, not started: waits for the owner's go-ahead |
+| 10 | Deleting a person's account and details | Owner's choice | Decided, not started: waits for the owner's go-ahead |
 | 11 | Closing an association | Before commercial launch | Decided, not started: with 10 |
-| 12 | Recording when Oxley Tech looks at an association's data | Before commercial launch | Decided, not started |
-| 13 | A subscription that is not paid | Before payments are switched on | Decided in part: the length of the grace period is open |
+| 12 | Recording when Oxley Tech looks at an association's data | Before commercial launch | Built (0061), run on production 26 December 2026. Open: the first real use in the dashboard |
+| 13 | A subscription that is not paid | Before payments are switched on | Decided: read-only from the day after a missed payment. Not started |
+| 14 | No record of which migrations ran on production | Medium | Staging: done 27 December 2026 ([DATABASE-MIGRATIONS.md](../DATABASE-MIGRATIONS.md)). Production: built and tried, waits for the owner's two approvals |
+| 15 | An Activity history page for an association | Future feature | Not started, on purpose |
 
 ## 1. Database security tests are not automatic
 
@@ -34,13 +36,13 @@ What is known to be missing, why it matters and what would close it. Rules are i
 
 ## 2. Imports have no size limit
 
-- **Description.** Members and Availability imports read an `.xlsx`, `.csv` or `.tsv` file of any size, and any number of rows. An `.xlsx` is unzipped in full before anything looks at it. The fixtures upload already stops at 5 MB.
-- **Affected.** `js/xlsx-read.js`; both import screens in `js/views-admin.js`.
-- **Business impact.** A file can come from someone other than the admin, such as an exported form. A 1.3 MB file that unzips to 520 MB was easy to make, and would likely freeze or crash the admin's tab. The file is read only in the browser, so the server and other people are not reached that way. Separately, an admin's import can add any number of people: the daily limits leave admins out on purpose, so a careless or hostile admin could grow the shared database.
-- **Remediation.** Refuse files over 5 MB and stop unzipping past a set size (say 50 MB); limit rows (say 5,000) and columns, with a plain message. Then decide on a high limit in the database for how many people one admin can add in a day.
-- **Priority.** Medium: it needs an admin to choose the file, and the harm is a lost tab. The growth part is less certain, and the shared database makes it worth settling before many associations join.
-- **Implementation.** Not started.
-- **Verification.** Read from the code, and the 520 MB file was made. Opening it in the app has not been tried.
+- **Description.** Members and Availability imports read a file of any size, and an `.xlsx` was unzipped in full before anything looked at it. What admins write had no size or daily limit in the database.
+- **Affected.** `js/xlsx-read.js`; the import screens; tables admins write.
+- **Business impact.** A small file made to do harm could freeze the admin's tab, and a careless or taken-over admin account could fill the database all associations share.
+- **Remediation.** One shared reader with the limits agreed on 26 December 2026, one import at a time, and limits in the database for admins ([SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md), 2.13 and 2.15).
+- **Priority.** Medium.
+- **Implementation.** Done 26 December 2026: `js/import-sheet.js` and `0059_import_and_admin_limits.sql`. Found on production by reading the catalogue, the same day.
+- **Verification.** A 1 MB file that unzips to 1 GB is refused in 50 milliseconds. Each limit is tested at its edge and one past it. Taking away nine of the database rules one by one made the tests fail each time. The largest real season on staging has 2,548 games and the largest member list 114 people.
 
 ## 3. Admins have no second sign-in step
 
@@ -49,7 +51,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 - **Business impact.** One stolen mailbox exposes the names, mobiles, addresses and dates of birth of a whole association's members, some of them under 18, and lets someone change or publish allocations. The more associations, the more mailboxes.
 - **Remediation.** Supabase supports authenticator apps, on its free plan. Ask Full Admins and Members admins for it, and enforce it in the database (`aal2` in the token, checked by `officer_can` and `is_full_officer`), not only on the screen. Decide first how someone who loses their phone gets back in. Until then: Google sign-in with two-step verification for every admin.
 - **Priority.** High. It is the easiest way to a large amount of personal data, and no other rule here limits it.
-- **Implementation.** Not started. The owner decided against it in November 2026, before the app held real members of several associations; worth deciding again.
+- **Implementation.** Not started. The owner decided against it in November 2026 and again on 26 December 2026: sign-in stays with emailed codes and Google. Don't build it or propose it as part of other work.
 - **Verification.** Confirmed in the code: nothing reads `aal`. How many admins already protect their mailbox is not known.
 
 ## 4. 12 tables do not force row-level security
@@ -82,8 +84,8 @@ What is known to be missing, why it matters and what would close it. Rules are i
 - **Business impact.** Production could differ from what was tested, in either direction.
 - **Remediation.** Paste `supabase/tests/access-list.sql` into the SQL editor (it only reads) and compare with `access.txt` after each release. Later: let the nightly backup, which already reads the structure, make the comparison.
 - **Priority.** Medium.
-- **Implementation.** The query and the list exist. No routine yet.
-- **Verification.** Staging: all 38 tables, 3 views, 67 functions and 96 policies matched on 26 December 2026. **Production has not been compared.**
+- **Implementation.** Staging: `npm run db:verify`, after each migration. Production: with item 14.
+- **Verification.** Staging: all 38 tables, 3 views, 67 functions and 96 policies matched on 26 December 2026. **Production: compared the same day at 0057, reading the catalogue only: tables, columns, table and column rights, functions and their text, policies, triggers, views, constraints, indexes, nightly jobs, storage and roles. Everything matched the migrations; the one difference from staging is the change history's 400 days instead of 7, which is meant (AL-5).**
 
 ## 7. Older functions fix their path to `public`
 
@@ -115,17 +117,27 @@ What is known to be missing, why it matters and what would close it. Rules are i
 - **Implementation.** Not started.
 - **Verification.** Read from the code. No way to inject markup is known.
 
+## 14. No record of which migrations ran on production
+
+- **Description.** Migrations are pasted into the Supabase SQL editor by hand. Nothing in the database says which ones ran, when, or by whom, on staging or production. Found during batches 1 and 2.
+- **Affected.** `supabase/migrations`; every release.
+- **Business impact.** One can be missed, or run in the wrong order, and nobody sees it until something fails. An app that needs a migration can reach people before it. Finding out today means comparing the whole structure (item 6) or asking the owner. It has happened: 0058 was reported as run, and was not there when the catalogue was read on 26 December 2026. It was run after that: 0058, 0059 and 0060 were read from production the same day and match.
+- **Remediation.** With Step 6B: a table of the migrations that ran (number, fingerprint, time), written by each migration, and a check before a release that production has all of them. Which tool, and whether it may write to production, is for the owner to decide then.
+- **Priority.** Medium: every migration can be run twice safely, and the structure was compared at 0057, and what 0058 to 0060 define after them, and matched.
+- **Implementation.** Built and used on staging since 27 December 2026. Production's first record is a proposal (DATABASE-MIGRATIONS.md, section 9).
+- **Verification.** Tried on throwaway databases: first record, runs, and every way one goes wrong. Staging matches the code but for three known differences.
+
 # Agreed rules that are not built
 
 From the permission matrix. They are counted there as not built, and stay out of every "covered" figure until they are. Emailing members (NOT-3) is not here: it opens the admin's own mail program, which is outside the app's control; the app's part, which addresses an admin may see, is built and tested (MEM-11, PRO-4).
 
 ## 10. Deleting a person's account and details (PRO-9)
 
-- **Class.** Required before commercial launch. The Privacy Policy already promises it within 30 days, so a request can come any day.
+- **Class.** Owner's choice. The Privacy Policy no longer promises a time (owner, 26 December 2026). A request can still come, and the database cannot yet meet it in full; whether the law requires it is for the owner to check.
 - **Rule.** On request, Oxley Tech deletes the account, email address, mobile, date of birth, address, accreditation, answers, availability and meeting replies. The name stays on past games and match reports (owner, 26 December 2026).
 - **Depends on.** The owner's go-ahead: they chose the rule and asked that building it wait. Then a way to keep a name without the person (`appointments` and `memberships` refuse the deletion today, on purpose), and how a restored backup is cleaned again.
 - **Until then.** By hand in the SQL editor. That has not been rehearsed.
-- **Accepted when.** Rehearsed on made-up people: nothing personal is left in any table, the change history included; past games, reports and statistics show the same name and numbers; the person is told; other people's records are untouched; a second run changes nothing; only the platform owner can start it.
+- **Accepted when.** Rehearsed on made-up people: nothing personal is left in any table, the change history, `daily_adds`, `import_turns`, `playhq_use` and `playhq_turns` included; past games, reports and statistics show the same name and numbers; the person is told; other people's records are untouched; a second run changes nothing; only the platform owner can start it.
 
 ## 11. Closing an association (ASC-7)
 
@@ -137,14 +149,23 @@ From the permission matrix. They are counted there as not built, and stay out of
 
 ## 12. Recording when Oxley Tech looks at an association's data (PLT-2)
 
-- **Class.** Required before commercial launch. The looking happens in the Supabase dashboard, outside the app, so the app cannot record it by itself.
+- **Class.** Required before commercial launch.
 - **Rule.** Only for support, security or the law, and each time is recorded (owner, 26 December 2026).
-- **Depends on.** Nothing technical for the first step: a list kept by Oxley Tech with the date, the association, who asked and why. Supabase's own access logs could be added later; what the free plan keeps has not been checked.
-- **Accepted when.** The list exists and is used, is not in this public repository, and one real support request has been written in it from start to end.
+- **Built** (batch 5, 0061). `owner_access(association, category, reason)` writes it in the change history. With the platform owner's own sign-in nothing of an association can be read without it; it lasts an hour.
+- **What is left.** The Supabase dashboard is outside the app: whoever has its password can look without asking. There the same function is run by hand first (AUDIT-LOGGING.md, section 5). It is a rule we keep, not one the database can.
+- **Accepted when.** One real support request has been written down from start to end.
 
 ## 13. A subscription that is not paid (SUB-2)
 
 - **Class.** Required before a future feature: payments. Nothing to do for launch while the app is free.
-- **Rule.** Read-only after a period of grace, never deleted for it (owner, 26 December 2026).
-- **Depends on.** Payments, and the owner setting the length of the grace. Read-only already exists and is tested in every table (SUB-1).
-- **Accepted when.** The grace length is in the matrix; the state changes by itself on the day and back on payment; admins are warned before; tests cover the day before, the day and after.
+- **Rule.** Read-only from the day after a payment is missed, with no period of grace, never deleted for it (owner, 26 December 2026).
+- **Depends on.** Monthly subscription payments. Read-only already exists and is tested in every table (SUB-1).
+- **Accepted when.** The state changes by itself the day after the missed payment and back on payment; admins are warned before the due date; tests cover the due day, the day after and payment.
+
+## 15. An Activity history page for an association
+
+- **Class.** Future feature. Today nobody reads the change history in the app, Full Admins included (owner, 26 December 2026).
+- **What.** A page where an association sees who changed what, and who took lists out.
+- **Rules to agree first.** Who may open it (proposed: Full Admins only), how far back, and which kinds. New rows in the matrix before any code; AUD-1 stays as it is until then.
+- **How.** A definer function that returns one association's rows, a page at a time, in plain words. Without private fields of members, and without Oxley Tech's reasons. Never a policy on `audit_log` itself. Opening it is recorded.
+- **Accepted when.** The matrix has the rule, and tests show that no other association, no other admin and no member can read a row.

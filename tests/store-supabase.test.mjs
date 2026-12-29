@@ -6,13 +6,13 @@ import { createSupabaseStore } from '../js/store-supabase.js';
 
 function fake(tables = {}) {
   const calls = [];
-  const builder = (table, op = 'select', payload) => {
+  const builder = (table, op = 'select', payload, opts) => {
     const q = { filters: [], range: null };
     const run = () => {
       calls.push({ table, op, payload, filters: q.filters, range: q.range });
       let rows = tables[table] || [];
       if (q.range) rows = rows.slice(q.range[0], q.range[1] + 1);
-      return Promise.resolve({ data: op === 'select' ? rows : null, error: null });
+      return Promise.resolve({ data: op === 'select' ? rows : null, error: null, count: opts && opts.count ? (tables.reached ?? 1) : null });      // as the real one: a count only when asked
     };
     const chain = new Proxy({}, { get: (_, k) => {
       if (k === 'then') return (a, b) => run().then(a, b);
@@ -25,8 +25,8 @@ function fake(tables = {}) {
   const client = {
     calls,
     auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), getSession: async () => ({ data: { session: { user: { email: 'Off@X.test' } } } }) },
-    from: t => ({ select: () => builder(t), upsert: p => builder(t, 'upsert', p), insert: p => builder(t, 'insert', p), update: p => builder(t, 'update', p), delete: () => builder(t, 'delete') }),
-    rpc: (fn, args) => { calls.push({ rpc: fn, args }); return Promise.resolve({ data: fn === 'own_associations' ? tables.associations || [] : 1, error: null }); },
+    from: t => ({ select: () => builder(t), upsert: (p, o) => builder(t, 'upsert', p, o), insert: (p, o) => builder(t, 'insert', p, o), update: (p, o) => builder(t, 'update', p, o), delete: o => builder(t, 'delete', undefined, o) }),
+    rpc: (fn, args) => { calls.push({ rpc: fn, args }); return Promise.resolve({ data: fn === 'own_associations' ? tables.associations || [] : fn === 'save_games' ? args.items.length : 1, error: null }); },
   };
   return client;
 }
@@ -132,7 +132,7 @@ test('completeLink: an already-used emailed link comes back with error_code in t
   } finally { delete globalThis.location; delete globalThis.history; }
 });
 
-test('signOut: still ends the session in this browser when the server call fails', async () => {
+test('[SR-4] signOut: still ends the session in this browser when the server call fails', async () => {
   const c = fake(); const calls = [];
   c.auth.signOut = async o => { calls.push(o); if (!o) return { error: new Error('network') }; return { error: null }; };
   const s = await createSupabaseStore({ url: 'u', anonKey: 'k' }, { createClient: () => c });
@@ -153,7 +153,7 @@ test('saveWithdrawal: an officer handling a pull-out updates it (an upsert is ch
   assert.ok(ops2.includes('insert') && !ops2.includes('upsert'), `ops: ${ops2}`);
 });
 
-test('password sign-in is only for the @thirdumpire.test accounts', async () => {
+test('[SR-22] password sign-in is only for the @thirdumpire.test accounts', async () => {
   const c = fake();
   const seen = [];
   c.auth.signInWithPassword = async a => { seen.push(a); return { error: null }; };
@@ -208,6 +208,7 @@ test('the same read asked for twice at once goes out once; a save, or time, make
   await f('https://x.supabase.co/rest/v1/availability', { method: 'POST' }); n--;       // a save
   await f(u); assert.equal(n, 2 + 1);                           // read again after the save
   t = 4000; await f(u); assert.equal(n, 4);                     // and after the few seconds
+  f.forget(); await f(u); assert.equal(n, 5);                   // and when a save is about to check what is there now
 });
 
 test('a key action adds a usage count with no name or email, and a failing count never breaks the action', async () => {
@@ -240,4 +241,20 @@ test('joining again after dropping off the list asks on the same record, and it 
   const up = c.calls.find(x => x.table === 'memberships' && x.op === 'update');
   assert.equal(up.payload.non_member, false);
   assert.ok(!c.calls.some(x => x.table === 'memberships' && x.op === 'insert'));
+});
+
+test('two settings changed quickly are both kept, and another admin’s change meanwhile is not undone', async () => {
+  const db = { id: 'a', name: 'A', plan: 'active', config: { groups: [{ key: 'k' }], reportForm: { dueDays: 2 } } }; let slow = 40, fail = false;
+  const late = ms => new Promise(r => setTimeout(r, ms));
+  const client = fake(); client.rpc = async (fn, { ids } = {}) => ({ data: fn === 'own_associations' && ids[0] === 'a' ? [structuredClone(db)] : fn === 'own_associations' ? [{ id: ids[0], name: 'B', plan: 'active', config: {} }] : [], error: null });
+  const from = client.from; client.from = t => (t !== 'associations' ? from(t) : { update: row => ({ eq: (_, id) => ({ then: (ok, no) => (async () => {
+    const wait = slow; slow = 0; await late(wait); if (fail) { fail = false; return { data: null, error: { message: 'Failed to fetch' } }; } assert.equal(id, 'a'); Object.assign(db, structuredClone(row)); return { data: null, error: null, count: 1 }; })().then(ok, no) }) }) });
+  const s = await createSupabaseStore({ url: 'u', anonKey: 'k' }, { createClient: () => client }); await s.useOrg('a');
+  const first = s.saveOrg({ reportForm: { dueDays: 2, questions: ['new'] } });                 // the slower one, sent first
+  await Promise.all([first, s.saveOrg({ reportForm: { dueDays: null, questions: ['new'] } }), s.saveOrg({ joining: { x: 1 } })]);
+  assert.deepEqual([db.config.reportForm, db.config.joining, db.config.groups], [{ dueDays: null, questions: ['new'] }, { x: 1 }, [{ key: 'k' }]]);
+  db.config = { ...db.config, membership: { by: 'another admin' } };                            // saved on another device since
+  await s.saveOrg({ groups: [] }); assert.deepEqual(db.config.membership, { by: 'another admin' }); assert.deepEqual(s.org.membership, { by: 'another admin' }); assert.ok(s.org.flags);
+  fail = true; await assert.rejects(s.saveOrg({ name: 'Lost' })); await s.saveOrg({ name: 'Kept' }); assert.equal(db.name, 'Kept', 'one that fails does not hold up the next');
+  slow = 20; const mine = s.saveOrg({ name: 'Still A' }); await s.useOrg('b'); await mine; assert.equal(db.name, 'Still A'); assert.equal(s.org.id, 'b', 'a save under way stays in its own association');
 });

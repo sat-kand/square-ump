@@ -4,16 +4,21 @@
 // Nothing shows once the app is installed and opened from the home screen.
 import { h } from './ui.js';
 import { SITE, mainOrigin } from './sites.js';
+import { watchWorker } from './telemetry.js';
+import { isInstalled } from './device.js';
 
 const ICON = '/img/brand/app-icon-192.png';
 const NAME = 'Square Ump';
+
+// A browser set to allow none (a private window, say) refuses: that is its owner's choice, not a fault. Only at the first try: where it worked before, it is one.
+const blocked = e => !!e && e.name === 'SecurityError';
 
 let deferred = window.__installPrompt || null;                  // it may have come before this file did (js/pre.js)
 const listeners = new Set();
 const changed = () => listeners.forEach(fn => { try { fn(); } catch { /* a removed banner */ } });
 const HIDE_KEY = 'tu-install-hidden-until';
 
-export const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+export { isInstalled };
 export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 // Phones and tablets only: on a computer the website is the way to use it.
 export const isMobileDevice = () => isIOS() || /android|mobile/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && matchMedia('(max-width: 1100px)').matches);
@@ -49,10 +54,10 @@ export function registerServiceWorker() {
   // switch to it happens behind that screen. A first visit registers after the first screen is up, so it never slows it.
   // register() alone does not look for a newer copy of an app that is already registered (the browser does that later, on its own),
   // so ask now and wait for the answer; otherwise a new version turned up a few seconds after the launch screen had gone.
-  if (had) checked = navigator.serviceWorker.register('/sw.js').then(async reg => { try { await reg.update(); } catch { /* offline: no newer copy to find */ } return !!(reg.installing || reg.waiting); }, () => false);
+  if (had) checked = navigator.serviceWorker.register('/sw.js').then(async reg => { if (reg) watchWorker(reg); try { await reg.update(); } catch { /* offline: no newer copy to find */ } return !!(reg.installing || reg.waiting); }, () => { watchWorker(null); return false; });
   else {
     // After the page has loaded (boot.js loads the app, so the load event may well have gone by already).
-    const reg = () => setTimeout(() => navigator.serviceWorker.register('/sw.js').catch(() => {}), 1500);
+    const reg = () => setTimeout(() => navigator.serviceWorker.register('/sw.js').then(r => r && watchWorker(r), e => blocked(e) || watchWorker(null)), 1500);
     if (document.readyState === 'complete') reg(); else addEventListener('load', reg);
   }
   // A newer version arrives while the app is still starting up: start again on it. Later on it waits for the next launch. The

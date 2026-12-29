@@ -4,28 +4,39 @@ table association_settings: rls forced; signed out: nothing; signed in: select i
 table associations: rls forced; signed out: nothing; signed in: select insert update delete
 table audit_log: rls forced; signed out: nothing; signed in: nothing
 table availability: rls forced; signed out: nothing; signed in: select insert update delete
+table daily_adds: rls forced; signed out: nothing; signed in: nothing
+table error_groups: rls forced; signed out: nothing; signed in: select
+table error_samples: rls forced; signed out: nothing; signed in: nothing
+table event_names: rls forced; signed out: nothing; signed in: nothing
 table events: rls forced; signed out: nothing; signed in: select insert(association_id,device,name)
 table feature_flags: rls forced; signed out: nothing; signed in: select insert update delete
 table feedback: rls forced; signed out: nothing; signed in: select insert(association_id,device,kind,message,name,page,version) update(notes,status)
+table feedback_diagnostics: rls forced; signed out: nothing; signed in: nothing
 table game_days: rls forced; signed out: nothing; signed in: select insert update delete
 table game_notes: rls forced; signed out: nothing; signed in: select insert update delete
 table games: rls forced; signed out: nothing; signed in: select insert update delete
 table grades: rls forced; signed out: nothing; signed in: select insert update delete
 table groups: rls forced; signed out: nothing; signed in: select insert update delete
+table import_turns: rls forced; signed out: nothing; signed in: nothing
 table invite_details: rls forced; signed out: nothing; signed in: select insert update
 table mail_queue: rls forced; signed out: nothing; signed in: insert
 table match_reports: rls forced; signed out: nothing; signed in: select insert update
 table meeting_attendance: rls forced; signed out: nothing; signed in: select insert update delete
 table meeting_keys: rls forced; signed out: nothing; signed in: select
 table meeting_links: rls forced; signed out: nothing; signed in: select
+table meeting_minutes: rls forced; signed out: nothing; signed in: select
 table meetings: rls forced; signed out: nothing; signed in: select insert update delete
 table member_answers: rls forced; signed out: nothing; signed in: select
+table membership_ends: rls forced; signed out: nothing; signed in: nothing
 table membership_years: rls forced; signed out: nothing; signed in: select
 table memberships: rls forced; signed out: nothing; signed in: select insert update delete
 table officers: rls forced; signed out: nothing; signed in: select insert update delete
 table people: rls forced; signed out: nothing; signed in: select insert update delete
 table platform_admins: rls forced; signed out: nothing; signed in: select
+table playhq_limits: rls forced; signed out: nothing; signed in: nothing
 table playhq_links: rls forced; signed out: nothing; signed in: nothing
+table playhq_turns: rls forced; signed out: nothing; signed in: nothing
+table playhq_use: rls forced; signed out: nothing; signed in: nothing
 table report_locked: rls forced; signed out: nothing; signed in: nothing
 table report_reopens: rls forced; signed out: nothing; signed in: select insert update delete
 table round_locked: rls forced; signed out: nothing; signed in: nothing
@@ -37,19 +48,33 @@ table terms_acceptances: rls forced; signed out: nothing; signed in: nothing
 table terms_versions: rls forced; signed out: nothing; signed in: nothing
 view usage_actions: as the caller; signed out: nothing; signed in: select
 view usage_daily: as the caller; signed out: nothing; signed in: select
+table usage_days: rls forced; signed out: nothing; signed in: nothing
 view usage_devices: as the caller; signed out: nothing; signed in: select
+table usage_events: rls forced; signed out: nothing; signed in: nothing
+table usage_features: rls forced; signed out: nothing; signed in: nothing
+table usage_left_out: rls forced; signed out: nothing; signed in: nothing
+table usage_metrics: rls forced; signed out: nothing; signed in: nothing
+table usage_people: rls forced; signed out: nothing; signed in: nothing
+table usage_sessions: rls forced; signed out: nothing; signed in: nothing
+table usage_sums: rls forced; signed out: nothing; signed in: nothing
 table withdrawals: rls forced; signed out: nothing; signed in: select insert update delete
 function accept_terms(v text): definer; for signed in
 function answer_invitation(aid text, accept boolean, details jsonb): definer; for signed in
 function appointed_to(aid text, gid text, p text): definer; for signed in
+function ask_playhq(aid text, what text, token text): definer; for signed in
 function assoc_card(a associations): invoker; for the server only
+function assoc_feature(aid text, feature text): definer; for the server only
 function assoc_open(aid text): definer; for signed in
 function assoc_today(aid text): definer; for signed in
+function assoc_zone(aid text): definer; for the server only
 function association_cards(ids text[]): definer; for signed in
 function association_site(p_site text): definer; for everyone, signed out too
+function audit_actor(): invoker; for the server only
+function audit_part(mine jsonb, theirs jsonb): invoker; for the server only
 function board_is_published(aid text, gid text): definer; for signed in
 function can_give_availability(aid text): definer; for signed in
 function check_feedback_email(): definer; for the server only
+function clean_diagnostics(d jsonb): invoker; for the server only
 function drop_lapsed_members(): definer; for the server only
 function edits_availability(aid text): definer; for signed in
 function events_today(): definer; for signed in
@@ -60,10 +85,12 @@ function fixture_rounds(aid text, since date): definer; for signed in
 function former_rounds(aid text): definer; for signed in
 function game_round_published(aid text, gid text): definer; for the server only
 function html_text(t text): invoker; for the server only
+function import_turn(aid text, kind text, token text, done boolean, how text): definer; for signed in
 function in_assoc(aid text): invoker; for signed in
 function is_approved_member(aid text): definer; for signed in
 function is_full_officer(aid text): definer; for signed in
 function is_member(aid text): definer; for signed in
+function is_office_bearer(aid text): definer; for signed in
 function is_officer(aid text): definer; for signed in
 function is_platform_admin(): definer; for signed in
 function join_answers(m memberships): invoker; for signed in
@@ -71,18 +98,27 @@ function joining_ok(j jsonb): invoker; for the server only
 function joining_open(aid text): definer; for signed in
 function jwt_email(): invoker; for signed in
 function keep_locks(aid text, rid text, gid text): definer; for signed in
+function known_minor(mail text): definer; for the server only
 function leave_association(aid text): definer; for signed in
+function log_usage(visit jsonb, items jsonb): definer; for signed in
 function may_alert(aid text, address text): definer; for signed in
 function meeting_check_in(aid text, mid text, tok text): definer; for signed in
+function meeting_for_me(aid text, aud text, held date): definer; for signed in
 function meeting_join_online(aid text, mid text): definer; for signed in
 function meeting_visible(aid text, mid text): definer; for signed in
 function meeting_window(aid text, mid text, OUT opens timestamp with time zone, OUT closes timestamp with time zone): definer; for signed in
 function member_card(m memberships): definer; for signed in
 function membership_lines(p text): definer; for signed in
 function membership_stopped(aid text, e text): definer; for the server only
+function membership_year_at(config jsonb, d date): invoker; for the server only
 function membership_year_counts(aid text): invoker; for signed in
 function membership_year_of(config jsonb): invoker; for the server only
+function my_association(aid text): definer; for signed in
+function my_meeting(aid text, mid text): definer; for signed in
 function my_officers(): definer; for the server only
+function my_past_associations(): definer; for signed in
+function note_action(aid text, what text, about text, ref text, details jsonb, who text): definer; for the server only
+function note_turn(aid text, who text, what text, about text, started timestamp with time zone, ended timestamp with time zone, how text): definer; for the server only
 function officer_add_person(aid text, p jsonb): definer; for signed in
 function officer_assocs(): definer; for signed in
 function officer_can(aid text, p text): definer; for signed in
@@ -94,6 +130,8 @@ function own_associations(ids text[]): definer; for signed in
 function own_games(): definer; for signed in
 function own_pid(aid text, p text): definer; for signed in
 function own_rounds(): definer; for signed in
+function owner_access(aid text, category text, reason text): definer; for signed in
+function owner_reads(aid text): definer; for signed in
 function person_name(p people): invoker; for the server only
 function platform_add_officer(p_id text, p_email text): definer; for the server only
 function platform_remove_officer(p_id text, p_email text): definer; for the server only
@@ -106,16 +144,42 @@ function pull_out_ahead(aid text, d jsonb): invoker; for signed in
 function pull_out_ok(d jsonb): invoker; for signed in
 function reader_assocs(): definer; for signed in
 function record_download(aid text, list text, people integer): definer; for signed in
+function record_export(aid text, list text, ref text, how_many integer, format text, token text): definer; for signed in
 function remove_report(aid text, gid text, p text, reason text): definer; for signed in
 function renew_automatic_members(): definer; for the server only
 function report_editable(aid text, gid text, p text): definer; for signed in
+function request_op(): invoker; for the server only
+function request_step(): invoker; for the server only
+function roll_up_features(m date): definer; for the server only
+function roll_up_periods(f date, t date): definer; for the server only
+function roll_up_usage(d date): definer; for the server only
 function round_editable(aid text, rid text): definer; for signed in
 function round_last_day(aid text, rid text): definer; for the server only
 function round_published(aid text, rid text): definer; for the server only
 function round_shut(aid text, rid text): definer; for signed in
 function safe_zone(z text): invoker; for the server only
 function save_games(aid text, rid text, items jsonb): invoker; for signed in
+function save_minutes(aid text, mid text, items jsonb, publish boolean, seen integer): definer; for signed in
 function send_feedback_email(p_now boolean): definer; for the server only
+function send_feedback(kind text, message text, name text, aid text, page text, device text, version text, press uuid, diagnostics jsonb, visit uuid): definer; for signed in
+function snapshot_associations(): definer; for the server only
 function start_context(): invoker; for signed in
+function support_report(p_ref text, p_reason text): definer; for signed in
 function take_postponed(aid text, gid text, rid text, days jsonb): definer; for signed in
+function telemetry_on(what text): definer; for the server only
+function tidy_usage(): definer; for the server only
 function trim_audit_log(keep_days integer): definer; for the server only
+function usage_add_up(list jsonb[]): invoker; for the server only
+function usage_adoption(p_month date, aid text, p_env text): definer; for signed in
+function usage_bits(m date, f date, t date): invoker; for the server only
+function usage_coverage(from_day date, to_day date): definer; for signed in
+function usage_end(span text, start date): invoker; for the server only
+function usage_env(claimed text, place text): invoker; for the server only
+function usage_id(v jsonb): invoker; for the server only
+function usage_int(v jsonb, lo integer, hi integer): invoker; for the server only
+function usage_people_between(f date, t date, aid text, e text): definer; for the server only
+function usage_place(): definer; for the server only
+function usage_season(d date): invoker; for the server only
+function usage_text(v jsonb, pattern text): invoker; for the server only
+function usage_totals(from_day date, to_day date, aid text, p_span text, p_env text): definer; for signed in
+function usage_words(what text): invoker; for the server only

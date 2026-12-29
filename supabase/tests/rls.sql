@@ -182,6 +182,15 @@ insert into match_reports (association_id,game_id,pid,email,game_date,data) valu
 select expect('REP-1 an umpire sends a report for their game', rows_visible($$select 1 from match_reports$$) = 1);
 update match_reports set data = '{"answers":{"attended":"no"}}' where game_id = 'g-rep' and pid = 'p1';
 select expect('REP-1 an umpire changes their own report', (select data #>> '{answers,attended}' from match_reports where pid='p1') = 'no');
+-- when it was sent, which day it is for and how a question is worded are not the sender's to say (0040)
+reset role; select as_user('owner@x.test'); update associations set config = config || '{"reportForm":{"questions":[{"id":"attended","label":"Attended?","type":"yesno"}]}}' where id = 'pdca';
+set role authenticated; select as_user('u1@x.test');
+update match_reports set submitted_at = '2000-01-01', updated_at = '2000-01-01', game_date = '2000-01-01', round_id = 'made-up',
+  data = '{"answers":{"attended":"no"},"questions":[{"id":"attended","label":"My own wording"},{"id":"made-up","label":"Mine"}]}' where game_id = 'g-rep' and pid = 'p1';
+select expect('REP-1 when a report was sent, and for which game day and round, are the database''s to say', (select submitted_at > now() - interval '1 hour' and updated_at > now() - interval '1 hour'
+  and game_date = (now() at time zone 'Australia/Sydney')::date - 1 and round_id = 'r-pub' from match_reports where game_id = 'g-rep' and pid = 'p1'));
+select expect('REP-1 ...and its questions are worded as the association asked them', (select jsonb_array_length(data -> 'questions') = 1 and data #>> '{questions,0,label}' = 'Attended?' from match_reports where game_id = 'g-rep' and pid = 'p1'));
+reset role; select as_user('owner@x.test'); update associations set config = config - 'reportForm' where id = 'pdca'; set role authenticated; select as_user('u1@x.test');
 select denied('REP-1 a report with answers of the wrong shape is refused', $$update match_reports set data = '{"answers":5}' where game_id = 'g-rep' and pid = 'p1'$$);
 select denied('REP-1 or with questions that are not a list of questions', $$update match_reports set data = '{"questions":[null]}' where game_id = 'g-rep' and pid = 'p1'$$);
 select denied('REP-1 an umpire cannot report as someone else', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rep','p2','u1@x.test')$$);
@@ -266,6 +275,22 @@ select expect('ASC-1 a signed-out visitor reads the public page', (select what::
 select expect('ASC-1 the About text on the public page is at most 1,000 characters', (select length(what) = 1000 from seen offset 1 limit 1));
 select expect('ASC-1 an unknown address gives nothing', (select what = 'none' from seen offset 2 limit 1));
 select expect('ASC-1 the associations table stays closed to them', (select what = 'refused' from seen offset 3 limit 1));
+-- office bearers linked to members (0064)
+update associations set config = config || '{"bearers":[{"role":"Secretary","name":"Typed One","pid":"ob1"},{"role":"Treasurer","name":"Typed Two","pid":"ob2"},{"role":"President","name":"Typed Three","pid":"ob-elsewhere"}]}' where id = 'pdca';
+insert into associations (id, name) values ('obx', 'Elsewhere');
+insert into people (email, name) values ('ob1@x.test','Shared Now'),('ob2@x.test','Kept Private'),('ob3@x.test','Other Place');
+-- ob2 was elsewhere first, so their details are not shared here until they say so
+insert into memberships (association_id, email, pid, approved) values ('obx','ob2@x.test','ob2x',true), ('obx','ob3@x.test','ob-elsewhere',true);
+insert into memberships (association_id, email, pid, approved) values ('pdca','ob1@x.test','ob1',true), ('pdca','ob2@x.test','ob2',true);
+set role anon;
+create temp table ob as select association_site('pdcua') -> 'bearers' as b;
+reset role;
+select expect('ASC-1 a linked office bearer shows the member''s name as it is now', (select b -> 0 ->> 'name' = 'Shared Now' from ob));
+select expect('ASC-1 ...the typed one where their details are not shared, and never another association''s member', (select b -> 1 ->> 'name' = 'Typed Two' and b -> 2 ->> 'name' = 'Typed Three' from ob));
+select expect('ASC-1 the public page gives no member''s id', (select b::text not like '%ob1%' and b::text not like '%pid%' from ob));
+select expect('ASC-2 the card of an association has no office bearers', (select not (assoc_card(a) -> 'config') ? 'bearers' from associations a where id = 'pdca'));
+drop table ob; delete from memberships where email like 'ob_@x.test'; delete from people where email like 'ob_@x.test'; delete from associations where id = 'obx';
+update associations set config = config - 'bearers' where id = 'pdca';
 set role authenticated;
 
 -- Past allocations lock a week after the round's last day (0030); a Full Admin can open one for 24 hours.
@@ -801,3 +826,661 @@ select denied('FIX-2 ...or renamed', $$update rounds set id='f-r2' where associa
 reset role; select as_user('');
 insert into feedback (email,name,kind,message) values ('real@x.test','Someone Official','bug','hello');
 select expect('FBK-2 the feedback email shows the address beside a typed name', feedback_email(array[(select max(id) from feedback)], 'https://x') ->> 'html' like '%Someone Official · real@x.test%');
+
+-- Fixes that had no check of their own (SECURITY-REGRESSION.md)
+-- 0039: a line of attendance stays with its meeting and its association
+insert into associations (id, name) values ('sec3', 'Sec three');
+insert into people (email, name) values ('rg-u@x.test', 'Rae'), ('rg-w@x.test', 'Wim');
+insert into memberships (association_id,email,pid,active,approved) values ('sec','rg-u@x.test','rg1',true,true), ('sec3','rg-u@x.test','rg3',true,true), ('sec','rg-w@x.test','rgw',false,false);
+insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode) values ('sec','rm1','One','2099-01-02','19:00','20:00','in_person'), ('sec','rm2','Two','2099-01-03','19:00','20:00','in_person'), ('sec3','rm1','Theirs','2099-01-02','19:00','20:00','in_person');
+set role authenticated; select as_user('rg-u@x.test');
+insert into meeting_attendance (association_id,meeting_id,email,reply) values ('sec','rm1','rg-u@x.test','apology');
+select as_user('s-full@x.test'); update meeting_attendance set officer_status = 'absent' where association_id = 'sec' and meeting_id = 'rm1' and email = 'rg-u@x.test'; select as_user('rg-u@x.test');
+select denied('MTG-6 a member cannot move their line to another association', $$update meeting_attendance set association_id = 'sec3' where association_id = 'sec' and meeting_id = 'rm1' and email = 'rg-u@x.test'$$);
+select denied('MTG-6 ...or to another meeting', $$update meeting_attendance set meeting_id = 'rm2' where association_id = 'sec' and meeting_id = 'rm1' and email = 'rg-u@x.test'$$);
+select expect('MTG-3 ...but still changes their reply', changed($$update meeting_attendance set reply = 'in_person' where association_id = 'sec' and meeting_id = 'rm1' and email = 'rg-u@x.test'$$) = 1);
+select as_user('s-full@x.test');
+select denied('MTG-6 nor does an admin move it', $$update meeting_attendance set meeting_id = 'rm2' where association_id = 'sec' and meeting_id = 'rm1' and email = 'rg-u@x.test'$$);
+select expect('MTG-6 ...and the admin''s correction is still there', (select officer_status = 'absent' from meeting_attendance where association_id = 'sec' and meeting_id = 'rm1' and email = 'rg-u@x.test'));
+
+-- 0047: a published round is not brought into another association, by someone who is an admin of both (a round with no games, so nothing else holds it)
+reset role; select as_user('');
+insert into people (email, name) values ('rg-b@x.test', 'Bea'); insert into officers (association_id, email, perms) values ('sec','rg-b@x.test',null), ('sec3','rg-b@x.test','{allocate}');
+select as_user('s-full@x.test'); insert into rounds (association_id,id,published,start_date,end_date,data) values ('sec','rg-r',true,'2099-09-01','2099-09-01','{"publishedAlloc":{}}');
+set role authenticated; select as_user('rg-b@x.test');
+select expect('FIX-2 an admin of two associations changes a round in its own', changed($$update rounds set title = 'Renamed' where association_id = 'sec' and id = 'rg-r'$$) = 1);
+select denied('FIX-2 ...but does not move it to the other', $$update rounds set association_id = 'sec3' where association_id = 'sec' and id = 'rg-r'$$);
+select denied('FIX-2 ...or give it another id', $$update rounds set id = 'rg-r2' where association_id = 'sec' and id = 'rg-r'$$);
+
+-- 0024, 0039, 0045: logo files. Only a Full Admin, in their own association's folder, under a name the app makes, and not while it is suspended
+reset role; create function logo(store text, folder text, file text) returns text language sql as $$ select format('insert into storage.objects (bucket_id, name) values (%L, %L)', store, folder || '/' || file) $$;
+grant execute on function logo(text, text, text) to authenticated; set role authenticated; select as_user('s-full@x.test');
+select expect('ASC-4 a Full Admin adds a logo', changed(logo('association-logos', 'sec', '00000000-0000-4000-8000-000000000001.webp')) = 1);
+select denied('ASC-4 not under any other kind of name', logo('association-logos', 'sec', 'odd name;.webp'));
+select denied('ASC-4 not in another association''s folder', logo('association-logos', 'sec3', '00000000-0000-4000-8000-000000000001.webp'));
+select denied('ASC-4 not in another store', logo('something-else', 'sec', '00000000-0000-4000-8000-000000000001.webp'));
+select as_user('s-mem@x.test');
+select denied('ASC-4 a limited admin adds none', logo('association-logos', 'sec', '00000000-0000-4000-8000-000000000002.webp'));
+select expect('ASC-4 ...and removes none', changed($$delete from storage.objects where name like 'sec/%'$$) = 0);
+reset role; select as_user(''); update associations set plan = 'suspended' where id = 'sec'; set role authenticated; select as_user('s-full@x.test');
+select denied('SUB-1 suspended: no logo is added', logo('association-logos', 'sec', '00000000-0000-4000-8000-000000000003.webp'));
+select expect('SUB-1 ...or removed', changed($$delete from storage.objects where name like 'sec/%'$$) = 0);
+reset role; select as_user(''); update associations set plan = 'trial' where id = 'sec'; set role authenticated; select as_user('s-full@x.test');
+select expect('ASC-4 a Full Admin removes it', changed($$delete from storage.objects where name like 'sec/%'$$) = 1);
+reset role; drop function logo(text, text, text);
+
+-- 0043: groups and grades are for members, as the season's dates are, and whoever uploaded the fixtures is not named by email
+insert into groups (association_id, key, name) values ('sec', 'rg', 'Seniors'); insert into grades (association_id, name) values ('sec', 'RG');
+insert into seasons (association_id, id, data) values ('sec', 'rg-s', '{"uploaded":{"by":"s-full@x.test","at":"2026-12-01"}}');
+set role authenticated; select as_user('rg-u@x.test');
+select expect('AVL-6 a member reads the groups and grades', rows_visible($$select 1 from groups where association_id = 'sec' and key = 'rg'$$) = 1 and rows_visible($$select 1 from grades where association_id = 'sec' and name = 'RG'$$) = 1);
+select expect('AVL-6 ...and when the fixtures were uploaded, not the address of who did it', (select data #>> '{uploaded,at}' = '2026-12-01' and data #>> '{uploaded,by}' is null from seasons where association_id = 'sec' and id = 'rg-s'));
+select as_user('rg-w@x.test');
+select expect('AVL-6 someone waiting reads no groups, grades or dates', rows_visible($$select 1 from groups where association_id = 'sec'$$) + rows_visible($$select 1 from grades where association_id = 'sec'$$) + rows_visible($$select 1 from seasons where association_id = 'sec'$$) = 0);
+reset role; select as_user(''); update memberships set suspended = true where association_id = 'sec' and email = 'rg-u@x.test'; set role authenticated; select as_user('rg-u@x.test');
+select expect('AVL-6 ...nor does someone suspended', rows_visible($$select 1 from groups where association_id = 'sec'$$) + rows_visible($$select 1 from grades where association_id = 'sec'$$) + rows_visible($$select 1 from seasons where association_id = 'sec'$$) = 0);
+
+-- 0045: one association's unknown time zone, stored before it was refused, does not stop the nightly membership jobs for the others
+reset role; select as_user('');
+set session_replication_role = replica;
+update associations set config = '{"timezone":"Mars/Base"}' where id = 'sec2';
+update associations set config = '{"membership":{"types":[{"key":"life","auto":true}]}}' where id = 'sec3';
+update memberships set renewed_year = membership_year_of('{}') - 2 where association_id = 'sec3' and email = 'rg-u@x.test';
+insert into memberships (association_id,email,pid,active,approved,membership,renewed_year) values ('sec3','rg-w@x.test','rg4',true,true,'life',membership_year_of('{}') - 1);
+set session_replication_role = origin;
+select renew_automatic_members(); select drop_lapsed_members();
+select expect('TEN-6 the nightly jobs renew and drop as usual beside an unknown time zone', (select renewed_year = membership_year_of('{}') and approved from memberships where association_id = 'sec3' and email = 'rg-w@x.test')
+  and (select non_member and not approved from memberships where association_id = 'sec3' and email = 'rg-u@x.test'));
+
+-- 0058: a meeting opens and closes on its association's clock (MTG-4), whatever the server's or the device's says
+reset role; select as_user('');
+insert into associations (id,name,plan) values ('tz','Zones','active');
+insert into people (email,name) values ('tz-m@x.test','Zoe'); insert into memberships (association_id,email,pid,approved,active) values ('tz','tz-m@x.test','z1',true,true);
+create function zone_is(z text) returns void language plpgsql set session_replication_role = replica as $$      -- as stored, past the guards; null: never chosen
+begin update associations set config = case when z is null then coalesce(config,'{}') - 'timezone' else coalesce(config,'{}') || jsonb_build_object('timezone', z) end where id='tz'; end $$;
+create function window_of(d date, s time, e time) returns text language plpgsql as $$ declare w text; begin
+  insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode) values ('tz','w','W',d,s,e,'in_person');
+  select to_char(opens at time zone 'UTC','MM-DD HH24:MI') || ' > ' || to_char(closes at time zone 'UTC','MM-DD HH24:MI') into w from meeting_window('tz','w');
+  delete from meetings where association_id='tz'; return w; end $$;
+do $$ declare c record; got text; begin
+  for c in select * from (values
+    -- 7:30 to 9:00 pm in summer, then in winter: opens at 7:00, closes at 9:30, in Universal Time
+    ('Sydney summer',   'Australia/Sydney',   '2027-01-12'::date,'19:30'::time,'21:00'::time,'01-12 08:00 > 01-12 10:30'),
+    ('Sydney winter',   'Australia/Sydney',   '2027-07-13','19:30','21:00','07-13 09:00 > 07-13 11:30'),
+    ('Brisbane summer', 'Australia/Brisbane', '2027-01-12','19:30','21:00','01-12 09:00 > 01-12 11:30'),
+    ('Brisbane winter', 'Australia/Brisbane', '2027-07-13','19:30','21:00','07-13 09:00 > 07-13 11:30'),
+    ('Adelaide summer', 'Australia/Adelaide', '2027-01-12','19:30','21:00','01-12 08:30 > 01-12 11:00'),
+    ('Adelaide winter', 'Australia/Adelaide', '2027-07-13','19:30','21:00','07-13 09:30 > 07-13 12:00'),
+    ('Darwin summer',   'Australia/Darwin',   '2027-01-12','19:30','21:00','01-12 09:30 > 01-12 12:00'),
+    ('Darwin winter',   'Australia/Darwin',   '2027-07-13','19:30','21:00','07-13 09:30 > 07-13 12:00'),
+    ('Perth summer',    'Australia/Perth',    '2027-01-12','19:30','21:00','01-12 11:00 > 01-12 13:30'),
+    ('Perth winter',    'Australia/Perth',    '2027-07-13','19:30','21:00','07-13 11:00 > 07-13 13:30'),
+    -- the clocks go forward on 3 October 2027 (2:00 becomes 3:00) and back on 4 April 2027 (3:00 becomes 2:00)
+    ('the evening before the clocks go forward','Australia/Sydney','2027-10-02','19:30','21:00','10-02 09:00 > 10-02 11:30'),
+    ('the evening after',                       'Australia/Sydney','2027-10-03','19:30','21:00','10-03 08:00 > 10-03 10:30'),
+    ('starting just as they go forward',        'Australia/Sydney','2027-10-03','03:00','04:00','10-02 15:30 > 10-02 17:30'),
+    ('running through the change forward',      'Australia/Sydney','2027-10-03','01:00','04:00','10-02 14:30 > 10-02 17:30'),
+    ('running through the change back',         'Australia/Sydney','2027-04-04','01:00','04:00','04-03 13:30 > 04-03 18:30'),
+    ('the same mornings where clocks never change','Australia/Brisbane','2027-10-03','03:00','04:00','10-02 16:30 > 10-02 18:30'),
+    -- a meeting starts and ends on one day; its half hours may reach the day before and the day after
+    ('closing after midnight',  'Australia/Perth', '2027-01-12','22:00','23:50','01-12 13:30 > 01-12 16:20'),
+    ('opening before midnight', 'Australia/Sydney','2027-01-12','00:10','01:00','01-11 12:40 > 01-11 14:30')) v(k,z,d,s,e,want) loop
+    perform zone_is(c.z); got := window_of(c.d, c.s, c.e);
+    if got is distinct from c.want then raise exception 'FAIL: MTG-4 the window: %: % not %', c.k, got, c.want; end if;
+    raise notice 'PASS (%): MTG-4 the window: %', current_user, c.k;
+  end loop; end $$;
+select zone_is(null);
+select expect('MTG-4 no zone chosen: Sydney', window_of('2027-01-12','19:30','21:00') = '01-12 08:00 > 01-12 10:30');
+select zone_is('');
+select expect('MTG-4 an empty one: Sydney', window_of('2027-01-12','19:30','21:00') = '01-12 08:00 > 01-12 10:30');
+select zone_is('Mars/Base');      -- one saved before unknown zones were refused
+select expect('MTG-4 an unknown one: Sydney, and nothing breaks', window_of('2027-01-12','19:30','21:00') = '01-12 08:00 > 01-12 10:30' and assoc_today('tz') = (now() at time zone 'Australia/Sydney')::date);
+select expect('MTG-4 no such association or meeting: no window', (select opens is null and closes is null from meeting_window('tz','none')) and assoc_zone('none') is null);
+-- The edges, against the real clock: a zone where it is about midday now, so the whole window is on one day.
+select zone_is((select z from (select 'Etc/GMT' || case when n < 0 then '+' || -n else '-' || n end as z from generate_series(-12,14) n) q
+                 where extract(hour from now() at time zone z) = 12 limit 1));
+create function check_in_at(from_now interval, until_now interval) returns text language plpgsql as $$      -- opens and closes this long from now
+declare t timestamp := now() at time zone (select config->>'timezone' from associations where id='tz'); why text := 'in';
+begin
+  delete from meetings where association_id='tz';
+  insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode) values ('tz','e','E',t::date,(t + from_now + interval '30 minutes')::time,(t + until_now - interval '30 minutes')::time,'in_person');
+  update meeting_keys set token='tok' where association_id='tz' and meeting_id='e';
+  perform as_user('tz-m@x.test'); set local role authenticated;
+  begin perform meeting_check_in('tz','e','tok'); exception when others then why := sqlerrm; end;
+  reset role; perform as_user(''); return why; end $$;
+select expect('MTG-4 a second before it opens: not yet', check_in_at('1 second','2 hours') = 'not_yet');
+select expect('MTG-4 the moment it opens', check_in_at('0 seconds','2 hours') = 'in');
+select expect('MTG-4 the moment it closes', check_in_at('-2 hours','0 seconds') = 'in');
+select expect('MTG-4 a second after it closes: over', check_in_at('-2 hours','-1 second') = 'over');
+select expect('MTG-4 the zone cannot be asked from the app', not has_function_privilege('authenticated','assoc_zone(text)','execute') and not has_function_privilege('anon','assoc_zone(text)','execute'));
+delete from meetings where association_id='tz'; delete from memberships where association_id='tz'; delete from people where email='tz-m@x.test'; delete from associations where id='tz';
+drop function zone_is(text); drop function window_of(date,time,time); drop function check_in_at(interval,interval);
+
+-- 0059: imports take turns, and what an admin writes is limited (EXP-1, standards RC-1 and RC-2)
+reset role; select as_user('');
+insert into associations (id,name,plan) values ('lim','Limits','active'), ('lim2','Limits two','active');
+insert into officers (association_id,email) values ('lim','l-a@x.test'), ('lim2','l-a@x.test'), ('lim','l-b@x.test');
+insert into rounds (association_id,id,published,data) values ('lim','r1',false,'{}');
+create function saves(sql text) returns boolean language plpgsql as $$ begin execute sql; return true; end $$;
+set role authenticated; select as_user('l-a@x.test');
+select expect('EXP-1 a turn is taken', saves($$select import_turn('lim','members','tab-one-1')$$));
+select expect('EXP-1 ...and renewed by the same import', saves($$select import_turn('lim','members','tab-one-1')$$));
+select denied('EXP-1 a second import of the same person waits', $$select import_turn('lim','availability','tab-two-2')$$);
+select denied('EXP-1 ...in another association too', $$select import_turn('lim2','members','tab-two-2')$$);
+select expect('EXP-1 ending someone else''s token ends nothing', saves($$select import_turn('lim','members','tab-two-2',true)$$));
+select denied('EXP-1 ...so the first still runs', $$select import_turn('lim','members','tab-two-2')$$);
+select as_user('l-b@x.test');
+select expect('EXP-1 another admin is not held up', saves($$select import_turn('lim','members','other-admin')$$));
+select denied('EXP-1 a kind that does not exist', $$select import_turn('lim','everything','other-admin')$$);
+select denied('EXP-1 no token', $$select import_turn('lim','members','')$$);
+select as_user('l-a@x.test');
+select expect('EXP-1 a finished one makes room', saves($$select import_turn('lim','members','tab-one-1',true)$$) and saves($$select import_turn('lim','fixtures','tab-two-2')$$));
+reset role; update import_turns set seen_at = now() - interval '4 minutes' where email='l-a@x.test'; set role authenticated;
+select expect('EXP-1 one that was never finished lapses', saves($$select import_turn('lim','members','tab-three')$$));
+select expect('EXP-1 the turns cannot be read, nor the daily counts', rows_visible('select * from import_turns') = 0 and rows_visible('select * from daily_adds') = 0);
+reset role; update associations set plan='suspended' where id='lim'; set role authenticated;
+select denied('SUB-1 no import starts in a suspended association', $$select import_turn('lim','members','tab-three')$$);
+select expect('SUB-1 ...but one under way can be ended', saves($$select import_turn('lim','members','tab-three',true)$$));
+reset role; update associations set plan='active' where id='lim'; set role authenticated;
+
+-- sizes: just under is saved, just over is refused
+select expect('ALC-2 a season''s settings within the limit', saves($$insert into seasons (association_id,id,data) values ('lim','s1',jsonb_build_object('x',repeat('a',490000)))$$));
+select denied('ALC-2 ...over it', $$insert into seasons (association_id,id,data) values ('lim','s2',jsonb_build_object('x',repeat('a',500001)))$$);
+select denied('ALC-2 a round over the size limit', $$update rounds set data=jsonb_build_object('x',repeat('a',500001)) where association_id='lim' and id='r1'$$);
+select denied('ALC-2 a title over the size limit', $$update rounds set title=repeat('a',500001) where association_id='lim' and id='r1'$$);
+select denied('ASC-4 the allocation settings over the size limit', $$insert into association_settings (association_id,data) values ('lim',jsonb_build_object('x',repeat('a',100001)))$$);
+select expect('ASC-4 ...and within it', saves($$insert into association_settings (association_id,data) values ('lim',jsonb_build_object('x',repeat('a',99000)))$$));
+select denied('ALC-2 a game over the size limit', $$select save_games('lim','r1',jsonb_build_array(jsonb_build_object('game',jsonb_build_object('id','big','home_name',repeat('a',10001)))))$$);
+select denied('ALC-2 a ground over the size limit', $$select save_games('lim','r1',jsonb_build_array(jsonb_build_object('game',jsonb_build_object('id','big'),'days',jsonb_build_array(jsonb_build_object('day_no',1,'date','2099-01-01','ground',repeat('a',4001))))))$$);
+select denied('ALC-2 game notes over the size limit', $$insert into game_notes (association_id,game_id,change_note) values ('lim','g',repeat('a',10001))$$);
+select denied('MEM-2 a membership over the size limit', $$insert into memberships (association_id,email,pid,membership) values ('lim','x@x.test',repeat('p',60001),'x')$$);
+select denied('MTG-1 a meeting id over the size limit', $$insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode) values ('lim',repeat('m',10001),'M','2099-01-01','19:00','20:00','in_person')$$);
+select denied('EXP-1 too many games at once', $$select save_games('lim','r1',(select jsonb_agg(jsonb_build_object('game',jsonb_build_object('id','n'||n))) from generate_series(1,501) n))$$);
+select expect('EXP-1 ...the most there may be', saves($$select save_games('lim','r1',(select jsonb_agg(jsonb_build_object('game',jsonb_build_object('id','n'||n))) from generate_series(1,500) n))$$));
+select expect('EXP-1 ...and all are there', (select count(*) = 500 from games where association_id='lim'));
+select denied('EXP-1 a game with too many days', $$select save_games('lim','r1',jsonb_build_array(jsonb_build_object('game',jsonb_build_object('id','n1'),'days',(select jsonb_agg('{}'::jsonb) from generate_series(1,32)))))$$);
+select denied('EXP-1 not a list', $$select save_games('lim','r1','{"a":1}')$$);
+select denied('ASC-8 too many groups', $$update associations set config = config || jsonb_build_object('groups',(select jsonb_agg('{}'::jsonb) from generate_series(1,201))) where id='lim'$$);
+select denied('ASC-10 too many questions on a report', $$update associations set config = config || jsonb_build_object('reportForm',jsonb_build_object('questions',(select jsonb_agg('{}'::jsonb) from generate_series(1,201)))) where id='lim'$$);
+select expect('ASC-4 as many as there may be', saves($$update associations set config = config || jsonb_build_object('bearers',(select jsonb_agg('{}'::jsonb) from generate_series(1,100))) where id='lim'$$));
+
+-- a row that was already over its limit is left alone: read, and saved again as long as it does not grow
+reset role; set session_replication_role = replica;
+insert into association_settings (association_id,data) values ('lim2',jsonb_build_object('x',repeat('a',150000)));
+update associations set config = jsonb_build_object('groups',(select jsonb_agg('{}'::jsonb) from generate_series(1,250))) where id='lim2';
+set session_replication_role = origin; set role authenticated;
+select expect('RC-1 an old large row can be made smaller', saves($$update association_settings set data=jsonb_build_object('x',repeat('a',140000)) where association_id='lim2'$$));
+select denied('RC-1 ...not larger', $$update association_settings set data=jsonb_build_object('x',repeat('a',140001)) where association_id='lim2'$$);
+select expect('RC-1 an old long list does not stop another setting', saves($$update associations set config = config || '{"about":"x"}' where id='lim2'$$) and (select jsonb_array_length(config->'groups') = 250 from associations where id='lim2'));
+
+-- how many in a day: counted once each, in one statement or many; saving again is not adding
+reset role; select expect('RC-2 what was added is counted', (select n = 500 from daily_adds where email='l-a@x.test' and association_id='lim' and kind='games'));
+update daily_adds set n = 19998 where email='l-a@x.test' and association_id='lim' and kind='games'; set role authenticated;
+select expect('RC-2 saving games again adds nothing', saves($$select save_games('lim','r1',(select jsonb_agg(jsonb_build_object('game',jsonb_build_object('id','n'||n))) from generate_series(1,100) n))$$));
+select denied('RC-2 one statement cannot go past the day''s limit', $$select save_games('lim','r1',(select jsonb_agg(jsonb_build_object('game',jsonb_build_object('id','m'||n))) from generate_series(1,3) n))$$);
+select expect('RC-2 ...and what was refused is not counted, nor saved', not exists (select 1 from games where association_id='lim' and id like 'm%'));
+select expect('RC-2 up to the limit', saves($$select save_games('lim','r1',(select jsonb_agg(jsonb_build_object('game',jsonb_build_object('id','m'||n))) from generate_series(1,2) n))$$));
+select as_user('l-b@x.test');
+select expect('RC-2 another admin has a count of their own', saves($$select save_games('lim','r1','[{"game":{"id":"b1"}}]')$$));
+reset role; update daily_adds set day = current_date - 1 where email='l-a@x.test'; set role authenticated; select as_user('l-a@x.test');
+select expect('RC-2 it starts again the next day', saves($$select save_games('lim','r1','[{"game":{"id":"next"}}]')$$));
+reset role; select expect('RC-2 ...from one', (select n = 1 and day = current_date from daily_adds where email='l-a@x.test' and association_id='lim' and kind='games'));
+select as_user('');
+select expect('EXP-1 signed out, no turn', not has_function_privilege('anon','import_turn(text,text,text,boolean,text)','execute'));
+delete from associations where id in ('lim','lim2'); drop function saves(text);
+
+-- 0060: who may ask PlayHQ, how often, and one update at a time (PHQ-1 to PHQ-3, standards EX-1 and RC-7)
+reset role; select as_user('');
+insert into associations (id,name,plan) values ('phq','PlayHQ one','active'), ('phq2','PlayHQ two','trial'), ('phq3','No switch','active');
+insert into officers (association_id,email,perms) values ('phq','q-a@x.test',null), ('phq','q-b@x.test','{allocate}'), ('phq2','q-a@x.test',null), ('phq2','q-c@x.test',null), ('phq3','q-a@x.test',null);
+insert into association_flags (association_id,key,enabled) values ('phq','playhq',true), ('phq2','playhq',true);
+create function asked(aid text, what text, token text default null) returns text language plpgsql as $$      -- the hint of the refusal, or 'yes'
+declare h text; begin perform ask_playhq(aid, what, token); return 'yes'; exception when others then get stacked diagnostics h = pg_exception_hint; return h; end $$;
+set role authenticated; select as_user('q-b@x.test');
+select expect('PHQ-3 a trial or active association may', asked('phq','games') = 'yes' and asked('phq','look') = 'yes');
+select expect('PHQ-3 each refusal says which', asked('phq','connect') = 'playhq_permission' and asked('phq2','games') = 'playhq_permission' and asked('nope','games') = 'playhq_permission' and asked(null,'games') = 'playhq_permission');
+select expect('PHQ-1 whether it is connected is for its admins', asked('phq','status') = 'yes' and asked('phq2','status') = 'playhq_permission');
+select expect('PHQ-3 an unknown request is refused', asked('phq','everything') = 'playhq_unknown' and asked('phq',null) = 'playhq_unknown');
+select as_user('q-a@x.test');
+select expect('PHQ-3 no switch of its own and off for everyone: off', asked('phq3','games') = 'playhq_off' and asked('phq3','connect') = 'playhq_off' and asked('phq3','remove') = 'yes' and asked('phq3','status') = 'yes');
+reset role; update feature_flags set enabled_by_default = true where key = 'playhq'; insert into association_flags values ('phq2','playhq',false) on conflict (association_id,key) do update set enabled = false; set role authenticated;
+select expect('PHQ-3 on for everyone, and off where it was switched off', asked('phq3','look') = 'yes' and asked('phq2','look') = 'playhq_off');
+reset role; update feature_flags set enabled_by_default = false where key = 'playhq'; update association_flags set enabled = true where association_id = 'phq2'; update associations set plan = 'suspended' where id = 'phq'; set role authenticated;
+select expect('SUB-1 suspended: nothing is fetched or connected, and no update starts', asked('phq','games') = 'playhq_closed' and asked('phq','look') = 'playhq_closed' and asked('phq','connect') = 'playhq_closed' and asked('phq','turn','sync-one-1') = 'playhq_closed');
+select expect('PHQ-2 ...but the connection can be removed, and an update ended', asked('phq','remove') = 'yes' and asked('phq','done','sync-one-1') = 'yes');
+reset role; update associations set plan = 'active' where id = 'phq'; set role authenticated;
+
+-- one update at a time for each association
+select expect('PHQ-3 a turn is taken, and renewed', asked('phq','turn','sync-one-1') = 'yes' and asked('phq','turn','sync-one-1') = 'yes');
+select expect('PHQ-3 a second tab waits', asked('phq','turn','sync-two-2') = 'playhq_running' and asked('phq','games','sync-two-2') = 'playhq_running' and asked('phq','games') = 'playhq_running');
+select expect('PHQ-3 the one with the turn goes on', asked('phq','games','sync-one-1') = 'yes');
+select expect('PHQ-3 another association is not held up', asked('phq2','turn','sync-two-2') = 'yes');
+select as_user('q-b@x.test');
+select expect('PHQ-3 another admin waits too, even with the same token', asked('phq','turn','sync-one-1') = 'playhq_running' and asked('phq','games','sync-one-1') = 'playhq_running');
+select expect('PHQ-3 ...and cannot end it', asked('phq','done','sync-one-1') = 'yes' and asked('phq','turn','sync-b-1') = 'playhq_running');
+select expect('PHQ-3 looking at the grades goes on meanwhile', asked('phq','look') = 'yes');
+reset role; update playhq_turns set seen_at = now() - interval '4 minutes' where association_id = 'phq'; set role authenticated;
+select expect('PHQ-3 one never finished lapses', asked('phq','turn','sync-b-1') = 'yes');
+select expect('PHQ-3 a finished one makes room', asked('phq','done','sync-b-1') = 'yes');
+select as_user('q-a@x.test');
+select expect('PHQ-3 ...for anyone', asked('phq','turn','sync-one-1') = 'yes' and asked('phq','done','sync-one-1') = 'yes');
+select expect('PHQ-3 a turn needs a real token', asked('phq','turn','') = 'playhq_unknown' and asked('phq','turn') = 'playhq_unknown' and asked('phq','turn',repeat('x',61)) = 'playhq_unknown');
+
+-- how often: at the limit is let through, one more is not, and only there
+reset role; delete from playhq_use; delete from playhq_turns; set role authenticated;
+select expect('RC-7 as many in a few minutes as agreed', (select bool_and(asked('phq','games') = 'yes') from generate_series(1,12)));
+select expect('RC-7 ...and not one more, whoever asks', asked('phq','games') = 'playhq_limit');
+select as_user('q-b@x.test'); select expect('RC-7 ...whoever asks', asked('phq','games') = 'playhq_limit');
+select as_user('q-a@x.test');
+select expect('RC-7 other requests, and other associations, go on', asked('phq','look') = 'yes' and asked('phq2','games') = 'yes');
+reset role; update playhq_use set since = now() - interval '11 minutes' where association_id = 'phq'; set role authenticated;
+select expect('RC-7 a few minutes later it goes on', asked('phq','games') = 'yes');
+reset role; update playhq_use set n = 99, lately = 1, since = now() where association_id = 'phq' and email = 'q-a@x.test' and kind = 'games'; set role authenticated;
+select expect('RC-7 one person''s day: the last one', asked('phq','games') = 'yes');
+select expect('RC-7 ...and no more', asked('phq','games') = 'playhq_limit');
+select as_user('q-b@x.test'); select expect('RC-7 ...while another admin still may', asked('phq','games') = 'yes');
+reset role; update playhq_use set n = 200, lately = 1 where association_id = 'phq' and email = '' and kind = 'games'; set role authenticated;
+select expect('RC-7 the association''s day holds for all its admins', asked('phq','games') = 'playhq_limit');
+reset role; update playhq_use set day = current_date - 1, since = now() - interval '1 hour' where association_id = 'phq'; set role authenticated;
+select expect('RC-7 tomorrow it starts again', asked('phq','games') = 'yes');
+reset role; select expect('RC-7 ...from one', (select n = 1 and lately = 1 from playhq_use where association_id = 'phq' and email = '' and kind = 'games'));
+select expect('RC-7 a refusal is not counted', (select n from playhq_use where association_id = 'phq' and email = 'q-b@x.test' and kind = 'games') = 1);
+delete from playhq_limits where kind = 'look'; set role authenticated;
+select expect('RC-7 no limit agreed: refused', asked('phq','look') = 'playhq_limit');
+reset role; insert into playhq_limits values ('look', 300, 600, 60, 10); set role authenticated;
+select expect('RC-7 the counts, turns and limits cannot be read', rows_visible('select * from playhq_use') = 0 and rows_visible('select * from playhq_turns') = 0 and rows_visible('select * from playhq_limits') = 0);
+select expect('PHQ-3 signed out, no question; the feature is not asked from the app', not has_function_privilege('anon','ask_playhq(text,text,text)','execute') and not has_function_privilege('authenticated','assoc_feature(text,text)','execute'));
+
+-- an update of the fixtures never touches umpires (FIX-2, ALC-2)
+reset role; select as_user('');
+insert into people (email,name) values ('q-u@x.test','Uma'); insert into memberships (association_id,email,pid,active,approved) values ('phq','q-u@x.test','qu',true,true);
+insert into rounds (association_id,id,published,start_date,end_date,data) values ('phq','k-1',false,'2099-01-05','2099-01-11','{}'), ('phq','k-2',false,'2099-01-12','2099-01-18','{}');
+set role authenticated; select as_user('q-b@x.test');
+select save_games('phq','k-1','[{"game":{"id":"kg","grade":"A","home_name":"H","slots":2,"extra":{"note":"mine","allocBy":{"name":"B"}}},"days":[{"day_no":1,"date":"2099-01-10","ground":"Old"}],"appts":[{"date":"2099-01-10","slot_index":0,"pid":"qu","name":"Uma"}]}]');
+select expect('FIX-2 an update saves the new ground and teams', save_games('phq','k-1','[{"keep":true,"game":{"id":"kg","grade":"A","home_name":"New","slots":0,"extra":{"homeOrg":"O"}},"days":[{"day_no":1,"date":"2099-01-10","ground":"New oval"}]}]') = 1);
+select expect('FIX-2 ...and the ground is there', (select g.home_name = 'New' and d.ground = 'New oval' from games g join game_days d on d.association_id = g.association_id and d.game_id = g.id where g.association_id = 'phq' and g.id = 'kg'));
+select expect('ALC-2 the umpire on it stays, whatever the update thought', (select count(*) = 1 from appointments where association_id = 'phq' and game_id = 'kg' and pid = 'qu'));
+select expect('ALC-2 ...and how many it needs, and its other details', (select slots = 2 and extra ->> 'note' = 'mine' and extra ->> 'homeOrg' = 'O' from games where association_id = 'phq' and id = 'kg'));
+select expect('ALC-2 ...and who allocated it', (select alloc_by ->> 'name' = 'B' from game_notes where association_id = 'phq' and game_id = 'kg'));
+select expect('FIX-2 a game new to a round starts with no one, as before', save_games('phq','k-2','[{"keep":true,"game":{"id":"kg","grade":"A","slots":1},"days":[{"day_no":1,"date":"2099-01-17"}]}]') = 1);
+select expect('FIX-2 ...so a game moved to another week is allocated again', (select count(*) = 0 from appointments where association_id = 'phq' and game_id = 'kg'));
+reset role; update associations set plan = 'suspended' where id = 'phq'; set role authenticated;
+select denied('SUB-1 no update is saved in a suspended association', $$select save_games('phq','k-2','[{"keep":true,"game":{"id":"kg","home_name":"X"},"days":[]}]')$$);
+reset role; drop function asked(text,text,text);
+
+-- What the PlayHQ function does with the service key, as that role: it reads what Settings shows, and the key only through its function
+reset role;
+insert into playhq_links (association_id, secret_id, org_end, key_end, added_by) values ('phq', gen_random_uuid(), 'abcd', '1234', 'q-a@x.test');
+set role service_role;
+do $$ begin
+  perform 1 from playhq_links where association_id = 'phq' and org_end = 'abcd' and key_end = '1234' and added_by is not null and added_at is not null;
+  if not found then raise exception 'FAIL: the server cannot read the connection'; end if;
+end $$;
+reset role;
+select expect('PHQ-1 the server reads what Settings shows of a connection', has_column_privilege('service_role','playhq_links','key_end','select') and has_column_privilege('service_role','playhq_links','org_end','select'));
+select expect('PHQ-1 ...not where the key is, and writes it only through its functions', not has_column_privilege('service_role','playhq_links','secret_id','select') and not has_table_privilege('service_role','playhq_links','insert') and not has_table_privilege('service_role','playhq_links','update'));
+select expect('PHQ-1 ...which are the server''s alone', has_function_privilege('service_role','playhq_link_get(text)','execute') and has_function_privilege('service_role','playhq_link_save(text,text,text,text)','execute') and has_function_privilege('service_role','playhq_link_remove(text)','execute') and not has_function_privilege('authenticated','playhq_link_get(text)','execute'));
+delete from playhq_links where association_id = 'phq'; set role authenticated;
+
+-- 0061: records of actions, Oxley Tech's own access, downloads, and a change history that holds only changes (AUD-1, AUD-2, EXP-2, PLT-2, standards AL)
+reset role; select as_user('');
+\i migrations/0061_audit_records.sql
+\i migrations/0062_email_lists.sql
+-- (run a second time: it can be, and 0054 above put its older record_download back)
+insert into associations (id,name,plan,notify_email,config) values ('au','Audit','active','secret@x.test','{"about":"Private words","groups":[1],"reportForm":{"dueDays":2,"questions":["a"]}}'), ('au2','Audit two','active',null,'{}');
+insert into officers (association_id,email,perms) values ('au','u-f@x.test',null), ('au','u-t@x.test','{meetings}'), ('au','u-m@x.test','{members}'), ('au2','u-f@x.test',null);
+insert into platform_admins (email) values ('u-own@x.test');
+insert into seasons (association_id,id) values ('au','s'); insert into grades (association_id,name) values ('au','A');
+insert into people (email,name) values ('u-1@x.test','Una'), ('u-2@x.test','Ugo'); insert into memberships (association_id,email,pid,active,approved) values ('au','u-1@x.test','u1',true,true), ('au','u-2@x.test','u2',true,true);
+insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode) values ('au','mt','Meet','2099-01-02','19:00','20:00','in_person');
+insert into rounds (association_id,id,published,start_date,end_date,data) values ('au','r',false,'2099-01-05','2099-01-11','{}');
+create function logged(what text) returns integer language sql security definer as $$ select count(*)::int from audit_log where association_id in ('au','au2') and action = what $$;      -- how many, without being able to read them
+create function last_log() returns audit_log language sql security definer as $$ select * from audit_log order by id desc limit 1 $$;
+create function told(sql text) returns text language plpgsql as $$ declare m text; begin execute sql; return 'yes'; exception when others then get stacked diagnostics m = message_text; return m; end $$;
+
+-- who: a person by their sign-in, whatever is sent; without one, where it came from
+select expect('AUD-2 a change in the SQL editor says so', (select actor from audit_log where association_id = 'au' and table_name = 'associations') in ('(SQL editor)', '(server)'));
+set role authenticated; select as_user('u-f@x.test');
+update memberships set suspended = true where association_id = 'au' and email = 'u-1@x.test';
+select expect('AUD-2 who, which association, what and when are the database''s own', (select l.actor = 'u-f@x.test' and l.association_id = 'au' and l.table_name = 'memberships' and l.action = 'UPDATE' and l.row_key = 'u1' and l.at between now() - interval '1 minute' and now() from last_log() l));
+select expect('AUD-2 only what changed is kept, before and after, with which row it is', (select (l.new_row ->> 'suspended')::boolean and l.old_row ? 'suspended' and l.new_row ->> 'email' = 'u-1@x.test' and not l.new_row ? 'approved' and not l.new_row ? 'updated_at' from last_log() l));
+update associations set config = config || '{"reportForm":{"dueDays":5,"questions":["a"]}}' where id = 'au';
+select expect('AUD-2 a setting inside the settings: only that one', (select l.new_row -> 'config' = '{"reportForm":{"dueDays":5,"questions":["a"]}}' and l.old_row #>> '{config,reportForm,dueDays}' = '2' and not l.new_row ? 'notify_email' from last_log() l));
+create temp table was as select id from last_log(); update memberships set suspended = suspended where association_id = 'au' and email = 'u-1@x.test';
+select expect('AUD-2 a save that changes nothing is not a change', (select l.id = was.id from last_log() l, was)); drop table was;
+delete from officers where association_id = 'au' and email = 'u-m@x.test';
+select expect('ADM-2 taking an admin off keeps what they could do', (select l.action = 'DELETE' and l.old_row ->> 'email' = 'u-m@x.test' and l.old_row -> 'perms' = '["members"]' from last_log() l));
+
+-- a board saved again: nothing written; one umpire changed: that one
+select save_games('au','r','[{"game":{"id":"g","slots":2,"home_name":"H"},"days":[{"day_no":1,"date":"2099-01-10","ground":"O"}],"appts":[{"date":"2099-01-10","slot_index":0,"pid":"u1","name":"Una"},{"date":"2099-01-10","slot_index":1,"pid":"u2"}]}]');
+create temp table was as select id from last_log();
+select save_games('au','r','[{"game":{"id":"g","slots":2,"home_name":"H"},"days":[{"day_no":1,"date":"2099-01-10","ground":"O"}],"appts":[{"date":"2099-01-10","slot_index":0,"pid":"u1","name":"Una"},{"date":"2099-01-10","slot_index":1,"pid":"u2"}]}]');
+select expect('AUD-2 a board saved again writes nothing', (select l.id = was.id from last_log() l, was));
+select save_games('au','r','[{"game":{"id":"g","slots":2,"home_name":"H"},"days":[{"day_no":1,"date":"2099-01-10","ground":"O"}],"appts":[{"date":"2099-01-10","slot_index":0,"pid":"u2","name":"Ugo"},{"date":"2099-01-10","slot_index":1,"pid":"u1"}]}]');
+select expect('ALC-2 two umpires swap places', (select string_agg(pid, ',' order by slot_index) = 'u2,u1' and count(*) = 2 from appointments where association_id = 'au'));
+select save_games('au','r','[{"game":{"id":"g","slots":2,"home_name":"H"},"days":[{"day_no":1,"date":"2099-01-10","ground":"New"},{"day_no":2,"date":"2099-01-11","ground":"O"}],"appts":[{"date":"2099-01-10","slot_index":1,"pid":"u1"}]}]');
+select expect('ALC-2 ...one comes off, a ground changes and a day is added', (select count(*) = 1 from appointments where association_id = 'au') and (select string_agg(ground, ',' order by day_no) = 'New,O' from game_days where association_id = 'au'));
+reset role; select expect('ALC-2 ...and only those are in the history', (select count(*) = 1 from audit_log where association_id = 'au' and table_name = 'appointments' and action = 'DELETE' and old_row ->> 'pid' = 'u2' and old_row ->> 'slot_index' = '0' and id > (select max(id) from audit_log where table_name = 'appointments' and action = 'INSERT' and association_id = 'au')));
+drop table was; set role authenticated;
+
+-- downloads: allowed is what is written, once for one press, and never what was in them
+select record_export('au','attendance','mt',2,'csv','press-one-1'); select record_export('au','attendance','mt',2,'csv','press-one-1');
+select expect('EXP-2 a download is written down once, however often the same press asks', logged('DOWNLOAD') = 1);
+select record_export('au','attendance','mt',2,'csv','press-two-2'); select expect('EXP-2 ...another press is another download', logged('DOWNLOAD') = 2);
+select expect('EXP-2 it says who, as what, which, how many and how', (select l.actor = 'u-f@x.test' and l.association_id = 'au' and l.table_name = 'meetings' and l.row_key = 'mt' and l.old_row is null and l.new_row = '{"outcome":"allowed","records":2,"format":"csv","token":"press-two-2","role":"Full Admin"}' from last_log() l));
+select denied('EXP-2 not of a meeting of another association', $$select record_export('au2','attendance','mt',2,'csv')$$);
+select denied('EXP-2 not a round that is not there', $$select record_export('au','allocations','nope',2,'pdf')$$);
+select denied('EXP-2 an unknown list', $$select record_export('au','everything','x',2,'csv')$$);
+select denied('EXP-2 a made-up number', $$select record_export('au','members','m',-1,'csv')$$);
+select denied('EXP-2 an address does not get in', $$select record_export('au','members','una@x.test',1,'csv')$$);
+select record_download('au','members 2026/27',4); select expect('EXP-2 the way the app did it until now is the same thing', (select l.action = 'DOWNLOAD' and l.table_name = 'memberships' and l.new_row ->> 'records' = '4' from last_log() l));
+select record_export('au','members','members 2026/27',9,'email','press-mail-1'); select record_export('au','members','members 2026/27',9,'email','press-mail-1');
+select expect('EXP-2 an email to a list: started, by whom and for how many, once, and nothing about who or what', logged('EMAIL') = 1 and (select l.actor = 'u-f@x.test' and l.association_id = 'au' and l.table_name = 'memberships' and l.new_row = '{"outcome":"started","records":9,"token":"press-mail-1","role":"Full Admin"}' from last_log() l));
+select record_export('au','allocations','r',4,'copy'); select expect('EXP-2 addresses copied', (select l.action = 'COPY' and l.table_name = 'rounds' and l.row_key = 'r' and l.new_row ->> 'records' = '4' and l.new_row ->> 'outcome' = 'started' from last_log() l));
+select denied('EXP-2 the addresses themselves do not get in', $$select record_export('au','reports','una@x.test',1,'email')$$); select denied('EXP-2 nor for another association''s round', $$select record_export('au2','allocations','r',4,'copy')$$);
+select denied('EXP-2 there is no download of availability', $$select record_export('au','availability','all',4,'csv')$$); select denied('EXP-2 nor an email to who attended', $$select record_export('au','attendance','mt',4,'email')$$);
+select as_user('u-t@x.test'); select denied('EXP-2 Meetings is not Members', $$select record_export('au','members','m',1,'csv')$$); select record_export('au','attendance','mt',1,'csv'); select expect('EXP-2 a limited admin''s role is written', (select l.new_row ->> 'role' = 'admin' and l.actor = 'u-t@x.test' from last_log() l));
+select as_user('u-1@x.test'); select expect('EXP-2 a member, or a visitor''s try, leaves no record', told($$select record_export('au','attendance','mt',1,'csv')$$) like 'You don%' and logged('DOWNLOAD') = 4);
+
+reset role; insert into audit_log (association_id, table_name, action, actor) select 'au', 'x', (array['DOWNLOAD', 'EMAIL', 'COPY'])[1 + i % 3], 'u-t@x.test' from generate_series(1, 199) i; set role authenticated; select as_user('u-t@x.test');
+select denied('EXP-2 two hundred downloads in a day is the most', $$select record_export('au','attendance','mt',1,'csv')$$); reset role; delete from audit_log where association_id = 'au' and table_name = 'x'; set role authenticated;
+
+-- Oxley Tech: nothing before saying why; then that association only, for an hour
+select as_user('u-own@x.test');
+select expect('PLT-2 signed in is not enough to read an association', rows_visible($$select 1 from associations where id = 'au'$$) = 0 and rows_visible($$select 1 from seasons where association_id = 'au'$$) = 0 and rows_visible($$select 1 from grades where association_id = 'au'$$) = 0
+  and not exists (select 1 from own_associations('{au}') a where a::text like '%Private words%' or a::text like '%secret@%'));
+select denied('PLT-2 not without a reason', $$select owner_access('au','support','')$$); select denied('PLT-2 ...or a kind that is not agreed', $$select owner_access('au','curious','Ticket 12')$$);
+select denied('PLT-2 ...or with someone''s address in it', $$select owner_access('au','support','una@x.test asked')$$); select denied('PLT-2 ...or an association that is not there', $$select owner_access('nope','support','Ticket 12')$$);
+select expect('PLT-2 none of which is written as access', logged('ACCESS') = 0);
+select expect('PLT-2 with a reason it opens for an hour', owner_access('au','support','Ticket 12') between now() + interval '59 minutes' and now() + interval '61 minutes');
+select expect('PLT-2 ...and is written down', (select l.actor = 'u-own@x.test' and l.association_id = 'au' and l.action = 'ACCESS' and l.new_row = '{"outcome":"opened","category":"support","reason":"Ticket 12","role":"platform owner"}' from last_log() l));
+select expect('PLT-2 ...then the settings, dates and grades can be read', rows_visible($$select 1 from associations where id = 'au'$$) = 1 and rows_visible($$select 1 from seasons where association_id = 'au'$$) = 1 and exists (select 1 from own_associations('{au}') a where a::text like '%Private words%'));
+select expect('PLT-2 ...of that association only, and never its members', rows_visible($$select 1 from associations where id = 'au2'$$) = 0 and rows_visible($$select 1 from memberships where association_id = 'au'$$) = 0);
+select expect('PLT-2 the same reason again is the same visit', owner_access('au','support',' Ticket 12 ') between now() + interval '59 minutes' and now() + interval '61 minutes'); select expect('PLT-2 ...written once', logged('ACCESS') = 1);
+select expect('PLT-2 another reason is another', owner_access('au','security','Ticket 13') is not null); select expect('PLT-2 ...written too', logged('ACCESS') = 2);
+reset role; update audit_log set at = now() - interval '61 minutes' where association_id = 'au' and action = 'ACCESS'; set role authenticated;
+select expect('PLT-2 after an hour it is closed again', rows_visible($$select 1 from associations where id = 'au'$$) = 0);
+reset role; insert into platform_admins (email) values ('u-own2@x.test'); update audit_log set at = now() where association_id = 'au' and action = 'ACCESS'; set role authenticated; select as_user('u-own2@x.test');
+select expect('PLT-2 what one of us opened, another has not', rows_visible($$select 1 from associations where id = 'au'$$) = 0); select as_user('u-own@x.test');
+reset role; delete from platform_admins where email like 'u-own%'; update audit_log set at = now() where association_id = 'au' and action = 'ACCESS'; set role authenticated;
+select expect('PLT-2 a record alone opens nothing', rows_visible($$select 1 from associations where id = 'au'$$) = 0 and not owner_reads('au'));
+select as_user('u-f@x.test'); select denied('PLT-2 a Full Admin cannot say they are Oxley Tech', $$select owner_access('au','support','Ticket 12')$$);
+reset role; select expect('PLT-1 who the platform owner is, is in the history', exists (select 1 from audit_log where table_name = 'platform_admins' and action = 'DELETE' and old_row ->> 'email' = 'u-own@x.test'));
+select platform_set_flag('au','player_umpire',true); select expect('ASC-5 so is a feature switched on', exists (select 1 from audit_log where table_name = 'association_flags' and association_id = 'au' and row_key = 'player_umpire' and new_row ->> 'enabled' = 'true'));
+select set_config('request.jwt.claims', '', false); set application_name = 'supabase/dashboard-query-editor';
+select owner_access('au','support','By hand'); select expect('PLT-2 the SQL editor writes its own down, as itself', (select l.actor = '(SQL editor)' and l.action = 'ACCESS' and l.new_row ->> 'reason' = 'By hand' from last_log() l));
+reset application_name; select set_config('request.jwt.claims', '{"role":"service_role"}', false); select denied('PLT-2 the server''s own functions do not', $$select owner_access('au','support','By hand 2')$$);
+
+-- imports and updates: one line when they end, counted by the database
+set role authenticated; select as_user('u-f@x.test');
+select import_turn('au','members','imp-one-1'); update memberships set suspended = false where association_id = 'au' and email = 'u-1@x.test'; update memberships set deactivated = true where association_id = 'au' and email = 'u-1@x.test'; update memberships set deactivated = true where association_id = 'au' and email = 'u-2@x.test';
+select import_turn('au','members','imp-one-1'); select expect('EXP-1 nothing is said while an import runs', logged('IMPORT') = 0);
+select import_turn('au','members','imp-one-1',true,'stopped');
+select expect('EXP-1 an import that ends is written down, its people counted once each', (select l.actor = 'u-f@x.test' and l.table_name = 'members' and l.association_id = 'au' and l.new_row ->> 'outcome' = 'stopped' and l.new_row ->> 'records' = '2' and l.new_row ? 'started' from last_log() l));
+select import_turn('au','members','imp-one-1',true,'finished'); select expect('EXP-1 ending it again says nothing more', logged('IMPORT') = 1);
+select import_turn('au','availability','imp-two-2'); select import_turn('au','availability','imp-two-2',true,'made up'); select expect('EXP-1 availability is not copied to the history, so not counted; an unknown ending is a plain one', (select l.new_row ->> 'outcome' = 'finished' and not l.new_row ? 'records' from last_log() l));
+select import_turn('au','fixtures','imp-lost'); reset role; update import_turns set seen_at = now() - interval '4 minutes', started_at = now() - interval '9 minutes' where token = 'imp-lost'; set role authenticated;
+select import_turn('au2','members','imp-next'); select expect('EXP-1 one never ended is written as not finished, where it was', (select l.association_id = 'au' and l.table_name = 'fixtures' and l.new_row ->> 'outcome' = 'not finished' from last_log() l)); select import_turn('au2','members','imp-next',true);
+reset role; update association_flags set enabled = true where association_id = 'au'; insert into association_flags values ('au','playhq',true); set role authenticated;
+select ask_playhq('au','turn','sync-aa-1'); select ask_playhq('au','done','sync-aa-1'); select expect('PHQ-3 an update that found nothing new is not written', logged('SYNC') = 0);
+select ask_playhq('au','turn','sync-aa-2'); reset role; update playhq_turns set started_at = now() - interval '1 minute' where association_id = 'au'; set role authenticated;
+select save_games('au','r','[{"game":{"id":"g9","slots":0},"days":[{"day_no":1,"date":"2099-01-10"}]}]'); select ask_playhq('au','failed','sync-aa-2');
+select expect('PHQ-3 one that failed is, with how many games it had saved', (select l.action = 'SYNC' and l.new_row ->> 'outcome' = 'failed' and (l.new_row ->> 'records')::int >= 1 from last_log() l));
+
+-- who connected PlayHQ, without the key
+reset role; insert into playhq_links (association_id, secret_id, org_end, key_end, added_by) values ('au', gen_random_uuid(), 'abcd', 'wxyz', 'u-f@x.test');
+select expect('PHQ-1 who connected it is written down, and nothing of the key', (select l.action = 'CONNECT' and l.actor = 'u-f@x.test' and l.new_row ->> 'outcome' = 'connected' and l::text not like '%wxyz%' and l::text not like '%abcd%' from last_log() l));
+set role authenticated; select ask_playhq('au','remove'); select expect('PHQ-2 so is who asked to remove it', (select l.action = 'DISCONNECT' and l.actor = 'u-f@x.test' and l.new_row ->> 'outcome' = 'asked' from last_log() l));
+reset role; delete from playhq_links where association_id = 'au';
+
+-- what may not get in, the time it is kept, and what happens when it can't be written
+select expect('AL-3 a record takes no address, no other field and nothing long', told($$select note_action('au','DOWNLOAD','x','x','{"names":"Una"}')$$) like 'That can%' and told($$select note_action('au','DOWNLOAD','x','x','{"reason":"una@x.test"}')$$) like 'That can%'
+  and told($$select note_action('au','DOWNLOAD','x','x',jsonb_build_object('reason', repeat('x', 700)))$$) like 'That can%' and told($$select note_action('au','LOOKED','x','x')$$) like 'Unknown%');
+insert into audit_log (at, table_name, action, actor) values (now() - interval '399 days', 'keep', 'X', 'x'), (now() - interval '401 days', 'go', 'X', 'x');
+insert into import_turns (association_id,email,kind,token,started_at,seen_at) values ('au','u-t@x.test','members','night-one', now() - interval '3 hours', now() - interval '2 hours');
+select expect('AL-5 the nightly trim takes what is over 400 days', trim_audit_log(400) = 1); select expect('AL-5 ...and leaves what is not', exists (select 1 from audit_log where table_name = 'keep') and not exists (select 1 from audit_log where table_name = 'go'));
+select expect('AL-5 ...and writes down an import that was left', (select l.new_row ->> 'outcome' = 'not finished' and l.actor = 'u-t@x.test' from last_log() l) and not exists (select 1 from import_turns where token = 'night-one'));
+select expect('AL-5 never less than a week', told('select trim_audit_log(6)') like 'Keep%' and told('select trim_audit_log(null)') like 'Keep%');
+alter table audit_log add constraint broken check (association_id is distinct from 'au') not valid; set role authenticated; select as_user('u-f@x.test');
+select denied('AL-2 a change that can''t be written down is not made', $$update memberships set suspended = true where association_id = 'au' and email = 'u-2@x.test'$$); select denied('EXP-2 ...nor a download allowed', $$select record_export('au','attendance','mt',2,'csv')$$);
+reset role; select expect('AL-2 ...so nothing changed', (select not coalesce(suspended, false) from memberships where association_id = 'au' and email = 'u-2@x.test')); alter table audit_log drop constraint broken;
+delete from audit_log where table_name = 'keep'; drop function logged(text); drop function last_log(); drop function told(text); set role authenticated;
+
+-- ===== Minutes, and what someone who left still sees (0069) =====
+reset role; select as_user('');
+insert into associations (id, name, config) values ('mn','Minutes','{}');
+insert into people (email, name) values ('mn-f@x.test','Fay Full'), ('mn-a@x.test','Al Able'), ('mn-b@x.test','Bo Best'), ('mn-c@x.test','Cy Cole'), ('mn-n@x.test','Ny New');
+insert into officers (association_id, email, perms) values ('mn','mn-f@x.test',null), ('mn','mn-t@x.test','{meetings}');
+insert into memberships (association_id, email, pid, active, approved) select 'mn', 'mn-' || x || '@x.test', 'mn' || x, true, true from unnest('{a,b,c,n}'::text[]) x;
+create function said(sql text) returns text language plpgsql as $$ declare m text; begin execute sql; return 'yes'; exception when others then get stacked diagnostics m = message_text; return m; end $$;
+create function seen_by(who text) returns text language plpgsql as $$ declare r text; begin perform as_user(who); select string_agg(x ->> 'id', ',' order by x ->> 'id') into r from jsonb_array_elements(my_association('mn') -> 'meetings') x; return r; end $$;
+create function past(who text) returns text language plpgsql as $$ declare r text; begin perform as_user(who); select p.how || ':' || coalesce((p.until = assoc_today('mn'))::text, '-') into r from my_past_associations() p where p.association_id = 'mn'; return r; end $$;
+grant execute on function seen_by(text), past(text), said(text) to authenticated;
+-- one yesterday, one held the last day of the year before, one far off; the year in progress is put past any doubt by the dates it gives
+select as_user('mn-f@x.test'); update associations set config = jsonb_build_object('membership', jsonb_build_object('yearStart', to_char(current_date - 45, 'FMMM'))) where id = 'mn'; select as_user('');
+set session_replication_role = replica;
+insert into meetings (association_id, id, title, meeting_date, start_time, end_time, mode, venue, agenda) values
+  ('mn','yest','Yesterday',assoc_today('mn') - 1,'18:00','19:00','in_person','Rooms','1. Finals'), ('mn','next','Next',assoc_today('mn') + 20,'18:00','19:00','in_person','Rooms',null), ('mn','prev','Last year',assoc_today('mn') - 370,'18:00','19:00','in_person','Rooms',null);
+insert into membership_years (association_id, year, email, pid, type_name) values ('mn', membership_year_at((select config from associations where id = 'mn'), assoc_today('mn') - 370), 'mn-a@x.test', 'mna', 'Member');
+insert into meeting_attendance (association_id, meeting_id, email, reply, attended, officer_status) values ('mn','yest','mn-a@x.test',null,'in_person',null), ('mn','yest','mn-b@x.test','apology',null,null), ('mn','yest','mn-c@x.test',null,'online','absent'), ('mn','yest','mn-n@x.test','in_person',null,null);
+set session_replication_role = origin;
+set role authenticated;
+select expect('MTG-2 a member sees what was held in their own years, and nothing to come', seen_by('mn-a@x.test') = 'prev,yest' and seen_by('mn-b@x.test') = 'yest');
+select as_user('mn-b@x.test'); select expect('MTG-2 ...nor in the table itself', not exists (select 1 from meetings where id = 'prev') and exists (select 1 from meetings where id = 'yest'));
+select expect('MTG-8 no names and no minutes before they are published', my_meeting('mn','yest') ->> 'agenda' = '1. Finals' and not my_meeting('mn','yest') ?| '{minutes,attended}');
+select as_user('mn-f@x.test');
+select expect('MTG-7 not before the meeting', said($$select save_minutes('mn','next','[{"title":"A","text":"b"}]',false,0)$$) like 'Minutes can be written once%');
+select expect('MTG-7 saved for review, with the name of who saved them', (select r ->> 'saved_by' = 'Fay Full' and r ->> 'version' = '1' and r ->> 'published_at' is null from save_minutes('mn','yest','[{"title":"Finals","text":""}]',false,0) r));
+select expect('MTG-7 nothing written: not published', said($$select save_minutes('mn','yest','[{"title":"Finals","text":" "}]',true,1)$$) like 'Write something%');
+select expect('MTG-7 odd or oversized items are refused', said($$select save_minutes('mn','yest','{}',false,1)$$) like 'Minutes need between%' and said($$select save_minutes('mn','yest','[]',false,1)$$) like 'Minutes need between%'
+  and said($$select save_minutes('mn','yest',null,false,1)$$) like 'Minutes need between%' and said($$select save_minutes('mn','yest','[7]',false,1)$$) like 'Each item%' and said($$select save_minutes('mn','yest','[{"title":"a","text":7}]',false,1)$$) like 'Each item%'
+  and said($$select save_minutes('mn','yest','[{"title":" ","text":"x"}]',false,1)$$) like 'Each item%' and said($$select save_minutes('mn','yest','[{"title":"a","text":"x","by":"me"}]',false,1)$$) like 'Each item%'
+  and said($$select save_minutes('mn','yest',jsonb_build_array(jsonb_build_object('title','a','text',repeat('x',5001))),false,1)$$) like 'Each item%' and said($$select save_minutes('mn','yest',(select jsonb_agg(jsonb_build_object('title','a','text','x')) from generate_series(1,61)),false,1)$$) like 'Minutes need between%');
+select as_user('mn-t@x.test'); select expect('MTG-7 another admin publishes them; one without a name is An admin', (select r ->> 'saved_by' = 'An admin' and r ->> 'published_at' is not null from save_minutes('mn','yest','[{"title":"Finals","text":"On 1 March"}]',true,1) r));
+select as_user('mn-f@x.test'); select expect('MTG-7 a save over someone else''s is refused, and says whose', said($$select save_minutes('mn','yest','[{"title":"Finals","text":"Mine"}]',false,1)$$) like 'An admin saved these minutes%');
+select expect('MTG-7 corrected, they stay published', (select r ->> 'published_at' is not null and r ->> 'version' = '3' from save_minutes('mn','yest','[{"title":"Finals","text":"On 2 March"}]',false,2) r));
+select as_user('mn-b@x.test'); select expect('MTG-8 a member reads them, with who came and who apologised, by name', my_meeting('mn','yest') -> 'minutes' = '[{"title":"Finals","text":"On 2 March"}]' and my_meeting('mn','yest') -> 'attended' = '["Al Able"]' and my_meeting('mn','yest') -> 'apologies' = '["Bo Best"]');
+select expect('MTG-8 no address anywhere in it', my_meeting('mn','yest')::text || my_association('mn')::text not like '%@%');
+reset role; select expect('MTG-7 each save is in the history, without what they say', (select count(*) = 3 and bool_and(l.new_row::text not like '%March%') from audit_log l where l.table_name = 'meeting_minutes' and l.association_id = 'mn'));
+set role authenticated; select as_user('mn-a@x.test'); select leave_association('mn');
+select expect('MEM-15 someone who left: the day, and what was held until then', past('mn-a@x.test') = 'left:true' and seen_by('mn-a@x.test') = 'prev,yest');
+select as_user('mn-f@x.test'); update memberships set suspended = true where association_id = 'mn' and email = 'mn-b@x.test'; delete from memberships where association_id = 'mn' and email = 'mn-c@x.test';
+select expect('MEM-15 suspended, and taken off the list', past('mn-b@x.test') = 'suspended:-' and past('mn-c@x.test') = 'removed:true' and past('mn-n@x.test') is null);
+reset role; select as_user(''); insert into meetings (association_id, id, title, meeting_date, start_time, end_time, mode, venue) values ('mn','soon','Soon',assoc_today('mn') + 1,'18:00','19:00','in_person','Rooms');
+insert into meeting_minutes (association_id, meeting_id, items, saved_by, published_at) values ('mn','soon','[{"title":"A","text":"b"}]','x',now());      -- published, so only the dates decide
+set role authenticated;
+select expect('MTG-2 held after the day it stopped: not theirs', seen_by('mn-a@x.test') = 'prev,yest' and seen_by('mn-b@x.test') = 'yest' and seen_by('mn-c@x.test') = 'yest' and seen_by('mn-n@x.test') = 'soon,yest');
+select as_user('mn-b@x.test'); select expect('MTG-8 ...nor opened by its id', my_meeting('mn','soon') is null and my_meeting('mn','yest') ? 'minutes');
+select expect('MTG-3 what they still read, they can no longer answer', not exists (select 1 from meetings where association_id = 'mn') and not meeting_visible('mn','yest'));
+select as_user('mn-f@x.test'); update memberships set suspended = false where association_id = 'mn' and email = 'mn-b@x.test';
+select expect('MEM-15 a suspension lifted: all of it again, and not a past association', past('mn-b@x.test') is null and seen_by('mn-b@x.test') = 'soon,yest');
+reset role; select as_user(''); delete from people where email = 'mn-a@x.test'; select expect('MEM-15 deleting a person still works, and takes these with it', not exists (select 1 from membership_ends where email = 'mn-a@x.test'));
+select as_user('mn-f@x.test'); update associations set config = jsonb_build_object('membership', jsonb_build_object('yearStart', to_char(current_date + 40, 'FMMM'))) where id = 'mn';
+set role authenticated; select expect('MTG-2 the year''s start is moved: what they may see stays', seen_by('mn-c@x.test') = 'yest');
+reset role; select as_user(''); delete from associations where id = 'mn';
+select expect('MTG-7 deleting an association takes them all', not exists (select 1 from membership_ends where association_id = 'mn') and not exists (select 1 from meeting_minutes where association_id = 'mn'));
+drop function said(text); drop function seen_by(text); drop function past(text); set role authenticated;
+
+-- ----- the telemetry (0071): what is kept, what never is, and what stays when the raw records go -----
+reset role; select as_user('');
+insert into auth.users (id, email, last_sign_in_at) values ('00000000-0000-4000-8000-0000000000a1', 'tl-a@x.test', now()), ('00000000-0000-4000-8000-0000000000a2', 'tl-b@x.test', now());
+set timezone = 'Australia/Sydney';             -- the usage counts Sydney's days: current_date below is that day, wherever this runs
+insert into associations (id, name, plan, config) values ('tl', 'Tele', 'active', '{"timezone":"Australia/Perth"}'), ('tl2', 'Other', 'active', '{}');
+insert into people (email, name) values ('tl-a@x.test', 'A'), ('tl-b@x.test', 'B'); insert into officers (association_id, email) values ('tl', 'tl-a@x.test');
+insert into memberships (association_id, email, pid, active, approved) values ('tl', 'tl-a@x.test', 'tl1', true, true), ('tl', 'tl-b@x.test', 'tl2', true, true); insert into platform_admins values ('tl-own@x.test');
+create function tl(e text, n int) returns void language sql as $$ select set_config('request.jwt.claims', json_build_object('email', e, 'sub', '00000000-0000-4000-8000-0000000000a' || n)::text, false) $$;
+create function tid(n int) returns text language sql immutable as $$ select '00000000-0000-4000-8000-' || lpad(n::text, 12, '0') $$;
+create function visit(n int, more jsonb default '{}') returns jsonb language sql as $$ select '{"schema":1,"env":"staging","version":"abcdef1","form":"phone","mode":"installed","os":"iOS","osMajor":19,"browser":"Safari","browserMajor":19,"size":"xs","orientation":"portrait"}'::jsonb || jsonb_build_object('id', tid(n)) || more $$;
+create function kept(what text) returns bigint language plpgsql security definer as $$ declare n bigint; begin execute 'select count(*) from ' || what into n; return n; end $$;
+set role authenticated; select tl('tl-a@x.test', 1);
+select expect('USE-2 nothing is kept while the switches are off, as they are to begin with', log_usage(visit(1), jsonb_build_array(jsonb_build_object('id', tid(2), 'name', 'app_open'))) = '{"errors":false,"usage":false}' and kept('usage_sessions') = 0);
+reset role; update feature_flags set enabled_by_default = true where key = 'telemetry_errors'; set role authenticated;
+select log_usage(visit(1), jsonb_build_array(jsonb_build_object('id', tid(2), 'name', 'app_open'), jsonb_build_object('id', tid(3), 'name', 'operation_failed', 'op', 'saveMeeting', 'result', 'nothing'), jsonb_build_object('id', tid(4), 'fault', 'caught', 'error', 'TypeError')));
+select expect('USE-2 with only errors on, a screen is not kept, a failed save and a fault are', kept('usage_events') = 1 and kept('error_samples') = 1);
+reset role; update feature_flags set enabled_by_default = true where key like 'telemetry%'; set role authenticated;
+select log_usage(visit(1), jsonb_build_array(jsonb_build_object('id', tid(5), 'name', 'round_published', 'aid', 'tl', 'opId', tid(99)), jsonb_build_object('id', tid(6), 'name', 'screen_viewed', 'screen', 'board', 'aid', 'tl2', 'ago', 90), jsonb_build_object('id', tid(7), 'name', 'made_up_name'), jsonb_build_object('id', tid(5), 'name', 'round_published', 'aid', 'tl')));
+select log_usage(visit(1), jsonb_build_array(jsonb_build_object('id', tid(5), 'name', 'round_published', 'aid', 'tl')));
+select expect('USE-2 the same record sent again, in one request or the next, is kept once', kept(format('usage_events where id = %L', tid(5))) = 1);
+select expect('USE-2 a name that is not on the list is left out, and counted', kept('usage_events where name = ''made_up_name''') = 0 and kept('usage_sessions where dropped = 2') = 1);
+select expect('USE-2 the role is the database''s own answer; an association they are not in is not kept', kept('usage_events where association_id = ''tl'' and role = ''both''') = 1 and kept('usage_events where association_id = ''tl2''') = 0);
+select expect('USE-2 the time is the database''s, less how long the app held it', kept('usage_events where screen = ''board'' and at between now() - interval ''95 seconds'' and now() - interval ''85 seconds''') = 1);
+-- Everything a browser could be made to send, in every field.
+select log_usage(visit(1, '{"version":"jo@x.test","os":"Jo Citizen","dropped":-5}'), (select jsonb_agg(jsonb_build_object('id', tid(100 + z.i::int), z.k, z.v) || (select jsonb_object_agg(f, z.bad) from unnest('{aid,screen,result,op,opId,ms,ago,error,code,place,stack,message,email}'::text[]) f)) from (select row_number() over () as i, * from (values ('name', 'app_open'), ('fault', 'caught')) k(k, v), (values ('jo@x.test'), ('Jo Citizen 0400 000 000'), ('https://x/?token=secret'), ('<b>x</b>'), ('views.js:1:1 f' || chr(10) || 'TypeError: Jo'), ('{"a":1}')) b(bad)) z));
+select expect('USE-2 no name, address, link, message or stray text gets into any column', kept('usage_events e where e::text ~* ''jo@|citizen|secret|<b>|0400|https|: jo''') + kept('error_samples e where e::text ~* ''jo@|citizen|secret|<b>|0400|https|: jo''') + kept('error_groups e where e::text ~* ''jo@|citizen|secret|<b>|0400|https|: jo''') + kept('usage_sessions e where e::text ~* ''jo@|citizen|secret''') = 0);
+select expect('USE-2 ...though the records themselves are there', kept(format('usage_events where id = %L', tid(101))) = 1);
+select denied('USE-2 more than 50 records at once', $$select log_usage(visit(1), (select jsonb_agg('{}'::jsonb) from generate_series(1, 51)))$$);
+select denied('USE-2 nor without a visit of a proper kind', $$select log_usage('{"id":"x"}', '[]')$$);
+-- Grouping: the same fault in two versions is one group; the 21st of a day is counted, not kept.
+select tl('tl-b@x.test', 2);
+do $$ begin for i in 1..25 loop perform log_usage(visit(20, '{"version":"1111111"}'), jsonb_build_array(jsonb_build_object('id', tid(1000 + i), 'fault', 'save', 'severity', 'error', 'error', 'TypeError', 'op', 'saveMeeting', 'place', 'views-meetings.js:save', 'times', 4, 'stack', 'views-meetings.js:' || i || ':2 save'))); end loop; end $$;
+select log_usage(visit(21, '{"version":"2222222"}'), jsonb_build_array(jsonb_build_object('id', tid(2000), 'fault', 'save', 'severity', 'error', 'error', 'TypeError', 'op', 'saveMeeting', 'place', 'views-meetings.js:save')));
+select expect('USE-3 one fault is one group: how often, since when and in which versions', kept('error_groups where op = ''saveMeeting'' and times = 101 and first_version = ''1111111'' and last_version = ''2222222'' and versions = ''{2222222,1111111}''') = 1 and kept('error_samples where stack like ''views-meetings%''') = 20);
+select log_usage(visit(21, '{"version":"3333333"}'), jsonb_build_array(jsonb_build_object('id', tid(2001), 'fault', 'save', 'severity', 'error', 'error', 'TypeError', 'op', 'saveReport', 'place', 'views-reports.js:save')));
+select expect('USE-3 a fault after a release, in a visit from before it, is the new version''s (0074)', kept('error_groups where op = ''saveReport'' and first_version = ''3333333''') = 1 and kept('error_samples where id = ''' || tid(2001) || ''' and version = ''3333333''') = 1);
+-- 3,000 records or 60 visits a day: then quiet, with no error for the person.
+reset role; update usage_sessions set events = 2999 where id = tid(20)::uuid; set role authenticated;
+select expect('USE-2 past the day''s limit it is told to stop, without an error', log_usage(visit(21), '[]') = '{"errors":false,"usage":false}');
+reset role; update usage_sessions set events = 1 where who = '00000000-0000-4000-8000-0000000000a2'; insert into usage_sessions (id, who, schema, env) select gen_random_uuid(), '00000000-0000-4000-8000-0000000000a2', 1, 'staging' from generate_series(1, 60); set role authenticated;
+select expect('USE-2 nor more than 60 visits a day', log_usage(visit(22), '[]') = '{"errors":false,"usage":false}' and kept(format('usage_sessions where id = %L', tid(22))) = 0);
+
+-- A report: its reference, sent twice, and what is attached.
+select tl('tl-a@x.test', 1);
+create temp table refs as select send_feedback('bug', 'It went blank', 'A', 'tl', 'Board', 'iPhone', 'abcdef1', tid(50)::uuid, '{"v":1,"os":"iOS","screen":"board","secret":"jo@x.test","trail":[{"ago":3,"what":"save","name":"saveMeeting","result":"nothing","message":"Jo Citizen"},{"what":"screen","name":"jo@x.test"},"x"]}', tid(1)::uuid) as ref;
+select expect('FBK-1 a report gets a reference nobody can guess', (select ref ~ '^SU-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$' from refs));
+select expect('FBK-1 the same press again is the same report', (select ref = send_feedback('bug', 'It went blank', press => tid(50)::uuid) from refs) and kept('feedback where message = ''It went blank''') = 1);
+select expect('FBK-1 the sender is their sign-in, and an association they are not in is left off', send_feedback('idea', 'Something else', aid => 'tl2') is not null and kept('feedback where message = ''Something else'' and email = ''tl-a@x.test'' and association_id is null') = 1);
+select expect('FBK-3 the details are built again from what is allowed', kept('feedback_diagnostics where data::text ~* ''jo@|citizen|secret|message''') = 0 and kept('feedback_diagnostics where data #>> ''{trail,0,name}'' = ''saveMeeting'' and session_id is not null') = 1);
+select expect('FBK-1 details that make no sense never stop a report', send_feedback('bug', 'Odd details', diagnostics => '["x"]') is not null and send_feedback('bug', 'Odd details 2', diagnostics => jsonb_build_object('trail', (select jsonb_agg('{"what":"screen","name":"board","ago":1}'::jsonb) from generate_series(1, 5000)))) is not null);
+reset role; update feature_flags set enabled_by_default = false where key = 'telemetry_diagnostics'; set role authenticated;
+select expect('FBK-1 reports work with that switch off, and no details are kept', send_feedback('bug', 'Switched off', diagnostics => '{"v":1}') is not null and kept('feedback_diagnostics d join feedback f on f.id = d.feedback_id where f.message = ''Switched off''') = 0);
+select denied('FBK-3 a member opens no details, their own report''s neither', format('select support_report(%L, ''why'')', (select ref from refs)));
+select tl('tl-own@x.test', 3);
+select expect('FBK-3 the owner sees that report''s visit and its faults, once it is written down', (select r -> 'details' ->> 'os' = 'iOS' and jsonb_array_length(r -> 'faults') > 0 and r::text not like '%views-meetings%' from (select support_report((select ref from refs), 'Ticket 7') as r) q));
+select expect('FBK-3 ...and it is written down', kept('audit_log where action = ''ACCESS'' and association_id = ''tl'' and new_row ->> ''reason'' = ''Ticket 7''') = 1);
+select denied('FBK-3 a reference that is not one', $$select support_report('SU-0000-0000-0000', 'Ticket 7')$$);
+
+-- The night: people counted once, associations in their own day, nobody small picked out, and raw records gone only when added up.
+reset role; select as_user(''); delete from usage_events; delete from error_samples; delete from usage_sessions;
+create temp table yday as select (now() at time zone 'Australia/Sydney')::date - 1 as d;
+insert into usage_sessions (id, who, schema, env, form, mode, internal) select tid(300 + i)::uuid, tid(case when i <= 2 then 1 else i end)::uuid, 1, 'staging', case when i = 2 then 'desktop' else 'phone' end, 'installed', i = 9 from generate_series(1, 9) i;
+insert into usage_events (id, at, session_id, name, screen, association_id, role, ms) select gen_random_uuid(), (select d from yday)::timestamp at time zone 'Australia/Sydney' + interval '12 hours' + i * interval '1 minute' + k * interval '10 seconds', tid(300 + i)::uuid, 'screen_viewed', case k when 1 then 'allocate' else 'board' end, 'tl', 'admin', k * 100 from generate_series(1, 9) i, generate_series(1, 2) k;
+insert into usage_events (id, at, session_id, name, association_id, role) select gen_random_uuid(), (select d from yday)::timestamp at time zone 'Australia/Sydney' + interval '13 hours' + n * interval '30 seconds', tid(301)::uuid, case n when 1 then 'board_started' else 'round_published' end, 'tl', 'admin' from generate_series(1, 2) n;
+insert into usage_events (id, at, session_id, name, association_id) select gen_random_uuid(), (select d from yday)::timestamp at time zone 'Australia/Sydney' + interval '1 hour', tid(303)::uuid, 'screen_viewed', 'tl';      -- still the day before in Perth
+insert into usage_events (id, at, session_id, name) values (gen_random_uuid(), now() - interval '40 days', tid(301)::uuid, 'app_open'); update usage_sessions set last_at = now() - interval '40 days' where id = tid(308)::uuid;
+create function metric(m text, x text default '', a text default '') returns numeric language sql as $$ select (data #>> array[m, x])::numeric from usage_sums where span = 'day' and env = 'staging' and association_id = a and start = (select d from yday) $$;
+insert into auth.users (id, email) select distinct who, 'night-' || who || '@x.test' from usage_sessions on conflict do nothing;
+insert into events (name) values ('app_open'); create temp table before_night as select (select count(*) from events) as e, (select count(*) from rounds) as r;
+select tidy_usage(); create temp table first_night as select association_id, span, env, start, data from usage_sums union all select association_id, 'people ' || who, env, month, to_jsonb(p) from usage_people p union all select association_id, 'feature ' || who || name, env, month, to_jsonb(p) from usage_features p; select tidy_usage();
+select expect('USE-3 one person on two devices is one person; an internal visit is nobody', metric('people') = 7 and metric('visits') = 8 and metric('people_by_form', 'phone') = 7 and metric('people_by_form', 'desktop') = 1);
+select expect('USE-3 how people move, and what they finish of what they start', metric('moves', 'allocate > board') = 8 and metric('first_screen', 'allocate') = 8 and metric('flow_started', 'board') = 1 and metric('flow_finished', 'board') = 1 and metric('flow_seconds', 'board') = 30);
+select expect('USE-3 an association''s day is its own', exists (select 1 from usage_sums where span = 'day' and association_id = 'tl' and start = (select d - 1 from yday)) and not exists (select 1 from usage_sums where span = 'day' and association_id = '' and start = (select d - 1 from yday)));
+select expect('USE-3 done twice, the totals are the same', not exists ((select * from first_night except all select * from (select association_id, span, env, start, data from usage_sums union all select association_id, 'people ' || who, env, month, to_jsonb(p) from usage_people p union all select association_id, 'feature ' || who || name, env, month, to_jsonb(p) from usage_features p) n)) and (select count(*) from first_night) = (select count(*) from usage_sums) + (select count(*) from usage_people) + (select count(*) from usage_features));
+select expect('USE-3 a raw day goes after 30 days, once added up; yesterday stays', not exists (select 1 from usage_events where at < now() - interval '32 days') and exists (select 1 from usage_events where at > now() - interval '3 days') and exists (select 1 from usage_metrics where metric = 'job_added_up' and value = 1 and day < current_date - 35) and (select sum(value) >= 1 from usage_metrics where metric = 'job_removed' and dim = 'events'));
+select expect('USE-3 how long screens take is added up too (0073: a digit in the name once stopped the whole night)', metric('ms_p50', 'screen_viewed allocate') = 100 and metric('ms_p95', 'screen_viewed board') = 200);
+select expect('USE-3 the night touches no count from before, and nothing of an association', (select (select count(*) from events) = e and (select count(*) from rounds) = r from before_night));
+select expect('USE-3 who used what in the month stays, for coming back to it', (select times = 1 and days = 1 and admin from usage_features where association_id = 'tl' and name = 'round_published') and (select (data #>> '{members,""}')::int = 2 from usage_sums where association_id = 'tl' and span = 'records'));
+set role authenticated; select tl('tl-own@x.test', 3);
+create temp table seen_day as select * from usage_totals(((now() at time zone 'Australia/Sydney')::date - 1), ((now() at time zone 'Australia/Sydney')::date - 1), '', 'day', 'staging');
+select expect('USE-3 fewer than 5 people are not given as a number, nor what would give them away', (select bool_and(few and value is null) from seen_day where metric = 'people_by_form') and (select value = 7 and not few from seen_day where metric = 'people'));
+reset role; update usage_sums set data = jsonb_set(data, '{people,""}', '1') where span = 'day' and association_id = '' and start = (select d from yday); set role authenticated;
+select expect('USE-3 a day with almost nobody says nothing at all', (select bool_and(few) and count(*) > 5 from usage_totals(((now() at time zone 'Australia/Sydney')::date - 1), ((now() at time zone 'Australia/Sydney')::date - 1), '', 'day', 'staging')));
+select denied('USE-3 not more than three years at a time', $$select * from usage_totals('2000-01-01', '2026-01-01')$$);
+-- A day that can't be added up: the rest of the night goes on, it is tried again, and what is raw still goes.
+reset role; select as_user(''); alter table usage_sums add constraint broken check (not data ? 'views') not valid; delete from usage_metrics where metric like 'job_%';
+insert into usage_events (id, at, session_id, name, screen) select gen_random_uuid(), now() - n * interval '1 day', tid(301)::uuid, 'screen_viewed', 'board' from unnest(array[33, 40]) n;
+insert into error_groups (env, fingerprint, kind, severity) values ('staging', repeat('b', 32), 'save', 'error'); insert into error_samples (id, env, fingerprint, at) values (gen_random_uuid(), 'staging', repeat('b', 32), now() - interval '31 days');
+select tidy_usage();
+select expect('USE-3 a day that fails is noted, kept a week for another try, and stops nothing else', (select count(*) >= 2 from usage_metrics where metric = 'job_failed' and dim = 'day 23514') and not exists (select 1 from usage_metrics where metric = 'job_added_up' and day = (select d from yday))
+  and exists (select 1 from usage_events where at < now() - interval '32 days') and not exists (select 1 from usage_events where at < now() - interval '39 days') and not exists (select 1 from error_samples where fingerprint = repeat('b', 32)));
+alter table usage_sums drop constraint broken; select tidy_usage();
+select expect('USE-3 mended, the next night catches up; a day let go without a total stays noted', (select count(*) = 1 and bool_and(day < current_date - 38) from usage_metrics where metric = 'job_failed') and (select sum(value) = 1 and bool_and(day < current_date - 38) from usage_metrics where metric = 'job_lost') and exists (select 1 from usage_metrics where metric = 'job_added_up' and day = (select d from yday)) and not exists (select 1 from usage_events where at < now() - interval '32 days'));
+-- After an outage, so much a night: oldest first, until it has caught up. Otherwise one night too long for the database would undo itself for ever.
+delete from usage_metrics where metric = 'job_added_up' and day between current_date - 20 and current_date - 11; set square_ump.job_time = '0 s'; select tidy_usage();
+select expect('USE-3 a night that runs out of time keeps what it did, the oldest day first', (select count(*) = 1 and min(day) = min(day) filter (where day <= current_date - 19) from usage_metrics where metric = 'job_added_up' and day between current_date - 20 and current_date - 11));
+reset square_ump.job_time; select tidy_usage();
+select expect('USE-3 and the nights after do the rest', (select count(*) = 10 from usage_metrics where metric = 'job_added_up' and day between current_date - 20 and current_date - 11));
+-- An account that is deleted, and an association.
+insert into usage_people (month, env, association_id, who, active, admin, umpire, phone, tablet, desktop, installed, in_browser, screens, kit) values (date_trunc('month', current_date)::date, 'staging', 'gone', tid(304)::uuid, 1, 0, 1, 1, 0, 0, 1, 0, 1, 1); insert into usage_sums (association_id, span, env, start, data) values ('gone', 'day', 'staging', current_date - 5, '{"people":{"":40}}');
+delete from auth.users where id = tid(303)::uuid or id = tid(3)::uuid; create temp table left_before as select count(distinct who) as people from usage_people where association_id = '';
+select tidy_usage();
+select expect('USE-4 a deleted account''s records go that night, everyone else''s stay', not exists (select 1 from usage_sessions where who = tid(3)::uuid) and not exists (select 1 from usage_people where who = tid(3)::uuid) and (select count(distinct who) from usage_people where association_id = '') = (select people - 1 from left_before));
+select expect('USE-4 a deleted association''s people go too; its totals stay', not exists (select 1 from usage_people where association_id = 'gone') and exists (select 1 from usage_sums where association_id = 'gone')); drop table left_before; delete from auth.users where email like 'night-%';
+-- 0075. All eight ways the three switches can stand: what is kept, and what the app is told.
+delete from usage_sessions; delete from error_groups; update usage_sessions set events = 0; delete from feedback where email like 'tl-%';
+do $$ declare e bool; u bool; g bool; k int := 0; said jsonb; ok bool; begin
+  foreach e in array '{t,f}'::bool[] loop foreach u in array '{t,f}'::bool[] loop foreach g in array '{t,f}'::bool[] loop k := k + 1;
+    update feature_flags set enabled_by_default = case key when 'telemetry_errors' then e when 'telemetry_usage' then u else g end where key like 'telemetry%'; perform tl('tl-a@x.test', 1);
+    said := log_usage(visit(400 + k), jsonb_build_array(jsonb_build_object('id', tid(4000 + k), 'name', 'screen_viewed', 'screen', 'board'), jsonb_build_object('id', tid(4100 + k), 'name', 'operation_failed', 'op', 'saveRound', 'result', 'unknown'), jsonb_build_object('id', tid(4200 + k), 'fault', 'caught', 'error', 'TypeError')));
+    perform send_feedback('bug', 'Ways ' || k, diagnostics => '{"v":1,"os":"iOS"}');
+    ok := said = jsonb_build_object('errors', e, 'usage', u) and (select count(*) from usage_sessions where id = tid(400 + k)::uuid) = (e or u)::int and (select count(*) from usage_events where id = tid(4000 + k)::uuid) = u::int and (select count(*) from usage_events where id = tid(4100 + k)::uuid) = e::int
+      and (select count(*) from error_samples where id = tid(4200 + k)::uuid) = e::int and (select count(*) from feedback_diagnostics d join feedback f on f.id = d.feedback_id where f.message = 'Ways ' || k) = g::int;
+    perform expect(format('USE-2 switches: errors %s, usage %s, details %s: each keeps its own and nothing else', e, u, g), ok);
+  end loop; end loop; end loop; perform as_user(''); end $$;
+update feature_flags set enabled_by_default = true where key like 'telemetry%';
+-- Which site it came from is the browser's word, not the app's; what no app may claim.
+create function env_of(o text, claim text, place text default '') returns text language sql as $$ select usage_env(claim, place) from (select set_config('request.headers', case when o is null then '' else json_build_object('accept', '*/*', 'origin', o)::text end, true)) q $$;
+select expect('USE-3 dev, staging and production are told apart by the address', env_of('https://dev.squareump.com.au', 'staging') = 'dev' and env_of('https://staging.squareump.com.au', 'dev') = 'staging' and env_of('https://www.squareump.com.au', 'dev') = 'production' and env_of('https://pdcua.squareump.com.au', null) = 'production'
+  and env_of('https://abc.square-ump-dev.pages.dev', 'production') = 'dev' and env_of('http://localhost:4173', 'staging') = 'dev' and env_of(null, 'dev') = 'dev' and env_of('https://evil.example', 'staging') = 'staging' and env_of('https://www.squareump.com.au.evil.example', 'dev') = 'dev');
+select expect('USE-3 a test database never holds production', env_of('https://www.squareump.com.au', 'production', 'staging') = 'staging' and env_of(null, null, 'staging') = 'staging');
+select set_config('request.headers', '', false);
+set role authenticated; select tl('tl-a@x.test', 1); select log_usage(visit(420, '{"env":"demo"}'), '[]'); select expect('USE-3 no app can call its use made-up', kept(format('usage_sessions where id = %L and env = ''demo''', tid(420))) = 0 and kept(format('usage_sessions where id = %L', tid(420))) = 1);
+-- A test database: only the test accounts and the platform owner, in the new records and in the old counts.
+reset role; create schema release_log; create table release_log.environment (name text); insert into release_log.environment values ('staging'); set role authenticated;
+select expect('USE-2 on a test database someone real is not recorded', log_usage(visit(421), jsonb_build_array(jsonb_build_object('id', tid(4300), 'name', 'app_open'))) = '{"errors":false,"usage":false,"out":true}' and kept(format('usage_sessions where id = %L', tid(421))) = 0);
+insert into events (name) values ('app_open'); select expect('USE-1 ...nor counted the old way, and nothing says no', kept('events where who = ''00000000-0000-4000-8000-0000000000a1''') = 0);
+select set_config('request.jwt.claims', json_build_object('email', 'bot@thirdumpire.test', 'sub', '00000000-0000-4000-8000-0000000000a7')::text, false); select log_usage(visit(422), jsonb_build_array(jsonb_build_object('id', tid(4301), 'name', 'app_open'))); insert into events (name) values ('app_open');
+select expect('USE-2 a test account is, and never counts as a customer', kept(format('usage_sessions where id = %L and internal', tid(422))) = 1 and kept('events where who = ''00000000-0000-4000-8000-0000000000a7''') = 1);
+reset role; drop schema release_log cascade; delete from events where who = '00000000-0000-4000-8000-0000000000a7';
+-- Under 18, by a date of birth already given: what goes wrong, not what they do. An age nobody gave is not guessed.
+update people set dob = (now() at time zone 'Australia/Sydney')::date - interval '18 years' where email = 'tl-b@x.test'; select expect('USE-2 ...18 today is 18', not known_minor('tl-b@x.test'));
+update people set dob = (now() at time zone 'Australia/Sydney')::date - interval '18 years' + interval '1 day' where email = 'tl-b@x.test'; select expect('USE-2 ...tomorrow is not', known_minor('tl-b@x.test'));
+insert into usage_people (month, env, association_id, who, active, admin, umpire, phone, tablet, desktop, installed, in_browser, screens, kit) values (date_trunc('month', current_date)::date, 'staging', '', '00000000-0000-4000-8000-0000000000a2', 1, 0, 1, 1, 0, 0, 1, 0, 1, 1);
+set role authenticated; select tl('tl-b@x.test', 2);
+select expect('USE-2 a member known to be under 18: a fault is kept, a screen is not, and the app is told', log_usage(visit(430), jsonb_build_array(jsonb_build_object('id', tid(4400), 'name', 'screen_viewed', 'screen', 'home'), jsonb_build_object('id', tid(4401), 'fault', 'caught', 'error', 'TypeError'))) = '{"errors":true,"usage":false,"out":true}' and kept(format('usage_events where id = %L', tid(4400))) = 0 and kept(format('error_samples where id = %L', tid(4401))) = 1);
+insert into events (name) values ('app_open'); select expect('USE-1 ...and is not counted the old way', kept('events where who = ''00000000-0000-4000-8000-0000000000a2''') = 0);
+reset role; select as_user(''); select tidy_usage(); select expect('USE-4 and what was kept before we knew goes the next night', not exists (select 1 from usage_people where who = '00000000-0000-4000-8000-0000000000a2'));
+update people set dob = null where email = 'tl-b@x.test'; select expect('USE-2 an age that is not known is not guessed', not known_minor('tl-b@x.test') and not known_minor('') and not known_minor(null));
+-- A day that is missing is never part of a whole. By Sydney's day, as the totals count, and up to yesterday: else this week has a gap too, but for on a Monday.
+delete from usage_metrics; delete from usage_sums; insert into usage_metrics (day, metric, value) select d, 'job_added_up', case d when (now() at time zone 'Australia/Sydney')::date - 20 then 0 else 9 end from generate_series((now() at time zone 'Australia/Sydney')::date - 45, (now() at time zone 'Australia/Sydney')::date - 1, interval '1 day') d where d::date not in ((now() at time zone 'Australia/Sydney')::date - 21, (now() at time zone 'Australia/Sydney')::date - 22, (now() at time zone 'Australia/Sydney')::date - 23);
+insert into usage_metrics (day, metric, dim, value) values ((now() at time zone 'Australia/Sydney')::date - 21, 'job_failed', 'day 23514', 3), ((now() at time zone 'Australia/Sydney')::date - 22, 'job_lost', '', 40);
+insert into usage_sums (association_id, span, env, start, data) values ('', 'day', 'staging', (now() at time zone 'Australia/Sydney')::date - 30, '{"people":{"":50},"visits":{"":70}}'), ('', 'week', 'staging', date_trunc('week', (now() at time zone 'Australia/Sydney')::date - 22)::date, '{"people":{"":50}}'), ('', 'week', 'staging', date_trunc('week', (now() at time zone 'Australia/Sydney')::date - 38)::date, '{"people":{"":50}}'), ('', 'week', 'staging', date_trunc('week', (now() at time zone 'Australia/Sydney')::date)::date, '{"people":{"":50}}');
+set role authenticated; select tl('tl-own@x.test', 3);
+select expect('USE-3 each day says what its figures are worth', (select string_agg(state, ',' order by day) from usage_coverage((now() at time zone 'Australia/Sydney')::date - 24, (now() at time zone 'Australia/Sydney')::date - 19)) = 'ok,not run,lost,failed,nothing,ok' and (select state from usage_coverage((now() at time zone 'Australia/Sydney')::date - 50, (now() at time zone 'Australia/Sydney')::date - 50)) = 'before');
+select expect('USE-3 a week with a missing day has gaps, one that is not over is so far, a whole one is ok', (select string_agg(state, ',' order by day) from usage_totals((now() at time zone 'Australia/Sydney')::date - 50, (now() at time zone 'Australia/Sydney')::date, '', 'week', 'staging')) = 'ok,gaps,so far');
+-- Nobody small to be worked out: not from one association less all, not from a part less the whole, not from a count of one.
+reset role; delete from usage_sums; insert into usage_sums (association_id, span, env, start, data) values ('', 'day', 'staging', current_date - 3, '{"people":{"":30}}'), ('tl', 'day', 'staging', current_date - 3, '{"people":{"":2},"visits":{"":9}}'), ('tl2', 'day', 'staging', current_date - 3, '{"people":{"":8},"visits":{"":9}}'),
+  ('tl3', 'day', 'staging', current_date - 3, '{"people":{"":20},"visits":{"":33},"people_by_form":{"phone":18,"desktop":2},"done":{"round_published":1,"report_sent":9},"people_by_account":{"new":1,"returning":19}}'), ('tl3', 'day', 'dev', current_date - 3, '{"people":{"":77}}');
+create function shown(a text, m text, d text default '') returns text language sql as $$ select coalesce(value::text, 'few') from usage_totals(current_date - 3, current_date - 3, a, 'day', 'staging') where metric = m and dim = d $$;
+set role authenticated; select tl('tl-own@x.test', 3);
+select expect('USE-3 an association with too few people is kept back, and the next smallest with it', shown('', 'people') = '30' and shown('tl', 'people') = 'few' and shown('tl', 'visits') = 'few' and shown('tl2', 'people') = 'few' and shown('tl2', 'visits') = 'few' and shown('tl3', 'people') = '20');
+select expect('USE-3 a part that would give away the rest is kept back with it, and so is one of something in one association', shown('tl3', 'people_by_form', 'phone') = 'few' and shown('tl3', 'people_by_account', 'returning') = 'few' and shown('tl3', 'done', 'round_published') = 'few' and shown('tl3', 'done', 'report_sent') = '9');
+select expect('USE-3 one environment is never in another''s figures', (select value = 77 and count(*) over () = 1 from usage_totals(current_date - 3, current_date - 3, 'tl3', 'day', 'dev')));
+reset role; drop function shown(text, text, text); drop function env_of(text, text, text);
+select expect('USE-3 weeks, months and seasons end where they should', usage_end('week', '2026-12-28') = '2027-01-03' and usage_end('month', '2028-02-01') = '2028-02-29' and usage_season('2027-03-31') = '2026-09-01' and usage_end('season', '2026-09-01') = '2027-03-31' and usage_season('2026-04-01') = '2026-04-01' and usage_end('season', '2026-04-01') = '2026-08-31'
+  and usage_bits('2026-12-01', '2026-11-20', '2026-12-31') = 2147483647 and usage_bits('2026-12-01', '2026-12-31', '2027-01-06') = 1 << 30 and usage_bits('2026-12-01', '2027-01-01', '2027-01-06') = 0);
+update feature_flags set enabled_by_default = false where key like 'telemetry%'; delete from usage_sessions; delete from error_groups; delete from usage_people; delete from usage_sums; delete from usage_features; delete from usage_metrics; delete from usage_left_out; delete from feedback where email like 'tl-%'; delete from platform_admins where email = 'tl-own@x.test'; delete from associations where id in ('tl', 'tl2'); delete from people where email like 'tl-%'; delete from auth.users where email like 'tl-%'; delete from events where who is null;
+drop table refs, yday, first_night, before_night, seen_day; drop function tl(text, int), tid(int), visit(int, jsonb), kept(text), metric(text, text, text); set role authenticated;
+
+-- ----- one save's number in the change history (0072) -----
+reset role; select as_user(''); insert into associations (id, name, plan) values ('op', 'Op', 'active'), ('op2', 'Op two', 'active'); insert into officers (association_id, email) values ('op', 'op-a@x.test'), ('op', 'op-b@x.test'), ('op2', 'op-a@x.test'); insert into platform_admins values ('op-own@x.test');
+create function hdr(h text) returns void language sql as $$ select set_config('request.headers', h, false) $$;
+create function ops(n int) returns text language sql immutable as $$ select '00000000-0000-4000-8000-' || lpad(n::text, 12, '0') $$;
+create function logged_as(num uuid) returns bigint language sql security definer as $$ select count(*) from public.audit_log l where l.op_id = num $$;
+set role authenticated; select as_user('op-a@x.test');
+select hdr(json_build_object('x-su-op', ops(701) || '.1')::text); insert into rounds (association_id, id, comp, title) values ('op', 'r1', 'x', 'One');
+select hdr(json_build_object('accept', '*/*', 'x-su-op', ops(701) || '.2')::text); update rounds set title = 'Two' where association_id = 'op' and id = 'r1';
+select expect('AUD-2 every change of one save carries its number, and which request it was', logged_as(ops(701)::uuid) = 2);
+reset role; select expect('AUD-2 ...beside who, when and which association, which stay the database''s own', (select array_agg(op_step order by id) = '{1,2}' and bool_and(actor = 'op-a@x.test' and association_id = 'op' and at > now() - interval '1 minute') from audit_log where op_id = ops(701)::uuid)); set role authenticated;
+do $$ declare h text; begin foreach h in array array['', '{}', 'not json', '{"x-su-op":"jo@x.test"}', '{"x-su-op":"' || ops(702) || '''; drop table rounds;--"}', '{"x-su-op":"' || ops(702) || '.99999"}', '{"x-su-op":null}', '{"other":"' || ops(702) || '"}'] loop
+  perform set_config('request.headers', h, false); update rounds set title = 'T' || length(h) where association_id = 'op' and id = 'r1'; end loop; end $$;
+select expect('AUD-2 a number that is not one is left out, and the save goes through', logged_as(ops(702)::uuid) = 0 and (select title from rounds where association_id = 'op' and id = 'r1') = 'T' || length('{"other":"' || ops(702) || '"}'));
+select as_user('stranger@nowhere.test'); select hdr(json_build_object('x-su-op', ops(701) || '.1')::text);
+select expect('AUD-2 someone else''s number opens nothing and changes nothing', changed($$update rounds set title = 'Mine' where association_id = 'op'$$) = 0 and rows_visible($$select 1 from rounds where association_id = 'op'$$) = 0);
+-- Two people use the same number (one made it up): a report shows only its sender's own changes, in its own association, and no values.
+select as_user('op-b@x.test'); update rounds set title = 'Secret title' where association_id = 'op' and id = 'r1'; select as_user('op-a@x.test'); insert into rounds (association_id, id, comp, title) values ('op2', 'r9', 'x', 'Elsewhere');
+reset role; update feature_flags set enabled_by_default = true where key = 'telemetry_diagnostics'; set role authenticated; select hdr('');
+create temp table opref as select send_feedback('bug', 'It disappeared', aid => 'op', diagnostics => jsonb_build_object('v', 1, 'trail', jsonb_build_array(jsonb_build_object('what', 'save', 'name', 'saveRound', 'ago', 2, 'result', 'ok', 'op', ops(701))))) as ref;
+select as_user('op-own@x.test'); create temp table opsaw as select support_report((select ref from opref), 'Ticket 8') as r;
+select expect('FBK-3 what a report''s saves changed: how many rows of what, by the sender, there', (select r -> 'changes' = jsonb_build_array(jsonb_build_object('op_id', ops(701), 'table', 'rounds', 'action', 'INSERT', 'rows', 1, 'at', r #> '{changes,0,at}'), jsonb_build_object('op_id', ops(701), 'table', 'rounds', 'action', 'UPDATE', 'rows', 1, 'at', r #> '{changes,1,at}')) from opsaw));
+select expect('FBK-3 never the values', (select r::text !~ 'Secret|Elsewhere|op-b' from opsaw));
+reset role; select as_user(''); update feature_flags set enabled_by_default = false where key = 'telemetry_diagnostics'; delete from feedback where email like 'op-%'; delete from platform_admins where email = 'op-own@x.test'; delete from associations where id in ('op', 'op2'); drop table opref, opsaw; drop function hdr(text), ops(int), logged_as(uuid); set role authenticated;

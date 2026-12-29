@@ -4,19 +4,22 @@
 // the venue, or joining online through the app. No roll call; an admin changes a member's line only for exceptions.
 // The rules are in meetings.js; the database checks the same (supabase/migrations/0018_meetings.sql).
 
+import { telemetry } from './telemetry.js';
 import { downloadCsv, h, setChildren, toast, busy, popup, ask, markFields, pageBanner, titleBar, sectionHead, isNetworkError, emptyState } from './ui.js';
+import { plainError } from './errors.js';
 import { mainOrigin } from './sites.js';
 import { fmtDay } from './logic.js';
 import { nowIn, orgZone } from './reports.js';
-import { can, isFullAdmin } from './perms.js';
+import { can } from './perms.js';
 import { logo } from './brand.js';
+import { minutesPanel } from './views-minutes.js';
 import { orgTile, orgLabel } from './org-logo.js';
 import { MODES, STATUS, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl, attendanceCsv,
-  record, invitedMembers, fmtTime, fmtSpan, meetingProblems, nameOf, statusOf } from './meetings.js';
+  record, invitedMembers, isInvited, fmtTime, fmtSpan, meetingProblems, nameOf, statusOf, running, started } from './meetings.js';
 
 const whenLine = m => `${fmtDay(m.date)} · ${fmtSpan(m)}`;
-const whereLine = m => m.mode === 'online' ? 'Online' : m.mode === 'both' ? `${m.venue} · or online` : m.venue;
-const chip = (text, kind = '') => h('span', { class: `mt-chip ${kind}`.trim() }, text);
+export const whereLine = m => m.mode === 'online' ? 'Online' : m.mode === 'both' ? `${m.venue} · or online` : m.venue;
+export const chip = (text, kind = '') => h('span', { class: `mt-chip ${kind}`.trim() }, text);
 const STATUS_KIND = { in_person: 'ok', online: 'blue', apology: 'amber', absent: 'red', pending: '' };
 const field = (label, input, hint) => h('label', { class: 'mt-field' }, h('span', { class: 'mt-label' }, label, hint ? h('span', { class: 'muted' }, ' ' + hint) : null), input);
 const seg = (options, value, onPick) => {
@@ -25,15 +28,17 @@ const seg = (options, value, onPick) => {
   draw(value);
   return box;
 };
+export const minutesItems = items => h('div', { class: 'mt-min-read' }, items.map(i => h('div', {}, h('h4', {}, i.title), i.text ? h('p', { class: 'mt-text' }, i.text) : null)));
 const nowOf = org => nowIn(orgZone(org));
 
 // ===================================================== admins =====================================================
 
+const minutesChip = state => state === 'published' ? chip('Minutes published', 'ok') : state === 'review' ? chip('Minutes for review', 'amber') : chip('No minutes');
 // Meetings: the ones to come, then the ones held, newest first.
 const MEETINGS_FOCUS = '90% 50%';
 export async function viewMeetings(ctx) {
   const { store, S } = ctx;
-  const [meetings, rows] = await Promise.all([store.listMeetings(), store.listMeetingAttendance(null)]);
+  const [meetings, rows, minutes] = await Promise.all([store.listMeetings(), store.listMeetingAttendance(null), store.listMinutes().catch(e => { console.warn('minutes', e); return null; })]);
   const now = nowOf(S.org);
   const attendedBy = new Map();
   for (const r of rows) if (['in_person', 'online'].includes(statusOf(r, 'over'))) attendedBy.set(r.meetingId, (attendedBy.get(r.meetingId) || 0) + 1);
@@ -43,8 +48,8 @@ export async function viewMeetings(ctx) {
     const ph = phase(m, now);
     return h('li', {}, h('a', { class: 'mt-row', href: `/meeting/${encodeURIComponent(m.id)}` },
       h('span', { class: 'mt-row-date' }, fmtDay(m.date)),
-      h('span', { class: 'mt-row-main' }, h('strong', {}, m.title), h('span', { class: 'muted small' }, `${whereLine(m)} · ${fmtTime(m.start)}`)),
-      ph === 'open' ? chip('On now', 'ok') : ph === 'upcoming' ? chip(m.audience === 'admins' ? 'Admins only' : 'Coming up', 'blue') : chip(`${attendedBy.get(m.id) || 0} attended`)));
+      h('span', { class: 'mt-row-main' }, h('strong', {}, m.title), h('span', { class: 'muted small' }, `${whereLine(m)} · ${fmtTime(m.start)}${ph === 'over' ? ` · ${attendedBy.get(m.id) || 0} attended` : ''}`)),
+      ph === 'open' ? chip(running(m, now) ? 'On now' : 'Check-in open', 'ok') : ph === 'upcoming' ? chip(m.audience === 'bearers' ? 'Office bearers' : 'Coming up', 'blue') : minutes ? minutesChip(minutes.get(m.id)) : null));
   };
   return h('div', { class: 'meetings-page su-redesign' },
     pageBanner({ title: 'Meetings', photo: 'meetings', focus: MEETINGS_FOCUS,
@@ -57,6 +62,7 @@ export async function viewMeetings(ctx) {
 
 // New meeting, or changing one.
 function meetingForm(ctx, old) {
+  if (!old) telemetry.begin('meeting_started', undefined, { again: true });
   const { store, S, go } = ctx;
   const m = old ? { ...old } : { title: '', date: '', start: '19:30', end: '21:00', mode: 'in_person', venue: '', link: '', audience: 'all', agenda: '', askReply: false };
   const els = {};
@@ -68,20 +74,20 @@ function meetingForm(ctx, old) {
   const save = h('button', { type: 'button', class: 'btn primary' }, old ? 'Save changes' : 'Call meeting');
   save.onclick = busy(save, async () => {
     err.hidden = true;
-    if (!markFields(meetingProblems(m).map(([k, why]) => [els[k], why]))) return;
+    if (!markFields(meetingProblems(m, nowOf(S.org), old).map(([k, why]) => [els[k], why]))) return;
     try {
       const id = await store.saveMeeting(m);
       pop.close();
       toast(old ? 'Meeting changed' : 'Meeting called. Your members see it on My Appointments.', 'ok');
       go(`/meeting/${encodeURIComponent(id)}`, old ? { replace: true } : undefined);
-    } catch (e) { console.error(e); err.textContent = isNetworkError(e) ? 'No connection. Please try again.' : 'Could not save the meeting. Please try again.'; err.hidden = false; }
+    } catch (e) { console.error(e); err.textContent = plainError(e); err.hidden = false; }
   });
   const pop = popup('mt-form', old ? 'Change meeting' : 'New meeting',
     field('Title', input('title', { maxlength: 120, required: true })),
-    h('div', { class: 'mt-3' }, field('Date', input('date', { type: 'date', required: true })), field('Starts', input('start', { type: 'time', required: true })), field('Ends', input('end', { type: 'time', required: true }))),
+    h('div', { class: 'mt-3' }, field('Date', input('date', { type: 'date', required: true, ...(old ? {} : { min: nowOf(S.org).date }) })), field('Starts', input('start', { type: 'time', required: true })), field('Ends', input('end', { type: 'time', required: true }))),
     h('div', { class: 'mt-field' }, h('span', { class: 'mt-label' }, 'How'), seg([['in_person', 'In person'], ['online', 'Online'], ['both', 'Both']], m.mode, v => { m.mode = v; showWhere(); })),
     venue, link,
-    h('div', { class: 'mt-field' }, h('span', { class: 'mt-label' }, "Who's invited"), seg([['all', 'All members'], ['admins', 'Admins only']], m.audience, v => { m.audience = v; })),
+    h('div', { class: 'mt-field' }, h('span', { class: 'mt-label' }, "Who's invited"), seg([['all', 'All members'], ['bearers', 'Office bearers']], m.audience, v => { m.audience = v; }), h('span', { class: 'muted small' }, 'Office bearers are invited once linked to their profile in Settings.')),
     field('Agenda (optional)', h('textarea', { rows: 3, maxlength: 2000, oninput: e => { m.agenda = e.target.value; } }, m.agenda || '')),
     h('label', { class: 'mt-check' }, h('input', { type: 'checkbox', checked: !!m.askReply, onchange: e => { m.askReply = e.target.checked; } }),
       h('span', {}, 'Ask members to reply (in person, online or apology)', h('span', { class: 'muted small mt-check-hint' }, 'Off: members can still send an apology.'))),
@@ -93,14 +99,14 @@ function meetingForm(ctx, old) {
 // One meeting: who attended, the check-in sheet, and changing a member's line for exceptions.
 export async function viewMeeting(ctx, mid) {
   const { store, S, go } = ctx;
-  const [meetings, umpires, admins, rows] = await Promise.all([store.listMeetings(), store.listUmpires(), store.listAdmins(), store.listMeetingAttendance(mid)]);
+  const [meetings, umpires, rows, saved] = await Promise.all([store.listMeetings(), store.listUmpires(), store.listMeetingAttendance(mid),
+    store.getMinutes(mid).catch(e => { if (isNetworkError(e)) throw e; console.warn('minutes', e); return undefined; })]);
   const m = meetings.find(x => x.id === mid);
   if (!m) return h('div', { class: 'narrow-page meeting-page su-redesign' }, ...titleBar('Meeting'), h('section', { class: 'card' }, h('p', { class: 'muted' }, 'This meeting is not here any more.')));
-  const ph = phase(m, nowOf(S.org));
-  const people = invitedMembers(m, umpires, admins);
-  // Someone with a line who is no longer on the list (left, or the meeting became admins only) still shows.
+  const now = nowOf(S.org), ph = phase(m, now);
+  const people = invitedMembers(m, umpires, S.org);
+  // Someone with a line who is no longer on the list (left, or no longer an office bearer) still shows.
   for (const r of rows) if (!people.some(u => String(u.email).toLowerCase() === r.email)) { const u = umpires.find(x => String(x.email).toLowerCase() === r.email); people.push(u || { email: r.email, name: r.email }); }
-  const someAdmins = m.audience === 'admins' && !isFullAdmin(S);        // the list of admins is for Full Admins (ADM-1)
   let lines = attendanceLines(people, rows, ph);
   let query = '';
 
@@ -111,7 +117,7 @@ export async function viewMeeting(ctx, mid) {
     setChildren(tiles,
       tile('Attended', t.attended, [hasVenue(m) && `${t.in_person} in person`, hasOnline(m) && `${t.online} online`].filter(Boolean).join(' · '), 'royal'),
       tile('Apologies', t.apology, '', 'amber'),
-      ph === 'over' ? tile('Absent', t.absent, '', 'red') : tile('Not checked in', t.pending, ph === 'open' ? 'Meeting is on now' : 'Before the meeting', ''),
+      ph === 'over' ? tile('Absent', t.absent, '', 'red') : tile('Not checked in', t.pending, running(m, now) ? 'Meeting is on now' : ph === 'open' ? 'Check-in is open' : 'Before the meeting', ''),
       m.askReply ? tile('Replied', t.replyInPerson + t.replyOnline, [hasVenue(m) && `${t.replyInPerson} in person`, hasOnline(m) && `${t.replyOnline} online`].filter(Boolean).join(' · '), 'ok') : null);
     const q = query.trim().toLowerCase();
     const shown = q ? lines.filter(l => nameOf(l.member).toLowerCase().includes(q) || String(l.member.email).toLowerCase().includes(q)) : lines;
@@ -129,7 +135,7 @@ export async function viewMeeting(ctx, mid) {
         const had = rows.find(r => r.email === String(l.member.email).toLowerCase()) || { meetingId: mid, email: String(l.member.email).toLowerCase(), reply: '', attended: '' };
         rows.length = 0; rows.push(...rest, { ...had, officerStatus: status || '' });
         lines = attendanceLines(people, rows, ph); draw(); pop.close();
-      } catch (e) { console.error(e); toast('Could not change that. Please try again.', 'err'); }
+      } catch (e) { console.error(e); toast(e, 'err'); }
     };
     const opts = [hasVenue(m) && ['in_person', 'In person'], hasOnline(m) && ['online', 'Online'], ['apology', 'Apology'], ['absent', 'Absent']].filter(Boolean);
     const pop = popup('mt-change-pop', nameOf(l.member),
@@ -149,25 +155,35 @@ export async function viewMeeting(ctx, mid) {
       h('a', { class: 'mt-link', href: m.link, target: '_blank', rel: 'noopener' }, m.link)));
 
   const del = async () => {
-    if (!(await ask(`Delete “${m.title}”?\n\nIt goes from your members' appointments, with its attendance.`, { ok: 'Delete', danger: true }))) return;
-    try { await store.deleteMeeting(mid); toast('Meeting deleted', 'ok'); go('/meetings', { replace: true }); } catch (e) { console.error(e); toast('Could not delete it. Please try again.', 'err'); }
+    if (!(await ask(`Delete “${m.title}”?\n\nIt goes from your members' appointments, with its attendance${saved ? ' and minutes' : ''}.`, { ok: 'Delete', danger: true }))) return;
+    try { await store.deleteMeeting(mid); toast('Meeting deleted', 'ok'); go('/meetings', { replace: true }); } catch (e) { console.error(e); toast(e, 'err'); }
   };
   // The meeting's facts in one card (when, where, who, the agenda), then the counts, then the attendance list.
   const kv = (label, ...value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, ...value));
+  // Once it has started: Attendance and Minutes, as two tabs.
+  const minutes = saved !== undefined && started(m, now) ? minutesPanel(ctx, m, saved, () => ({ attended: lines.filter(l => l.status === 'in_person' || l.status === 'online'), apologies: lines.filter(l => l.status === 'apology') })) : null;
+  const attendance = h('div', {}, tiles, h('div', { class: 'mt-cols' },
+    h('section', { class: 'card mt-att' }, h('div', { class: 'row-between' }, h('h2', {}, 'Attendance'),
+      h('input', { type: 'search', class: 'mt-search', placeholder: 'Search members', 'aria-label': 'Search members', oninput: e => { query = e.target.value; draw(); } })),
+      list),
+    side));
+  const tabs = h('nav', { class: 'su-tabs mt-tabs', 'aria-label': 'Meeting' });
+  const show = key => {
+    setChildren(tabs, [['attendance', 'Attendance'], ['minutes', 'Minutes']].map(([k, label]) => h('button', { type: 'button', class: 'su-tab' + (k === key ? ' on' : ''), 'aria-current': k === key ? 'page' : null, onclick: () => show(k) }, label)));
+    attendance.hidden = key !== 'attendance'; minutes.el.hidden = key !== 'minutes';
+    if (key === 'minutes') minutes.refresh();                 // the names, after a change to the attendance
+  };
+  if (minutes) show('attendance');
   return h('div', { class: 'meeting-page su-redesign' },
     ...titleBar({ title: m.title,
       actions: [h('button', { type: 'button', class: 'btn', onclick: () => meetingForm(ctx, m) }, 'Edit'),
-        h('button', { type: 'button', class: 'btn', onclick: () => downloadCsv(`${m.title} ${m.date}.csv`.replace(/[^\w .-]+/g, ''), attendanceCsv(m, lines)) }, 'Export'),
+        h('button', { type: 'button', class: 'btn', onclick: e => busy(e.currentTarget, async () => {
+          await store.recordExport('attendance', mid, lines.length); downloadCsv(`${m.title} ${m.date}.csv`.replace(/[^\w .-]+/g, ''), attendanceCsv(m, lines)); })() }, 'Export'),
         h('button', { type: 'button', class: 'btn danger-text', onclick: del }, 'Delete')] }),
     h('section', { class: 'card mt-facts' },
-      kv('When', whenLine(m)), kv('Where', whereLine(m)), kv('Who', m.audience === 'admins' ? 'Admins only' : 'All members'),
+      kv('When', whenLine(m)), kv('Where', whereLine(m)), kv('Who', m.audience === 'bearers' ? 'Office bearers' : 'All members'),
       m.agenda ? kv('Agenda', h('span', { class: 'mt-facts-agenda' }, m.agenda)) : null),
-    tiles,
-    h('div', { class: 'mt-cols' },
-      h('section', { class: 'card mt-att' }, h('div', { class: 'row-between' }, h('h2', {}, 'Attendance'),
-        h('input', { type: 'search', class: 'mt-search', placeholder: 'Search members', 'aria-label': 'Search members', oninput: e => { query = e.target.value; draw(); } })),
-        someAdmins && h('p', { class: 'muted small' }, 'Admins show here once they reply or check in. A Full Admin sees everyone invited.'), list),
-      side));
+    ...(minutes ? [tabs, attendance, minutes.el] : [attendance]));
 }
 const tile = (label, n, sub, kind) => h('div', { class: `card mt-tile ${kind || ''}`.trim() }, h('span', { class: 'mt-tile-label' }, label), h('strong', {}, String(n)), sub ? h('span', { class: 'muted small' }, sub) : null);
 
@@ -200,7 +216,7 @@ export async function memberMeetingsCard(ctx, u) {
   try {
     const [meetings, rows] = await Promise.all([store.listMeetings(), store.listAttendanceOf(u.email)]);
     const now = nowOf(S.org), by = new Map(rows.map(r => [r.meetingId, r]));
-    const past = meetings.filter(m => phase(m, now) === 'over' && (m.audience === 'all' || rows.some(r => r.meetingId === m.id)));
+    const past = meetings.filter(m => phase(m, now) === 'over' && (isInvited(m, S.org, u.pid) || rows.some(r => r.meetingId === m.id)));
     const rec = record(past, rows, now);
     return h('section', { class: 'card' }, h('h2', {}, `Meetings (${rec.attended} of ${rec.of} attended)`),
       past.length ? h('ul', { class: 'plain' }, past.slice(0, 12).map(m => { const st = statusOf(by.get(m.id), 'over'); return h('li', { class: 'row-between' },
@@ -225,7 +241,8 @@ export async function myMeetingsSection(ctx, readers) {
       const now = nowOf(x.org);
       for (const m of meetings) {
         const ph = phase(m, now);
-        if (ph !== 'over') items.push({ x, m, ph, row: rows.find(r => r.meetingId === m.id) || null });
+        // Whoever runs meetings reads them all; their own list has only the ones they are invited to.
+        if (ph !== 'over' && isInvited(m, x.org, x.pid)) items.push({ x, m, ph, row: rows.find(r => r.meetingId === m.id) || null });
       }
     } catch (e) { console.warn('meetings', x.id, e); }
   }));
@@ -266,7 +283,7 @@ function meetingCard(ctx, { x, m, ph, row }, email) {
     if (ph === 'open' && !attended && hasVenue(m) && reply !== 'apology') actions.push(h('p', { class: 'muted small' }, 'At the venue? Scan the check-in sheet at the desk.'));
     setChildren(card,
       h('div', { class: 'mt-org' }, orgLabel(x.org, 28)),                  // whose meeting it is, as a game's card says
-      ph === 'open' ? h('div', {}, chip('● On now', 'ok')) : null,
+      ph === 'open' ? h('div', {}, chip(running(m, nowOf(x.org)) ? '● On now' : '● Check-in open', 'ok')) : null,
       h('h3', {}, m.title),
       h('p', { class: 'mt-card-when' }, h('strong', {}, fmtDay(m.date)), ' ', h('span', { class: 'muted' }, fmtSpan(m))),
       h('p', { class: 'mt-card-where' }, hasVenue(m) ? m.venue : 'Online', m.mode === 'both' ? h('span', { class: 'muted' }, ' · or online') : null),
@@ -290,7 +307,7 @@ function meetingDetails(x, m) {
     h('p', {}, chip(x.org.name)),
     row('When', fmtDay(m.date), ' · ', fmtSpan(m)),
     row('Where', hasVenue(m) ? m.venue : 'Online', m.mode === 'both' ? ' · or online' : ''),
-    m.audience === 'admins' ? row('Who', 'Admins only') : null,
+    m.audience === 'bearers' ? row('Who', 'Office bearers') : null,
     h('h3', { class: 'mt-detail-agenda-h' }, 'Agenda'),
     m.agenda ? h('p', { class: 'mt-detail-agenda' }, m.agenda) : h('p', { class: 'muted' }, 'No agenda yet.'));
 }

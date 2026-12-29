@@ -1,6 +1,6 @@
 -- Made-up data for test.sh.
 insert into associations (id, name, config) values ('tst', 'Hillside Cricket Association', '{"logo":"a1.webp"}');
-insert into storage.objects (bucket_id, name) values ('association-logos', 'tst/a1.webp');
+insert into storage.objects (bucket_id, name) values ('association-logos', 'tst/a1.webp'), ('association-logos', 'tst/an odd; name.webp');
 insert into people (email, first_name, last_name, name, phone) values
   ('sam@example.com', 'Sam', 'Taylor', 'Sam Taylor', '0400 000 001'), ('zoe@example.com', 'Zoë', 'O''Neil', 'Zoë O''Neil', null);
 insert into memberships (association_id, email, pid, active, approved) values ('tst', 'sam@example.com', 'p1', true, true), ('tst', 'zoe@example.com', 'p2', true, true);

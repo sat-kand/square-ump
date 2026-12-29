@@ -66,10 +66,10 @@ Appointments, match reports, memberships and statistics are kept for good (O). O
 ### Association and settings
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ASC-1 | See the public page | C | C | C | C | C | C | C | C | The association has an address and is not suspended | O R | same | yes |
+| ASC-1 | See the public page | C | C | C | C | C | C | C | C | The association has an address and is not suspended. A linked office bearer shows the member's own name where their details are shared; no member id leaves | O R | same | yes |
 | ASC-2 | See the list of associations to join | D | A | A | A | A | A | A | A | Name and joining settings only; suspended ones are left out | O | same | yes |
 | ASC-3 | Read the association's settings | D | D | D | A | C | D | C | any | S and X: only what showing their own past games and reports needs. W, R and others have the card (ASC-2) | O (26 Dec 2026) | same | yes |
-| ASC-4 | Change name, logo, time zone, alerts address, About, contact, office bearers | D | D | D | D | D | D | D | F only | Any setting not named elsewhere is F only | O R S | same | yes |
+| ASC-4 | Change name, logo, time zone, alerts address, About, contact, office bearers and their link to a member | D | D | D | D | D | D | D | F only | Any setting not named elsewhere is F only | O R S | same | yes |
 | ASC-5 | Change plan, address or features | D | D | D | D | D | D | D | D | Platform owner only | O R | same | yes |
 | ASC-6 | Create an association | D | D | D | D | D | D | D | D | Platform owner only | O | same | yes |
 | ASC-7 | Close an association and remove its data | D | D | D | D | D | D | D | D | Platform owner. A copy if asked for, then deleted within 90 days. Past games and match reports stay, with the association's and the umpires' names | O (26 Dec 2026) P | to build | none |
@@ -85,14 +85,15 @@ Appointments, match reports, memberships and statistics are kept for good (O). O
 | MEM-3 | Add a person by hand | D | D | D | D | D | D | D | Members | They are Invited, not a member. Availabilities may add a non-member found in a sheet, nothing more | O R | same | yes |
 | MEM-4 | Upload a member list | D | D | D | D | D | D | D | Members | They are members at once and are asked to confirm | O | same | yes |
 | MEM-5 | Accept or decline an invitation | D | D | C | C | D | C | D | D | The person themselves only. R: only who *Declined* | O | same | yes |
-| MEM-6 | Approve or reject | D | D | D | D | D | D | D | Members | Never themselves, except that a Full Admin may approve themselves | O (26 Dec 2026) R L | same | yes |
-| MEM-7 | Suspend or lift a suspension | D | D | D | D | D | D | D | Members | Nobody lifts their own suspension: another Full Admin or Oxley Tech does | O (26 Dec 2026) R | same | yes |
+| MEM-6 | Approve or reject | D | D | D | D | D | D | D | Members | Never themselves, except that a Full Admin may approve themselves. Only a Full Admin turns down a Full Admin | O (26 Dec 2026) R L | same | yes |
+| MEM-7 | Suspend or lift a suspension | D | D | D | D | D | D | D | Members | Nobody lifts their own suspension: another Full Admin or Oxley Tech does. A Full Admin is suspended, or has it lifted, only by another Full Admin or Oxley Tech | O (26 Dec 2026) R | same | yes |
 | MEM-8 | Change type, or mark as renewed | D | D | D | D | D | D | D | Members | Members renewing themselves is planned, not built | O R | same | yes |
 | MEM-9 | Remove a member | D | D | D | D | D | D | D | Members | Not someone who is on a game | R L | same | yes |
 | MEM-10 | Leave the association | D | D | A | C | D | D | D | C | No published games to come. Past games stay, and so do admin rights, which are separate | O (26 Dec 2026) | same | yes |
 | MEM-11 | See the members list: name, email, status, type | D | D | D | D | D | D | D | any | Everyone sees their own line | O (26 Dec 2026) R P | same | yes |
 | MEM-12 | See past years' lists | D | D | D | D | D | D | D | Members, Allocate or Availabilities | Everyone sees their own years | R | same | yes |
 | MEM-13 | See which other associations a member belongs to | D | D | D | D | D | D | D | Members | The person shares, and is a current member there. Nothing else from there | O P | same | yes |
+| MEM-15 | See which associations they were in before, and how that ended | D | D | D | D | A | D | A | D | Their own. S and X: left, taken off the list, suspended or not renewed. An admin only as such a person | O (27 Dec 2026) | same | yes |
 | MEM-14 | Move a membership to another person or association | D | D | D | D | D | D | D | D | | S | same | yes |
 
 ### Personal profile and information
@@ -106,7 +107,7 @@ Appointments, match reports, memberships and statistics are kept for good (O). O
 | PRO-6 | Switch sharing on | D | C | C | C | C | C | C | D | For themselves only, by accepting or pressing Share | O | same | yes |
 | PRO-7 | See what an association entered about an invited person | D | D | C | C | D | D | D | Members | The person themselves | O P | same | yes |
 | PRO-8 | See join answers | D | D | C | C | C | C | C | Members | Everyone reads their own | O (26 Dec 2026) P | same | yes |
-| PRO-9 | Have their account and details deleted | D | C | C | C | C | C | C | D | On request to Oxley Tech, within 30 days. Details are deleted; the name stays on past games and match reports | O (26 Dec 2026) P | to build | none |
+| PRO-9 | Have their account and details deleted | D | C | C | C | C | C | C | D | On request to Oxley Tech; no time is promised. Details are deleted; the name stays on past games and match reports | O (26 Dec 2026) P | to build | none |
 
 ### Admins
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
@@ -176,12 +177,14 @@ There is no "accept": saying nothing means they are standing.
 ### Meetings
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| MTG-1 | Call, change or cancel a meeting | D | D | D | D | D | D | D | Meetings | | O L | same | yes |
-| MTG-2 | See a meeting | D | D | D | C | D | D | D | any | M: meetings for all members, not those for admins | O | same | yes |
+| MTG-1 | Call, change or cancel a meeting | D | D | D | D | D | D | D | Meetings | A new or moved start cannot be in the past, on the association's own clock | O L (27 Dec 2026) | same | yes, and app |
+| MTG-2 | See a meeting | D | D | D | C | C | D | C | any | M: meetings for all members, of the years they were a member; those for office bearers only if linked as one. S and X: on My profile, those held while they were members, never one to come | O (27 Dec 2026) | same | yes |
 | MTG-3 | Reply or send an apology | D | D | D | C | D | D | D | C | Their own, for a meeting they can see, until it is over | O | same | yes |
-| MTG-4 | Check in or join online | D | D | D | C | D | D | D | C | As MTG-3, from 30 minutes before until 30 minutes after. In person needs the code at the door | T | same | yes |
+| MTG-4 | Check in or join online | D | D | D | C | D | D | D | C | As MTG-3, from 30 minutes before until 30 minutes after, on the association's own clock. In person needs the code at the door | T | same | yes, and app |
 | MTG-5 | See the check-in code and online link | D | D | D | D | D | D | D | Meetings | Others get the link only by joining | R | same | yes |
 | MTG-6 | See or correct attendance | D | D | D | D | D | D | D | Meetings | Everyone sees their own line. Corrections are logged | L P | same | yes |
+| MTG-7 | Write, correct or publish minutes, or read them before they are published | D | D | D | D | D | D | D | Meetings | Once the meeting has started. The same admin may save and publish. Saves are logged | O L (27 Dec 2026) | same | yes |
+| MTG-8 | Read published minutes, with the names of who attended and who apologised | D | D | D | C | C | D | C | C | As MTG-2, as a member or past member. Office bearers' only while linked as one | O (27 Dec 2026) | same | yes |
 
 ### Notifications, feedback and usage
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
@@ -192,12 +195,16 @@ There is no "accept": saying nothing means they are standing.
 | FBK-1 | Send a bug report or suggestion | D | C | C | C | C | C | C | C | At most 10 a day, in their own name | R | same | yes |
 | FBK-2 | Read or answer them | D | D | D | D | D | D | D | D | Platform owner only | R | same | yes |
 | USE-1 | Add to the usage counts | D | C | C | C | C | C | C | C | At most 2,000 a day, without a name. Read by the platform owner only | P | same | yes |
+| USE-2 | Add their own visits, steps and faults | D | C | C | C | C | C | C | C | Only while its switch is on, from a fixed list, at most 3,000 a day. Who, when and the role are the database's. Someone known to be under 18: faults only. On a test database: its test accounts and the platform owner only (0075) | O (28 Dec 2026) | same | yes |
+| USE-3 | Read the totals and the kinds of fault | D | D | D | D | D | D | D | D | Platform owner only, no reason asked: nobody can be picked out, and fewer than 5 people is not given as a number | O (28 Dec 2026) | same | yes |
+| USE-4 | Read one person's visits, steps or faults | D | D | D | D | D | D | D | D | Nobody, the platform owner included, but through a report (FBK-3) | O (28 Dec 2026) | same | yes |
+| FBK-3 | Open a report's technical details | D | D | D | D | D | D | D | D | Platform owner only, by its reference, with a reason that is written down first (PLT-2) | O (28 Dec 2026) | same | yes |
 
 ### Imports, exports and statistics
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| EXP-1 | Import members / availability / fixtures | D | D | D | D | D | D | D | Members / Availabilities / Allocate | Shown before anything is written; doubtful rows start unticked | O R | same | yes, and app |
-| EXP-2 | Download lists: members, attendance, reports, allocations | D | D | D | D | D | D | D | C | Only what that admin can already see. Downloads of member lists are recorded: who, which list, when | O (26 Dec 2026) S | same | yes, and app |
+| EXP-1 | Import members / availability / fixtures | D | D | D | D | D | D | D | Members / Availabilities / Allocate | Shown before anything is written; doubtful rows start unticked; one at a time for each person; agreed limits (SECURITY-ARCHITECTURE.md, 2.15) | O R | same | yes, and app |
+| EXP-2 | Download lists: members, attendance, reports, allocations | D | D | D | D | D | D | D | C | Only what that admin can already see. Members (Full Admin), attendance (Meetings) and allocations (Allocate) are recorded: who, which list, how many, when. So is emailing a list or copying its addresses (Full Admin). Reports have no download | O (26 Dec 2026) S | same | yes, and app |
 | STA-1 | See their own statistics, across associations | D | C | C | C | C | C | C | C | Their own | O P | same | yes |
 | STA-2 | See a member's statistics | D | D | D | D | D | D | D | Members, Allocate or Availabilities | For this association only | P | same | yes, and app |
 
@@ -206,11 +213,11 @@ There is no "accept": saying nothing means they are standing.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | PHQ-1 | Connect PlayHQ with the association's own key | D | D | D | D | D | D | D | F only | Feature on. Nobody can read the key back | O | same | yes, and app |
 | PHQ-2 | Remove the connection | D | D | D | D | D | D | D | F only | Always possible, even when suspended or switched off | S | same | yes, and app |
-| PHQ-3 | Fetch fixtures | D | D | D | D | D | D | D | Allocate | Feature on. Saving them is FIX-2 | R | same, once the function is deployed | app |
+| PHQ-3 | Fetch fixtures | D | D | D | D | D | D | D | Allocate | Feature on. One update at a time for an association, and agreed limits (SECURITY-ARCHITECTURE.md, 2.16). Saving them is FIX-2 | R | same, once the function is deployed | yes, and app |
 | SUB-1 | Change anything in a suspended association | D | D | D | D | D | D | D | D | Reading goes on as before. Own profile, feedback and PHQ-2 still work | O R | same | yes |
-| SUB-2 | Use the app when a subscription is unpaid | – | – | – | – | – | – | – | C | Read-only after a period of grace, never deleted for it. How long the grace is must be set before payments are built | O (26 Dec 2026) | none | none |
+| SUB-2 | Use the app when a subscription is unpaid | – | – | – | – | – | – | – | C | Read-only from the day after a payment is missed, with no period of grace, never deleted for it | O (26 Dec 2026) | none | none |
 | PLT-1 | Set up associations, plans, features and first admins | D | D | D | D | D | D | D | D | Platform owner, in the SQL editor | O R | same | yes |
-| PLT-2 | Look at an association's data as Oxley Tech | D | D | D | D | D | D | D | D | Platform owner, only for support, security or the law. Each time is recorded | O (26 Dec 2026) P | to build (today: not recorded) | none |
+| PLT-2 | Look at an association's data as Oxley Tech | D | D | D | D | D | D | D | D | Platform owner, only for support, security or the law. Each time is recorded | O (26 Dec 2026) P | same with their own sign-in: nothing opens until it is recorded, for an hour. In the Supabase dashboard the record is made by hand | yes |
 | AUD-1 | Read the change history | D | D | D | D | D | D | D | D | Platform owner, in the dashboard | R | same | yes |
 | AUD-2 | Change or delete the change history | D | D | D | D | D | D | D | D | Only the nightly trim | O S | same | yes |
 
@@ -221,10 +228,10 @@ There is no "accept": saying nothing means they are standing.
 | TEN-1 Someone belongs to several associations | One login, one profile. Each association sees only its own data, plus MEM-13. The person sees all of their own together | O P | same | yes |
 | TEN-2 They are an admin in one and a member in another | Each right counts only where it was given | S | same | yes |
 | TEN-3 They switch association | Rights are worked out again for the new one. Nothing kept for the old one is shown | S | same | app |
-| TEN-4 Membership is suspended | At once: no availability, fixtures or lists; own games only. Admin rights pause (ADM-3). Games to come stay visible so they can pull out (ALC-5) | O | same | yes |
+| TEN-4 Membership is suspended | At once: no availability, fixtures or lists; own games only, and the meetings held until then (MTG-8). Admin rights pause (ADM-3). Games to come stay visible so they can pull out (ALC-5) | O | same | yes |
 | TEN-5 Membership is rejected or declined | As someone without a membership. They cannot remove the decision | O T | same | yes |
 | TEN-6 A new membership year starts (1 July unless set) | Members become *Renewal pending* and keep every right of a member | O R | same | yes |
-| TEN-7 A whole year without renewing | They become former: *Not a member*, own past games only, may ask to join again | O R | same | yes |
+| TEN-7 A whole year without renewing | They become former: *Not a member*, own past games and the meetings of their years only, may ask to join again | O R | same | yes |
 | TEN-8 A suspended member at the new year | Does not carry over; stays on last year's list | O R | app | yes, and app |
 | TEN-9 Admin permissions change | At once, on the next request | S | same | yes |
 | TEN-10 The association is suspended | Read-only for everyone, hidden from the public page and the join list | O R | same | yes |
@@ -235,7 +242,7 @@ Nowhere that is known. When they do, the newer decision is right and the older t
 
 ## 7. Decisions made
 
-The owner decided all 18 open questions on 26 December 2026. A new question gets the next number here and U in its row. **Built** names the migration, or why it is not.
+The owner decided all 18 open questions on 26 December 2026, and more that came up while building them. A new question gets the next number here and U in its row. **Built** names the migration, or why it is not.
 
 | # | Decided | Rule | Built |
 |---|---|---|---|
@@ -250,13 +257,19 @@ The owner decided all 18 open questions on 26 December 2026. A new question gets
 | 9 | Answers and pull-outs are fixed once the day has passed; a locked round is locked in full | AVL-2, WDR-2, FIX-5 | 0050 to 0052, 0054 |
 | 10 | A Members admin may change how people join, the form and the types | ASC-9 | 0038, 0054; the page is in Settings |
 | 11 | Every admin sees members' names and emails. Drafts are for Allocate, Publish and Availabilities. The admin list is for Full Admins | MEM-11, ALC-1, ADM-1 | 0054 |
-| 12 | Downloads of member lists are recorded | EXP-2 | 0054 |
+| 12 | Downloads of member lists are recorded; then attendance and allocations, and emailing or copying a list | EXP-2 | 0054, 0061, 0062 |
 | 13 | Only someone who may pull out can set off an alert email | NOT-2 | 0054 |
 | 14 | Where membership is not required, people waiting may give availability and choose games. Former members must ask to join first | AVL-1, PLU-2 | 0036, 0054 |
 | 15 | When a person asks to be deleted, or an association closes, details are deleted and names stay on past games and match reports | PRO-9, ASC-7 | Not yet: BACKLOG 10 |
-| 16 | Oxley Tech's access to an association's data is recorded | PLT-2 | Not yet: BACKLOG 12 |
-| 17 | An unpaid subscription becomes read-only after a period of grace, never deleted | SUB-2 | Not yet: BACKLOG 13 |
+| 16 | Oxley Tech's access to an association's data is recorded | PLT-2 | 0061; by hand in the dashboard: BACKLOG 12 |
+| 17 | An unpaid subscription becomes read-only the day after the payment is missed, never deleted | SUB-2 | Not yet: BACKLOG 13 |
 | 18 | A rejection stands until an admin changes it, and the person is told whom to ask | MEM-1 | 0039; the message is on My availability |
+| 19 | A Members admin may suspend or turn down anyone but a Full Admin | MEM-6, MEM-7 | 0056 |
+| 20 | Declining a membership invitation leaves the person's admin rights as they are | ADM-3 | 0054 |
+| 21 | Meetings are for all members or office bearers, never admins as a group | MTG-2 | 0067 (27 December 2026; replaces the admins' meeting of 0057) |
+| 23 | Minutes are published to members with the names of who attended and apologised. Office bearers' stay with office bearers | MTG-7, MTG-8 | 0069 |
+| 24 | Someone who left, was suspended or didn't renew still sees that association on their profile, and the full minutes of meetings held while they were a member | MEM-15, MTG-2, MTG-8 | 0069 (adds to "own past games only") |
+| 22 | The Privacy policy no longer promises to delete an account within 30 days | PRO-9 | The policy of 26 December 2026, second version |
 
 ## 8. Where each rule stands
 
@@ -264,9 +277,9 @@ The owner decided all 18 open questions on 26 December 2026. A new question gets
 |---|---|
 | Built and tested | every rule not named below; the Tests column says where |
 | Built, kept by the app but not by the database | ALC-3 (the app never offers a suspended or turned-down person; the database would accept one, because someone already on a game stays on it until replaced), PLU-2 (feature, group and place are checked when the board opens), NOT-1 |
-| Built in part | none |
+| Built in part | PLT-2 (kept by the database for the platform owner's own sign-in; the Supabase dashboard is outside the app, BACKLOG 12) |
 | Built but not tested | none; the **Database security** check would fail |
-| Planned, not built | ASC-7, PRO-9, PLT-2 and SUB-2: [SECURITY-BACKLOG.md](SECURITY-BACKLOG.md) items 10 to 13, with what each waits for |
+| Planned, not built | ASC-7, PRO-9 and SUB-2: [SECURITY-BACKLOG.md](SECURITY-BACKLOG.md) items 10, 11 and 13, with what each waits for |
 | Outside the app's control | NOT-3 |
 | Waiting for a decision | none in these tables. Questions that came up while building are with the owner |
 
@@ -282,16 +295,16 @@ The owner decided all 18 open questions on 26 December 2026. A new question gets
 
 Written by `node supabase/tests/coverage.mjs --write`; the **Database security** check fails when it is out of date or a rule has no test. Counted by rule, each cell of its row on its own.
 
-| Rules | 103 |
+| Rules | 110 |
 |---|---|
-| Covered: everyone the rule allows may, everyone it denies may not | 98 |
+| Covered: everyone the rule allows may, everyone it denies may not | 106 |
 | Covered as far as it is built; the rest is agreed and *to build*, and a test fails when it is | 0 |
-| Nothing that can be tested yet | 5 |
+| Nothing that can be tested yet | 4 |
 | **Missing a test** | **0** |
 
 | File | What it proves |
 |---|---|
-| `permissions.sql` | each rule tried as 19 kinds of person, at least 4,563 tries, each undone; every pair of permissions; changes of status and permission taking effect at once; a new membership year; every table of a suspended association |
+| `permissions.sql` | each rule tried as 19 kinds of person, at least 6,020 tries, each undone; every pair of permissions; changes of status and permission taking effect at once; a new membership year; every table of a suspended association |
 | `rls.sql` | the conditions inside a rule, limits and locks |
 | `access.sql`, `access.txt` | every table is closed to visitors and has row-level security; nobody gains or loses a right without it showing in the commit |
 | `isolation.sql` | every table: nothing for a visitor, for someone in no association or for an admin of another one |
@@ -302,9 +315,8 @@ Not tested, and why:
 | Rule | Why |
 |---|---|
 | ASC-7 | Planned (backlog 11). Done by hand by Oxley Tech until then |
-| PRO-9 | Planned (backlog 10). A request to Oxley Tech, done by hand within 30 days until then |
+| PRO-9 | Planned (backlog 10). No time is promised for it |
 | SUB-2 | Planned (backlog 13). There are no payments yet |
-| PLT-2 | Planned (backlog 12). The Supabase dashboard is outside the app; its use can be recorded, not tested here |
 | NOT-3 | Outside the app: it opens the person's own mail program. The addresses in it are MEM-11 and PRO-4, which are tested |
 
 People a rule names who are not tried for it: AUT-1 V (a visitor signs in with Supabase, which makes them N; what counts as signed in is tested). A case found not to keep its rule goes to the owner, not in this file.
@@ -315,28 +327,29 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 |---|---|
 | AUT-1 | is the person they signed in as; a password session is nobody; and reads nothing of the person's; however the method is written; an emailed code is the person; the test accounts still sign in with a password |
 | AUT-2 | records the Terms tick; a made-up version is refused; nor a date no version was published on; the record cannot be written directly; someone not signed in cannot record a tick; the tick is written once for the person and version |
-| ASC-1 | the public page; not of a suspended association; a signed-out visitor reads the public page; the About text on the public page is at most 1,000 characters; an unknown address gives nothing; the associations table stays closed to them |
-| ASC-2 | the card of an association to join; not of a suspended one; but gets its card, without addresses or answers |
+| ASC-1 | the public page; not of a suspended association; a signed-out visitor reads the public page; the About text on the public page is at most 1,000 characters; an unknown address gives nothing; the associations table stays closed to them; a linked office bearer shows the member's name as it is now; ...the typed one where their details are not shared, and never another association's member; the public page gives no member's id |
+| ASC-2 | the card of an association to join; not of a suspended one; the card of an association has no office bearers; but gets its card, without addresses or answers |
 | ASC-3 | the settings; ...with the association; what showing their own past games needs, and no more; the card alone, where they have asked or were turned down; ...where membership is not required, waiting is enough; nothing of an association they have no place in; a member reads their association; an outsider reads no association row |
-| ASC-4 | the …; umpire cannot change settings; a Full Admin can change the contact; a Full Admin can write the About text; ...or an unlisted setting; an unknown time zone is refused; a real one is saved; huge settings are refused; a huge name is refused; a stored unknown zone reads as Sydney |
-| ASC-5 | the …; the features; officer cannot change plan; officer cannot set the PlayHQ org id (platform owner only, 0006); a reserved name is refused as an address; a staging name is refused as an address; an admin cannot change their association's address |
+| ASC-4 | the …; umpire cannot change settings; a Full Admin can change the contact; a Full Admin can write the About text; ...or an unlisted setting; an unknown time zone is refused; a real one is saved; huge settings are refused; a huge name is refused; a stored unknown zone reads as Sydney; a Full Admin adds a logo; not under any other kind of name; not in another association's folder; not in another store; a limited admin adds none; ...and removes none; a Full Admin removes it; the allocation settings over the size limit; ...and within it; as many as there may be |
+| ASC-5 | the …; the features; officer cannot change plan; officer cannot set the PlayHQ org id (platform owner only, 0006); a reserved name is refused as an address; a staging name is refused as an address; an admin cannot change their association's address; so is a feature switched on |
 | ASC-6 | a new association |
-| ASC-8 | groups and how grades are grouped; a group; a Match reports admin cannot change the groups; ...or how grades are grouped; a Members admin cannot change the groups; an Allocate admin changes the groups; ...and so does an Availabilities admin |
+| ASC-8 | groups and how grades are grouped; a group; a Match reports admin cannot change the groups; ...or how grades are grouped; a Members admin cannot change the groups; an Allocate admin changes the groups; ...and so does an Availabilities admin; too many groups |
 | ASC-9 | how people join, the form and the types; not when the membership year starts; a bad joining setting breaks no read; ...but still how people join; joining settings of the wrong shape are refused; good ones are saved |
-| ASC-10 | the report questions and due days; ...but still the report questions |
+| ASC-10 | the report questions and due days; ...but still the report questions; too many questions on a report |
 | MEM-1 | asks to join; an admin asks like anyone else; asks again, waiting to be approved; not already approved; umpire cannot join as active; someone turned down cannot delete the rejection and ask again; nobody joins as a former member; a plain request goes in; no request while joining is closed |
-| MEM-2 | takes back their own request; a former member does not delete their line, even when they were never on a game; a waiting request can be taken back |
+| MEM-2 | takes back their own request; a former member does not delete their line, even when they were never on a game; a waiting request can be taken back; a membership over the size limit |
 | MEM-3 | a person by hand; ...with a type: Availabilities adds a name and nothing more; sends an invitation; officer can create a person record, and sees them on their list; admin adds a new person, then sees them as a member; a member who is not an admin cannot add people; an added person is invited; Availabilities cannot make a member; ...and adds no person directly |
 | MEM-4 | a member straight away, from a list; a bulk member is invited and on the list |
 | MEM-5 | accepts their own invitation; declines it; an admin cannot answer for them; nor call the answer for someone else; their own row cannot just drop the invitation; nor approve themselves; accepting makes them a member who shares; an answered invitation cannot be answered again; declining ends the membership; and gives no access; adding them again invites them again; making a sheet non-member a member invites them |
-| MEM-6 | approves; rejects; an approved person is a member at once; a Full Admin may approve themselves; an admin without Members does not; not themselves, with Members or without; not by taking the request back and adding themselves as a member; umpire cannot approve themselves; officer can deactivate a member; a limited admin cannot change their own membership |
-| MEM-7 | suspends; lifts a suspension; a suspended admin without Members does not lift their own suspension; not their own: not with Members, nor a Full Admin; a suspended admin cannot delete that decision |
+| MEM-6 | approves; rejects; an approved person is a member at once; a Full Admin may approve themselves; an admin without Members does not; not themselves, with Members or without; not by taking the request back and adding themselves as a member; nor turns one down; umpire cannot approve themselves; officer can deactivate a member; a limited admin cannot change their own membership |
+| MEM-7 | suspends; lifts a suspension; a Members admin does not suspend a Full Admin; a Full Admin suspends another Full Admin; a Members admin does not lift a Full Admin's suspension; ...or remove the membership that carries it; another Full Admin lifts it; a suspended admin without Members does not lift their own suspension; not their own: not with Members, nor a Full Admin; a suspended admin cannot delete that decision |
 | MEM-8 | the type; renewed; umpire cannot change membership type; nobody gives themselves a membership type; nobody gives themselves a membership year |
 | MEM-9 | removes a member; not one who is on a game; admin deleted an approved member; a member on a game cannot be deleted (their appointments stay); an admin of another association cannot delete |
-| MEM-10 | leaves the association; a member with no games to come may, and becomes a former member; not while the published copy still has them on a game to come; the past ones hold nobody, and stay; nobody who is waiting, suspended or former has a membership to leave; as MEM-2 |
+| MEM-10 | leaves the association; a member with no games to come may, and becomes a former member; a published round with no copy of what was sent counts the board; not while the published copy still has them on a game to come; the past ones hold nobody, and stay; nobody who is waiting, suspended or former has a membership to leave; as MEM-2 |
 | MEM-11 | a member's line; their own line; umpire sees only own membership lines; officer reads no other association's membership row |
 | MEM-12 | a past year's list; their own years; ...no past member lists |
 | MEM-13 | where else a member belongs; not where they are only suspended; officer sees which other associations a member belongs to; ...and so do their other memberships; nobody else learns where someone belongs |
+| MEM-15 | an association they are no longer in; someone who left: the day, and what was held until then; suspended, and taken off the list; a suspension lifted: all of it again, and not a past association; deleting a person still works, and takes these with it |
 | MEM-14 | moves a membership to another …; a member cannot move their membership; an admin cannot move one either; a member id cannot be a reserved word |
 | PRO-1 | their own profile; reads their own profile; not the email address; umpire may set own wish; umpire edits own details; a new name reaches appointments in every association; ...and what was published; a profile has a size; a changed name still reaches a locked round (0035) |
 | PRO-2 | a member's mobile and accreditation; not of a member who does not share; while invited, only what the association entered; officer sees members profiles; an added person's private details stay hidden; ...in the people table too; a made-up membership gives nothing; a made-up sharing flag is not believed; once they share, their association sees them; Availabilities sees a mobile, not a date of birth or address; Allocate sees a mobile, not a date of birth or address; nothing of their own shows while invited; what was uploaded shows while invited; the association then sees their latest details |
@@ -347,24 +360,24 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | PRO-7 | what was entered about them; they can read what was uploaded about them |
 | PRO-8 | a member's join answers; ...nor beside the member's line; their own; another association's answers are not readable; ...and their join answers are put away in member_answers (0044); join answers have a size; answers leave the membership row; Match Reports reads no join answers; Members reads them |
 | ADM-1 | their own permissions; who the other admins are |
-| ADM-2 | adds an admin; changes what an admin may do; removes an admin; never their own permissions; ...nor adds themselves; the last Full Admin is not made less; ...or removed; umpire cannot add an officer; officer still present; ...and no new admin |
+| ADM-2 | adds an admin; changes what an admin may do; removes an admin; never their own permissions; ...nor adds themselves; the last Full Admin is not made less; ...or removed; umpire cannot add an officer; officer still present; ...and no new admin; taking an admin off keeps what they could do |
 | ADM-3 | an admin need not be a member; the only Full Admin keeps their rights while suspended; ...but not when there is another Full Admin; no admin right is left while suspended: ; ...nor while rejected; a former member who is an admin keeps their rights; an admin who declined to be a member keeps their rights |
 | AVL-1 | their own answers; ...where membership is not required; a former member asks to join first; a former member who has asked again, where membership is not required; not for a season that is not there; umpire cannot write availability for someone else; own availability saved; a request waiting for approval cannot give availability; with membership not required, a request can give availability; someone turned down cannot change their availability; a member saves availability for the season; not for a made-up season; nor a huge row |
 | AVL-2 | ...for a day that has passed; someone else's, for a day that has passed; the days to come in the same save go through; a sheet cleared of its days to come is left as it was sent |
 | AVL-3 | someone else's answers; a Match reports admin reads no availability |
 | AVL-4 | someone else's answers; ...or gives them for someone |
 | AVL-5 | seasons and dates; ...changing them; Availabilities saves dates and answers |
-| AVL-6 | the season's dates; ...where membership is not required; no season calendar |
+| AVL-6 | the season's dates; ...where membership is not required; no season calendar; a member reads the groups and grades; ...and when the fixtures were uploaded, not the address of who did it; someone waiting reads no groups, grades or dates; ...nor does someone suspended |
 | PLU-1 | sets it up; switches the feature on; (app) player umpiring is off unless the platform owner has switched it on for the association |
 | PLU-2 | puts nobody on a game themselves; (app) a chosen game goes on the board with the name filled in and the grade turned on; (app) a game a regular umpire already holds is not given a player umpire as another; they are put in if the place is ever emptied; (app) a choice naming an open group cannot put them on a game of another group |
 | FIX-1 | a game they are not on; ...its ground and time; a game they were given; the fixture list; ...where membership is not required; umpire sees both games (fixtures); two-day game has two day rows; u2 sees nothing in an association they have not joined; other association officer sees no pdca games; anon cannot read; waiting for approval: no games; a member sees every game; the fixture list has every round, without who is on it; ...and no fixture list |
-| FIX-2 | a round; a game, saved with its days; a grade; a game's teams; never to another association; save_games saves a two-day game with an appointment; umpire cannot save games; Availabilities cannot change allocations; ...or add a round; a round cannot be moved to another association; ...or renamed |
+| FIX-2 | a round; a game, saved with its days; a grade; a game's teams; never to another association; save_games saves a two-day game with an appointment; umpire cannot save games; Availabilities cannot change allocations; ...or add a round; a round cannot be moved to another association; ...or renamed; an admin of two associations changes a round in its own; ...but does not move it to the other; ...or give it another id; an update saves the new ground and teams; ...and the ground is there; a game new to a round starts with no one, as before; ...so a game moved to another week is allocated again |
 | FIX-3 | deletes a round not published; deletes a published round; deletes a published game; never a locked round; deleting a game still takes its appointments with it; ...or delete games or rounds; Members cannot delete a game; Allocate cannot delete a published round; no Publish: a published round keeps its games |
 | FIX-4 | reads game notes; writes them; the notes are not kept on the game; an admin reads them beside it; a note can be cleared, and what is not sent stays; a member still reads the game; but none of its notes; nor writes one; the notes go with the game |
 | FIX-5 | a locked game's …; the ground once a Full Admin has opened it; a locked round keeps its dates; ...its grounds; ...and its times; no day is added to a game in it; ...or moved to it; a locked round keeps its teams; ...its places; ...and its games: none is hidden; ...none added; ...none moved in; and saving it from the board is refused; ...who changes no ground either; ...and a save with new grounds and teams goes through; opened by a Full Admin, its ground and teams change |
 | FIX-6 | a postponed game to its new week; a played game does not leave its locked round; the rest of the update is saved; ...nor one without a date; ...nor one added by hand; ...nor to a round that is not there; ...nor within its own locked round; ...and they keep their round, date and umpire; an admin without Allocate moves no game; nor does an umpire; nor another association's admin; a postponed game is saved in its new week; ...with its new date and nobody on it; ...where umpires are allocated as usual; the round it left is still locked |
 | ALC-1 | a draft round; who is on a draft; ...or that there is one; umpire cannot see draft appointment; officer sees draft appointment; draft round appointments are draft; waiting for approval: no rounds, days or appointments; a member sees published rounds only; a member sees published appointments only; a member does not read the working board of a published round |
-| ALC-2 | allocates an umpire; changes one; takes one off; not someone of another association; umpire cannot add an appointment; Allocate changes an allocation |
+| ALC-2 | allocates an umpire; changes one; takes one off; not someone of another association; umpire cannot add an appointment; Allocate changes an allocation; a season's settings within the limit; ...over it; a round over the size limit; a title over the size limit; a game over the size limit; a ground over the size limit; game notes over the size limit; the umpire on it stays, whatever the update thought; ...and how many it needs, and its other details; ...and who allocated it; two umpires swap places; ...one comes off, a ground changes and a day is added; ...and only those are in the history |
 | ALC-3 | (app) someone waiting can be allocated only where membership is not required; (app) a member, and a non-member who gave availability, are offered for a game; (app) someone suspended or turned down is not, whatever they answered |
 | ALC-4 | publishes; publishes again; unpublishes; publishing a round publishes its appointments; a round to come is published; ...and unpublished; Allocate alone does not publish; Publish without Allocate publishes nothing |
 | ALC-5 | a published round; their own game only, with nobody else's name; who else is on the games; not the working board, which can be ahead of what was published; ...where membership is not required; umpire sees published appointment; someone suspended keeps the game they were given; ...with its round and appointment, and no others; a round with no published copy still shows; a suspended member reads no whole round; only their own name in their past round; and no working board rows of others; (app) the admin is warned, in words, about someone suspended or former who is still on a game |
@@ -374,39 +387,46 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | WDR-2 | ...once the day has passed; ...nor hidden among days to come |
 | WDR-3 | pull-outs; umpire cannot read withdrawals |
 | WDR-4 | marks one as dealt with; ...or pull-outs |
-| REP-1 | sends their own report; not after the due date; not for a round not published; changes it while it is open for them; an umpire sends a report for their game; an umpire changes their own report; a report with answers of the wrong shape is refused; or with questions that are not a list of questions; an umpire cannot report as someone else; an umpire cannot report on a game they were not on; nor on a round not yet published; a report cannot be sent after its due date; a reopened report can be sent; once the 24 hours are up it is locked again; with no due date a report is never locked; ...or its match reports |
+| REP-1 | sends their own report; not after the due date; not for a round not published; changes it while it is open for them; an umpire sends a report for their game; an umpire changes their own report; when a report was sent, and for which game day and round, are the database's to say; ...and its questions are worded as the association asked them; a report with answers of the wrong shape is refused; or with questions that are not a list of questions; an umpire cannot report as someone else; an umpire cannot report on a game they were not on; nor on a round not yet published; a report cannot be sent after its due date; a reopened report can be sent; once the 24 hours are up it is locked again; with no due date a report is never locked; ...or its match reports |
 | REP-2 | a report; their own, turned down or not; an umpire cannot read another umpire's report; the admin reads every report; an admin of another association reads none |
 | REP-3 | someone else's report; ...or writes it for them; an umpire cannot change another umpire's report; an admin cannot write a report for an umpire; Match reports cannot change an answer |
 | REP-4 | opens a closed report; not for longer than a day; a reopening cannot run longer than a day; an umpire sees their own reopening; an umpire cannot reopen their own report; another umpire cannot see it |
 | REP-5 | removes a report and says why; not without a reason; not straight from the table |
-| MTG-1 | calls a meeting; changes one; cancels one |
-| MTG-2 | a meeting for all members; a meeting for admins |
-| MTG-3 | replies for themselves; to a meeting for admins; not once it is over; not for someone else |
-| MTG-4 | checks in with the code; joins online and gets the link; to a meeting for admins; not …; not by writing it down themselves |
+| MTG-1 | calls a meeting; changes one; calls one that has already started; moves one into the past; renames one already held; cancels one; a meeting id over the size limit; (app) a new or moved meeting cannot start in the past |
+| MTG-2 | a meeting for all members; a meeting for office bearers; one held in another year they were a member; their association's past meetings; the agenda of one, minutes or not; a member sees what was held in their own years, and nothing to come; ...nor in the table itself; held after the day it stopped: not theirs; the year's start is moved: what they may see stays |
+| MTG-3 | replies for themselves; to a meeting for office bearers; not once it is over; not for someone else; ...but still changes their reply; what they still read, they can no longer answer |
+| MTG-4 | checks in with the code; joins online and gets the link; to a meeting for office bearers; joins an office bearers' meeting online; not …; not by writing it down themselves; no zone chosen: Sydney; an empty one: Sydney; an unknown one: Sydney, and nothing breaks; no such association or meeting: no window; a second before it opens: not yet; the moment it opens; the moment it closes; a second after it closes: over; the zone cannot be asked from the app; (app) the page opens and closes check-in on the association’s clock, whatever the phone’s |
 | MTG-5 | the check-in code; the online link; the link is put away and nobody is named; ...nor the meeting link |
-| MTG-6 | who attended; corrects it; a member's own reply is not logged; an admin's correction and removal are logged |
+| MTG-6 | who attended; corrects it; a member's own reply is not logged; an admin's correction and removal are logged; a member cannot move their line to another association; ...or to another meeting; nor does an admin move it; ...and the admin's correction is still there |
+| MTG-7 | saves minutes for review; publishes them; reads minutes not published; not straight into the table; not before the meeting; saved for review, with the name of who saved them; nothing written: not published; odd or oversized items are refused; another admin publishes them; one without a name is An admin; a save over someone else's is refused, and says whose; corrected, they stay published; each save is in the history, without what they say; deleting an association takes them all |
+| MTG-8 | published minutes, and who came; an office bearers' meeting; not before they are published; no names and no minutes before they are published; a member reads them, with who came and who apologised, by name; no address anywhere in it; ...nor opened by its id |
 | NOT-1 | (app) someone who can give availability is told about a date they have not answered; (app) someone the season is closed to (AVL-6) is told nothing |
 | NOT-2 | an alert email to the association, by pulling out; without pulling out; after pulling out; ...without knowing the address; to no other address; a mail message has a size; and fifty a day is the most |
-| FBK-1 | a suggestion in their own name; not in someone else's; one bulk insert cannot pass the feedback limit; nor an eleventh report |
+| FBK-1 | a suggestion in their own name; not in someone else's; one bulk insert cannot pass the feedback limit; nor an eleventh report; a report gets a reference nobody can guess; the same press again is the same report; the sender is their sign-in, and an association they are not in is left off; details that make no sense never stop a report; reports work with that switch off, and no details are kept |
 | FBK-2 | reads feedback; answers it; the feedback email shows the address beside a typed name |
-| USE-1 | adds a count; reads them; at most 2,000 usage counts a day; a usage count cannot be given an old date; nor one request go past the limit |
-| EXP-1 | what an import of members saves; what an import of availability saves; what an import of fixtures saves; old answers are removed, fingerprints kept; (app) a pasted sheet is planned before anything is written; (app) importing writes availability and can add the people it does not know; (app) doubtful answers are held back until the admin accepts them |
-| EXP-2 | downloads the members list, which is written down; (app) a page, and the lists downloaded from it, opens for the permission it needs and for a Full Admin; (app) ...and for no other: one permission at a time, all the others together, none, or a member |
+| USE-1 | adds a count; reads them; at most 2,000 usage counts a day; a usage count cannot be given an old date; nor one request go past the limit; ...nor counted the old way, and nothing says no; ...and is not counted the old way |
+| USE-2 | their own visit and a step; not in someone else's visit; not straight into the tables; nothing is kept while the switches are off, as they are to begin with; with only errors on, a screen is not kept, a failed save and a fault are; the same record sent again, in one request or the next, is kept once; a name that is not on the list is left out, and counted; the role is the database's own answer; an association they are not in is not kept; the time is the database's, less how long the app held it; no name, address, link, message or stray text gets into any column; ...though the records themselves are there; more than 50 records at once; nor without a visit of a proper kind; past the day's limit it is told to stop, without an error; nor more than 60 visits a day; on a test database someone real is not recorded; a test account is, and never counts as a customer; ...18 today is 18; ...tomorrow is not; a member known to be under 18: a fault is kept, a screen is not, and the app is told; an age that is not known is not guessed |
+| USE-3 | the totals; which days are missing; who came back to a feature, in numbers; the kinds of fault; one fault is one group: how often, since when and in which versions; a fault after a release, in a visit from before it, is the new version's (0074); one person on two devices is one person; an internal visit is nobody; how people move, and what they finish of what they start; an association's day is its own; done twice, the totals are the same; a raw day goes after 30 days, once added up; yesterday stays; how long screens take is added up too (0073: a digit in the name once stopped the whole night); the night touches no count from before, and nothing of an association; who used what in the month stays, for coming back to it; fewer than 5 people are not given as a number, nor what would give them away; a day with almost nobody says nothing at all; not more than three years at a time; a day that fails is noted, kept a week for another try, and stops nothing else; mended, the next night catches up; a day let go without a total stays noted; a night that runs out of time keeps what it did, the oldest day first; and the nights after do the rest; dev, staging and production are told apart by the address; a test database never holds production; no app can call its use made-up; each day says what its figures are worth; a week with a missing day has gaps, one that is not over is so far, a whole one is ok; an association with too few people is kept back, and the next smallest with it; a part that would give away the rest is kept back with it, and so is one of something in one association; one environment is never in another's figures; weeks, months and seasons end where they should |
+| USE-4 | reads …; runs the nightly job or its parts; a deleted account's records go that night, everyone else's stay; a deleted association's people go too; its totals stay; and what was kept before we knew goes the next night |
+| FBK-3 | with a reason, which is written down; not without one; the details are built again from what is allowed; a member opens no details, their own report's neither; the owner sees that report's visit and its faults, once it is written down; ...and it is written down; a reference that is not one; what a report's saves changed: how many rows of what, by the sender, there; never the values |
+| EXP-1 | starts an import of members; starts an import of availability; starts an import of fixtures; what an import of members saves; what an import of availability saves; what an import of fixtures saves; old answers are removed, fingerprints kept; a turn is taken; ...and renewed by the same import; a second import of the same person waits; ...in another association too; ending someone else's token ends nothing; ...so the first still runs; another admin is not held up; a kind that does not exist; no token; a finished one makes room; one that was never finished lapses; the turns cannot be read, nor the daily counts; too many games at once; ...the most there may be; ...and all are there; a game with too many days; not a list; signed out, no turn; nothing is said while an import runs; an import that ends is written down, its people counted once each; ending it again says nothing more; availability is not copied to the history, so not counted; an unknown ending is a plain one; one never ended is written as not finished, where it was; (app) a pasted sheet is planned before anything is written; (app) importing writes availability and can add the people it does not know; (app) doubtful answers are held back until the admin accepts them |
+| EXP-2 | downloads the members list, which is written down; downloads a meeting's attendance, which is written down; downloads the allocations of a round, which is written down; downloads the members list, the new way; emails a list of members, or copies their addresses, which is written down; ...the umpires of a round; ...who has not answered, or not sent a report; a download is written down once, however often the same press asks; ...another press is another download; it says who, as what, which, how many and how; not of a meeting of another association; not a round that is not there; an unknown list; a made-up number; an address does not get in; the way the app did it until now is the same thing; an email to a list: started, by whom and for how many, once, and nothing about who or what; addresses copied; the addresses themselves do not get in; nor for another association's round; there is no download of availability; nor an email to who attended; Meetings is not Members; a limited admin's role is written; a member, or a visitor's try, leaves no record; two hundred downloads in a day is the most; ...nor a download allowed; (app) a page, and the lists downloaded from it, opens for the permission it needs and for a Full Admin; (app) ...and for no other: one permission at a time, all the others together, none, or a member |
 | STA-1 | their own games, in every association together; their own games |
 | STA-2 | a member's pull-outs and answers; not from the member's other association; (app) a page, and the lists downloaded from it, opens for the permission it needs and for a Full Admin; (app) ...and for no other: one permission at a time, all the others together, none, or a member |
-| PHQ-1 | the stored connection, or its key; (app) a Full Admin reaches the check of what they typed; and removes the connection; (app) removing works while suspended or switched off; connecting does not; (app) other admins, members, visitors and admins of another association change nothing; (app) nobody reads the key back: only its last characters are shown |
-| PHQ-2 | removes it only through the server; (app) a Full Admin reaches the check of what they typed; and removes the connection; (app) removing works while suspended or switched off; connecting does not; (app) other admins, members, visitors and admins of another association change nothing |
-| PHQ-3 | (app) an admin who allocates gets past the door; nobody else does, nor anyone while it is off or suspended |
-| SUB-1 | adds …; reading goes on; every table was tried; suspended association is read-only; suspended: settings stay; every table: nothing is changed or deleted |
-| PLT-1 | a first admin for a new association; a feature for everyone; the new helpers cannot be called from the app |
+| PHQ-1 | the stored connection, or its key; not while the feature is off; is let through to connect it; not in a suspended association; whether it is connected is for its admins; the server reads what Settings shows of a connection; ...not where the key is, and writes it only through its functions; ...which are the server's alone; who connected it is written down, and nothing of the key; (app) a Full Admin reaches the check of what they typed; and removes the connection; (app) removing works while suspended or switched off; connecting does not; (app) other admins, members, visitors and admins of another association change nothing; (app) nobody reads the key back: only its last characters are shown |
+| PHQ-2 | removes it only through the server; is let through to remove it; ...in a suspended association too; ...but the connection can be removed, and an update ended; so is who asked to remove it; (app) a Full Admin reaches the check of what they typed; and removes the connection; (app) removing works while suspended or switched off; connecting does not; (app) other admins, members, visitors and admins of another association change nothing |
+| PHQ-3 | not while the feature is off; is let through to the seasons; is let through to the games; takes the turn to update them; not in a suspended association; cannot change how often; a trial or active association may; each refusal says which; an unknown request is refused; no switch of its own and off for everyone: off; on for everyone, and off where it was switched off; a turn is taken, and renewed; a second tab waits; the one with the turn goes on; another association is not held up; another admin waits too, even with the same token; ...and cannot end it; looking at the grades goes on meanwhile; one never finished lapses; a finished one makes room; ...for anyone; a turn needs a real token; signed out, no question; the feature is not asked from the app; an update that found nothing new is not written; one that failed is, with how many games it had saved; (app) an admin who allocates gets past the door; nobody else does, nor anyone while it is off or suspended; (app) one request, in order: size, who, a known action, the database, and only then a key; (app) the app asks for nothing that would be refused; (app) PlayHQ is refused when the feature is off or the association is suspended |
+| SUB-1 | adds …; adds no person in a suspended association; fills in no blank of a member of a suspended association; reading goes on; every table was tried; suspended association is read-only; suspended: settings stay; suspended: no logo is added; ...or removed; no import starts in a suspended association; ...but one under way can be ended; suspended: nothing is fetched or connected, and no update starts; no update is saved in a suspended association; every table: nothing is changed or deleted |
+| PLT-1 | a first admin for a new association; a feature for everyone; the new helpers cannot be called from the app; who the platform owner is, is in the history |
+| PLT-2 | opens an association's settings, which is written down; says they looked; signed in is not enough to read an association; not without a reason; ...or a kind that is not agreed; ...or with someone's address in it; ...or an association that is not there; none of which is written as access; with a reason it opens for an hour; ...and is written down; ...then the settings, dates and grades can be read; ...of that association only, and never its members; the same reason again is the same visit; ...written once; another reason is another; ...written too; after an hour it is closed again; what one of us opened, another has not; a record alone opens nothing; a Full Admin cannot say they are Oxley Tech; the SQL editor writes its own down, as itself; the server's own functions do not |
 | AUD-1 | the change history; umpire cannot read audit log; an admin cannot read the audit log; other officer cannot see audit rows of pdca |
-| AUD-2 |  the change history…; audit log records changes |
+| AUD-2 |  the change history…; writes in the change history; audit log records changes; a change in the SQL editor says so; who, which association, what and when are the database's own; only what changed is kept, before and after, with which row it is; a setting inside the settings: only that one; a save that changes nothing is not a change; a board saved again writes nothing; every change of one save carries its number, and which request it was; ...beside who, when and which association, which stay the database's own; a number that is not one is left out, and the save goes through; someone else's number opens nothing and changes nothing |
 | TEN-1 | a member sees their own lines in every association together; one association never sees the other's games of the same person; officer cannot write another association; outsiders cannot ask who is on a game; ...or whether a round is published |
 | TEN-2 | an admin in one association has what they were given there; ...and only a member's rights in the other; every pair of permissions adds up, and gives nothing more |
-| TEN-3 | (app) after switching association everything is asked for the new one, and nothing of the old one is answered from memory |
+| TEN-3 | (app) after switching association everything is asked for the new one, and nothing of the old one is answered from memory; (app) switched to another association meanwhile: it stops, and nothing is saved there |
 | TEN-4 | a suspended member loses …; ...but keeps the games they were given; a lifted suspension gives it back |
 | TEN-5 | a rejected member loses the games they were given; a rejected member loses the fixtures; and cannot remove the decision |
-| TEN-6 | someone who has not renewed is on the list with last year's date; a type that renews by itself is renewed; nobody else is renewed, and they stay members |
+| TEN-6 | someone who has not renewed is on the list with last year's date; a type that renews by itself is renewed; nobody else is renewed, and they stay members; the nightly jobs renew and drop as usual beside an unknown time zone |
 | TEN-7 | before the nightly job they are still a member; a whole year without renewing makes them former; ...without the fixtures; ...who may ask to join again |
 | TEN-8 | someone suspended is not carried over, and stays suspended; (app) someone suspended does not carry over to the next year; lifting it leaves them to renew |
 | TEN-9 | a permission taken away ends at once: …; an admin who is removed has nothing left; a permission given counts at once |

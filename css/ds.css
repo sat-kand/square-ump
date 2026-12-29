@@ -546,6 +546,37 @@ html.app .sub-in-bar { display: none; }
 .meeting-page.su-redesign .mt-facts .kv:last-child { border-bottom: 0; }
 .meeting-page.su-redesign .mt-facts .kv > .muted { flex: none; width: 5rem; }
 .meeting-page.su-redesign .mt-facts-agenda { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+/* A meeting's tabs, and its minutes (js/views-minutes.js) */
+.mt-tabs { margin: 0 0 var(--su-space-4); }
+.meeting-page.su-redesign .mt-minutes { padding: var(--su-space-4) var(--su-space-5); }
+.mt-min-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--su-space-2) var(--su-space-3); padding: 0 0 var(--su-space-3); margin: 0 0 var(--su-space-4); border-bottom: var(--su-border); }
+.mt-min-head h2 { margin: 0; } .mt-min-saved { margin-left: auto; }
+.mt-min-items { display: flex; flex-direction: column; gap: var(--su-space-4); }
+.mt-min-line { display: flex; align-items: center; gap: var(--su-space-3); margin: 0 0 var(--su-space-1); } .mt-min-line .link { flex: none; min-height: 40px; }
+.mt-min-item input.mt-min-title { flex: 1; min-width: 0; margin: 0; font-weight: var(--su-weight-bold); border-color: transparent; background: transparent; padding-left: 0; }
+.mt-min-item input.mt-min-title:hover, .mt-min-item input.mt-min-title:focus, .mt-min-item input.mt-min-title:placeholder-shown, .mt-min-item input.mt-min-title.field-bad { border-color: var(--su-line-strong); background: var(--su-surface); padding-left: var(--su-space-3); }
+.mt-min-item textarea { width: 100%; box-sizing: border-box; margin: 0; min-height: 84px; resize: vertical; field-sizing: content; line-height: 1.45; }
+.mt-min-add { margin: var(--su-space-4) 0 0; } .mt-min-note { margin-right: auto; align-self: center; }
+.mt-min-names { display: grid; grid-template-columns: 1.6fr 1fr; gap: var(--su-space-3) var(--su-space-8); padding: 0 0 var(--su-space-4); margin: 0 0 var(--su-space-4); border-bottom: var(--su-border); }
+.mt-min-names p, .mt-names p { margin: 2px 0 0; color: var(--su-ink-2); line-height: 1.5; }
+.mt-min-read { display: flex; flex-direction: column; gap: var(--su-space-4); } .mt-min-read h4 { margin: 0 0 2px; font-size: var(--su-text-base); font-weight: var(--su-weight-bold); color: var(--su-ink); }
+.mt-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; line-height: 1.5; color: var(--su-ink-2); }
+@media (max-width: 640px) {
+  .mt-min-names { grid-template-columns: 1fr; } .mt-min-saved { margin-left: 0; flex-basis: 100%; }
+  .mt-tabs .su-tab { flex: 1; justify-content: center; } .mt-minutes .mt-foot { flex-wrap: wrap; } .mt-min-note { flex-basis: 100%; }
+}
+/* One of a person's associations, and a past meeting (js/views-association.js) */
+.assoc-back { display: inline-block; padding: var(--su-space-2) 0 var(--su-space-3); font-weight: var(--su-weight-semibold); } html.app .assoc-back { display: none; }
+@media (min-width: 1024px) { html.has-side .association-page.su-redesign { max-width: none; } html.has-side .association-page.su-redesign > :not(.su-bluebar):not(.page-head) { max-width: 860px; margin-left: auto; margin-right: auto; } html.has-side .association-page > .assoc-back { display: block; } }
+.association-page.su-redesign .card { background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: var(--su-shadow-sm); }
+.assoc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--su-space-3); } .assoc-head .link { color: var(--su-bad); min-height: 40px; }
+.assoc-years { align-items: center; justify-content: space-between; } .assoc-years select { width: auto; margin: 0; min-height: 40px; }
+.association-page .mt-row:hover { background: var(--su-blue-50); }
+.org-open { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: var(--su-space-3); min-width: 0; min-height: 44px; color: inherit; text-decoration: none; } .org-open svg { flex: none; color: var(--su-muted); }
+.past-meeting h3 { margin: var(--su-space-5) 0 var(--su-space-2); padding-top: var(--su-space-4); border-top: var(--su-border); font-size: var(--su-text-lg); color: var(--su-blue-deep); }
+.past-meeting-title { margin: 2px 0; font-size: var(--su-text-xl); color: var(--su-blue-deep); } .past-meeting .row-between { align-items: flex-start; } .past-meeting .row-between p { margin: 0; } .past-meeting-print { flex: none; }
+.mt-names + .mt-names { margin-top: var(--su-space-3); }
+@media (max-width: 480px) { .association-page .mt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--su-space-2); } .association-page .mt-row-date { grid-column: 1 / -1; width: auto; font-size: var(--su-text-sm); font-weight: var(--su-weight-semibold); color: var(--su-muted); } }
 .meeting-page.su-redesign .mt-tiles { gap: var(--su-space-3); margin: 0 0 var(--su-space-4); }
 .meeting-page.su-redesign .mt-tile { padding: var(--su-space-3) var(--su-space-4); }
 .meeting-page.su-redesign .mt-tile-label { color: var(--su-muted); font-size: var(--su-text-xs); letter-spacing: .06em; text-transform: uppercase; }
@@ -1252,6 +1283,14 @@ dialog.rep-pop { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem)
 .fb-kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px var(--su-space-4); margin: 0 0 var(--su-space-4); font-size: var(--su-text-md); }
 .fb-kv dt { color: var(--su-muted); } .fb-kv dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 639px) { .fb-card .rep-row { padding: 14px 16px; } }
+.fb-more { margin: 0 0 var(--su-space-4); }
+.fb-pop .fb-attach { display: flex; align-items: flex-start; gap: var(--su-space-2); min-height: 44px; margin: 0; font-weight: var(--su-weight-semibold); }
+.fb-attach input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; } .fb-attach .small { display: block; font-weight: 400; }
+.fb-more summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--su-blue); cursor: pointer; }
+.fb-trail { max-height: 200px; overflow: auto; margin: 0; padding: 10px 12px; border-radius: var(--su-radius); background: #F3F6FB; color: #475569; font-size: var(--su-text-sm); line-height: 1.6; overflow-wrap: anywhere; } .fb-trail pre { margin: 4px 0; white-space: pre-wrap; font-size: var(--su-text-xs); }
+.fb-problem { margin: 0 0 var(--su-space-4); padding: 10px 12px; border-radius: var(--su-radius); background: #FBE9E7; color: #A3261B; line-height: 1.5; }
+.fb-ref { padding: 10px 12px; border-radius: var(--su-radius); background: #F3F6FB; } .fb-ref strong { white-space: nowrap; }
+.fb-look { margin: 0 0 var(--su-space-4); } .fb-look h3 { margin: 0 0 var(--su-space-1); font-size: var(--su-text-md); }
 
 /* ---------- An association's own address: its public page (views-site.js) ---------- */
 html:has(.site-page) .site-foot, html:has(.site-page) #top, html:has(.site-page) #side, html.no-bar #top { display: none; }
@@ -1346,5 +1385,33 @@ html.no-bar #app:has(> .loading) { max-width: none; padding: 0; }          /* th
 .public-card h3 { margin: 1.2rem 0 .3rem; font-size: var(--su-text-md, 1rem); }
 .bearer-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; padding: .35rem 0; }
 .bearer-row input { flex: 1 1 12rem; margin: 0; }
+/* Linking an office bearer to a member: the names float under the field, so nothing below them moves. */
+.bearer-name { position: relative; display: flex; flex: 1 1 12rem; min-width: 0; }
+.bearer-name input { width: 100%; }
+.bearer-member { display: flex; align-items: center; min-height: 2.75rem; color: var(--su-blue); font-weight: var(--su-weight-bold); text-decoration: underline; overflow-wrap: anywhere; }
+.bearer-offer { position: absolute; right: .35rem; top: 50%; transform: translateY(-50%); }
+.bearer-name:has(.bearer-offer:not(:empty)) input { padding-right: 7.5rem; }
+.bearer-link { border: 0; border-radius: 6px; padding: .25rem .55rem; background: var(--su-blue-50); color: var(--su-blue); font: inherit; font-size: var(--su-text-xs); font-weight: var(--su-weight-bold); cursor: pointer; white-space: nowrap; }
+.bearer-found { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20; max-height: 19rem; overflow-y: auto; background: var(--su-surface); border: var(--su-border); border-radius: var(--su-radius-lg); box-shadow: 0 12px 30px rgb(15 25 60 / .18); }
+.bearer-found-head { display: flex; align-items: center; justify-content: space-between; padding: .25rem .4rem .25rem .8rem; }
+.bearer-found > p { padding: .45rem .8rem; margin: 0; }
+button.bearer-pick { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: .6rem; padding: .5rem .8rem; border: 0; border-top: 1px solid var(--line); background: none; color: var(--su-ink); font: inherit; text-align: left; cursor: pointer; }
+button.bearer-pick > span:first-child { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+button.bearer-pick:hover, button.bearer-pick:focus-visible { background: var(--su-blue-50); }
+.bearer-x { border: 0; background: none; font-size: 1.25rem; line-height: 1; padding: .35rem .5rem; color: var(--su-muted); cursor: pointer; }
+/* The notice on the Members page, and the title beside a member. */
+.bearer-note { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; position: relative; margin: 0; padding-right: 2.6rem; }
+.bearer-note p { margin: 0; flex: 1 1 16rem; }
+.bearer-note-acts { display: flex; flex-wrap: wrap; gap: .5rem; }
+.bearer-note .bearer-x { position: absolute; top: .35rem; right: .35rem; }
+.chip.bearer { background: var(--su-blue); color: #fff; }
+/* An office bearer's title beside their name, as a tag (the bar's small capitals are not used for it). */
+.member-profile .su-bluebar-sub, .member-profile .title-line > span { background: var(--su-mint, #3EE6B0); color: #0b1f57; border-radius: 999px; padding: .15rem .6rem; font-size: var(--su-text-xs); font-weight: var(--su-weight-bold); }
+html.has-side .member-profile .su-bluebar-sub { color: #0b1f57; font-size: var(--su-text-xs); text-transform: none; letter-spacing: 0; }
+@media (max-width: 640px) {
+  table.members.with-role tr { grid-template-columns: auto auto 1fr auto !important; }
+  table.members.with-role td.m-role { grid-row: 2; grid-column: 1 / -1; justify-self: start; }
+  table.members.with-role td.m-role:empty { display: none; }
+}
 .public-card p:has(> .btn.small) { margin: .3rem 0 1rem; }
 .about-label { display: flex; flex-direction: column; gap: .3rem; margin-top: .9rem; } .about-label textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }

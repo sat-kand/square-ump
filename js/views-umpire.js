@@ -9,7 +9,9 @@ import { orgLabel } from './org-logo.js';
 import { siteTile } from './views-site.js';
 import { termsTick, noteAccepted } from './legal.js';
 import { h, isNetworkError, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead, emptyState, popup } from './ui.js';
-import { recordWithdrawal } from './withdrawals.js';
+import { plainError } from './errors.js';
+import { telemetry } from './telemetry.js';
+import { recordWithdrawal, UNTOLD } from './withdrawals.js';
 import { roundName } from './own-fixtures.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
@@ -39,14 +41,14 @@ export function viewLogin(ctx, at) {
 
   const remember = v => { try { v ? sessionStorage.setItem('tu-code', JSON.stringify(v)) : sessionStorage.removeItem('tu-code'); } catch { /* fine */ } };
   const friendly = e => {
-    const m = (e && e.message) || String(e);
+    const m = String((e && (e.detail || e.message)) || e);            // what the sign-in service said
     if (isNetworkError(e)) return 'No connection. Check your internet, then try again.';
     if (/expired|invalid|otp/i.test(m)) return 'That code did not work. Use the code from the newest email, or send a new one.';
     const wait = /after (\d+) seconds?/i.exec(m);
     if (wait) return `Please wait ${wait[1]} seconds before asking for another code.`;
     if (/captcha-(blocked|timeout|failed)|captcha verification/i.test(m)) return 'We could not check that you are a person. Turn off any ad blocker for this site, then try again, or use Continue with Google.';
     if (/rate limit/i.test(m)) return 'Too many codes asked for. Please wait a few minutes and try again.';
-    return m;
+    return plainError(e);
   };
   const warn = text => h('p', { class: 'notice warn', role: 'alert' }, text);
 
@@ -356,8 +358,8 @@ export async function viewMy(ctx, mode = 'availability') {
         picks = picks.map(p => (p.gameId === g.id ? { ...p, dates: p.dates.filter(x => x !== d.date) } : p)).filter(p => p.dates.length);
         drawPlayer();
       }
-      await recordWithdrawal(store, { umpire: u, before, after: next, also: [{ comp: compKeyOf(g), date: d.date }] });
-      toast('You are marked not available for that day.', 'warn');
+      const w = await recordWithdrawal(store, { umpire: u, before, after: next, also: [{ comp: compKeyOf(g), date: d.date }] });
+      if (w && w.untold) toast(UNTOLD, 'err'); else toast('You are marked not available for that day.', 'warn');
     } catch (e) {
       console.error(e);
       btn.disabled = false;
@@ -590,6 +592,7 @@ export async function viewMy(ctx, mode = 'availability') {
     if (days[key] && rowEl[key]) rowEl[key].classList.remove('missing');
   };
   const choose = (key, v) => {
+    telemetry.begin('availability_started');
     if (days[key] === v) delete days[key]; else days[key] = v;
     paint(key); drawStatus();
   };
@@ -610,7 +613,7 @@ export async function viewMy(ctx, mode = 'availability') {
   const openNew = S.openNew instanceof Set ? S.openNew : null;   // kept until they leave My availability
   const groupCards = comps.map(c => {
     const k = c.comp, keys = keysOf(c);
-    const markAll = h('button', { class: 'link', type: 'button', onclick: () => { keys.forEach(x => { days[x] = 'yes'; paint(x); }); drawStatus(); } }, 'Mark all available');
+    const markAll = h('button', { class: 'link', type: 'button', onclick: () => { telemetry.begin('availability_started'); keys.forEach(x => { days[x] = 'yes'; paint(x); }); drawStatus(); } }, 'Mark all available');
     const row = (date, label, key = availKey(c.comp, date)) => {
       const yes = optBtn(key, 'yes', 'Available'), no = optBtn(key, 'no', 'Not available');
       buttons[key] = [['yes', yes], ['no', no]];
@@ -689,7 +692,7 @@ export async function viewMy(ctx, mode = 'availability') {
       drawStatus();
       // Pulling out of a game that is already published: free the slot and tell the appointments officer.
       const w = await recordWithdrawal(store, { umpire: u, before, after: next });
-      if (w) {
+      if (w && !w.untold) {
         // Like "I can't do this": those days leave My appointments until the officer publishes again.
         const at = new Date().toISOString();
         declined = [...declined.filter(x => !w.games.some(y => y.gameId === x.gameId && y.date === x.date)),
@@ -699,7 +702,8 @@ export async function viewMy(ctx, mode = 'availability') {
         if (!mine.length) apptCard && apptCard.remove();
       }
       if (mine.length) drawAppointments();
-      if (w) { const n = new Set(w.games.map(x => x.roundId + '|' + x.gameId)).size;      // a two-day game is one game
+      if (w && w.untold) toast(UNTOLD, 'err');
+      else if (w) { const n = new Set(w.games.map(x => x.roundId + '|' + x.gameId)).size;      // a two-day game is one game
         toast(`Saved ${c.label}. You were down for ${n} game${n === 1 ? '' : 's'} on those dates.`, 'warn'); }
       else toast(`${c.label} availability saved`);
     });
@@ -881,7 +885,7 @@ async function otherOrgCards(ctx, email, today, host) {
         const chip = h('span', { class: 'chip' });
         const summary = h('span', { class: 'muted group-summary' });
         const hint = h('span', { class: 'muted' });
-        const markAll = h('button', { class: 'link', type: 'button', onclick: () => { keys.forEach(x => { days[x] = 'yes'; }); paint(); } }, 'Mark all available');
+        const markAll = h('button', { class: 'link', type: 'button', onclick: () => { telemetry.begin('availability_started', org.id); keys.forEach(x => { days[x] = 'yes'; }); paint(); } }, 'Mark all available');
         const closeBtn = h('button', { class: 'btn', type: 'button' }, 'Close');
         const discardBtn = h('button', { class: 'link discard', type: 'button' }, 'Discard changes');
         const saveBtn = h('button', { class: 'btn primary', type: 'button' }, `Save ${g.name}`);
@@ -915,7 +919,7 @@ async function otherOrgCards(ctx, email, today, host) {
           hint.textContent = left ? `${left} date${left > 1 ? 's' : ''} not answered yet` : 'All dates answered';
           saveBtn.disabled = !d; discardBtn.hidden = !d;
         };
-        function pick(key, v) { if (days[key] === v) delete days[key]; else days[key] = v; paint(); }
+        function pick(key, v) { telemetry.begin('availability_started', org.id); if (days[key] === v) delete days[key]; else days[key] = v; paint(); }
         const tap = () => { open = !open; paint(); };
         head.onclick = tap;
         head.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); } };
@@ -937,7 +941,8 @@ async function otherOrgCards(ctx, email, today, host) {
           savedDays = next; last = { ...(last || {}), days: next, updatedAt: new Date().toISOString() };
           open = false; paint();
           const w = await recordWithdrawal(sv, { umpire, before, after: next });
-          if (w) toast(`Saved ${g.name}. You were down for games on those dates, and ${org.name} has been told.`, 'warn');
+          if (w && w.untold) toast(UNTOLD, 'err');
+          else if (w) toast(`Saved ${g.name}. You were down for games on those dates, and ${org.name} has been told.`, 'warn');
           else toast(`${g.name} availability saved`);
           if (ctx.newDatesChanged) ctx.newDatesChanged();
         });
@@ -1007,8 +1012,8 @@ async function addOrgAppointments({ games, host, sv, org, groups, umpire, today,
               modes: { ...(last.modes || {}), regular: true, player: picks.length > 0 }, picks, updatedAt: new Date().toISOString() };
             await sv.saveAvailability(rec);
             setLast(rec); setSaved(next);
-            await recordWithdrawal(sv, { umpire, before, after: next, also: [{ comp: k, date: d.date }] });
-            toast(`You are marked not available for that day with ${org.name}.`, 'warn');
+            const w = await recordWithdrawal(sv, { umpire, before, after: next, also: [{ comp: k, date: d.date }] });
+            if (w && w.untold) toast(UNTOLD, 'err'); else toast(`You are marked not available for that day with ${org.name}.`, 'warn');
           } catch (e) { console.error(e); btn.disabled = false; toast('Could not save that. Please try again.', 'err'); return; }
           row.remove();
           if (!li.querySelector('.appt')) { host.extra = host.extra.filter(x => x !== li); host.render(); }

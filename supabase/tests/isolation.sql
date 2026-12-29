@@ -11,10 +11,27 @@ insert into game_notes (association_id, game_id) values ('iso', 'g');
 insert into grades (association_id, name) values ('iso', 'A');
 insert into groups (association_id, key, name) values ('iso', 'k', 'Seniors');
 insert into meeting_attendance (association_id, meeting_id, email) values ('iso', 'm', 'iso@x.test');
+insert into meeting_minutes (association_id, meeting_id, items, saved_by) values ('iso', 'm', '[]', 'Iso');
+insert into membership_ends (association_id, year, email, until, how) values ('iso', 2001, 'iso@x.test', current_date, 'left');
 insert into playhq_links (association_id, secret_id, org_end, key_end, added_by) values ('iso', gen_random_uuid(), 'x', 'x', 'iso@x.test');
 insert into report_locked (association_id, game_id, day) values ('iso', 'g', current_date);
 insert into round_locked (association_id, round_id, day) values ('iso', 'r', current_date);
 insert into sync_runs (association_id) values ('iso');
+insert into daily_adds (email, association_id, kind, day, n) values ('iso@x.test', 'iso', 'games', current_date, 1);
+insert into import_turns (association_id, email, kind, token) values ('iso', 'iso@x.test', 'members', 'iso-token');
+insert into playhq_use (association_id, email, kind, day, n, since, lately) values ('iso', '', 'games', current_date, 1, now(), 1);
+insert into playhq_turns (association_id, email, token) values ('iso', 'iso@x.test', 'iso-token');
+insert into usage_sessions (id, who, schema, env) values ('00000000-0000-4000-8000-00000000150a', gen_random_uuid(), 1, 'staging');
+insert into usage_events (id, at, session_id, name, association_id) values (gen_random_uuid(), now(), '00000000-0000-4000-8000-00000000150a', 'app_open', 'iso');
+insert into error_groups (fingerprint, env, kind, severity) values (md5('iso'), 'staging', 'caught', 'error');
+insert into error_samples (id, at, env, fingerprint, association_id) values (gen_random_uuid(), now(), 'staging', md5('iso'), 'iso');
+insert into usage_days values (current_date, 'iso', gen_random_uuid(), 1, 1, true, false, true, false, false, true, false);
+insert into usage_features (month, association_id, who, name, times, days, admin, umpire, env) values (current_date, 'iso', gen_random_uuid(), 'round_published', 1, 1, true, false, 'staging');
+insert into usage_people (month, env, association_id, who, active, admin, umpire, phone, tablet, desktop, installed, in_browser, screens, kit) values (date_trunc('month', current_date)::date, 'staging', 'iso', gen_random_uuid(), 1, 1, 0, 1, 0, 0, 1, 0, 1, 1);
+insert into usage_sums (association_id, span, env, start, data) values ('iso', 'day', 'staging', current_date, '{"people":{"":9}}');
+insert into usage_left_out values ('iso', 'a test');
+insert into usage_metrics (day, association_id, metric, value) values (current_date, 'iso', 'day_people', 9);
+insert into feedback_diagnostics (feedback_id, data) values (-1, '{}');
 set session_replication_role = origin;
 
 do $$

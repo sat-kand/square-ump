@@ -1,0 +1,46 @@
+# Goes to .github/workflows/trusted-tests.yml of the repository square-ump-trusted-tests, which only the owner can write to.
+# Started by the owner, by hand, with the full commit of a release. No secrets, nothing kept for a later run, read only.
+name: Trusted tests
+run-name: Trusted tests of ${{ inputs.commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The full commit of the release (40 characters, from the pull request)
+        required: true
+      base:
+        description: main's commit to compare with (empty = main as it is now)
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: Run
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020      # v4.4.0
+        with: { node-version: 22 }
+      - name: Test the commit with main's tests
+        env: { COMMIT: '${{ inputs.commit }}', BASE: '${{ inputs.base }}' }
+        run: bash run.sh "$COMMIT" "${BASE:-main}" results
+      - uses: actions/upload-artifact@v7
+        with: { name: results, path: results, retention-days: 90 }
+  verdict:                          # a clean machine, where the tested code never ran
+    name: Verdict
+    needs: run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v7
+        with: { name: results, path: results }
+      - name: Say what it means
+        env: { COMMIT: '${{ inputs.commit }}' }
+        run: node verdict.mjs results "$COMMIT"

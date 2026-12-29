@@ -8,19 +8,20 @@ const asBrowserStorage = m => { const o = {}; const proxy = new Proxy(o, { ownKe
   get: (_, k) => k === 'removeItem' ? k2 => m.delete(k2) : k === 'getItem' ? k2 => m.get(k2) ?? null : k === 'setItem' ? (k2, v) => m.set(k2, String(v)) : m.get(k) }); globalThis.localStorage = proxy; return m; };
 const fake = signOut => () => ({ auth: { signOut, onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) }, from() { return {}; } });
 
-test('sign-out removes the stored session even when the library cannot reach the server', async () => {
-  const m = asBrowserStorage(new Map([[KEY, '{"access_token":"old"}'], [KEY + '-code-verifier', 'v'], ['pdca-org', 'x'], ['sb-other-thing', 'keep']]));
+test('[SR-4] sign-out removes the stored session even when the library cannot reach the server', async () => {
+  const m = asBrowserStorage(new Map([[KEY, '{"access_token":"old"}'], [KEY + '-code-verifier', 'v'], [KEY + '-flow-0a1b-code-verifier', 'v'], ['pdca-org', 'x'], ['sb-other-thing', 'keep']]));
   const calls = [];
   const store = await createSupabaseStore({ url: 'https://abcdefgh.supabase.co', anonKey: 'k' }, { createClient: fake(async o => { calls.push(o); return { error: new Error('AuthRetryableFetchError') }; }) });
   await store.signOut();
   assert.equal(calls.length, 2, 'it tried the server, then this browser only');
   assert.equal(m.has(KEY), false, 'the session is gone');
   assert.equal(m.has(KEY + '-code-verifier'), false);
+  assert.equal(m.has(KEY + '-flow-0a1b-code-verifier'), false, 'a Google sign-in begun and left leaves one behind');
   assert.equal(m.get('pdca-org'), 'x', 'nothing else is touched');
   assert.equal(m.get('sb-other-thing'), 'keep');
 });
 
-test('sign-out does not wait for ever on a server that never answers', async () => {
+test('[SR-4] sign-out does not wait for ever on a server that never answers', async () => {
   const m = asBrowserStorage(new Map([[KEY, '{}']]));
   const store = await createSupabaseStore({ url: 'https://abcdefgh.supabase.co', anonKey: 'k' }, { createClient: fake(() => new Promise(() => {})) });
   const t = Date.now(); await store.signOut();
@@ -36,6 +37,7 @@ test('a normal sign-out still just works', async () => {
 
 import { makeTimedFetch } from '../js/store-supabase.js';
 import { isNetworkError } from '../js/ui.js';
+import { kindOf } from '../js/errors.js';
 const fast = { firstMs: 40, retryMs: 120, writeMs: 150, authMs: 60, refreshMs: 200 };
 const hang = (_i, o) => new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
 
@@ -54,7 +56,7 @@ test('a read that never answers fails with a message the app can show', async ()
 test('a save or a sign-in request is not repeated', async () => {
   let n = 0;
   const f = makeTimedFetch((i, o) => { n++; return hang(i, o); }, fast);
-  await assert.rejects(f('https://x.supabase.co/rest/v1/games', { method: 'POST' }), isNetworkError);
+  await assert.rejects(f('https://x.supabase.co/rest/v1/games', { method: 'POST' }), e => kindOf(e) === 'unknown');      // sent, no answer: it may have been saved
   await assert.rejects(f('https://x.supabase.co/auth/v1/verify', { method: 'POST' }), isNetworkError);
   assert.equal(n, 2);
 });

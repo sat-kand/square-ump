@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shift, windowOf, phase, statusOf, attendanceLines, tally, record, invitedMembers, fmtTime, meetingProblems, checkinUrl, attendanceCsv } from '../js/meetings.js';
+import { shift, windowOf, phase, running, started, agendaItems, cleanItems, statusOf, attendanceLines, tally, record, invitedMembers, fmtTime, meetingProblems, checkinUrl, attendanceCsv } from '../js/meetings.js';
 import { canOpen } from '../js/perms.js';
+import { nowIn, orgZone } from '../js/reports.js';
 
 const m = { id: 'm1', title: 'January Monthly Meeting', date: '2027-01-12', start: '19:30', end: '21:00', mode: 'both', venue: 'Clubrooms', link: 'https://zoom.us/j/1', audience: 'all' };
 
@@ -48,7 +49,31 @@ test('record counts only meetings that are over', () => {
 test('invited: approved members, or admins only', () => {
   const us = [{ email: 'a@x', approved: true }, { email: 'b@x', active: true }, { email: 'c@x' }, { email: 'd@x', approved: true, suspended: true }];
   assert.deepEqual(invitedMembers(m, us, []).map(u => u.email), ['a@x', 'b@x']);
-  assert.deepEqual(invitedMembers({ ...m, audience: 'admins' }, us, ['C@x']).map(u => u.email), ['c@x']);
+  // Office bearers: those a bearer is linked to, and only while they are still approved members.
+  const org = { bearers: [{ role: 'President', name: 'C', pid: 'p-c' }, { role: 'Secretary', name: 'Typed only' }, { role: 'Treasurer', name: 'S', pid: 'p-s' }] };
+  const board = [{ email: 'c@x', pid: 'p-c', approved: true }, { email: 'd@x', pid: 'p-d', approved: true }, { email: 's@x', pid: 'p-s', approved: true, suspended: true }, { email: 'n@x', approved: true }];
+  assert.deepEqual(invitedMembers({ ...m, audience: 'bearers' }, board, org).map(u => u.email), ['c@x']);
+});
+
+test('on now is from the start to the end, not the whole check-in window', () => {
+  const on = time => running(m, { date: m.date, time });
+  assert.deepEqual(['19:15', '19:30', '20:59', '21:00', '21:09'].map(on), [false, true, true, false, false]);
+});
+
+test('[MTG-1 may] [MTG-1 may not] a new or moved meeting cannot start in the past', () => {
+  const now = { date: m.date, time: '19:45' }, bad = (x, old) => meetingProblems({ ...m, ...x }, now, old).map(p => p[0]);
+  assert.deepEqual(bad({}), ['start'], 'earlier today');
+  assert.deepEqual(bad({ date: shift(m.date, '00:00', -1440).slice(0, 10) }), ['date'], 'yesterday');
+  assert.deepEqual(bad({ start: '19:45' }), [], 'this minute');
+  assert.deepEqual(bad({ title: 'Minutes' }, m), [], 'a held meeting can still be changed');
+  assert.deepEqual(bad({ start: '19:00' }, m), ['start'], 'moved into the past');
+});
+
+test('minutes start from the agenda, from the start of the meeting', () => {
+  assert.deepEqual(agendaItems('1. Welcome\n\n 2) Finals \n- Next meeting\n12 games to go').map(i => i.title), ['Welcome', 'Finals', 'Next meeting', '12 games to go']);
+  assert.deepEqual([agendaItems(''), agendaItems(undefined), agendaItems('x\n'.repeat(99)).length, agendaItems('y'.repeat(300))[0].title.length], [[], [], 60, 200]);
+  assert.deepEqual(cleanItems([{ title: ' A ', text: ' b ' }, { title: ' ', text: '' }, { title: 'C', text: '' }]), [{ title: 'A', text: 'b' }, { title: 'C', text: '' }]);
+  assert.deepEqual(['19:29', '19:30', '23:00'].map(time => started(m, { date: m.date, time })), [false, true, true]);
 });
 
 test('times, checks and the check-in address', () => {
@@ -70,4 +95,22 @@ test('Meetings is on for every association: any admin with the permission can op
   assert.equal(canOpen(S(['meetings']), '/meeting/m1'), true);
   assert.equal(canOpen(S(['allocate']), '/meetings'), false);
   assert.equal(canOpen({ ...S(null), isAdmin: false }, '/meetings'), false);
+});
+
+// The app only shows the window; the database decides (meeting_window, tested with the same evenings in supabase/tests/rls.sql).
+test('[MTG-4 may] [MTG-4 may not] the page opens and closes check-in on the association’s clock, whatever the phone’s', t => {
+  const was = process.env.TZ;
+  t.after(() => { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; });
+  const at = (iso, timezone) => { t.mock.timers.setTime(Date.parse(iso)); return phase(m, nowIn(orgZone(timezone ? { timezone } : {}))); };
+  t.mock.timers.enable({ apis: ['Date'] });
+  for (const device of ['Australia/Sydney', 'Australia/Perth', 'Europe/London', 'Pacific/Auckland']) {
+    process.env.TZ = device;
+    for (const [zone, opens, closes] of [                                        // 12 January 2027, 7:30 to 9:00 pm there
+      ['Australia/Sydney', '2027-01-12T08:00:00Z', '2027-01-12T10:30:00Z'], ['Australia/Brisbane', '2027-01-12T09:00:00Z', '2027-01-12T11:30:00Z'],
+      ['Australia/Adelaide', '2027-01-12T08:30:00Z', '2027-01-12T11:00:00Z'], ['Australia/Darwin', '2027-01-12T09:30:00Z', '2027-01-12T12:00:00Z'],
+      ['Australia/Perth', '2027-01-12T11:00:00Z', '2027-01-12T13:30:00Z'], ['', '2027-01-12T08:00:00Z', '2027-01-12T10:30:00Z'], ['Mars/Base', '2027-01-12T08:00:00Z', '2027-01-12T10:30:00Z']]) {
+      const before = new Date(Date.parse(opens) - 60000).toISOString(), after = new Date(Date.parse(closes) + 60000).toISOString();
+      assert.deepEqual([before, opens, closes, after].map(x => at(x, zone)), ['upcoming', 'open', 'open', 'over'], `${zone || 'no zone'}, on a device in ${device}`);
+    }
+  }
 });

@@ -12,21 +12,54 @@ on:
 env:
   STAGING_URL: https://staging.squareump.com.au
 
+permissions:
+  contents: read
+
 jobs:
-  unit:
+  # A push that only changes wording: put [text only] in the message of every commit in it, and the staging tests are left out.
+  # The script looks at the whole push, so one such commit cannot hide another behind it. The unit tests and the database's are
+  # not here: "Database security" runs them on every push.
+  scope:
+    name: What to test
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    outputs:
+      wording: ${{ steps.look.outputs.wording }}
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 50, persist-credentials: false }
+      - id: look
+        env: { BEFORE: '${{ github.event.before }}' }
+        run: echo "wording=$([ "$GITHUB_EVENT_NAME" = push ] && scripts/ci/wording-only.sh "$BEFORE" HEAD || echo no)" >> "$GITHUB_OUTPUT"
+
+  # Read-only and signed out, so it needs no password and can run beside the others.
+  outside:
+    name: Staging from the outside
+    needs: scope
+    if: needs.scope.outputs.wording == 'no'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: node --test tests/*.test.mjs
+      - run: npm ci --no-audit --no-fund && npx playwright install --with-deps --only-shell chromium
+      - name: Wait for the staging deploy of this commit
+        run: ../scripts/ci/wait-for-deploy.sh "$STAGING_URL" "$GITHUB_SHA"
+      - name: Staging runs exactly this commit
+        working-directory: .
+        run: node scripts/release/verify-site.mjs "$STAGING_URL"
+      - name: Test the staging site from the outside
+        run: npx playwright test --project outside
 
   e2e:
-    needs: unit
-    # A push that only changes wording: put [text only] in its last commit's message and the staging tests are left out
-    # (the unit and visual checks still run). A run already going for an earlier push carries on.
-    if: ${{ !contains(github.event.head_commit.message, '[text only]') }}
+    needs: scope
+    if: needs.scope.outputs.wording == 'no'
+    # Staging's test associations are shared by every run: a newer run stops the older one.
     concurrency:
       group: staging-e2e
       cancel-in-progress: true
@@ -37,34 +70,26 @@ jobs:
         working-directory: e2e
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
 
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
 
       - name: Install the tests and the browser
         run: |
-          npm install --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps --only-shell chromium
           npm run typecheck
 
       - name: Wait for the staging deploy of this commit
-        run: |
-          want="${{ github.sha }}"
-          for i in $(seq 1 60); do
-            got=$(curl -fsS "$STAGING_URL/version.json?t=$RANDOM" 2>/dev/null | jq -r '.sha // empty' 2>/dev/null || true)
-            echo "attempt $i: staging is on '${got:-?}', want '$want'"
-            if [ "$got" = "$want" ]; then sleep 20; exit 0; fi       # the last old files can be handed out for a few seconds more
-            sleep 15
-          done
-          echo "Staging did not show this commit within 15 minutes (is the Cloudflare Pages build failing?)"
-          exit 1
+        run: ../scripts/ci/wait-for-deploy.sh "$STAGING_URL" "$GITHUB_SHA"
 
       - name: Test the staging site with real data
         env:
           TEST_OFFICER_PASSWORD: ${{ secrets.TEST_OFFICER_PASSWORD }}
           TEST_UMPIRE_PASSWORD: ${{ secrets.TEST_UMPIRE_PASSWORD }}
           TEST_APPLICANT_PASSWORD: ${{ secrets.TEST_APPLICANT_PASSWORD }}
-        run: npx playwright test
+        run: npx playwright test --project smoke --project 'played rounds tests' --project 'coming rounds tests'
 
       # The pictures show staging's real members, and anyone can download a public repo's reports: kept only while the repo is private.
       - name: Build the one-file report
@@ -88,3 +113,38 @@ jobs:
             e2e/playwright-report/
             e2e/test-results/
           retention-days: 14
+
+  # Firefox and WebKit (the engine of Safari, not Safari itself), and Chromium beside them: signing in and out, the pages an umpire and an
+  # admin open first, no signal, two tabs, blockers. After the others and one at a time: staging's
+  # database is small, and four runs at once made its saves time out.
+  browsers:
+    name: Staging in ${{ matrix.browser }}
+    needs: [scope, outside, e2e]
+    if: ${{ !cancelled() && needs.scope.outputs.wording == 'no' && needs.e2e.result != 'cancelled' }}
+    concurrency:
+      group: staging-${{ matrix.browser }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix: { browser: [chromium, firefox, webkit] }
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund && npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Wait for the staging deploy of this commit
+        run: ../scripts/ci/wait-for-deploy.sh "$STAGING_URL" "$GITHUB_SHA"
+      - name: Test the staging site in ${{ matrix.browser }}
+        env:
+          BROWSER: ${{ matrix.browser }}
+          TEST_OFFICER_PASSWORD: ${{ secrets.TEST_OFFICER_PASSWORD }}
+          TEST_UMPIRE_PASSWORD: ${{ secrets.TEST_UMPIRE_PASSWORD }}
+          TEST_APPLICANT_PASSWORD: ${{ secrets.TEST_APPLICANT_PASSWORD }}
+        run: npx playwright test --project browsers ${{ matrix.browser != 'chromium' && '--project smoke' || '' }}

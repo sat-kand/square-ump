@@ -9,7 +9,8 @@
 // officer swaps the player umpire for someone else, that change stands.
 
 import { fmtDay, gradeShort, summarise, compKeyOf, COMPS } from './logic.js';
-import { gamesFromSections, saveHandGames, seasonGames } from './own-fixtures.js';
+import { gamesFromSections, saveHandGames } from './own-fixtures.js';
+import { seasonGames } from './rounds.js';
 
 // The groups whose games player umpires may choose: the association's choice (org.playerUmpire.groups);
 // none until it has ticked some.

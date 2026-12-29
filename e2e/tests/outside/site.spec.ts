@@ -8,7 +8,7 @@ import { BASE_URL, IS_PRODUCTION, PRODUCTION_HOST } from '../../support/env';
 const PAGES = ['/', '/signin', '/terms', '/privacy'];
 
 test.describe('Feature: the site protects its pages', () => {
-  test('Scenario: every page has the security headers', async ({ request }) => {
+  test('[SR-27] Scenario: every page has the security headers', async ({ request }) => {
     for (const path of PAGES) {
       const r = await When(`${path} is opened`, () => request.get(path));
       await Then(`${path} has the security headers`, () => {
@@ -27,7 +27,7 @@ test.describe('Feature: the site protects its pages', () => {
     }
   });
 
-  test('Scenario: the page loads code only from the site itself', async ({ request }) => {
+  test('[SR-27] Scenario: the page loads code only from the site itself', async ({ request }) => {
     const html = await When('the home page is read', async () => (await request.get('/')).text());
     await Then('every script and stylesheet is the site\'s own', () => {
       const outside = [...html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="([^"]+)"/gi)].map(m => m[1])
@@ -38,7 +38,7 @@ test.describe('Feature: the site protects its pages', () => {
     });
   });
 
-  test('Scenario: plain http is sent to https', async ({ request }) => {
+  test('[SR-27] Scenario: plain http is sent to https', async ({ request }) => {
     const r = await When('the site is opened over plain http', () => request.get(BASE_URL.replace('https:', 'http:'), { maxRedirects: 0 }));
     await Then('it is redirected to https', () => {
       expect([301, 302, 307, 308]).toContain(r.status());

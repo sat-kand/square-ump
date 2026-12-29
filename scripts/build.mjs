@@ -21,6 +21,11 @@ cpSync('img/brand/favicon.ico', 'dist/favicon.ico');
 writeFileSync('dist/version.json', JSON.stringify({ sha: process.env.CF_PAGES_COMMIT_SHA || '', builtAt: new Date().toISOString() }));
 // The service worker carries this build's id, so each deployment replaces the copy saved on phones.
 const build = (process.env.CF_PAGES_COMMIT_SHA || String(Date.now())).slice(0, 12);
+// Which build is running, for fault reports and bug reports. It is in the code, not in the page: just after a deploy a phone can show the page of
+// the build before with the code of this one, and only the code is checked by its fingerprint.
+const stamp = readFileSync('dist/js/telemetry.js', 'utf8');
+if (!stamp.includes("'__BUILD__'")) throw new Error('build: could not find where the build goes in js/telemetry.js');
+if (process.env.CF_PAGES_COMMIT_SHA) writeFileSync('dist/js/telemetry.js', stamp.replace("'__BUILD__'", `'${process.env.CF_PAGES_COMMIT_SHA.slice(0, 7)}'`));
 // Every code file is saved with the build (a mix of old and new files would break the app), so the list comes from what was copied.
 const files = readdirSync('dist/js').filter(f => f.endsWith('.js')).map(f => `/js/${f}`);
 // With each file's fingerprint, so a phone never saves an old file with the new ones (just after a deploy both can be handed out).

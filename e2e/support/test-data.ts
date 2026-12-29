@@ -2,14 +2,17 @@
 
 /** The real association the officer and umpire smoke tests look at. */
 export const ORG_NAME = process.env.TEST_ORG_NAME || 'Parramatta';
-export const TEST_MOBILE = '0400 123 987';
 
 /** The staging-only test association (supabase/staging-only/test_association.sql). Its PlayHQ is faked (support/fake-playhq.ts),
  *  with fixtures dated from today, so its tests never depend on a real season being on. */
-export const TEST_ORG = {
-  id: process.env.TEST_ASSOC_ID || 'testassoc',
-  name: process.env.TEST_ASSOC_NAME || 'Third Umpire Test Association',
-};
+export type TestOrg = { id: string; name: string };
+/** There are two, so two groups of tests can run at the same time without touching each other's rounds, members or settings:
+ *  one with played rounds and match reports, one with coming rounds only. Neither name is part of the other. */
+export const PLAYED_ORG: TestOrg = { id: 'testassoc', name: 'Third Umpire Test Association' };
+export const COMING_ORG: TestOrg = { id: 'testassoc2', name: 'Third Umpire Allocation Tests' };
+/** The one these tests run in. Set for each project before its tests (playwright.config.ts `org`, fixtures/test.ts), so read it
+ *  inside a test, never into a constant at the top of a file. Empty until then: nothing can go to the wrong one. */
+export const TEST_ORG: TestOrg = { id: '', name: '' };
 export const TEST_SEASON = 'e2e-season';
 export const TEST_COMP = { id: 'e2e-comp-senior', name: 'Test Senior Competition' };
 export const TEST_GRADES = [

@@ -3,7 +3,7 @@
 // (saveSeasonAndRounds), so rounds, the umpires' dates, notices and allocations behave the same way.
 
 import { changeNotes } from './fixtures.js';
-import { saveSeasonAndRounds } from './rounds.js';
+import { saveSeasonAndRounds, seasonGames } from './rounds.js';
 import { COMPS } from './logic.js';
 import { applyOrg } from './org-setup.js';
 
@@ -26,15 +26,6 @@ export function roundName(name) {
 export const nameKey = (kind, name) => `${kind}:${norm(name)}`;
 const sameButNames = (m, f, skip) => sameTeamsDay(m, f)
   && (norm(m.grade) === norm(f.grade) || !skip.has(nameKey('g', m.grade)));
-
-// The season's games as stored, each with the round it is in (round ids), from one read.
-export async function seasonGames(store, seasonId) {
-  const rounds = (await store.listRounds()).filter(r => r.season && r.season.id === seasonId);
-  if (!rounds.length) return [];
-  const by = await store.gamesByRound(rounds.map(r => r.id));          // the real store takes round ids
-  const ids = new Set(rounds.map(r => r.id));
-  return [...by].filter(([rid]) => ids.has(rid)).flatMap(([rid, gs]) => gs.map(g => ({ ...g, roundId: rid })));
-}
 
 // The season an upload goes into: the one already here when the report is for it (by name, as PlayHQ's connection
 // names it, or a season started in Add dates before the fixtures were out), else a new one.

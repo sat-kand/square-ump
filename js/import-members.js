@@ -18,6 +18,8 @@ export const FILLABLE = [['firstName', 'First name'], ['lastName', 'Last name'],
   ['address', 'Address'], ['accreditation', 'Accreditation no.'], ['accreditationProvider', 'Accreditation provider']];
 
 import { parseTable } from './import-availability.js';
+import { realDay, tooLong } from './import-sheet.js';
+import { LENGTHS } from './import-limits.js';
 import { emailKey, fullName, membershipOf } from './logic.js';
 
 const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9@.]+/g, ' ').trim();
@@ -93,14 +95,16 @@ export function columnsOf(head) {
   return cols;
 }
 
-// '15/04/2019', '2019-04-15', '15 Apr 2019', '2019' -> '2019-04-15' (a year alone -> 1 January); else ''.
-export function dateFrom(cell) {
+// '15/04/2019', '2019-04-15', '15 Apr 2019', '2019' -> '2019-04-15' (a year alone -> 1 January); else '', and '' for a day that
+// does not exist (31/02/2019): the database would refuse it half way through an import.
+export function dateFrom(cell) { const d = dateIn(cell); return realDay(d) ? d : ''; }
+function dateIn(cell) {
   const v = (cell || '').trim();
   if (!v) return '';
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(v);
   if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
   m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/.exec(v);          // Australian order: day first
-  if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
+  if (m) { const y = m[3].length === 2 ? (m[3] > String(new Date().getFullYear()).slice(2) ? '19' : '20') + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
   m = /^(\d{4})$/.exec(v);
   if (m) return `${m[1]}-01-01`;
   m = /^(\d{5})(\.\d+)?$/.exec(v);                                // an Excel date number that came through as a number
@@ -127,8 +131,13 @@ export function planMembers({ text, rows: given, cols: chosen, values = {}, memb
   }
   const byEmail = new Map(members.map(u => [u.email, u]));
   const typeKeys = new Map([[norm(memberTypes.default), ''], ...memberTypes.types.map(t => [norm(t.name), t.key])]);
+  // Text too long for its field, or for a member's answers together: the whole file is refused before anything is saved.
+  const LABEL = Object.fromEntries(MEMBER_FIELDS);
+  const long = cols ? tooLong(rows, [...Object.entries(cols).filter(([f]) => LENGTHS[f]).map(([f, i]) => ({ i, label: LABEL[f] || f, max: LENGTHS[f] })), ...custom.map(c => ({ i: c.i, label: c.label, max: LENGTHS.answer }))])
+    : tooLong(rows, rows[0].map((_, i) => ({ i, label: `column ${i + 1}`, max: LENGTHS.address })), { headings: false });
+  if (long) return { error: long, people: [] };
   const unknown = new Set();
-  const seen = new Set();
+  const seen = new Set(), twice = new Set(), oddDates = [];
   const people = [], bad = [];
   for (const row of body) {
     const get = f => {
@@ -144,6 +153,7 @@ export function planMembers({ text, rows: given, cols: chosen, values = {}, memb
       if (first && last && norm(first).endsWith(' ' + norm(last))) first = first.slice(0, first.length - last.length).trim();   // 'Jane Smith' | 'Smith'
       p = { email, firstName: first, lastName: last, phone: phoneFrom(get('phone')), dob: dateFrom(get('dob')), address: get('address'),
         accreditation: get('accreditation'), accreditationProvider: get('accreditationProvider') };
+      p.oddDate = !!get('dob') && !p.dob;
       const type = get('type');
       if (typeKeys.has(norm(type))) { p.membership = typeKeys.get(norm(type)); p.typeName = type; }
       else if (type) p.unknownType = type;
@@ -159,11 +169,12 @@ export function planMembers({ text, rows: given, cols: chosen, values = {}, memb
       if (Object.keys(answers).length) p.answers = answers;
     }
     if (!p.email || !EMAIL.test(p.email)) { if (row.some(c => (c || '').trim())) bad.push(row.join(', ')); continue; }
-    if (seen.has(p.email)) continue;                      // the same person twice in one file: the first row wins
+    if (seen.has(p.email)) { twice.add(p.email); continue; }                      // the same person twice in one file: the first row wins
     seen.add(p.email);
     const had = byEmail.get(p.email) || null;
     if (!had && !p.firstName) { bad.push(row.join(', ')); continue; }
     p.existing = had;
+    if (p.oddDate) oddDates.push(p.email);
     if (p.unknownType) unknown.add(p.unknownType);
     p.name = had ? had.name : fullName(p.firstName, p.lastName);
     if (had) {
@@ -187,14 +198,21 @@ export function planMembers({ text, rows: given, cols: chosen, values = {}, memb
     } else p.status = 'new';
     people.push(p);
   }
+  const heavy = people.find(p => p.answers && JSON.stringify(p.answers).length > LENGTHS.answersBytes);
+  if (heavy) return { error: `${heavy.name || heavy.email} has more in your association’s own fields than can be kept. Shorten it, or bring in fewer columns. Nothing was brought in.`, people: [] };
   return {
     error: people.length ? '' : (bad.length ? 'No one could be read. Each row needs an email address and a name.' : 'No one found in the list.'),
     people, bad,
     added: people.filter(p => p.status === 'new'),
     updated: people.filter(p => p.status === 'updated'),
     unchanged: people.filter(p => p.status === 'existing'),
-    unknownTypes: [...unknown],
+    unknownTypes: [...unknown], twice: [...twice], oddDates,
   };
+}
+// A field given to two columns: only the first would be read, so the admin is asked. choice: column -> field. -> '' or what to do.
+export function fieldTwice(choice) {
+  const used = Object.values(choice).filter(Boolean), f = MEMBER_FIELDS.find(([k]) => used.filter(x => x === k).length > 1);
+  return f ? `Two columns are set to ${f[1]}. Choose one of them, and remove the other.` : '';
 }
 
 // Write the plan. New people are added as members; people already on the list become members if they
@@ -203,10 +221,12 @@ export function planMembers({ text, rows: given, cols: chosen, values = {}, memb
 // straight away, and they are invited to confirm their details.
 const DETAILS = ['phone', 'dob', 'address', 'accreditation', 'accreditationProvider'];
 const detailsOf = o => Object.fromEntries(DETAILS.filter(k => o[k]).map(k => [k, o[k]]));
-export async function applyMembers(store, plan, { newPid, onProgress, byHand = false } = {}) {
+// signal: stops after the person being saved. Those saved stay, and the same file brought in again carries on (stopped: true).
+export async function applyMembers(store, plan, { newPid, onProgress, byHand = false, signal } = {}) {
   let added = 0, updated = 0, unchanged = 0, done = 0;
   const now = new Date().toISOString();
   for (const p of plan.people) {
+    if (signal && signal.aborted) return { added, updated, unchanged, stopped: true };
     const invite = byHand && (!p.existing || (['unsent', 'pending', 'declined'].includes(p.existing.invite) && membershipOf(p.existing) !== 'member'));
     const assoc = { ...(invite ? { approved: false, nonMember: true, sendInvite: true } : { approved: true, nonMember: false }), ...(p.membership !== undefined ? { membership: p.membership } : {}), ...(p.joinedYear ? { joinedYear: p.joinedYear } : {}) };
     if (p.existing && p.status === 'existing') unchanged++;            // nothing to change: no write
@@ -225,7 +245,7 @@ export async function applyMembers(store, plan, { newPid, onProgress, byHand = f
         ...(p.answers ? { answers: p.answers } : {}), ...assoc, active: !invite, invitedInfo: detailsOf(p), updatedAt: now });
       added++;
     }
-    if (onProgress) onProgress(++done, plan.people.length);
+    if (onProgress) onProgress(++done, plan.people.length, added + updated);
   }
   return { added, updated, unchanged };
 }

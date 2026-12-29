@@ -2,5 +2,24 @@
   "name": "square-ump",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test tests/*.test.mjs", "build": "node scripts/build.mjs" }
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:security": "node --test --test-name-pattern=\"\\[[A-Z]{2,3}-[0-9]+\" tests/*.test.mjs",
+    "test:db": "supabase/tests/run-rls.sh",
+    "test:coverage": "node supabase/tests/coverage.mjs",
+    "test:browser": "cd e2e && npx playwright test -c visual.config.ts",
+    "test:all": "npm test && npm run test:db && npm run test:coverage && npm run test:browser",
+    "db:status": "node supabase/tracking/db.mjs status",
+    "db:validate": "node supabase/tracking/db.mjs validate",
+    "db:pending": "node supabase/tracking/db.mjs pending",
+    "db:verify": "node supabase/tracking/db.mjs verify",
+    "db:add": "node supabase/tracking/db.mjs add",
+    "db:baseline": "node supabase/tracking/db.mjs baseline",
+    "db:apply": "node supabase/tracking/db.mjs apply",
+    "release:summary": "node scripts/release/release.mjs summary",
+    "release:candidate": "node scripts/release/release.mjs candidate",
+    "release:approved": "node scripts/release/release.mjs approved",
+    "release:record": "node scripts/release/release.mjs record",
+    "build": "node scripts/build.mjs"
+  }
 }

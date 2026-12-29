@@ -9,7 +9,8 @@
 import { blobToDataUrl } from './org-logo.js';
 import { DEMO_ORG } from './config.js';
 import { newPid, hasLapsed, joinSettings } from './logic.js';
-import { phase } from './meetings.js';
+import { phase, isInvited, statusOf, nameOf } from './meetings.js';
+import { membershipYear, yearOn, yearStartOf } from './membership-year.js';
 import { nowIn, orgZone } from './reports.js';
 
 const KEY = 'pdca-umpires-demo-v2';
@@ -60,7 +61,7 @@ export function createDemoStore() {
     async getSite(site) {
       fresh();
       const x = Object.values(db.orgs).map(y => y.org).find(y => y.site === site && y.plan !== 'suspended');
-      return x ? clone({ id: x.id, name: x.name, logo: x.logo || '', about: x.about || '', contact: { name: '', email: '', ...x.contact }, bearers: x.bearers || [], joining: { open: joinSettings(x).open } }) : null;
+      return x ? clone({ id: x.id, name: x.name, logo: x.logo || '', about: x.about || '', contact: { name: '', email: '', ...x.contact }, bearers: (x.bearers || []).map(b => ({ role: b.role, name: (b.pid && Object.values(db.orgs[x.id].umpires).find(u => String(u.pid) === String(b.pid))?.name) || b.name })), joining: { open: joinSettings(x).open } }) : null;
     },
     async getOrg(id) { return db.orgs[id] ? clone(db.orgs[id].org) : null; },
     // Like the live back-end: the associations they are an officer of or have a membership in (waiting or not).
@@ -84,9 +85,9 @@ export function createDemoStore() {
     async shareDetails() {},
     async leaveOrg(orgId) {
       fresh();
-      Object.assign(db.orgs[orgId].umpires[db.session], { approved: false, active: false, deactivated: false, nonMember: true }); save();
+      Object.assign(db.orgs[orgId].umpires[db.session], { approved: false, active: false, deactivated: false, nonMember: true, leftOn: nowIn(orgZone(db.orgs[orgId].org)).date }); save();
     },
-    async recordDownload() {},
+    async recordExport() {},
     async getInvite(orgId, email) {
       fresh();
       const u = db.orgs[orgId] && db.orgs[orgId].umpires[email];
@@ -98,6 +99,29 @@ export function createDemoStore() {
       Object.assign(u, accept ? { ...clone(details || {}), invite: null, approved: true, active: true, nonMember: false, rejected: false }
         : { invite: 'declined', approved: false, active: false, nonMember: true, rejected: true });
       save();
+    },
+    // What the database answers in my_past_associations, my_association and my_meeting (migration 0069), simply.
+    async myPastAssociations() {
+      fresh();
+      return Object.values(db.orgs).filter(x => { const u = x.umpires[db.session]; return u ? u.suspended || hasLapsed(u) : Object.values(x.years || {}).some(l => l[db.session]); })
+        .map(x => { const u = x.umpires[db.session] || {}; return { id: x.org.id, name: x.org.name, how: u.suspended ? 'suspended' : u.renewedYear < membershipYear(x.org) - 1 ? 'lapsed' : u.leftOn ? 'left' : 'ended', until: u.leftOn || '' }; });
+    },
+    async myAssociation(aid) {
+      fresh();
+      const x = db.orgs[aid], me = db.session, u = x && x.umpires[me], cur = x && membershipYear(x.org), in_ = u && (u.approved || u.active) && !u.suspended;
+      if (!x) return null;
+      const years = [...new Set([...Object.keys(x.years || {}).filter(y => x.years[y][me]).map(Number), ...(in_ || (u && u.leftOn) ? [cur] : [])])].sort((a, b) => b - a);
+      if (!years.length) return null;
+      const meetings = Object.values(clone(x.meetings || {})).map(m => ({ ...m, year: yearOn(m.date, yearStartOf(x.org)), minutes: !!(x.minutes || {})[m.id]?.published_at, ...(x.attendance || {})[`${m.id}__${me}`] }))
+        .filter(m => isInvited(m, x.org, in_ ? u.pid : '') && (m.audience === 'bearers' || years.includes(m.year)) && !(u && u.leftOn && m.date > u.leftOn) && (m.minutes || phase(m, nowIn(orgZone(x.org))) === 'over'))
+        .sort((a, b) => b.date.localeCompare(a.date));
+      return { id: aid, name: x.org.name, years, yearStart: (x.org.membership || {}).yearStart, meetings };
+    },
+    async myMeeting(aid, mid) {
+      const mine = await this.myAssociation(aid), x = db.orgs[aid];
+      if (!mine || !mine.meetings.some(m => m.id === mid)) return null;
+      const m = clone(x.meetings[mid]), n = (x.minutes || {})[mid], by = st => Object.values(x.attendance || {}).filter(r => r.meetingId === mid && st.includes(statusOf(r, 'over'))).map(r => nameOf(x.umpires[r.email] || { name: 'A member' })).sort();
+      return { ...m, orgName: x.org.name, ...(n && n.published_at ? { minutes: clone(n.items), publishedAt: n.published_at, attended: by(['in_person', 'online']), apologies: by(['apology']) } : {}) };
     },
     async listStandings(email) {
       fresh();
@@ -154,10 +178,12 @@ export function createDemoStore() {
     async saveOrg(patch) { Object.assign(o().org, clone(patch)); save(); },
     async uploadLogo(blob) { return blobToDataUrl(blob); },         // no file storage in the demo: the picture itself is kept
     async removeLogo() {},
-    async sendFeedback(f) { fresh(); (db.feedback ||= []).unshift({ ...clone(f), id: Date.now(), at: new Date().toISOString(), email: db.session, status: 'new', notes: '', orgName: cur ? o().org.name : '' }); save(); },
+    async sendFeedback({ press, diagnostics, visit, ...f }) { fresh(); const had = (db.feedback ||= []).find(x => x.press === press && press); if (had) return had.ref;
+      const ref = 'SU-DEMO-' + String(db.feedback.length + 1).padStart(4, '0'); db.feedback.unshift({ ...clone(f), press, ref, details: diagnostics ? clone(diagnostics) : null, id: Date.now(), at: new Date().toISOString(), email: db.session, status: 'new', notes: '', orgName: cur ? o().org.name : '' }); save(); return ref; },
+    async supportReport(ref) { fresh(); const f = (db.feedback || []).find(x => x.ref === ref); if (!f) throw new Error('There is no report with that reference.'); return { ref, at: f.at, details: f.details, faults: [], changes: [] }; },
+    telemetrySwitches: () => ({ diagnostics: true }),                // the tick box shows; nothing else is recorded in the demo
     async listFeedback() { fresh(); return clone(db.feedback || []); },
     async updateFeedback(id, patch) { Object.assign((db.feedback || []).find(f => f.id === id) || {}, clone(patch)); save(); },
-    async listAdmins() { return [...o().admins]; },
     async listOfficers() { return o().admins.map(email => ({ email, perms: (o().perms || {})[email] || null })); },
     async getMyPerms(email) { return (o().perms || {})[email] || null; },
     async setAdminPerms(email, perms) {
@@ -195,7 +221,7 @@ export function createDemoStore() {
         // Meetings: the same rules as the database (supabase/migrations/0018_meetings.sql), simply.
         async listMyMeetings(email) {
           const admin = (x().admins || []).includes(email);
-          const meetings = Object.values(clone(x().meetings || {})).filter(m => m.audience !== 'admins' || admin).sort((a, b) => a.date.localeCompare(b.date));
+          const meetings = Object.values(clone(x().meetings || {})).filter(m => admin || isInvited(m, x().org, Object.values(x().umpires || {}).find(u => u.email === email)?.pid)).sort((a, b) => a.date.localeCompare(b.date));
           const rows = Object.values(clone(x().attendance || {})).filter(r => r.email === email);
           return { meetings, rows };
         },
@@ -296,6 +322,14 @@ export function createDemoStore() {
 
     // Meetings.
     async listMeetings() { return Object.values(clone(o().meetings || {})).sort((a, b) => b.date.localeCompare(a.date)); },
+    async listMinutes() { return new Map(Object.entries(o().minutes || {}).map(([mid, x]) => [mid, x.published_at ? 'published' : 'review'])); },
+    async getMinutes(mid) { return clone((o().minutes || {})[mid]) || null; },
+    async saveMinutes(mid, items, publish, seen) {
+      const had = (o().minutes ||= {})[mid], at = new Date().toISOString();
+      if ((had ? had.version : 0) !== seen) throw new Error(`${had.saved_by} saved these minutes while you were writing. Copy your changes, then reload the page.`);
+      o().minutes[mid] = { items: clone(items), version: seen + 1, saved_by: (o().umpires[db.session] || {}).name || 'An admin', saved_at: at, published_at: (had && had.published_at) || (publish ? at : null) };
+      save(); return clone(o().minutes[mid]);
+    },
     async getMeetingKey(mid) { return (o().meetingKeys || {})[mid] || ''; },
     async listMeetingAttendance(mid) { return Object.values(clone(o().attendance || {})).filter(r => !mid || r.meetingId === mid); },
     async listAttendanceOf(email) { return Object.values(clone(o().attendance || {})).filter(r => r.email === email); },

@@ -162,6 +162,21 @@ test('saving availability: the same day changed by both asks first; Reload saves
   assert.match(lines[0], /they now say Not available; you chose Available/);
 });
 
+test('the check before a save reads the database itself, not an answer the app got seconds ago', async () => {
+  const db = { days: { 'senior:2026-12-13': 'yes' } }; let kept = null;                  // kept: what the few-seconds memory still says
+  const s = withReadCache({
+    async getAvailability() { return structuredClone(kept || db); },
+    async listAvailability() { return [structuredClone({ email: 'u@x', seasonId: 's', ...db })]; },
+    async saveAvailability(a) { db.days = structuredClone(a.days); },
+  });
+  s.forgetShared = () => { kept = null; };
+  const shown = (await s.listAvailability('s'))[0];
+  kept = structuredClone(db); db.days['senior:2026-12-06'] = 'no';                         // answered on another device a second ago
+  let asked = 0; s.onConflict = async () => { asked++; return true; };
+  await s.saveAvailability({ ...shown, days: { ...shown.days, 'senior:2026-12-06': 'yes' } });
+  assert.equal(asked, 1);
+});
+
 test('saving availability: Save Anyway keeps mine on the clash, and theirs elsewhere', async () => {
   const { s, db, writes } = guarded();
   db.avail.days = { 'senior:2026-12-13': 'yes' };                      // Round 1 not answered yet

@@ -77,7 +77,7 @@ test('the main address stays signed in when the cookie lapses, and someone signe
   assert.equal(token(b.open(MAIN).getItem(KEY)), 'r1');
 });
 
-test('signing out on any address signs out on all of them', () => {
+test('[SR-5] signing out on any address signs out on all of them', () => {
   for (const [out, other] of [[PD, MAIN], [MAIN, PD]]) {
     const b = browser();
     b.open(MAIN).setItem(KEY, session(1));
@@ -89,7 +89,7 @@ test('signing out on any address signs out on all of them', () => {
   }
 });
 
-test('a cookie without "__Secure-", which a plain http page could set, signs nobody in', () => {
+test('[SR-6] a cookie without "__Secure-", which a plain http page could set, signs nobody in', () => {
   const b = browser();
   b.open(PD).setItem(KEY, session(1));
   for (const [k, v] of [...b.jar]) { b.jar.delete(k); b.jar.set(k.replace('__Secure-', ''), v); }
@@ -100,14 +100,14 @@ test('a cookie without "__Secure-", which a plain http page could set, signs nob
   assert.equal(b.open(MAIN).getItem(KEY), null);
 });
 
-test('a sign-out the server missed goes past the main address, which alone can remove its copy', () => {
+test('[SR-5] a sign-out the server missed goes past the main address, which alone can remove its copy', () => {
   const b = browser();
   assert.equal(b.open(PD).signedOutPage, 'https://www.squareump.com.au/signed-out?from=pdcua');
   assert.equal(b.open('pdcua-staging.squareump.com.au').signedOutPage, 'https://staging.squareump.com.au/signed-out?from=pdcua');
   assert.equal(b.open(MAIN).signedOutPage, '');
 });
 
-test('production, staging and dev never share a sign-in', () => {
+test('[SR-6] production, staging and dev never share a sign-in', () => {
   const b = browser();
   b.open(PD).setItem(KEY, session(1));
   assert.equal(b.open('staging.squareump.com.au').getItem(KEY), null);

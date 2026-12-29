@@ -96,7 +96,7 @@ test('weeks run Monday to Sunday, and a two-day game belongs to the week it fini
   assert.equal(isOverdue(two, form, '2026-12-15'), true);
 });
 
-test('the detail table keeps columns for questions only older reports have, and CSV quotes what it must', () => {
+test('[SR-18] the detail table keeps columns for questions only older reports have, and CSV quotes what it must', () => {
   const old = { questions: [{ id: 'pitch', label: 'Pitch condition', type: 'rating' }] };
   assert.equal(detailColumns(form, [old]).at(-1).label, 'Pitch condition');
   assert.equal(csvOf([['a', 'b,c'], ['say "hi"', 'two\nlines']]), 'a,"b,c"\r\n"say ""hi""","two\nlines"');
@@ -191,8 +191,10 @@ test('a day starts in the association\'s own time zone', () => {
   const a = nowIn('Pacific/Kiritimati'), b = nowIn('Pacific/Pago_Pago');           // 25 hours apart: always different dates
   assert.match(a.date, /^\d{4}-\d\d-\d\d$/); assert.match(a.time, /^\d\d:\d\d$/);
   assert.notEqual(a.date, b.date);
-  assert.deepEqual(nowIn('Not/AZone').date.length, 10, 'an unknown zone falls back to the device');
+  assert.deepEqual(nowIn('Not/AZone'), nowIn('Australia/Sydney'), 'an unknown zone reads as Sydney, as in the database');
   assert.equal(orgZone({ timezone: 'Australia/Perth' }), 'Australia/Perth');
+  assert.equal(orgZone({}), 'Australia/Sydney', 'none chosen: never the device’s');
+  assert.equal(orgZone(null), 'Australia/Sydney');
 });
 
 test('a form saved with the old Title Case wording shows the new wording, unless the admin reworded it', async () => {

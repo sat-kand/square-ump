@@ -1,3 +1,4 @@
+import { arrived } from '../support/app';
 import { AppShell } from './AppShell';
 
 /** My profile: the person's details and the associations they belong to. */
@@ -25,6 +26,17 @@ export class ProfilePage extends AppShell {
   async openEdit(): Promise<void> {
     await this.goTo('profile/edit');
     await this.mobile.waitFor();
+  }
+
+  /** After a save the app goes back to My profile by itself: wait for that before doing anything else. */
+  async backOnProfile(): Promise<void> {
+    await arrived(this.page, '/profile');
+  }
+
+  /** Load the app afresh, so nothing the page was holding is left. */
+  async reload(): Promise<void> {
+    await this.page.reload();
+    await arrived(this.page, this.path());
   }
 
   /** Save a new mobile number and return the message the app shows. */

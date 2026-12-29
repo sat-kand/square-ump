@@ -25,7 +25,8 @@ export function orgTile(org, size = 32) {
   const tile = h('span', { class: 'org-tile', style: `--tile: ${size}px`, 'aria-hidden': 'true', 'data-initials': orgInitials(name) });
   const src = logoUrl(logo);
   if (src) {
-    const img = h('img', { src, alt: '', width: size, height: size, decoding: 'async', ...(src.startsWith('data:') ? {} : { crossorigin: 'anonymous' }) });
+    // src last: Safari starts loading the moment it is set, and must know by then how to ask.
+    const img = h('img', { ...(src.startsWith('data:') ? {} : { crossorigin: 'anonymous' }), alt: '', width: size, height: size, decoding: 'async', src });
     img.addEventListener('error', () => { img.remove(); tile.classList.remove('has-logo'); }, { once: true });
     tile.classList.add('has-logo');
     tile.append(img);

@@ -1,7 +1,7 @@
 import { test as base, expect, type Browser, type Page, type ViewportSize } from '@playwright/test';
 import { authFile, BASE_URL, type Who } from '../support/env';
 import { fakePlayhq } from '../support/fake-playhq';
-import { TEST_ORG } from '../support/test-data';
+import { TEST_ORG, type TestOrg } from '../support/test-data';
 
 export const PHONE: ViewportSize = { width: 390, height: 844 };
 export const DESKTOP: ViewportSize = { width: 1280, height: 900 };
@@ -25,6 +25,7 @@ const person = (who: Who, inTestAssociation = false, screen?: ViewportSize) =>
       ...(inTestAssociation ? { timezoneId: 'Australia/Sydney', serviceWorkers: 'block' as const } : {}),
     });
     if (inTestAssociation) {
+      expect(TEST_ORG.id, 'this project says which test association it runs in').toBeTruthy();
       await context.route('**/functions/v1/playhq', fakePlayhq);
       await context.addInitScript(([origin, org]) => {
         if (location.origin === origin) try { localStorage.setItem('pdca-org', org); localStorage.setItem('pdca-org-picked', org); } catch { /* storage off */ }
@@ -32,7 +33,9 @@ const person = (who: Who, inTestAssociation = false, screen?: ViewportSize) =>
     }
     const page = await context.newPage();
     const errors: string[] = [];
-    page.on('pageerror', e => errors.push(String(e)));
+    // WebKit calls a request that was still on its way when the page was left or closed a script error, in these words (the second for the offline copy, asked for 1.5 seconds after opening). That none happens to a page left alone is a test of its own (tests/browsers).
+    const left = (e: Error) => process.env.BROWSER === 'webkit' && /^(Fetch API cannot load https: \/\S+|Cannot load https: \/[\w.-]+\/sw\.js) due to access control checks\.$/.test(String(e));
+    page.on('pageerror', e => { if (!left(e)) errors.push(String(e)); });
     page.on('dialog', d => void d.accept());              // any box the browser itself shows
     // The app asks with its own confirm box (Remove, Clear all, I can't do this): answered yes as soon as it opens.
     await page.addInitScript(() => {
@@ -44,7 +47,10 @@ const person = (who: Who, inTestAssociation = false, screen?: ViewportSize) =>
     expect(errors, `no script errors on the ${who}'s pages`).toEqual([]);
   };
 
-export const test = base.extend<Pages>({
+export const test = base.extend<Pages, { org: TestOrg | null; inOrg: void }>({
+  // Which test association this project's tests run in (playwright.config.ts). A worker only ever runs one project.
+  org: [null, { option: true, scope: 'worker' }],
+  inOrg: [async ({ org }, use) => { if (org) Object.assign(TEST_ORG, org); await use(); }, { auto: true, scope: 'worker' }],
   officerPage: person('officer'),
   umpirePage: person('umpire'),
   applicantPage: person('applicant'),

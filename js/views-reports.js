@@ -1,12 +1,13 @@
 // Match reports: the admin's Reports page (who has sent theirs, a week at a time, as a list or one table), the form's
 // questions (picked from the question bank or written by the admin), and the umpire's own report after a game.
 
+import { telemetry } from './telemetry.js';
 import { isFullAdmin, can } from './perms.js';
-import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, markFields, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead, emptyState } from './ui.js';
+import { h, setChildren, toast, busy, noteList, ask, todayLocal, nowLocal, popup, markFields, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead, emptyState } from './ui.js';
 import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName, gamesOfMember, appointedGames } from './logic.js';
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
-  missingParts, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, weekOf, inWeek, reportGamesFor, reportOpen, startOfLastDay, isClosed, reopenUntil, SENT_TILE_DAYS, REOPEN_HOURS, nowIn, orgZone,
+  missingParts, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, weekOf, inWeek, reportGamesFor, reportOpen, startOfLastDay, isClosed, reopenUntil, deviceZone, SENT_TILE_DAYS, REOPEN_HOURS, nowIn, orgZone,
   detailColumns, lastDayOf, firstDayOf, dueDate, isOverdue, dueText, gameTitle, reportKey, DEFAULT_QUESTIONS, GAME_FORMATS, optionsFor, isTwoDay,
 } from './reports.js';
 
@@ -92,7 +93,7 @@ export async function viewReports(ctx) {
   const reportsOf = async wk => {
     if (!cache.has(wk)) {
       try { cache.set(wk, { list: await store.listReports(wk, addDays(wk, 6)), missing: false }); }
-      catch (e) { if (/match_reports|does not exist|schema cache/i.test(String(e.message))) cache.set(wk, { list: [], missing: true }); else throw e; }
+      catch (e) { if (/match_reports|does not exist|schema cache/i.test(String(e.detail || e.message))) cache.set(wk, { list: [], missing: true }); else throw e; }
     }
     return cache.get(wk);
   };
@@ -124,7 +125,7 @@ export async function viewReports(ctx) {
     const shown = inComp.filter(inStatuses);
     const damaged = week.filter(x => x.rep && x.rep.damaged).length;
     keepUi();
-    const redraw = () => { keepUi(); root.classList.add('busy'); return draw().catch(e => toast(e.message || String(e), 'err')).finally(() => root.classList.remove('busy')); };
+    const redraw = () => { keepUi(); root.classList.add('busy'); return draw().catch(e => toast(e, 'err')).finally(() => root.classList.remove('busy')); };
 
     const i = weeks.indexOf(ui.week);
     const hint = h('span', { class: 'muted small rep-week-hint' }, i === 0 ? 'Latest week' : 'Week');
@@ -157,12 +158,13 @@ export async function viewReports(ctx) {
     const missingEmails = off ? [] : [...new Set(inComp.filter(x => !x.rep && x.u && x.u.email).map(x => x.u.email))];
     const mailHref = `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Square Ump (My Appointments).\n\nThanks')}`;
     const mayMail = isFullAdmin(ctx.S) && missingEmails.length > 0, mailLabel = `Email ${missingEmails.length} not submitted`;
-    const mailBtn = mayMail && h('a', { class: 'btn su-btn su-btn-outline rep-wide-only', href: mailHref }, mailLabel);
+    const noteMail = () => noteList(store, 'reports', `week of ${ui.week}`, missingEmails.length, 'email');
+    const mailBtn = mayMail && h('a', { class: 'btn su-btn su-btn-outline rep-wide-only', href: mailHref, onclick: noteMail }, mailLabel);
     const settingsBtn = mayEdit && h('a', { class: 'btn su-btn su-btn-outline rep-wide-only', href: '/settings/match-reports' }, 'Report settings');
     // Phones: Email and Report Settings fold into one More button.
     const moreBtn = (mayMail || mayEdit) && h('button', { type: 'button', class: 'btn su-btn su-btn-outline tools-more rep-narrow-only', 'aria-label': 'More actions', onclick: () => {
       const p = popup('tools-menu', 'More', h('div', { class: 'menu-list' },
-        mayMail && h('a', { class: 'menu-item', href: mailHref, onclick: () => p.close() }, mailLabel),
+        mayMail && h('a', { class: 'menu-item', href: mailHref, onclick: () => { noteMail(); p.close(); } }, mailLabel),
         mayEdit && h('a', { class: 'menu-item', href: '/settings/match-reports', onclick: () => p.close() }, 'Report settings')));
     } }, '\u22ef');
     const cols = detailColumns(form, reports);
@@ -250,7 +252,7 @@ function removeReport(ctx, x, done) {
   const pop = popup('rep-edit', `Remove ${x.name}'s report?`, h('form', { class: 'rep-edit-form', onsubmit: busy(go, async e => {
     e.preventDefault();
     try { await ctx.store.deleteReport(x.g.id, x.pid, why.value.trim()); }
-    catch (err) { console.error(err); toast(err.message || String(err), 'err'); return; }
+    catch (err) { console.error(err); toast(err, 'err'); return; }
     pop.close(); done(); toast('Report removed', 'ok'); if (ctx.reportsReload) await ctx.reportsReload();
   }) },
     h('p', {}, 'They can fill it in again from My appointments.'),
@@ -306,9 +308,9 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
     draw();
     try {
       await store.saveOrg({ reportForm: { enabled: form.enabled, dueDays: form.dueDays, questions: form.questions.map(cleanQuestion) },
-        ...(store.org.timezone ? {} : { timezone: orgZone(store.org) }) });          // the time zone is kept once match reports are set up (Settings > Association changes it)
+        ...(store.org.timezone ? {} : { timezone: deviceZone() || orgZone(store.org) }) });          // the time zone is kept once match reports are set up (Settings > Association changes it)
       toast(msg, 'ok');
-    } catch (e) { form = prev; draw(); toast(e.message || 'Could not save that. Please try again.', 'err'); }
+    } catch (e) { form = prev; draw(); toast(e, 'err'); }
   };
   const setQs = (qs, msg) => save({ ...form, questions: qs }, msg);
   function draw() {
@@ -559,7 +561,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
   const DRAFT = `tu-report-draft:${orgId}:${gameId}:${x.pid}`;
   let answers = structuredClone((had && had.answers) || {});
   if (!preview) try { const d = JSON.parse(localStorage.getItem(DRAFT) || 'null'); if (d) answers = { ...answers, ...d }; } catch { /* none */ }
-  const keep = () => { if (preview) return; try { localStorage.setItem(DRAFT, JSON.stringify(answers)); } catch { /* full or private */ } };
+  const keep = () => { if (preview) return; telemetry.begin('report_started', orgId); try { localStorage.setItem(DRAFT, JSON.stringify(answers)); } catch { /* full or private */ } };
 
   const head = h('section', { class: 'card rep-game' },
     h('div', { class: 'muted small' }, `${dates(g)} · ${gradeShort(g.grade)}${roundOf(g, round) ? ' · ' + roundOf(g, round) : ''}${x.id !== (store.org && store.org.id) ? ' · ' + x.org.name : ''}`),
@@ -675,7 +677,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
       date: lastDayOf(g), answers: clean, questions: qs.map(cleanQuestion),
       game: { round: roundOf(g, round), comp: compKeyOf(g), grade: g.grade, home: g.home && g.home.name, away: g.away && g.away.name, ground: g.ground || '', days: (g.days || []).map(d => d.date) },
       submittedAt: had ? had.submittedAt : new Date().toISOString(),
-    }); } catch (e) { throw /row-level security|violates/i.test(String(e.message)) ? new Error('This report has closed. Ask your admin to open it again.') : e; }
+    }); } catch (e) { throw e.code === '42501' ? new Error('This report has closed. Ask your admin to open it again.') : e; }
     try { localStorage.removeItem(DRAFT); } catch { /* fine */ }
     toast(had ? 'Report updated' : 'Report sent. Thank you!', 'ok');
     // The button shows it is done (it stays off) until the page changes, so it never looks as if the tap did nothing.

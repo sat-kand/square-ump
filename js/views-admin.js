@@ -1,11 +1,12 @@
 // Screens for the appointments officer.
 
-import { downloadCsv, markFields, h, NAME_RULE, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, sectionHead, emptyState } from './ui.js';
+import { telemetry } from './telemetry.js';
+import { downloadCsv, markFields, h, NAME_RULE, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask, popup, filterPopup, filterButton , pageHead, pageBanner, titleBar, keepBannerPhoto, noteList, sectionHead, emptyState } from './ui.js';
 import { mainOrigin } from './sites.js';
 import { ICONS, isAppMode } from './app-shell.js';
 import {
   fmtDay, fmtRange, newSinceSaved, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
-  slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
+  bearerTitle, unlinkedBearers, slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
   joinFieldsFor, joinSettings,
   roundPastWindow, roundLocked, roundLockedFrom, fmtWhen,
   availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, firstGroup, membershipOf, standingOf, renewalPending, suspendedBefore, isNewMember, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, barred, 
@@ -13,6 +14,7 @@ import {
 import { membershipYear, yearName, yearRange, membersCsv } from './membership-year.js';
 import { saveReportPdf } from './report-pdf.js';
 import { orgZone, nowIn, REOPEN_HOURS } from './reports.js';
+import { plainError } from './errors.js';
 import { can, isFullAdmin } from './perms.js';
 import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
 import { applyPlayerUmpires, claimsFrom, playerUmpireAllowed } from './player-umpire.js';
@@ -21,12 +23,11 @@ import { saveGameEdits } from './game-edits.js';
 const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.playerUmpire && store.org.playerUmpire.enabled);
 const profileLink = (u, text) => h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, title: 'Open profile' }, text === undefined ? u.name : text);
 import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey, answerPrint, calendarFor, choiceDates, roundOptions, AVAIL_FIELDS, ANSWER_CHOICES } from './import-availability.js';
-import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, notKept, providerGuess, headKey } from './import-members.js';
-import { readXlsx } from './xlsx-read.js';
-import { parseTable } from './import-availability.js';
+import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, fieldTwice, notKept, providerGuess, headKey } from './import-members.js';
+import { readSheet, oneImport, partWay } from './import-sheet.js';
 import { openAddDates, openNewSeason, openGroupChoice, seasonIsOver } from './added-dates.js';
 import { syncFixtures, visibleRounds, needsSync, pullNeedsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
-import { syncsFromPlayhq } from './fixtures.js';
+import { syncsFromPlayhq, mayFetch } from './fixtures.js';
 import { openUploadFixtures, openAddGames, FX_ICONS } from './views-fixtures.js';
 const homeMembers = { mship: [], openFilter: '', panel: false, draft: null, q: '', sort: null, year: null, yearShip: [], importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
 
@@ -230,10 +231,11 @@ export async function viewAdminHome(ctx) {
         h('span', { class: 'home-sync su-toolbar-note' }, state.syncing ? 'Updating fixtures…' : fixtureNote(state.season)),
         fixtureButtons()),
       state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync() }, 'Try again')),
+      state.note && h('p', { class: 'notice', role: 'status' }, state.note),
       // A new PlayHQ competition on the dates of more than one of the officer's own groups: which one it joins.
       ((store.org && store.org.groupChoices) || []).map(ch => h('div', { class: 'notice warn added-conflicts' },
         h('span', {}, `PlayHQ has a new competition, ${ch.comp}. Choose its group.`), ' ',
-        h('button', { class: 'btn small', type: 'button', onclick: () => openGroupChoice({ store, choice: ch, onSaved: () => (syncsFromPlayhq(store) ? sync() : draw()) }) }, 'Choose'))),
+        h('button', { class: 'btn small', type: 'button', onclick: () => openGroupChoice({ store, choice: ch, onSaved: () => (mayFetch(S) ? sync() : draw()) }) }, 'Choose'))),
       state.dropouts.length > 0 && h('section', { class: 'dropouts alert-bad' },
         h('button', { class: 'alert-head', type: 'button', 'aria-expanded': String(!!state.dropsOpen), onclick: () => { state.dropsOpen = !state.dropsOpen; draw(); } },
           h('strong', {}, `${state.dropouts.length} ${state.dropouts.length === 1 ? 'umpire has' : 'umpires have'} pulled out of published games`),
@@ -242,7 +244,7 @@ export async function viewAdminHome(ctx) {
           h('ul', { class: 'plain' }, state.dropouts.map(d => h('li', {}, h('strong', {}, d.name), ' can’t do ',
             d.shown.map((g, i) => [i ? ', ' : '', h('a', { href: `/round/${g.roundId}` }, `${g.label} (${fmtDay(g.date)})`)])))),
           h('p', { class: 'muted small' }, 'Those places are now empty and the games are flagged on the board.'),
-          h('button', { class: 'btn small', type: 'button', onclick: async ev => { ev.currentTarget.disabled = true; await dismissWithdrawals(store, state.dropouts); state.dropouts = []; draw(); } }, 'Got it'))),
+          h('button', { class: 'btn small', type: 'button', onclick: async ev => { const b = ev.currentTarget; b.disabled = true; try { await dismissWithdrawals(store, state.dropouts); } catch (e) { console.error(e); toast(e, 'err'); b.disabled = false; return; } state.dropouts = []; draw(); } }, 'Got it'))),
       state.pu && (state.pu.added.length + state.pu.removed.length + state.pu.blocked.length) > 0 && h('div', { class: 'notice pu-note' },
         h('span', { class: 'tag info' }, 'Player umpires'),
         h('ul', { class: 'plain' },
@@ -264,9 +266,16 @@ export async function viewAdminHome(ctx) {
 
   async function sync() {
     if (state.syncing) return;
-    state.syncing = true; state.error = ''; draw();
-    try { await syncFixtures(store, { today }); await load(); }
-    catch (e) { console.error(e); state.error = `Could not load the fixtures (${e.message || e}).`; }
+    state.syncing = true; state.error = state.note = ''; draw();
+    try {
+      await syncFixtures(store, { today, onLeft: n => { state.note = n === 1 ? '1 game came from PlayHQ in a form Square Ump can’t read, so it was left as it is.' : `${n || 'Some'} games came from PlayHQ in a form Square Ump can’t read, so they were left as they are.`; } });
+      await load();
+    } catch (e) {
+      if (e.why === 'switched') return;                            // another association is on the screen now
+      console.error(e);
+      if (e.hint === 'playhq_running') state.note = 'The fixtures are being updated now, by you in another tab or by another admin. Open this page again in a minute to see them.';
+      else state.error = `Could not update the fixtures. ${plainError(e)}`;
+    }
     state.syncing = false; draw();
   }
 
@@ -275,7 +284,7 @@ export async function viewAdminHome(ctx) {
   // First visit, or fixtures more than half a day old, or a competition has no round yet: fetch in the background.
   // A pull to refresh on this page (set by the app, see app.js) also fetches, unless that was done a moment ago.
   const pulled = !!S.pulledAt && Date.now() - S.pulledAt < 10000; S.pulledAt = 0;
-  if (syncsFromPlayhq(store) && (needsSync(state.season, state.rounds, today, Date.now(), store.org) || (pulled && pullNeedsSync(state.season)))) sync();
+  if (mayFetch(S) && (needsSync(state.season, state.rounds, today, Date.now(), store.org) || (pulled && pullNeedsSync(state.season)))) sync();
   return wrap;
 }
 
@@ -459,7 +468,7 @@ export async function viewBoard(ctx, rid) {
       if (had) now.focus({ preventScroll: true });
     }
   };
-  const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); draw(); } };
+  const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e, 'err'); draw(); } };
 
   // A "no longer available" note goes as soon as the officer puts someone new in that game.
   const DROPOUT = / is no longer available on /;
@@ -469,6 +478,7 @@ export async function viewBoard(ctx, rid) {
   });
   // A change is made here at once and kept on this device; the cloud hears about it at Save or Publish.
   function touch(g, before) {
+    telemetry.begin('board_started');
     if (!drafts.bases[g.id]) drafts.bases[g.id] = before;
     drafts.games[g.id] = mineOf(g);
     persistDraft();
@@ -540,6 +550,10 @@ export async function viewBoard(ctx, rid) {
     if (!go) { await reloadFromCloud(); draw(); }
     return go;
   }
+  // What the round says of itself (saved, published) shows on the board only once the database has it: a save that fails leaves the
+  // board as it was, never "Published" when umpires see nothing.
+  const saveRoundState = async patch => { await store.saveRound({ id: rid, ...patch }); Object.assign(B.round, patch); };
+  let statsDue = false;                       // games were saved, the round's counts not yet: the next save finishes it
   // Save: send this device's changes to the cloud, checking each game against what others have saved since it was read.
   // Only a field both people changed asks anything. Returns how many games were saved.
   async function saveDraft() {
@@ -557,7 +571,7 @@ export async function viewBoard(ctx, rid) {
       }
       if (res && res.theirs) Object.assign(g, res.merged);
       delete drafts.games[id]; delete drafts.bases[id]; persistDraft();
-      n++;
+      n++; statsDue = true;
     }
     // "<name> is no longer available on <day>": the officer has seen it by the time the board is saved or published, so it goes.
     for (const g of B.games) {
@@ -565,11 +579,10 @@ export async function viewBoard(ctx, rid) {
       g.changeNote = ''; seenNotes.delete(g.id);
       await store.saveGame(rid, { ...g });
     }
-    if (n || (B.round && B.round.needsSave)) {
-      if (n) await persistStats();
-      const patch = { savedAt: new Date().toISOString(), needsSave: false };       // the main Allocate page tells who answered after this
-      Object.assign(B.round, patch);
-      await store.saveRound({ id: rid, ...patch });
+    if (statsDue || (B.round && B.round.needsSave)) {
+      if (statsDue) await persistStats();
+      await saveRoundState({ savedAt: new Date().toISOString(), needsSave: false });       // the main Allocate page tells who answered after this
+      statsDue = false;
     }
     return n;
   }
@@ -983,8 +996,7 @@ export async function viewBoard(ctx, rid) {
       await reloadFromCloud();                   // ...and what others changed comes in, so it is in what gets published
       // Umpires see this copy until the next publish; the officer can keep working on the board meanwhile.
       const patch = { published: true, publishedAt: new Date().toISOString(), publishedAlloc: publishedSnapshot(B.games) };
-      Object.assign(B.round, patch);
-      await store.saveRound({ id: rid, ...patch });
+      await saveRoundState(patch);
       const left = recount(B.games).needed - recount(B.games).filled;
       toast((pub.key === 'stale' ? 'Re-published: umpires can see the changes' : 'Published: umpires can see their allocations')
         + (left > 0 ? ` (${left} place${left === 1 ? '' : 's'} still empty)` : ''), 'ok');
@@ -994,7 +1006,8 @@ export async function viewBoard(ctx, rid) {
     draftBtn.onclick = busy(draftBtn, guard(async () => {
       const n = await saveDraft();
       await reloadFromCloud();
-      if (!B.round.draftSavedAt) { const patch = { draftSavedAt: new Date().toISOString() }; Object.assign(B.round, patch); await store.saveRound({ id: rid, ...patch }); }
+      if (!B.round.draftSavedAt) await saveRoundState({ draftSavedAt: new Date().toISOString() });
+      telemetry.step('board_saved');
       toast('Saved for review: other admins can see it. Umpires will not until it is published.', 'ok');
       draw();
     }));
@@ -1013,9 +1026,7 @@ export async function viewBoard(ctx, rid) {
     unpublishBtn.onclick = guard(async () => {
       if (!await ask('Hide these allocations from umpires again?', { ok: 'Unpublish', danger: true })) return;
       // Still saved for review (nothing changed): the button goes back to Publish, or Saved for review for an admin who cannot publish.
-      const patch = { published: false, draftSavedAt: B.round.draftSavedAt || new Date().toISOString() };
-      Object.assign(B.round, patch);
-      await store.saveRound({ id: rid, ...patch });
+      await saveRoundState({ published: false, draftSavedAt: B.round.draftSavedAt || new Date().toISOString() });
       toast('Unpublished: umpires can no longer see this round');
       draw();
     });
@@ -1023,7 +1034,7 @@ export async function viewBoard(ctx, rid) {
     const toggle = (label, field, hint, confirmFn) => {
       const cb = h('input', { type: 'checkbox', checked: !!B.round[field], onchange: guard(async () => {
         if (cb.checked && confirmFn && !await ask(confirmFn())) { cb.checked = false; return; }
-        B.round[field] = cb.checked; await store.saveRound({ id: rid, [field]: cb.checked });
+        await saveRoundState({ [field]: cb.checked });
         toast(`${label}: ${cb.checked ? 'on' : 'off'}`);
       }) });
       return h('label', { class: 'toggle' }, cb, h('span', {}, h('strong', {}, label), h('small', { class: 'muted' }, hint)));
@@ -1356,7 +1367,7 @@ export async function viewSeasonAvailability(ctx) {
       };
       if (d < today) btn.disabled = true;                 // the day has passed: answers are fixed for everyone (the database keeps them)
       else btn.onclick = async () => {
-        try { await setCell(u, d, NEXT[st(u, d)]); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); }
+        try { await setCell(u, d, NEXT[st(u, d)]); } catch (e) { console.error(e); toast(e, 'err'); }
         paint();
       };
       paint();
@@ -1378,8 +1389,8 @@ export async function viewSeasonAvailability(ctx) {
     // Not answered yet: an email to them all (BCC), or the addresses copied when there are too many for a draft.
     const emailRest = async () => {
       const url = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(`${compLabel(ui.comp)} availability`)}&body=${encodeURIComponent('Hi,\n\nPlease mark your availability for the season in Square Ump.\n\nThanks')}`;
-      if (url.length > 1900) { const ok = await copyText(emails.join(', ')); toast(ok ? 'Too many for a draft, so the emails were copied. Paste them into BCC.' : 'Could not copy', ok ? 'warn' : 'err'); }
-      else location.href = url;
+      if (url.length > 1900) { const ok = await copyText(emails.join(', ')); if (ok) noteList(store, 'availability', ui.comp || 'all', emails.length, 'copy'); toast(ok ? 'Too many for a draft, so the emails were copied. Paste them into BCC.' : 'Could not copy', ok ? 'warn' : 'err'); }
+      else { noteList(store, 'availability', ui.comp || 'all', emails.length, 'email'); location.href = url; }
     };
     const emailLabel = `Email ${emails.length} not answered`;
     const moreBtn = h('button', { type: 'button', class: 'btn su-btn su-btn-outline tools-more', 'aria-label': 'More actions', onclick: () => {
@@ -1445,12 +1456,17 @@ export async function viewReport(ctx, rid) {
 
   const heading = roundHeading(round);
   const save = h('button', { class: 'btn primary', type: 'button', onclick: () => {
-    try { saveReportPdf({ heading, dates: round.dates || [], sections }); toast('PDF saved to your downloads', 'ok'); }
-    catch (e) { console.error(e); toast('Could not make the PDF: ' + (e.message || e), 'err'); }
+    try {
+      saveReportPdf({ heading, dates: round.dates || [], sections }); toast('PDF saved to your downloads', 'ok');
+      // Written down beside it, not before it: this page works without a connection, and what is in the file is on the screen already.
+      noteList(store, 'allocations', rid, games.length, 'pdf');
+    }
+    catch (e) { console.error(e); toast('Could not make the PDF. ' + plainError(e), 'err'); }
   } }, 'Download PDF');
-  const copyEmails = h('button', { class: 'btn', type: 'button', onclick: async () => { const ok = (await copyText(emails.join(', '))); toast(ok ? `${emails.length} email addresses copied` : 'Could not copy', ok ? 'ok' : 'err'); } }, `Copy umpire emails (${emails.length})`);
+  const copyEmails = h('button', { class: 'btn', type: 'button', onclick: async () => { const ok = (await copyText(emails.join(', '))); if (ok) noteList(store, 'allocations', rid, emails.length, 'copy'); toast(ok ? `${emails.length} email addresses copied` : 'Could not copy', ok ? 'ok' : 'err'); } }, `Copy umpire emails (${emails.length})`);
   const draft = h('button', { class: 'btn', type: 'button', onclick: async () => {
     const url = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    noteList(store, 'allocations', rid, emails.length, url.length > 1900 ? 'copy' : 'email');
     if (url.length > 1900) { await copyText(emails.join(', ')); toast('Too many addresses for a draft, so the emails were copied. Paste them into BCC.', 'warn'); location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`; }
     else location.href = url;
   } }, 'Open email draft');
@@ -1481,8 +1497,47 @@ export async function viewReport(ctx, rid) {
           h('td', {}, g.ground.toUpperCase()), h('td', { class: slotCount(g) && /—/.test(umpireText(g)) ? 'gap' : '' }, umpireText(g)))))))))));
 }
 
+// Choosing a file for an import: read within the limits, with how far it is on a large one. Another file chosen meanwhile stops the
+// first. load gets the rows; a file that cannot be used says why where the columns would be, and leaves nothing behind.
+function sheetReader({ out, clear, load }) {
+  let job = null;
+  return async f => {
+    if (job) job.abort();
+    if (!f) return;
+    const mine = job = new AbortController();
+    clear();
+    const words = h('p', { class: 'muted small', role: 'status' }, `Reading ${f.name}…`);
+    const slow = setTimeout(() => { if (job === mine) setChildren(out, words); }, 300);               // no flash for a quick one
+    try {
+      const { rows, sheet, sheets = [] } = await readSheet(f, { signal: mine.signal, onProgress: k => { words.textContent = `Reading ${f.name}… ${Math.round(k * 100)}%`; } });
+      if (job !== mine) return;
+      setChildren(out);
+      load(rows);
+      if (sheets.length > 1) out.prepend(h('p', { class: 'muted small' }, `Read from the sheet “${sheet}”, the first of ${sheets.length}. To use another, move it to the front or save it as a CSV file.`));
+    } catch (e) {
+      if (job === mine) setChildren(out, h('p', { class: 'notice warn', role: 'alert' }, plainError(e)));
+    } finally { clearTimeout(slow); if (job === mine) job = null; }
+  };
+}
+// Saving one: a Stop button beside the count while it runs, one at a time, and what is saved said plainly if it ends early.
+// work({ store, signal, onProgress }) -> its counts. -> the counts, or null when it did not finish (already said).
+async function runImport(store, kind, btn, work) {
+  const stop = new AbortController();
+  const stopBtn = h('button', { class: 'btn', type: 'button', onclick: () => { stop.abort(); stopBtn.disabled = true; stopBtn.textContent = 'Stopping…'; } }, 'Stop');
+  let saved = 0, all = 0;
+  btn.disabled = true;                                    // checking the file again just before this enabled it
+  btn.after(' ', stopBtn);
+  try {
+    const res = await oneImport(store, kind, st => work({ store: st, signal: stop.signal, onProgress: (n, of, done) => { btn.textContent = `Importing… ${n} of ${of}`; saved = done; all = of; } }));
+    if (!res.stopped) return res;
+    toast('Stopped.' + partWay(saved, all), 'warn');
+  } catch (e) { console.error(e); toast(plainError(e) + (e.why === 'busy' || e.hint === 'import_running' ? '' : partWay(saved, all)), 'err'); }
+  finally { stopBtn.remove(); }
+  return null;
+}
+
 // Bringing in the availability sheet an association already keeps for one group, so umpires do not answer twice.
-// The same way as the membership list: an Excel or CSV file (or rows pasted from a sheet); each column matched to a
+// The same way as the membership list: an Excel or CSV file; each column matched to a
 // field or a round (guessed, then whatever the admin chose last time); each different answer turned into Available,
 // Not Available, Day 1 only, Day 2 only or left blank; then a preview of who is new, updated, unchanged or not a
 // member before anything is written. The choices are kept for the association, so next season's sheet comes in the
@@ -1490,7 +1545,6 @@ export async function viewReport(ctx, rid) {
 export function availabilityImportCard({ store, season, comp, people, by, reload, ui, chooser = null, bare = false }) {
   const saved = () => (store.org && store.org.availImport) || { columns: {}, answers: {} };
   const file = h('input', { type: 'file', accept: '.xlsx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const box = h('textarea', { rows: 4, class: 'import-paste' });
   const mapOut = h('div', { class: 'import-map' });
   const out = h('div', { class: 'import-out' });
   const checkBtn = h('button', { class: 'btn', type: 'button', disabled: true }, 'Check it');
@@ -1637,16 +1691,8 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
         showAll ? 'Show fewer' : `… Show all ${list.length}`)));
   };
 
-  file.onchange = async () => {
-    const f = file.files && file.files[0];
-    if (!f) return;
-    box.value = '';
-    if (/\.xlsx$/i.test(f.name)) {
-      try { load(await readXlsx(await f.arrayBuffer())); } catch (e) { console.error(e); setChildren(mapOut, h('p', { class: 'notice warn' }, `Could not read ${f.name}: ${e.message}. Save it as CSV, or copy the rows and paste them.`)); }
-    } else load(parseTable(await f.text()));
-  };
-  let pasteT = 0;
-  box.oninput = () => { clearTimeout(pasteT); pasteT = setTimeout(() => { file.value = ''; if (box.value.trim()) load(parseTable(box.value)); else { rows = null; setChildren(mapOut); stale(); checkBtn.disabled = true; } }, 250); };
+  const readFile = sheetReader({ out: mapOut, load, clear: () => { rows = null; stale(); setChildren(mapOut); checkBtn.disabled = true; } });
+  file.onchange = () => readFile(file.files && file.files[0]);
   checkBtn.onclick = check;
 
   importBtn.onclick = busy(importBtn, async () => {
@@ -1658,8 +1704,8 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
     try {
       importBtn.textContent = `Importing… 0 of ${plan.people.length}`;
       await new Promise(r => requestAnimationFrame(() => setTimeout(r)));      // show it before the work starts
-      const res = await applyImport(store, plan, { comp: comp(), season, addStrangers: addNew.checked, newPid,
-        onProgress: (k, of) => { importBtn.textContent = `Importing… ${k} of ${of}`; } });
+      const res = await runImport(store, 'availability', importBtn, ({ store: st, ...run }) => applyImport(st, plan, { comp: comp(), season, addStrangers: addNew.checked, newPid, ...run }));
+      if (!res) { file.value = ''; rows = null; plan = null; setChildren(out); setChildren(mapOut); await reload(); return; }
       // Keep the column and answer choices for this association's next sheet.
       const sv = saved();
       const columns = { ...(sv.columns || {}) };
@@ -1668,9 +1714,9 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
       await store.saveOrg({ availImport }).catch(e => console.error('import settings', e));
       if (store.org) try { store.org.availImport = availImport; } catch (e) { /* a copy in some stores */ }
       toast(`${res.saved} imported${res.added ? `, ${res.added} added as non-members` : ''}${res.unchanged ? `, ${res.unchanged} already up to date` : ''}${res.skipped ? `, ${res.skipped} skipped` : ''}${res.held ? `, ${res.held} left unticked` : ''}`, res.skipped ? 'warn' : 'ok');
-      file.value = ''; box.value = ''; rows = null; plan = null; setChildren(out); setChildren(mapOut);
+      file.value = ''; rows = null; plan = null; setChildren(out); setChildren(mapOut);
       await reload();
-    } catch (e) { console.error(e); toast(e.message || String(e), 'err'); }
+    } catch (e) { console.error(e); toast(e, 'err'); }
     finally { out.inert = false; checkBtn.disabled = !rows; if (!plan) importBtn.textContent = `Import ${compLabel(comp())}`; else drawPlan(); }
   });
 
@@ -1704,7 +1750,7 @@ export async function viewUmpires(ctx) {
   // The members, and the past year's list when one is picked (null: the year in progress).
   let [members, past] = await Promise.all([store.listUmpires(), ui.year ? store.listMembershipYear(ui.year) : null]);
   const wrap = h('div', { class: 'members-page su-redesign' });
-  const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); } };
+  const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e, 'err'); } };
   // The sort and filter choices are also kept on this device until they are cleared or the person signs out.
   if (ui.loadedFor !== FKEY) {
     ui.loadedFor = FKEY;
@@ -1721,6 +1767,7 @@ export async function viewUmpires(ctx) {
     const emails = list.map(u => u.email);
     const subject = `${store.org.name || 'Umpires'}: `;
     const url = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(subject)}`;
+    noteList(store, 'members', `members ${yearName(thisYear, store.org)}`, emails.length, url.length > 1900 ? 'copy' : 'email');
     if (url.length > 1900) {
       await copyText(emails.join(', '));
       toast('Too many addresses for a draft, so they were copied. Paste them into BCC.', 'warn');
@@ -1851,7 +1898,8 @@ export async function viewUmpires(ctx) {
       drawMap();
     };
     const check = () => {
-      plan = planMembers({ rows, cols: headless ? undefined : cols(), values, members, memberTypes: memberTypes(store.org), custom: headless ? [] : customCols() });
+      const twice = headless ? '' : fieldTwice(choice);
+      plan = twice ? { error: twice, people: [] } : planMembers({ rows, cols: headless ? undefined : cols(), values, members, memberTypes: memberTypes(store.org), custom: headless ? [] : customCols() });
       importBtn.disabled = !!plan.error;
       const added = plan.error ? 0 : plan.added.length;
       importBtn.textContent = added ? `Add ${added} member${added === 1 ? '' : 's'} and invite` : 'Import';
@@ -1872,6 +1920,8 @@ export async function viewUmpires(ctx) {
         plan.added.length > 0 && h('p', { class: 'muted small' }, `${plan.added.length === 1 ? '1 person will be added as a member' : `${plan.added.length} people will be added as members`} and sent an invitation to confirm their details.`),
         plan.updated.length > 0 && h('p', { class: 'muted small' }, 'Updated: the file fills in details these members have left blank, or changes their membership type. Details they already have stay as they keep them.'),
         plan.unknownTypes.length > 0 && h('p', { class: 'notice' }, `Not one of your membership types, so ignored: ${plan.unknownTypes.join(', ')}. New members come in as ${memberTypes(store.org).default}. To use one, add it in Settings › Membership Form first.`),
+        plan.twice.length > 0 && h('p', { class: 'notice' }, `In the file more than once, so only the first row is used: ${plan.twice.slice(0, 3).join(', ')}${plan.twice.length > 3 ? ` and ${plan.twice.length - 3} more` : ''}.`),
+        plan.oddDates.length > 0 && h('p', { class: 'notice' }, `Date of birth not understood, so left blank: ${plan.oddDates.slice(0, 3).join(', ')}${plan.oddDates.length > 3 ? ` and ${plan.oddDates.length - 3} more` : ''}.`),
         plan.bad.length > 0 && h('p', { class: 'notice warn' }, `${plan.bad.length} row(s) skipped: they need an email address and a name. First: ${plan.bad[0]}`),
         h('ul', { class: 'plain import-preview' }, shownPeople.map(p => h('li', { class: 'row-between', 'data-status': p.status },
           h('span', {}, h('strong', {}, p.name || p.email), ' ', h('span', { class: 'muted small' }, [p.email, p.phone, p.typeName, p.accreditationProvider].filter(Boolean).join(' · ')),
@@ -1881,14 +1931,8 @@ export async function viewUmpires(ctx) {
         list.length > LIMIT && h('p', {}, h('button', { class: 'show-all', type: 'button', onclick: () => { showAll = !showAll; drawPlan(); } },
           showAll ? 'Show fewer' : `… Show all ${list.length}`)));
     };
-    file.onchange = guard(async () => {
-      const f = file.files && file.files[0];
-      if (!f) return;
-      showAll = false;
-      if (/\.xlsx$/i.test(f.name)) {
-        try { load(await readXlsx(await f.arrayBuffer())); } catch (e) { console.error(e); setChildren(mapOut, h('p', { class: 'notice warn' }, `Could not read ${f.name}: ${e.message}. Save it as CSV, or copy the rows and paste them.`)); }
-      } else load(parseTable(await f.text()));
-    });
+    const readFile = sheetReader({ out: mapOut, load, clear: () => { rows = null; plan = null; showAll = false; setChildren(out); setChildren(mapOut); importBtn.disabled = checkBtn.disabled = true; } });
+    file.onchange = () => readFile(file.files && file.files[0]);
     checkBtn.onclick = check;
     importBtn.onclick = busy(importBtn, guard(async () => {
       const label = importBtn.textContent;
@@ -1899,22 +1943,24 @@ export async function viewUmpires(ctx) {
       importBtn.textContent = 'Importing…';
       if (!plan || plan.error) { importBtn.textContent = label; checkBtn.disabled = false; return; }
       importBtn.textContent = `Importing… 0 of ${plan.people.length}`;
-      const res = await applyMembers(store, plan, { newPid, onProgress: (n, of) => { importBtn.textContent = `Importing… ${n} of ${of}`; } });
+      // New fields from the sheet become the association's own fields (asked of new members too, optional). They are saved first:
+      // if the association can't take them, no one has been added yet.
+      const fresh = headless ? [] : customCols().filter(c => c.fresh && !ownQs().some(q => q.key === c.key));
+      const res = await runImport(store, 'members', importBtn, async ({ store: st, ...run }) => {
+        if (fresh.length) {
+          const joining = { ...((store.org && store.org.joining) || {}), custom: [...ownQs(), ...fresh.map(c => ({ key: c.key, label: c.label, type: 'text', options: [], level: 'optional' }))] };
+          await st.saveOrg({ joining });
+          if (store.org) try { store.org.joining = joining; } catch (e) { /* a copy */ }
+        }
+        return applyMembers(st, plan, { newPid, ...run });
+      });
+      if (!res) { importBtn.textContent = 'Import'; file.value = ''; rows = null; plan = null; setChildren(out); setChildren(mapOut); await reload(); return; }
       // Keep the column and answer choices for this association's next file.
       const columns = { ...(saved.columns || {}) };
-      if (!headless) head.forEach((hd, i) => { if (hd) columns[headKey(hd)] = choice[i] || ''; });
+      if (!headless) head.forEach((hd, i) => { if (hd) columns[headKey(hd)] = choice[i] === 'new' ? 'q:' + qKey(hd) : choice[i] || ''; });
       const vals = { ...(saved.values || {}) };
       for (const f of Object.keys(values)) vals[f] = { ...(vals[f] || {}), ...values[f] };
       const memberImport = { columns, values: vals };
-      // New fields from the sheet become the association's own fields (asked of new members too, optional).
-      const fresh = headless ? [] : customCols().filter(c => c.fresh && !ownQs().some(q => q.key === c.key));
-      if (fresh.length) {
-        const j = (store.org && store.org.joining) || {};
-        const all = [...ownQs(), ...fresh.map(c => ({ key: c.key, label: c.label, type: 'text', options: [], level: 'optional' }))];
-        await store.saveOrg({ joining: { ...j, custom: all } });
-        if (store.org) try { store.org.joining = { ...j, custom: all }; } catch (e) { /* a copy */ }
-        if (!headless) head.forEach((hd, i) => { if (choice[i] === 'new') columns[headKey(hd)] = 'q:' + qKey(hd); });
-      }
       await store.saveOrg({ memberImport }).catch(e => console.error('import settings', e));
       if (store.org) try { store.org.memberImport = memberImport; } catch (e) { /* a copy in some stores */ }
       toast(`${res.added} added, ${res.updated} updated, ${res.unchanged} already up to date`, 'ok');
@@ -1979,7 +2025,8 @@ export async function viewUmpires(ctx) {
   };
   // New: joined this year. It is a tag beside their type, so it has a filter choice of its own.
   const NEW = 'new-member', isNew = u => !past && isNewMember(store.org, u);
-  const hasKey = (u, k) => (k === NEW ? isNew(u) : standing(u).key === k);
+  const BEARER = 'office-bearer', titleOf = u => (past ? '' : bearerTitle(store.org, u.pid));
+  const hasKey = (u, k) => (k === NEW ? isNew(u) : k === BEARER ? !!titleOf(u) : standing(u).key === k);
   const inFilter = u => {
     const k = standing(u).key, ship = past ? ui.yearShip : ui.mship;
     return ship.length ? ship.some(x => hasKey(u, x)) : past || !['rejected', 'nonmember'].includes(k);
@@ -2010,6 +2057,26 @@ export async function viewUmpires(ctx) {
     draw();
     const b = wrap.querySelector('.year-btn'); if (b) b.focus({ preventScroll: true });
   });
+  // Office bearers and their profiles. Saving goes into the association's settings, so linking is for a Full Admin.
+  const later = new Set();                                       // notices closed with × : back the next time the page opens
+  const saveBearer = (at, patch) => guard(async () => {
+    const bearers = (store.org.bearers || []).map((b, i) => (i === at ? { ...b, ...patch(b) } : b));
+    await store.saveOrg({ bearers, updatedAt: new Date().toISOString() });
+    draw();
+  })();
+  const bearerNotices = () => (past || !isFullAdmin(ctx.S) ? [] : unlinkedBearers(store.org, members).filter(x => !later.has(x.at)).map(({ bearer, at, matches }) => {
+    const link = u => saveBearer(at, () => ({ pid: String(u.pid), name: nameOf(u) }));
+    const notThem = () => saveBearer(at, b => ({ not: [...(b.not || []), ...matches.map(u => String(u.pid))] }));
+    const choose = () => {
+      const pop = popup('list-acts', `${bearer.role}: ${bearer.name}`, matches.map(u => h('button', { type: 'button', class: 'btn', onclick: () => { pop.close(); link(u); } }, `${nameOf(u)} \u00b7 ${u.email}`)));
+    };
+    return h('div', { class: 'notice warn bearer-note', role: 'status' },
+      h('p', {}, h('strong', {}, bearer.name), ' is listed as ', h('strong', {}, bearer.role), matches.length === 1 ? ' and is now a member.' : `. ${matches.length} members have this name.`),
+      h('div', { class: 'bearer-note-acts' },
+        h('button', { type: 'button', class: 'btn small primary', onclick: () => (matches.length === 1 ? link(matches[0]) : choose()) }, matches.length === 1 ? 'Link profile' : 'Choose profile'),
+        h('button', { type: 'button', class: 'btn small', onclick: notThem }, matches.length === 1 ? 'Not the same person' : 'None of them')),
+      h('button', { type: 'button', class: 'bearer-x', 'aria-label': 'Close', onclick: () => { later.add(at); draw(); } }, '\u00d7'));
+  }));
   const change = (list, kind) => guard(async () => {
     for (const u of list) {
       Object.assign(u, MEMBER_CHANGE[kind](store.org, u));
@@ -2024,7 +2091,7 @@ export async function viewUmpires(ctx) {
     const n = fn => list.filter(fn).length;
     // Choices without counts; a membership nobody has is left out (unless it is ticked).
     const mshipOpts = past ? [...new Map(list.map(u => { const s = standing(u); return [s.key, s.label]; }))].sort((a, b) => a[1].localeCompare(b[1]))
-      : [...standings(store.org), [NEW, 'New umpire']].filter(([k]) => ui.mship.includes(k) || n(u => hasKey(u, k)) > 0);
+      : [...standings(store.org), [NEW, 'New umpire'], [BEARER, 'Office bearers']].filter(([k]) => ui.mship.includes(k) || n(u => hasKey(u, k)) > 0);
     const ship = past ? ui.yearShip : (ui.mship = ui.mship.filter(v => mshipOpts.some(o => o[0] === v)));
     const q = ui.q.trim().toLowerCase();
     // Default order: people waiting for approval first, then by first name. Clicking a column heading sorts by it
@@ -2034,6 +2101,8 @@ export async function viewUmpires(ctx) {
       last: { label: 'Last name', val: u => nameParts(u).lastName },
       membership: { label: 'Membership type', val: u => standing(u).label },
     };
+    const titles = list.some(u => titleOf(u));                    // the column is there once someone is linked
+    if (titles) SORTS.role = { label: 'Office bearer', val: titleOf };
     const text = (a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base', numeric: true });
     const sortBy = ui.sort && SORTS[ui.sort.key];
     const shown = list.filter(u => inFilter(u) && (!q || `${nameOf(u)} ${u.email}`.toLowerCase().includes(q)))
@@ -2070,7 +2139,7 @@ export async function viewUmpires(ctx) {
     const search = h('input', { type: 'search', class: 'member-search', placeholder: 'Search name or email', value: ui.q, 'aria-label': 'Search members' });
     search.classList.add('su-search');
     search.oninput = () => { ui.q = search.value; draw(); const s2 = wrap.querySelector('.member-search'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } };
-    const COLS = ['first', 'last', 'membership'];
+    const COLS = ['first', 'last', ...(titles ? ['role'] : []), 'membership'];
     // People who have asked to join, with the details they gave (the list below keeps those off the page).
     const requests = past ? [] : members.filter(u => membershipOf(u) === 'applied').sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || compareMembers(a, b));
     const needApproval = joinSettings(store.org).membershipRequired;
@@ -2119,7 +2188,7 @@ export async function viewUmpires(ctx) {
       h('span', { class: 'join-bar-names' }, requests.map(u => nameParts(u).firstName || u.name).join(', ')), h('span', { 'aria-hidden': 'true' }, '\u203a'));
     // Downloading the list (written down first) and emailing the members: Full Admins only. Another admin with Members gets the Membership form, which is in Settings for a Full Admin. Side by side on a computer, under one button on a phone.
     const listActions = () => (!isFullAdmin(ctx.S) ? [h('a', { class: 'btn', href: '/settings/membership-form' }, 'Membership form')] : [
-      h('button', { type: 'button', class: 'btn', disabled: !shown.length, onclick: guard(async () => { await store.recordDownload(`members ${yearName(ui.year || thisYear, store.org)}`, shown.length); downloadCsv(`${store.org.name || 'Association'} members ${yearName(ui.year || thisYear, store.org).replace('/', '-')}.csv`.replace(/[^\w .-]+/g, ''),
+      h('button', { type: 'button', class: 'btn', disabled: !shown.length, onclick: guard(async () => { await store.recordExport('members', `members ${yearName(ui.year || thisYear, store.org)}`, shown.length); downloadCsv(`${store.org.name || 'Association'} members ${yearName(ui.year || thisYear, store.org).replace('/', '-')}.csv`.replace(/[^\w .-]+/g, ''),
         membersCsv(shown.map(u => ({ ...nameParts(u), email: u.email, type: standing(u).label })))); }) }, 'Download'),
       !past && emailBtn('Email these', shown)].filter(Boolean));
     const wide = listActions();
@@ -2135,8 +2204,9 @@ export async function viewUmpires(ctx) {
           acts.forEach(b => b.addEventListener('click', () => pop.close()));
         } }, '\u22ef')),
       past && h('p', { class: 'notice warn year-note' }, `Members from ${yearRange(ui.year, store.org)}, with the type each one had that year. Changes you make now don\u2019t alter it.`),
+      bearerNotices(),
       h('section', { class: 'card member-card' },
-        shown.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'board members' },        // stacks into cards on a phone
+        shown.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'board members' + (titles ? ' with-role' : '') },        // stacks into cards on a phone
           h('thead', {}, h('tr', {}, COLS.map(sortHead), h('th', { class: 'm-go', 'aria-hidden': 'true' }))),
           // The whole row opens the profile: one link (on the first name, read out as the full name), the row lights up
           // as one on hover, and a chevron at the end says it goes somewhere.
@@ -2144,7 +2214,8 @@ export async function viewUmpires(ctx) {
               onclick: e => { if (!e.target.closest('a, button, select, input')) { const a = e.currentTarget.querySelector('a.member-link'); if (a) a.click(); } } },
             h('td', { class: 'm-first' }, here ? h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, 'aria-label': `${nameOf(u)}, open profile` }, nameParts(u).firstName || u.name) : h('span', { class: 'm-name' }, u.firstName)),
             h('td', { class: 'm-last' }, nameParts(u).lastName ? h('span', { class: 'm-name' }, nameParts(u).lastName) : ''),
-            h('td', {}, membershipCell(u)),
+            titles && h('td', { class: 'm-role' }, titleOf(u) ? h('span', { class: 'chip bearer' }, titleOf(u)) : ''),
+            h('td', { class: 'm-type' }, membershipCell(u)),
             h('td', { class: 'm-go', 'aria-hidden': 'true' }, here ? '\u203a' : '')); }))))
           : h('p', { class: 'muted' }, list.length ? 'No one matches.' : 'No members yet. Add them one by one, bulk upload your membership list below, or send people the link from Settings so they can apply.')),
       !past && h('details', { class: 'card import-card', open: ui.importOpen || !members.length, ontoggle: e => { ui.importOpen = e.currentTarget.open; } },

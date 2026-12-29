@@ -4,6 +4,7 @@
 // Loaded lazily from a CDN so demo mode needs no network at all.
 
 import { cleanReport } from './reports.js';
+import { dataError, nothingSaved, NO_ANSWER } from './errors.js';
 import { mergeFlags } from './flags.js';
 import { merge3 } from './merge.js';
 import { SUPABASE_SDK } from './config.js';
@@ -28,31 +29,53 @@ const rowToMeeting = r => r && ({ id: r.id, title: r.title, date: r.meeting_date
   mode: r.mode, venue: r.venue || '', link: [].concat(r.meeting_links || [])[0]?.link || r.link || '', audience: r.audience, agenda: r.agenda || '', askReply: !!r.ask_reply, createdBy: r.created_by || '' });
 const meetingRow = (aid, m) => ({ association_id: aid, title: String(m.title).trim(), meeting_date: m.date, start_time: m.start, end_time: m.end, mode: m.mode,
   venue: m.mode === 'online' ? null : (String(m.venue || '').trim() || null), link: m.mode === 'in_person' ? null : (String(m.link || '').trim() || null),
-  audience: m.audience === 'admins' ? 'admins' : 'all', agenda: String(m.agenda || '').trim() || null, ask_reply: !!m.askReply });
+  audience: m.audience === 'bearers' ? 'bearers' : 'all', agenda: String(m.agenda || '').trim() || null, ask_reply: !!m.askReply });
 const rowToAttendance = r => ({ meetingId: r.meeting_id, email: r.email, reply: r.reply || '', attended: r.attended || '', officerStatus: r.officer_status || '' });
 const yearAgo = () => { const d = new Date(); d.setDate(d.getDate() - 400); return d.toISOString().slice(0, 10); };// Usage counts (migration 0015): one small row per key action, sent in the background. It never waits, never throws and
 // never carries a name or an email: a missing table or a lost connection simply means one count is not kept.
 const deviceKind = () => (typeof matchMedia !== 'function' ? 'desktop' : matchMedia('(display-mode: standalone)').matches ? 'app' : matchMedia('(max-width: 640px)').matches ? 'phone' : 'desktop');
-const fail = ({ error }) => { if (error) throw Object.assign(new Error(error.message), { code: error.code, hint: error.hint }); };
 
 const LINK_MESSAGE = 'This sign-in link cannot be used. It may have been used already, be more than an hour old, or have been opened in a different browser from the one you asked for it in. Get a new link below and open it in this same browser.';
 
-export async function createSupabaseStore(cfg, { createClient } = {}) {
+// watch: who is told how saves end and what goes wrong (js/telemetry.js). Without one, nobody is.
+export async function createSupabaseStore(cfg, { createClient, watch = null } = {}) {
   createClient ||= (await import(SUPABASE_SDK)).createClient;
   // The auth library's default lock is shared by every tab (navigator.locks). On phones a tab that is closed or asleep
   // mid-refresh can hold it for good, and every later call in every tab then waits forever ("Starting..." never ends).
   // A lock within this tab only is enough: it still stops two calls in this tab refreshing the session at once.
   let chain = Promise.resolve();
   const tabLock = (_name, _timeout, fn) => { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; };
-  const disk = makeDiskFetch({ net: makeSharedFetch(makeTimedFetch()) });
+  const shared = makeSharedFetch(makeTimedFetch()), disk = makeDiskFetch({ net: shared });
   const login = typeof location === 'undefined' ? null : sharedLogin();          // one sign-in for the main address and the associations' own
-  const sb = createClient(cfg.url, cfg.anonKey, { auth: { ...(login ? { storage: login } : {}), flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock },
-    global: { fetch: disk.fetch } });
+  const client = createClient(cfg.url, cfg.anonKey, { auth: { ...(login ? { storage: login } : {}), flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock },
+    global: { fetch: (i, init) => (/\/rpc\/log_usage$/.test(typeof i === 'string' ? i : i.url) ? quietFetch(i, init) : disk.fetch(i, init)) } });
   let org = null;                                               // the association in use
   let me = '';
+  let savingOrg = Promise.resolve();                            // the settings saves under way (saveOrg)
+  let boot = null;                                              // the start-up answer (startContext)
+  let permsReady;                                               // false: a database without permissions (migration 0013)
+  client.auth.onAuthStateChange((_e, s) => { me = ((s && s.user && s.user.email) || '').toLowerCase(); });
+
+  // Everything that asks the database, for one client: the plain one, or one that puts a save's own number on each of its changes (forOp).
+  // Each save has its own, so two at once can never take each other's number. What is above is shared by all of them.
+  const build = (sb, op) => {
+  // Asked a moment later, so a save that failed is told as that save first (withReadCache), not as an answer nobody can place.
+  const where = () => (watch && watch.here ? watch.here() : undefined);
+  const fail = ({ error }, at = where()) => { if (!error) return; const e = Object.assign(dataError(error), op && { opId: op }); if (watch) setTimeout(() => watch.fault(e, 'read', at && { at }), 50); throw e; };
   const A = () => { if (!org) throw new Error('No association selected'); return org.id; };
-  const ok = async q => { const r = await q; fail(r); return r.data; };
-  const track = (name, association_id) => { try { Promise.resolve(sb.from('events').insert({ name, association_id: association_id || null, device: deviceKind() })).catch(() => {}); } catch { /* not counted */ } };
+  const ok = async q => { const at = where(), r = await q; fail(r, at); return r.data; };      // where it was asked: they may be elsewhere by the time it fails
+  // A change or a removal that has to reach a row. Row-level security does not refuse one it hides: it finds nothing, and the answer
+  // looks like a success. So the database is asked how many rows it was (in the same answer, no second request). An unchanged value
+  // still counts its row. None: it is gone, or this person may not any more, and that is said, never "saved".
+  const reach = async (q, words = 'This was not saved. It may have been removed meanwhile, or your access has changed. Reload the page and look.') => {
+    const at = where(), r = await q; fail(r, at);
+    if (typeof r.count !== 'number') throw dataError({ message: NO_ANSWER });
+    if (!r.count) throw nothingSaved(words);
+  };
+  const COUNT = { count: 'exact' }, CLOSED = 'Editing was not closed. It may be closed already, or your access has changed. Reload the page and look.',
+    GONE = 'Nothing was removed. It may be gone already, or your access has changed. Reload the page and look.';
+  // Counted by the telemetry when that is switched on, else the old way (a row of `events`): never both.
+  const track = (name, association_id) => { if (watch && watch.step(name, { aid: association_id || null, opId: op })) return; try { Promise.resolve(sb.from('events').insert({ name, association_id: association_id || null, device: deviceKind() })).catch(() => {}); } catch { /* not counted */ } };
   // Every row of a query, a page at a time. `make` builds a fresh query each call.
   const all = async make => {
     const out = [];
@@ -63,7 +86,6 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     }
   };
   const one = async q => (await ok(q.limit(1)))[0] || null;
-  sb.auth.onAuthStateChange((_e, s) => { me = ((s && s.user && s.user.email) || '').toLowerCase(); });
 
   // Games with their days and appointments. Nothing reads every game of an association with everyone on them: that is
   // thousands of rows. Ask for a round's (or some rounds'), one person's, or only the games that have an umpire.
@@ -107,17 +129,20 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     for (const g of games) { const k = games.roundOf.get(g.id); (by.get(k) || by.set(k, []).get(k)).push(g); }
     return by;
   };
-  // How many were saved: a game now in another week but kept in its locked round is left out.
-  const saveItems = async (aid, rid, games) => {
+  // How many were saved: a game now in another week but kept in its locked round is left out. That is a refusal the admin must see,
+  // unless the caller deals with it itself (some: an update of the fixtures).
+  // keep: ids of games already in the round whose umpires are left as they are (an update of the fixtures).
+  const saveItems = async (aid, rid, games, { keep = null, some = false } = {}) => {
     let n = 0;
-    for (let i = 0; i < games.length; i += 100) n += await ok(sb.rpc('save_games', { aid, rid, items: games.slice(i, i + 100).map(gameToItem) }));
+    for (let i = 0; i < games.length; i += 100) n += await ok(sb.rpc('save_games', { aid, rid, items: games.slice(i, i + 100).map(g => gameToItem(g, !!keep && keep.has(g.id))) }));
+    if (n < games.length && !some) throw nothingSaved(games.length === 1 ? 'This game was not saved. It is in a locked round now. Reload the page.'
+      : `${games.length - n} of ${games.length} games were not saved. They are in a locked round now. Reload the page.`, n);
     return n;
   };
 
   // Start-up in one request (migration 0014): the memberships, officer roles, associations and features of the person signing in,
   // kept for the few seconds start-up takes and then dropped, so every later read goes to the database as before. If the
   // function is not there yet (or fails) start-up simply asks the old way.
-  let boot = null;
   const live = email => (boot && boot.email === email && Date.now() - boot.at < 15000 ? boot.d : null);
   const flagsFrom = (d, aid) => mergeFlags(d.defaults, d.flags.filter(f => f.association_id === aid));
 
@@ -205,8 +230,9 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     }
   }
 
-  const store = {
+  return {
     mode: 'supabase',
+    get permsReady() { return permsReady; },
     async init() {},
 
     // ----- auth -----
@@ -280,7 +306,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       let r; try { r = await within(sb.auth.signOut(), 5000); } catch (e) { r = { error: e }; }
       if (r && r.error) { try { await within(sb.auth.signOut({ scope: 'local' }), 1500); } catch { /* removed below */ } }
       if (login) login.removeItem(`sb-${new URL(cfg.url).hostname.split('.')[0]}-auth-token`);
-      try { Object.keys(localStorage).filter(k => /^sb-.+-auth-token(-code-verifier)?$/.test(k)).forEach(k => localStorage.removeItem(k)); } catch { /* no storage */ }
+      try { Object.keys(localStorage).filter(k => /^sb-.+-auth-token(-.*code-verifier)?$/.test(k)).forEach(k => localStorage.removeItem(k)); } catch { /* no storage */ }
       me = '';
       return (r && r.error && login && login.signedOutPage) || '';        // where the app goes next, when not to '/'
     },
@@ -297,12 +323,21 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     // The platform owner, and how many new reports wait for them (null for everyone else): from the start-up answer.
     getOwner() { return (boot && boot.d.owner) || null; },
     // ----- bug reports and suggestions (migration 0025): anyone sends, only the platform owner reads -----
-    async sendFeedback(f) { await ok(sb.from('feedback').insert(f)); },
+    // Answers with its reference. press: one press of Send; sent again after no answer, it is the same report.
+    async sendFeedback({ press, diagnostics, visit, association_id, ...f }) { return ok(sb.rpc('send_feedback', { ...f, aid: association_id, press, diagnostics: diagnostics || null, visit: diagnostics ? visit || null : null })); },
+    // One report's technical details, once why is written down (migration 0071).
+    async supportReport(ref, reason) { return ok(sb.rpc('support_report', { p_ref: ref, p_reason: reason })); },
+    // Which parts of the telemetry are on, from the start-up answer; and where its records go. Not a save of anyone's: it empties no memory and shares no request.
+    telemetrySwitches() { const is = k => !!(boot && (boot.d.defaults || []).find(f => f.key === 'telemetry_' + k)?.enabled_by_default); 
+      // Under 18, by the date of birth they gave: what they do is not recorded, and not sent to be left out (the database holds to it too).
+      const born = boot && (boot.d.memberships || []).map(m => m.people && m.people.dob).find(Boolean), out = !!born && Date.parse(born) > new Date().setFullYear(new Date().getFullYear() - 18);
+      return { errors: is('errors'), usage: is('usage'), diagnostics: is('diagnostics'), ...(is('usage') && out && { out }) }; },
+    async logUsage(visit, items) { const r = await sb.rpc('log_usage', { visit, items }); if (r.error) throw new Error('not kept'); return r.data; },
     async listFeedback() {
-      return (await ok(sb.from('feedback').select('id, at, kind, message, email, name, page, device, version, status, notes, associations(name)').order('at', { ascending: false }).limit(1000)))
+      return (await ok(sb.from('feedback').select('id, at, ref, kind, message, email, name, page, device, version, status, notes, associations(name)').order('at', { ascending: false }).limit(1000)))
         .map(({ associations, ...f }) => ({ ...f, orgName: (associations && associations.name) || '' }));
     },
-    async updateFeedback(id, patch) { await ok(sb.from('feedback').update(patch).eq('id', id)); },
+    async updateFeedback(id, patch) { await reach(sb.from('feedback').update(patch, COUNT).eq('id', id)); },
     async useOrg(id) {
       const d = boot && boot.d;
       if (d && id) {
@@ -349,6 +384,10 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       for (const id of officer) if (!out.some(x => x.orgId === id)) out.push({ orgId: id, u: null, officer: true });
       return out;
     },
+    // The associations they were in before and how that ended; one association's past meetings, for its members then; and one of those meetings (migration 0069).
+    async myPastAssociations() { return ((await ok(sb.rpc('my_past_associations'))) || []).map(r => ({ id: r.association_id, name: r.name, how: r.how, until: r.until || '' })); },
+    async myAssociation(aid) { return ok(sb.rpc('my_association', { aid })); },
+    async myMeeting(aid, mid) { return ok(sb.rpc('my_meeting', { aid, mid })); },
     // Ask to join: save the details they gave on their own profile, then add a membership that waits for approval.
     // Not tied to the association in use: a person can join one they have not opened. Safe to repeat.
     async joinOrg(orgId, details) {
@@ -364,7 +403,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       if (had) {
         // Back after dropping off the list: a new request on the same record, so their games stay theirs.
         const again = hasLapsed(rowToUmpire(had)) ? { non_member: false, created_at: new Date().toISOString() } : {};
-        if (answers.answers || again.created_at) await ok(sb.from('memberships').update({ ...answers, ...again }).eq('association_id', orgId).eq('email', email));
+        if (answers.answers || again.created_at) await reach(sb.from('memberships').update({ ...answers, ...again }, COUNT).eq('association_id', orgId).eq('email', email));
         return had.pid;
       }
       const pid = newPid();
@@ -377,12 +416,19 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async cancelJoin(orgId, email) {
       const back = await ok(sb.from('memberships').update({ non_member: true }).eq('association_id', orgId).eq('email', email).not('renewed_year', 'is', null).select('pid'));
       if (back && back.length) return;
-      await ok(sb.from('memberships').delete().eq('association_id', orgId).eq('email', email));
+      const r = await sb.from('memberships').delete(COUNT).eq('association_id', orgId).eq('email', email); fail(r);
+      if (r.count) return;
+      // Nothing to take back: taken back already (another tab), or an admin has decided meanwhile.
+      if (await one(sb.from('memberships').select('pid').eq('association_id', orgId).eq('email', email))) throw nothingSaved('Your request was not cancelled, because it has been answered already. Reload the page.');
     },
     // Leave an association: refused while they have a game to come (migration 0054).
     async leaveOrg(orgId) { await ok(sb.rpc('leave_association', { aid: orgId })); track('association_left', orgId); },
-    // Written down before a list of members is downloaded: who, which list and when.
-    async recordDownload(list, people) { await ok(sb.rpc('record_download', { aid: A(), list, people })); },
+    // Written down before a list with people in it is made into a file (migration 0061): who, which list, how many and when, never what is in it.
+    // list: members, attendance (ref: the meeting) or allocations (ref: the round). It throws when it may not, or can't, be written down: then there is no file.
+    // format 'email' or 'copy': an email draft to these people, or their addresses copied (also list availability and reports; noteList in ui.js).
+    async recordExport(list, ref, records, format = 'csv') { await ok(sb.rpc('record_export', { aid: A(), list, ref, how_many: records, format, token: crypto.randomUUID() })); },
+    // An import's turn: one at a time for each person, on any device; also asks for the permission first (migration 0059, import-sheet.js).
+    async importTurn(kind, token, done, how) { await ok(sb.rpc('import_turn', { aid: A(), kind, token, done: !!done, ...(done && { how }) })); },
     // Let an association that added them see their mobile, date of birth, address and accreditation (migration 0033).
     // Their invitation from one association: where it stands, their answers there, and what it uploaded about them.
     async getInvite(orgId, email) {
@@ -404,7 +450,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       await ok(sb.rpc('answer_invitation', { aid: orgId, accept, details: d }));
       track(accept ? 'invite_accepted' : 'invite_declined', orgId);
     },
-    async shareDetails(orgId) { await ok(sb.from('memberships').update({ details_shared: true }).eq('association_id', orgId).eq('email', me)); },
+    async shareDetails(orgId) { await reach(sb.from('memberships').update({ details_shared: true }, COUNT).eq('association_id', orgId).eq('email', me)); },
     // The people in this association who might be waiting for approval (not active); the app picks out who is.
     async listJoinRequests() { return (await all(() => sb.from('memberships').select(MEMBER).eq('association_id', A()).eq('active', false).order('created_at'))).map(rowToUmpire); },
     async rememberOrg() {},                                    // membership and officer rows are the list; nothing to remember
@@ -415,12 +461,21 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       track('association_created', o.id);
       return rowToOrg(row);
     },
-    async saveOrg(patch) {
-      const next = { ...org, ...patch };
-      const { id, site, createdBy, plan, flags, playhqOrgId, playhqLinked, ...rest } = next;   // the address, plan, flags and PlayHQ link are not the admins' to write here
-      const row = orgToRow(rest); delete row.created_by;
-      await ok(sb.from('associations').update(row).eq('id', org.id));
-      org = next;
+    // All the settings are one value in the database. So saves go one after the other, in the order they were made, and each changes only
+    // its own part of what is stored at that moment: another admin's change, or the one just before, is never put back.
+    saveOrg(patch) {
+      const aid = A();
+      const mine = savingOrg.then(async () => {
+        const stored = rowToOrg(await ownOrg(aid)), was = org && org.id === aid ? org : null;
+        if (!stored && !was) throw new Error('The settings could not be read, so nothing was saved. Try again.');
+        const next = { ...(stored ? { ...stored, flags: (was || {}).flags } : was), ...patch };
+        const { id, site, createdBy, plan, flags, playhqOrgId, playhqLinked, ...rest } = next;   // the address, plan, flags and PlayHQ link are not the admins' to write here
+        const row = orgToRow(rest); delete row.created_by;
+        await reach(sb.from('associations').update(row, COUNT).eq('id', aid), 'The settings were not saved. The association may be read-only now, or your access has changed. Reload the page.');
+        if (org && org.id === aid) org = next;
+      });
+      savingOrg = mine.catch(() => {});
+      return mine;
     },
     // The association's logo: the picture goes to file storage under a new name, which saveOrg then keeps on the association.
     async uploadLogo(blob) {
@@ -430,12 +485,12 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       return path;
     },
     async removeLogo(path) { const { error } = await sb.storage.from(LOGO_BUCKET).remove([path]); if (error) throw error; },
-    async listAdmins() { return (await ok(sb.from('officers').select('email').eq('association_id', A()))).map(r => r.email); },
+    // Who is invited to an admins' meeting, for whoever runs meetings (migration 0057). Addresses only.
     // Admins with what each may do (perms null = Full Admin). Before migration 0013 there are no permissions: all Full.
     async listOfficers() {
       const r = await sb.from('officers').select('email, perms').eq('association_id', A());
-      if (r.error && /perms/.test(r.error.message || '')) { store.permsReady = false; return (await this.listAdmins()).map(email => ({ email, perms: null })); }
-      store.permsReady = true;
+      if (r.error && /perms/.test(r.error.message || '')) { permsReady = false; return (await ok(sb.from('officers').select('email').eq('association_id', A()))).map(x => ({ email: x.email, perms: null })); }
+      permsReady = true;
       return (await ok(r)).map(x => ({ email: x.email, perms: x.perms || null }));
     },
     async getMyPerms(email) {
@@ -445,22 +500,22 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       return !r.error && r.data ? r.data.perms || null : [];        // null is a Full Admin, so what could not be read is no permission
     },
     async setAdminPerms(email, perms) {
-      if (store.permsReady === false) throw new Error('Admin permissions need the database update (migration 0013) first.');
-      await ok(sb.from('officers').update({ perms }).eq('association_id', A()).eq('email', email));
+      if (permsReady === false) throw new Error('Admin permissions need the database update (migration 0013) first.');
+      await reach(sb.from('officers').update({ perms }, COUNT).eq('association_id', A()).eq('email', email));
     },
     async addAdmin(email, perms = null) {
       const row = { association_id: A(), email: email.toLowerCase() };
       if (perms) row.perms = perms;
-      await ok(sb.from('officers').upsert(row, { ignoreDuplicates: true }));
+      await reach(sb.from('officers').upsert(row, { ignoreDuplicates: true, ...COUNT }), `${row.email} is already an admin. Reload the page to see what they can do.`);
     },
-    async removeAdmin(email) { await ok(sb.from('officers').delete().eq('association_id', A()).eq('email', email)); },
+    async removeAdmin(email) { await reach(sb.from('officers').delete(COUNT).eq('association_id', A()).eq('email', email), GONE); },
     async isAdmin(email) { const d = live(email); if (d && org) return d.officers.some(o => o.association_id === org.id); return !!org && !!(await one(sb.from('officers').select('email').eq('association_id', org.id).eq('email', email))); },
 
     // ----- umpires -----
     memberView: view,
     async getUmpire(email) { return view(A()).getUmpire(email); },
     async saveUmpire(u) { return saveUmpire(A(), u); },
-    async deleteUmpire(email) { await ok(sb.from('memberships').delete().eq('association_id', A()).eq('email', email)); },
+    async deleteUmpire(email) { await reach(sb.from('memberships').delete(COUNT).eq('association_id', A()).eq('email', email), GONE); },
     async getUmpireByPid(pid) { return rowToUmpire(await one(sb.from('memberships').select(MEMBER).eq('association_id', A()).eq('pid', pid))); },
     // Past years' members lists (written by the database only): how many each year has, one year's list, one person's years.
     async membershipYearCounts() { return await ok(sb.rpc('membership_year_counts', { aid: A() })); },
@@ -479,19 +534,28 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     listGames(rid) { return gamesOf(A(), rid); },
     // Some rounds' games in two queries (not two per round), each round's list by its id.
     async gamesByRound(rounds) { return byRound(await gamesOf(A(), rounds)); },
+    // The same without who is on them, which is most of the rows: for telling whether the fixtures have changed.
+    async fixturesByRound(rounds) {
+      const aid = A();
+      return byRound(assemble(await all(() => sb.from('games').select(GAME).eq('association_id', aid).in('round_id', rounds).order('id')), []));
+    },
     async gamesOfPerson(pid, also) { return gamesOfPerson(A(), pid, also); },
     async gamesAppointed() { return gamesAppointed(A()); },
     async gamesWithIds(ids) { return gamesWithIds(A(), ids); },
     async saveGame(rid, g) { await saveItems(A(), rid, [g]); },
-    async saveGames(rid, games) { return saveItems(A(), rid, games); },
+    async saveGames(rid, games, how) { return saveItems(A(), rid, games, how); },
 
     // ----- PlayHQ fixtures: asked of the `playhq` Edge Function, which holds the key -----
     async playhq(action, params = {}) {
       const { data, error } = await sb.functions.invoke('playhq', { body: { action, associationId: A(), ...params } });
-      if (error) throw new Error('Could not reach the fixture service. Try again in a minute.');
-      if (data && data.error) throw new Error(data.error);
+      // A refusal comes with its reason, in our own words; without one there was no answer.
+      const said = error ? await Promise.resolve(error.context && error.context.json && error.context.json()).catch(() => null) : data;
+      if (said && said.error) throw Object.assign(new Error(said.error), { hint: said.hint });
+      if (error || !data) throw new Error('Could not reach the fixture service. Try again in a minute.');
       return data;
     },
+    // The turn to update this association's fixtures, one at a time (migration 0060; oneAtATime in turns.js).
+    async playhqTurn(aid, token, done, how) { await ok(sb.rpc('ask_playhq', { aid, what: !done ? 'turn' : how === 'finished' ? 'done' : 'failed', token })); },
 
     // ----- season calendar (the dates umpires answer for) -----
     getSeason() { return seasonOf(A()); },
@@ -515,7 +579,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       const row = withdrawalToRow(A(), { ...(old ? rowToWithdrawal(old) : {}), ...w });
       // An upsert is checked as an insert first, and only an umpire recording their own pull-out may insert: the officer
       // marking it handled has to be a plain update.
-      if (old) await ok(sb.from('withdrawals').update(row).eq('association_id', A()).eq('id', w.id));
+      if (old) await reach(sb.from('withdrawals').update(row, COUNT).eq('association_id', A()).eq('id', w.id));
       else { await ok(sb.from('withdrawals').insert(row)); track('pulled_out', A()); }
     },
     async queueMail(m) { await ok(sb.from('mail_queue').insert({ association_id: A(), to_email: m.to, message: m.message })); },
@@ -532,8 +596,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async getRoundReopen(rid) { const r = await ok(sb.from('round_reopens').select('until').eq('association_id', A()).eq('round_id', rid).maybeSingle()); return r ? r.until : null; },
     async listRoundReopens() { return (await ok(sb.from('round_reopens').select('round_id, until').eq('association_id', A()).gt('until', new Date().toISOString()))).map(r => ({ roundId: r.round_id, until: r.until })); },
     async reopenRound(rid, until, by) { await ok(sb.from('round_reopens').upsert({ association_id: A(), round_id: rid, until, by_email: by || null })); },
-    async closeRound(rid) { await ok(sb.from('round_reopens').delete().eq('association_id', A()).eq('round_id', rid)); },
-    async closeReport(gameId, pid) { await ok(sb.from('report_reopens').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
+    async closeRound(rid) { await reach(sb.from('round_reopens').delete(COUNT).eq('association_id', A()).eq('round_id', rid), CLOSED); },
+    async closeReport(gameId, pid) { await reach(sb.from('report_reopens').delete(COUNT).eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid)), CLOSED); },
     async deleteReport(gameId, pid, reason) { await ok(sb.rpc('remove_report', { aid: A(), gid: gameId, p: String(pid), reason })); },
     // ----- meetings (migration 0018) -----
     async listMeetings() { return (await all(() => sb.from('meetings').select(MEETING).eq('association_id', A()).order('meeting_date', { ascending: false }))).map(rowToMeeting); },
@@ -542,15 +606,19 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async listAttendanceOf(email) { return (await all(() => sb.from('meeting_attendance').select('*').eq('association_id', A()).eq('email', String(email).toLowerCase()))).map(rowToAttendance); },
     async saveMeeting(m) {
       const row = meetingRow(A(), m);
-      if (m.id) { await ok(sb.from('meetings').update(row).eq('association_id', A()).eq('id', m.id)); return m.id; }
+      if (m.id) { await reach(sb.from('meetings').update(row, COUNT).eq('association_id', A()).eq('id', m.id)); return m.id; }
       const r = await ok(sb.from('meetings').insert({ ...row, created_by: me || null }).select('id').single());
       track('meeting_called', A());
       return r.id;
     },
-    async deleteMeeting(mid) { await ok(sb.from('meetings').delete().eq('association_id', A()).eq('id', mid)); },
+    async deleteMeeting(mid) { await reach(sb.from('meetings').delete(COUNT).eq('association_id', A()).eq('id', mid), GONE); },
     async setMeetingStatus(mid, email, status) {
       await ok(sb.from('meeting_attendance').upsert({ association_id: A(), meeting_id: mid, email: String(email).toLowerCase(), officer_status: status || null }, { onConflict: 'association_id,meeting_id,email' }));
     },
+    // Minutes (migration 0069): which meetings have them ('review' or 'published'), one meeting's, and saving them. seen: the version on screen.
+    async listMinutes() { return new Map((await all(() => sb.from('meeting_minutes').select('meeting_id, published_at').eq('association_id', A()).order('meeting_id'))).map(r => [r.meeting_id, r.published_at ? 'published' : 'review'])); },
+    async getMinutes(mid) { return one(sb.from('meeting_minutes').select('items, version, saved_by, saved_at, published_at').eq('association_id', A()).eq('meeting_id', mid)); },
+    async saveMinutes(mid, items, publish, seen) { const r = await ok(sb.rpc('save_minutes', { aid: A(), mid, items, publish, seen })); track(publish ? 'minutes_published' : 'minutes_saved', A()); return r; },
     getMeeting: mid => view(A()).getMeeting(mid),
     listMyMeetings: email => view(A()).listMyMeetings(email),
     setMyMeetingReply: (mid, email, reply) => view(A()).setMyMeetingReply(mid, email, reply),
@@ -579,19 +647,35 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       return rows.map(rowToMembershipLine);
     },
   };
+  };
+  const store = build(client);
+  store.forOp = id => build(tagged(client, id), id);
   // Opening the installed app: reads come from the copy kept on the phone (what the service worker saved last time),
   // so the first page is drawn at once; the app then reads everything again from the network.
+  store.forgetShared = shared.forget;
   store.setDiskFirst = on => { disk.on = !!on; if (!on && store.clearMemory) store.clearMemory(); };
-  return withReadCache(store, () => me);
+  return withReadCache(store, () => me, watch);
+}
+
+// The client with one save's number on every change it sends, counted (docs/TELEMETRY.md, section 7). Reads go as they are, and so do the
+// PlayHQ function and file storage, which do not take the header.
+export const OP_HEADER = 'x-su-op';
+export function tagged(sb, id) {
+  let n = 0;
+  const mark = q => (q && typeof q.setHeader === 'function' ? q.setHeader(OP_HEADER, `${id}.${++n}`) : q);
+  return { auth: sb.auth, storage: sb.storage, functions: sb.functions,
+    rpc: (fn, ...a) => (READS.includes(fn) ? sb.rpc(fn, ...a) : mark(sb.rpc(fn, ...a))),
+    from: t => { const q = sb.from(t); return { select: (...a) => q.select(...a), insert: (...a) => mark(q.insert(...a)), upsert: (...a) => mark(q.upsert(...a)), update: (...a) => mark(q.update(...a)), delete: (...a) => mark(q.delete(...a)) }; } };
 }
 
 // Reads that are asked for again within a few seconds (moving between pages and tabs) are answered from memory,
 // and identical reads in flight at the same moment share one request. Any write, sign-in or association switch
 // empties it, so the person's own changes always show straight away; other people's changes appear within TTL.
 // Each caller gets its own copy of every row, so a page that edits what it was given cannot change what is kept.
-const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'listAdmins', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
+const LOOKS = /^(is[A-Z]|my[A-Z]|use|init|remember|complete|playhq|importTurn|fixtures|useOrg|signOut)/;
+const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
   'listGames', 'gamesByRound', 'gamesOfPerson', 'gamesAppointed', 'gamesWithIds', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists', 'listReports', 'listMyReports', 'listReopens', 'listMyReopens',
-  'listOfficers', 'listMeetings', 'membershipYearCounts', 'listMembershipYear', 'listYearsOf'];      // who came to a meeting is not kept: people check in while the page is open
+  'listOfficers', 'listMeetings', 'membershipYearCounts', 'listMembershipYear', 'listYearsOf', 'myPastAssociations'];      // who came to a meeting is not kept: people check in while the page is open
 // A read answered from a list already in memory (one member, or one umpire's availability, from the whole list).
 const FROM_LIST = {
   getUmpireByPid: { list: 'listUmpires', args: () => [], pick: (all, [pid]) => all.find(u => String(u.pid) === String(pid)) || null },
@@ -599,7 +683,7 @@ const FROM_LIST = {
   getUmpire: { list: 'listUmpires', args: () => [], pick: (all, [email]) => all.find(u => u.email === email) || null },
   getAvailability: { list: 'listAvailability', args: ([seasonId]) => [seasonId], pick: (all, [, email]) => all.find(a => a.email === email) || null },
 };
-export function withReadCache(store, who = () => '') {
+export function withReadCache(store, who = () => '', watch = null) {
   // Every read is answered from memory once it has been read: nothing is read again behind the scenes. The memory is
   // emptied by a save (so a person always sees their own change), by pull to refresh and by opening the app again.
   // Saves of availability, member details and allocations first read the latest copy and merge it field by field
@@ -631,9 +715,14 @@ export function withReadCache(store, who = () => '') {
     return hit;
   };
   const writes = {};
+  // How a save ends is told to whoever watches, under the name it has here. Not what only looks or keeps the app going.
+  // While something is recorded, the save gets a number of its own and runs on a store that carries it.
+  const told = (name, go) => { const op = watch && !LOOKS.test(name) && watch.recording() && store.forOp ? crypto.randomUUID() : undefined, end = watch && !LOOKS.test(name) && watch.save(name, op); if (!end) return go();
+    let r; try { r = go(op && store.forOp(op)); } catch (e) { end(e); throw e; }
+    return r && typeof r.then === 'function' ? r.then(v => { end(); return v; }, e => { end(e); throw e; }) : r; };
   for (const name of Object.keys(store)) {
     const fn = store[name];
-    if (typeof fn !== 'function' || ['onAuth', 'storedSession', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
+    if (typeof fn !== 'function' || ['onAuth', 'storedSession', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback', 'telemetrySwitches', 'logUsage', 'supportReport', 'track', 'forOp', 'forgetShared'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
     if (CACHED.includes(name)) {
       raw[name] = fn;
       store[name] = (...args) => {
@@ -654,7 +743,7 @@ export function withReadCache(store, who = () => '') {
       // (memberView hands back another association's reader) must keep doing so, not turn into a promise.
       writes[name] = store[name] = (...args) => {
         cache.clear(); store.dataVersion++;
-        const r = fn.apply(store, args);
+        const r = told(name, mine => (mine ? mine[name](...args) : fn.apply(store, args)));
         return r && typeof r.then === 'function' ? r.finally(() => { cache.clear(); store.dataVersion++; }) : r;
       };
     }
@@ -725,6 +814,7 @@ export function withReadCache(store, who = () => '') {
     store[name] = async (...args) => {
       const base = gd.base(args);
       if (!base || store.mergeOff) return write(...args);           // nothing read before (a new record): saved as it is
+      if (store.forgetShared) store.forgetShared();                 // the database itself, not an answer from seconds ago
       const latest = await gd.latest(args).catch(() => null);
       if (!latest) return write(...args);
       const mine = name === 'saveGame' ? args[1] : args[0];
@@ -770,6 +860,7 @@ export function withReadCache(store, who = () => '') {
         const k = a.seasonId + '|' + a.email, base = seen.get(k);
         let toSave = a, theirs = false;
         if (base && !store.mergeOff) {
+          if (store.forgetShared) store.forgetShared();
           const latest = (await v.getAvailability(a.seasonId, a.email).catch(() => null)) || { seasonId: a.seasonId, email: a.email, days: {} };
           const m = merge3(base, a, latest);
           const lines = [...new Set(m.conflicts.map(c => describe('availability', c, () => '')).filter(Boolean))];
@@ -779,16 +870,16 @@ export function withReadCache(store, who = () => '') {
           }
           toSave = m.merged; theirs = m.theirs.length > 0;
         }
-        await v.saveAvailability(toSave);
+        await told('saveAvailability', mine => (mine ? mine.memberView(id) : v).saveAvailability(toSave));
         seen.set(k, structuredClone(toSave));
         cache.clear(); store.dataVersion++;
         if (theirs && store.onMerged) setTimeout(() => store.onMerged({ kind: 'availability' }), 0);
         return { merged: toSave, theirs };
       };
       // A report sent to another association: the pages kept from before it (Appointments, Statistics) are out of date.
-      if (typeof v.saveReport === 'function') g.saveReport = async r => { try { return await v.saveReport(r); } finally { cache.clear(); store.dataVersion++; } };
+      if (typeof v.saveReport === 'function') g.saveReport = async r => { try { return await told('saveReport', mine => (mine ? mine.memberView(id) : v).saveReport(r)); } finally { cache.clear(); store.dataVersion++; } };
       for (const k of ['setMyMeetingReply', 'checkInMeeting', 'joinMeetingOnline'])      // meetings: the same
-        if (typeof v[k] === 'function') g[k] = async (...a) => { try { return await v[k](...a); } finally { cache.clear(); store.dataVersion++; } };
+        if (typeof v[k] === 'function') g[k] = async (...a) => { try { return await told(k, mine => (mine ? mine.memberView(id) : v)[k](...a)); } finally { cache.clear(); store.dataVersion++; } };
       return g;
     };
   }
@@ -831,7 +922,7 @@ export function makeDiskFetch({ cacheStore = (typeof caches !== 'undefined' ? ca
 // their own change, and after the few seconds every read is fresh again.
 export function makeSharedFetch(base, { ttlMs = 3000, now = () => Date.now() } = {}) {
   const seen = new Map();
-  return (input, init = {}) => {
+  const ask = (input, init = {}) => {
     const url = typeof input === 'string' ? input : input.url;
     const method = String(init.method || (typeof input === 'object' && input.method) || 'GET').toUpperCase();
     if (method !== 'GET') { seen.clear(); return base(input, init); }
@@ -846,7 +937,16 @@ export function makeSharedFetch(base, { ttlMs = 3000, now = () => Date.now() } =
     p.then(r => { if (!r || !r.ok) seen.delete(key); }, () => seen.delete(key));
     return p.then(r => r.clone());
   };
+  ask.forget = () => seen.clear();
+  return ask;
 }
+
+// Database functions are all asked with POST. These only read, so no answer from one leaves nothing in doubt (tests/saves.test.mjs keeps the list whole).
+export const READS = ['association_cards', 'association_site', 'fixture_rounds', 'former_rounds', 'membership_lines', 'membership_year_counts', 'my_association', 'my_meeting', 'my_past_associations', 'own_associations', 'start_context'];
+export const isChange = url => { const m = /\/rest\/v1\/(?:(rpc)\/)?([a-z_]+)/.exec(url); return !!m && !(m[1] && READS.includes(m[2])); };
+
+// The telemetry's own request: it also gets through while the page closes, is not asked again, and nobody waits for it.
+const quietFetch = (input, init) => fetch(input, { ...init, keepalive: true });
 
 // A phone that has been asleep keeps connections that no longer work: a request on one waits for ever, and the page waits
 // with it. So every request has a time limit. A read that gets no answer is tried once more on a fresh connection; a save
@@ -872,7 +972,11 @@ export function makeTimedFetch(base = (...a) => fetch(...a), { firstMs = 10000, 
     // Supabase takes that for a stolen token and ends the whole session. A slow answer is better than a lost session.
     if (/\/auth\/v1\/token\?.*grant_type=refresh_token/.test(url)) return once(input, init, refreshMs);
     if (/\/auth\/v1\//.test(url)) return once(input, init, authMs);
-    if (method !== 'GET' && method !== 'HEAD') return once(input, init, writeMs);
+    // A change that was sent and got no answer may have been made: that is not "could not reach the server". (No signal at all: not sent.)
+    if (method !== 'GET' && method !== 'HEAD') return once(input, init, writeMs).catch(e => {
+      if (!isChange(url) || (typeof navigator !== 'undefined' && navigator.onLine === false)) throw e;
+      throw Object.assign(new Error('no answer to a change'), { name: NO_ANSWER, cause: e });
+    });
     return once(input, init, firstMs).catch(e => { if (init.signal && init.signal.aborted) throw e; return once(input, init, retryMs); });
   };
 }

@@ -11,7 +11,6 @@ import { EXTRA_UMPIRES, TEST_ORG } from '../../support/test-data';
 // straight to the database with their own session instead of using the app. Every attempt must be refused.
 // Attempts that would change something use the value already there, so even if a rule were broken nothing changes.
 
-const A = TEST_ORG.id;
 const UMPIRE = ACCOUNTS.umpire.email.toLowerCase();
 const APPLICANT = ACCOUNTS.applicant.email.toLowerCase();
 const OTHER = EXTRA_UMPIRES[0].email;
@@ -42,7 +41,7 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
     await Given('the test umpire, a member who is not an admin anywhere', async () => {
       expect(await rows(ump, `officers?select=email&email=eq.${UMPIRE}`), 'the umpire is not an admin').toEqual([]);
       mine = new Set((await rows(ump, `memberships?select=association_id&email=eq.${UMPIRE}`)).map(r => r.association_id));
-      expect(mine.has(A), `the umpire is a member of ${TEST_ORG.name}`).toBe(true);
+      expect(mine.has(TEST_ORG.id), `the umpire is a member of ${TEST_ORG.name}`).toBe(true);
     });
     const seen: Record<string, any[]> = {};
     await When('they read every table straight from the database', async () => {
@@ -69,21 +68,21 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
     try {
       await Given('the test umpire, an ordinary member', () => {});
       await When('they try, straight at the database, to', async () => {
-        tries['make themselves an admin'] = await api(ump, 'POST', 'officers', { association_id: A, email: UMPIRE });
-        const assoc = (await rows(ump, `associations?select=name&id=eq.${A}`))[0];
-        tries['rename the association'] = await api(ump, 'PATCH', `associations?id=eq.${A}`, { name: assoc?.name ?? TEST_ORG.name });
-        tries['change the games'] = await api(ump, 'PATCH', `games?association_id=eq.${A}`, { association_id: A });
-        tries['change the appointments'] = await api(ump, 'PATCH', `appointments?association_id=eq.${A}`, { association_id: A });
-        tries['renew their own membership'] = await api(ump, 'PATCH', `memberships?association_id=eq.${A}&email=eq.${UMPIRE}`, { renewed_year: 9999 });   // the database would bring it back to this year
-        tries['put themselves on a past year\'s list'] = await api(ump, 'POST', 'membership_years', { association_id: A, year: 1900, email: UMPIRE, pid: 'x', type_name: 'x' });
-        tries['change another member\'s membership'] = await api(ump, 'PATCH', `memberships?association_id=eq.${A}&email=eq.${OTHER}`, { association_id: A });
-        tries['change another member\'s availability'] = await api(ump, 'PATCH', `availability?association_id=eq.${A}&email=eq.${OTHER}`, { association_id: A });
+        tries['make themselves an admin'] = await api(ump, 'POST', 'officers', { association_id: TEST_ORG.id, email: UMPIRE });
+        const assoc = (await rows(ump, `associations?select=name&id=eq.${TEST_ORG.id}`))[0];
+        tries['rename the association'] = await api(ump, 'PATCH', `associations?id=eq.${TEST_ORG.id}`, { name: assoc?.name ?? TEST_ORG.name });
+        tries['change the games'] = await api(ump, 'PATCH', `games?association_id=eq.${TEST_ORG.id}`, { association_id: TEST_ORG.id });
+        tries['change the appointments'] = await api(ump, 'PATCH', `appointments?association_id=eq.${TEST_ORG.id}`, { association_id: TEST_ORG.id });
+        tries['renew their own membership'] = await api(ump, 'PATCH', `memberships?association_id=eq.${TEST_ORG.id}&email=eq.${UMPIRE}`, { renewed_year: 9999 });   // the database would bring it back to this year
+        tries['put themselves on a past year\'s list'] = await api(ump, 'POST', 'membership_years', { association_id: TEST_ORG.id, year: 1900, email: UMPIRE, pid: 'x', type_name: 'x' });
+        tries['change another member\'s membership'] = await api(ump, 'PATCH', `memberships?association_id=eq.${TEST_ORG.id}&email=eq.${OTHER}`, { association_id: TEST_ORG.id });
+        tries['change another member\'s availability'] = await api(ump, 'PATCH', `availability?association_id=eq.${TEST_ORG.id}&email=eq.${OTHER}`, { association_id: TEST_ORG.id });
         tries['change another member\'s details'] = await api(ump, 'PATCH', `people?email=eq.${OTHER}`, { email: OTHER });
-        tries['add a person'] = await api(ump, 'POST', 'rpc/officer_add_person', { aid: A, p: { email: 'e2e-probe@thirdumpire.test', name: 'Probe' } });
-        tries['switch a feature on'] = await api(ump, 'POST', 'rpc/platform_set_flag', { p_id: A, p_key: 'player_umpire', p_on: true });
+        tries['add a person'] = await api(ump, 'POST', 'rpc/officer_add_person', { aid: TEST_ORG.id, p: { email: 'e2e-probe@thirdumpire.test', name: 'Probe' } });
+        tries['switch a feature on'] = await api(ump, 'POST', 'rpc/platform_set_flag', { p_id: TEST_ORG.id, p_key: 'player_umpire', p_on: true });
         tries['change a feature switch'] = await api(ump, 'PATCH', 'feature_flags?key=eq.playhq', { key: 'playhq' });
         tries['make an association'] = await api(ump, 'POST', 'rpc/platform_setup_association', { p_id: 'e2e-probe', p_name: 'Probe', p_playhq_org_id: 'x', p_officer_email: UMPIRE });
-        tries['add a logo'] = { status: await storage(ump, 'POST', `${A}/e2e-probe.png`, true), body: null };
+        tries['add a logo'] = { status: await storage(ump, 'POST', `${TEST_ORG.id}/e2e-probe.png`, true), body: null };
       });
       await Then('every attempt is refused', () => {
         const allowed = Object.entries(tries).filter(([, r]) => !refused(r)).map(([what, r]) => `${what} (${r.status})`);
@@ -91,8 +90,8 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
       });
     } finally {
       // only if a rule were broken: take back the two things that would have added something
-      if (tries['make themselves an admin'] && !refused(tries['make themselves an admin'])) await api(officer, 'DELETE', `officers?association_id=eq.${A}&email=eq.${UMPIRE}`);
-      if (tries['add a logo'] && !refused(tries['add a logo'])) await storage(officer, 'DELETE', `${A}/e2e-probe.png`);
+      if (tries['make themselves an admin'] && !refused(tries['make themselves an admin'])) await api(officer, 'DELETE', `officers?association_id=eq.${TEST_ORG.id}&email=eq.${UMPIRE}`);
+      if (tries['add a logo'] && !refused(tries['add a logo'])) await storage(officer, 'DELETE', `${TEST_ORG.id}/e2e-probe.png`);
       if (tries['add a person'] && !refused(tries['add a person'])) await api(officer, 'DELETE', 'people?email=eq.e2e-probe@thirdumpire.test');
     }
   });
@@ -100,22 +99,22 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
   test('Scenario: an admin with only the Members permission cannot use the others', async ({ testOfficerPage: officer, applicantPage: limited }) => {
     try {
       await Given('the applicant is made an admin with only the Members permission', async () => {
-        await api(officer, 'DELETE', `officers?association_id=eq.${A}&email=eq.${APPLICANT}`);
-        const r = await api(officer, 'POST', 'officers', { association_id: A, email: APPLICANT, perms: ['members'] });
+        await api(officer, 'DELETE', `officers?association_id=eq.${TEST_ORG.id}&email=eq.${APPLICANT}`);
+        const r = await api(officer, 'POST', 'officers', { association_id: TEST_ORG.id, email: APPLICANT, perms: ['members'] });
         expect(r.status, 'the limited admin is added').toBeLessThan(300);
       });
       const tries: Record<string, ApiResult> = {};
       await When('they try to use what they were not given', async () => {
-        tries['give themselves every permission'] = await api(limited, 'PATCH', `officers?association_id=eq.${A}&email=eq.${APPLICANT}`, { perms: null });
-        tries['add another admin'] = await api(limited, 'POST', 'officers', { association_id: A, email: 'e2e-probe@thirdumpire.test' });
-        tries['call a meeting'] = await api(limited, 'POST', 'meetings', { association_id: A, title: 'Probe', meeting_date: sydneyToday(), start_time: '19:00', end_time: '20:00' });
-        for (const t of ['rounds', 'games', 'appointments']) tries[`change ${t}`] = await api(limited, 'PATCH', `${t}?association_id=eq.${A}`, { association_id: A });
-        tries['add a logo'] = { status: await storage(limited, 'POST', `${A}/e2e-probe.png`, true), body: null };
+        tries['give themselves every permission'] = await api(limited, 'PATCH', `officers?association_id=eq.${TEST_ORG.id}&email=eq.${APPLICANT}`, { perms: null });
+        tries['add another admin'] = await api(limited, 'POST', 'officers', { association_id: TEST_ORG.id, email: 'e2e-probe@thirdumpire.test' });
+        tries['call a meeting'] = await api(limited, 'POST', 'meetings', { association_id: TEST_ORG.id, title: 'Probe', meeting_date: sydneyToday(), start_time: '19:00', end_time: '20:00' });
+        for (const t of ['rounds', 'games', 'appointments']) tries[`change ${t}`] = await api(limited, 'PATCH', `${t}?association_id=eq.${TEST_ORG.id}`, { association_id: TEST_ORG.id });
+        tries['add a logo'] = { status: await storage(limited, 'POST', `${TEST_ORG.id}/e2e-probe.png`, true), body: null };
       });
       let reports: any[] = [], keys: any[] = [];
       await And('they read match reports and meeting check-in codes', async () => {
-        reports = await rows(limited, `match_reports?select=email&association_id=eq.${A}`);
-        keys = await rows(limited, `meeting_keys?select=meeting_id&association_id=eq.${A}`);
+        reports = await rows(limited, `match_reports?select=email&association_id=eq.${TEST_ORG.id}`);
+        keys = await rows(limited, `meeting_keys?select=meeting_id&association_id=eq.${TEST_ORG.id}`);
       });
       await Then('every attempt is refused', () => {
         const allowed = Object.entries(tries).filter(([, r]) => !refused(r)).map(([what, r]) => `${what} (${r.status})`);
@@ -126,9 +125,9 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
         expect(keys, 'check-in codes seen without the Meetings permission').toEqual([]);
       });
     } finally {
-      await api(officer, 'DELETE', `officers?association_id=eq.${A}&email=eq.${APPLICANT}`);
-      await api(officer, 'DELETE', `officers?association_id=eq.${A}&email=eq.e2e-probe@thirdumpire.test`);
-      expect(await rows(officer, `officers?select=email&association_id=eq.${A}&email=eq.${APPLICANT}`), 'the limited admin is removed again').toEqual([]);
+      await api(officer, 'DELETE', `officers?association_id=eq.${TEST_ORG.id}&email=eq.${APPLICANT}`);
+      await api(officer, 'DELETE', `officers?association_id=eq.${TEST_ORG.id}&email=eq.e2e-probe@thirdumpire.test`);
+      expect(await rows(officer, `officers?select=email&association_id=eq.${TEST_ORG.id}&email=eq.${APPLICANT}`), 'the limited admin is removed again').toEqual([]);
     }
   });
 
@@ -136,32 +135,32 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
     let mid = '';
     try {
       await Given('the officer calls a meeting for next week', async () => {
-        await api(officer, 'DELETE', `meetings?association_id=eq.${A}&title=eq.E2E security check`);
+        await api(officer, 'DELETE', `meetings?association_id=eq.${TEST_ORG.id}&title=eq.E2E security check`);
         const r = await api<any[]>(officer, 'POST', 'meetings', {
-          association_id: A, title: 'E2E security check', meeting_date: addDays(sydneyToday(), 7), start_time: '19:00', end_time: '20:00',
+          association_id: TEST_ORG.id, title: 'E2E security check', meeting_date: addDays(sydneyToday(), 7), start_time: '19:00', end_time: '20:00',
           mode: 'both', venue: 'Test Hall', link: 'https://example.test/meeting',
         });
         expect(r.status, 'the meeting is saved').toBe(201);
         mid = r.body![0].id;
-        expect(await rows(officer, `meeting_keys?select=token&association_id=eq.${A}&meeting_id=eq.${mid}`), 'the officer can read its check-in code').toHaveLength(1);
-        const other = await api(officer, 'POST', 'meeting_attendance', { association_id: A, meeting_id: mid, email: OTHER, reply: 'apology' });
+        expect(await rows(officer, `meeting_keys?select=token&association_id=eq.${TEST_ORG.id}&meeting_id=eq.${mid}`), 'the officer can read its check-in code').toHaveLength(1);
+        const other = await api(officer, 'POST', 'meeting_attendance', { association_id: TEST_ORG.id, meeting_id: mid, email: OTHER, reply: 'apology' });
         expect(other.status, 'another member\'s apology is recorded').toBe(201);
       });
       const tries: Record<string, ApiResult> = {};
       await When('the umpire tries, straight at the database, to', async () => {
-        tries['call a meeting'] = await api(ump, 'POST', 'meetings', { association_id: A, title: 'Probe', meeting_date: sydneyToday(), start_time: '19:00', end_time: '20:00' });
-        tries['change the meeting'] = await api(ump, 'PATCH', `meetings?association_id=eq.${A}&id=eq.${mid}`, { title: 'E2E security check' });
-        tries['record themselves as present'] = await api(ump, 'POST', 'meeting_attendance', { association_id: A, meeting_id: mid, email: UMPIRE, officer_status: 'in_person' });
-        tries['record another member\'s reply'] = await api(ump, 'POST', 'meeting_attendance', { association_id: A, meeting_id: mid, email: 'e2e-jo.carter@thirdumpire.test', reply: 'apology' });
+        tries['call a meeting'] = await api(ump, 'POST', 'meetings', { association_id: TEST_ORG.id, title: 'Probe', meeting_date: sydneyToday(), start_time: '19:00', end_time: '20:00' });
+        tries['change the meeting'] = await api(ump, 'PATCH', `meetings?association_id=eq.${TEST_ORG.id}&id=eq.${mid}`, { title: 'E2E security check' });
+        tries['record themselves as present'] = await api(ump, 'POST', 'meeting_attendance', { association_id: TEST_ORG.id, meeting_id: mid, email: UMPIRE, officer_status: 'in_person' });
+        tries['record another member\'s reply'] = await api(ump, 'POST', 'meeting_attendance', { association_id: TEST_ORG.id, meeting_id: mid, email: 'e2e-jo.carter@thirdumpire.test', reply: 'apology' });
       });
       let codes: any[] = [], lines: any[] = [];
       await And('they send an apology, then try to turn it into attendance', async () => {
-        const apology = await api(ump, 'POST', 'meeting_attendance', { association_id: A, meeting_id: mid, email: UMPIRE, reply: 'apology' });
+        const apology = await api(ump, 'POST', 'meeting_attendance', { association_id: TEST_ORG.id, meeting_id: mid, email: UMPIRE, reply: 'apology' });
         expect(apology.status, 'an apology is allowed').toBe(201);
-        tries['mark their own line as attended'] = await api(ump, 'PATCH', `meeting_attendance?association_id=eq.${A}&meeting_id=eq.${mid}&email=eq.${UMPIRE}`, { attended: 'in_person' });
-        tries['check in with a made-up code'] = await api(ump, 'POST', 'rpc/meeting_check_in', { aid: A, mid, tok: 'not-the-code' });
-        codes = await rows(ump, `meeting_keys?select=token&association_id=eq.${A}`);
-        lines = await rows(ump, `meeting_attendance?select=email&association_id=eq.${A}&meeting_id=eq.${mid}`);
+        tries['mark their own line as attended'] = await api(ump, 'PATCH', `meeting_attendance?association_id=eq.${TEST_ORG.id}&meeting_id=eq.${mid}&email=eq.${UMPIRE}`, { attended: 'in_person' });
+        tries['check in with a made-up code'] = await api(ump, 'POST', 'rpc/meeting_check_in', { aid: TEST_ORG.id, mid, tok: 'not-the-code' });
+        codes = await rows(ump, `meeting_keys?select=token&association_id=eq.${TEST_ORG.id}`);
+        lines = await rows(ump, `meeting_attendance?select=email&association_id=eq.${TEST_ORG.id}&meeting_id=eq.${mid}`);
       });
       await Then('every attempt is refused', () => {
         const allowed = Object.entries(tries).filter(([, r]) => !refused(r)).map(([what, r]) => `${what} (${r.status})`);
@@ -173,14 +172,14 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
         expect(lines.map(l => l.email), 'only their own attendance line').toEqual([UMPIRE]);
       });
     } finally {
-      if (mid) await api(officer, 'DELETE', `meetings?association_id=eq.${A}&id=eq.${mid}`);
-      await api(officer, 'DELETE', `meetings?association_id=eq.${A}&title=eq.Probe`);
+      if (mid) await api(officer, 'DELETE', `meetings?association_id=eq.${TEST_ORG.id}&id=eq.${mid}`);
+      await api(officer, 'DELETE', `meetings?association_id=eq.${TEST_ORG.id}&title=eq.Probe`);
     }
   });
 
   test('Scenario: a match report is only removed by a Full admin who says why', async ({ testUmpirePage: ump, testOfficerPage: officer }) => {
-    const game = { aid: A, gid: 'no-such-game', p: 'no-one' };
-    const direct = `match_reports?association_id=eq.${A}&game_id=eq.no-such-game`;
+    const game = { aid: TEST_ORG.id, gid: 'no-such-game', p: 'no-one' };
+    const direct = `match_reports?association_id=eq.${TEST_ORG.id}&game_id=eq.no-such-game`;
     const tries: Record<string, ApiResult> = {};
     await When('they try, straight at the database, to', async () => {
       tries['delete a report from the table, as the Full admin'] = await api(officer, 'DELETE', direct);

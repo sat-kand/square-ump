@@ -1,6 +1,6 @@
 // Meetings: the rules, with no page code, so they can be tested on their own.
 // A meeting is open for checking in and joining from half an hour before it starts to half an hour after it ends,
-// in its association's own time zone (the database checks the same window: supabase/migrations/0018_meetings.sql).
+// in its association's own time zone (the database checks the same window: meeting_window, supabase/migrations/0058_meeting_time_zone.sql).
 // No times are kept for replies, check-ins or joins: only what each member did.
 
 import { csvOf } from './reports.js';
@@ -22,6 +22,19 @@ export function phase(m, now) {
   const at = `${now.date}T${now.time}`, w = windowOf(m);
   return at < w.opens ? 'upcoming' : at > w.closes ? 'over' : 'open';
 }
+
+// On now only between its start and its end: the half hour either side is for checking in.
+export function running(m, now) {
+  const at = `${now.date}T${now.time}`;
+  return at >= `${m.date}T${m.start}` && at < `${m.date}T${m.end}`;
+}
+
+export const started = (m, now) => `${now.date}T${now.time}` >= `${m.date}T${m.start}`;
+
+// Minutes start from the agenda: a heading for each of its lines, without the number or dash in front.
+export const agendaItems = agenda => String(agenda || '').split('\n').map(l => l.replace(/^\s*(?:\d{1,2}[.)]|[-*•–])\s*/, '').trim()).filter(Boolean).slice(0, 60).map(l => ({ title: l.slice(0, 200), text: '' }));
+// As they are saved: a line left with no heading and no notes goes.
+export const cleanItems = items => items.map(i => ({ title: i.title.trim(), text: i.text.trim() })).filter(i => i.title || i.text);
 
 export const hasVenue = m => m.mode === 'in_person' || m.mode === 'both';
 export const hasOnline = m => (m.mode === 'online' || m.mode === 'both') && !!m.link;
@@ -73,11 +86,14 @@ export function record(meetings, myRows, now) {
   return { attended, of: past.length };
 }
 
-// Members invited to a meeting: everyone approved (not waiting, refused or suspended), or admins only.
-export function invitedMembers(m, umpires, adminEmails) {
-  const admins = new Set((adminEmails || []).map(e => String(e).toLowerCase()));
+// An office bearer: a member one of them is linked to in Settings. Whether a meeting is for this member.
+export const isBearer = (org, pid) => !!pid && ((org && org.bearers) || []).some(b => String(b.pid || '') === String(pid));
+export const isInvited = (m, org, pid) => m.audience !== 'bearers' || isBearer(org, pid);
+
+// Members invited to a meeting: everyone approved (not waiting, refused or suspended), or the office bearers among them.
+export function invitedMembers(m, umpires, org) {
   const ok = u => u && u.email && !u.rejected && !u.suspended && (u.approved || u.active);
-  return (umpires || []).filter(u => m.audience === 'admins' ? admins.has(String(u.email).toLowerCase()) : ok(u));
+  return (umpires || []).filter(u => ok(u) && isInvited(m, org, u.pid));
 }
 
 // '19:30' -> '7:30 pm'
@@ -89,10 +105,15 @@ export function fmtTime(t) {
 export const fmtSpan = m => `${fmtTime(m.start)} – ${fmtTime(m.end)}`;
 
 // What the meeting form asks, checked before saving: every field that needs fixing at once, as [field, what is wrong ('' when it is empty)].
-export function meetingProblems(m) {
+// A new or moved start may not have passed (old: the meeting being changed); the database checks too (migration 0068).
+export function meetingProblems(m, now, old) {
   const blank = k => !String(m[k] || '').trim(), out = [];
   for (const k of ['title', 'date', 'start', 'end', ...(hasVenue(m) ? ['venue'] : []), ...(m.mode === 'in_person' ? [] : ['link'])]) if (blank(k)) out.push([k, '']);
   if (!blank('start') && !blank('end') && m.end <= m.start) out.push(['end', 'The meeting must end after it starts.']);
+  const moved = !old || old.date !== m.date || old.start !== m.start;
+  if (now && moved && !blank('date') && !blank('start') && `${m.date}T${m.start}` < `${now.date}T${now.time}`) {
+    out.push(m.date < now.date ? ['date', 'Choose today or a later date.'] : ['start', 'Choose a time that has not passed.']);
+  }
   if (m.mode !== 'in_person' && !blank('link') && !/^https:\/\/\S+$/i.test(m.link.trim())) out.push(['link', 'The link must start with https://']);
   return out;
 }

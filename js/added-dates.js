@@ -6,7 +6,7 @@
 import { h, toast, setChildren, busy, popup, todayLocal, markFields } from './ui.js';
 import { COMPS, fmtDay, mergeAdded, playhqEntries, firstGroup, groupKeyOf, restamp, stampDates } from './logic.js';
 import { applyOrg } from './org-setup.js';
-import { SCHEMA } from './rounds.js';
+import { SCHEMA, UNFINISHED } from './rounds.js';
 import { syncsFromPlayhq } from './fixtures.js';
 
 const iso = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
@@ -325,7 +325,7 @@ export function openGroupChoice({ store, choice, onSaved }) {
     await store.saveOrg({ groups, gradeGroups, groupChoices, updatedAt: new Date().toISOString() });
     applyOrg(store.org);
     const season = await store.getSeason();
-    if (season) await store.saveSeason({ ...season, updatedAt: '1970-01-01T00:00:00.000Z' });   // its games move with it on the next fetch
+    if (season) await store.saveSeason({ ...season, updatedAt: UNFINISHED });   // its games move with it on the next fetch
     p.close();
     toast(`${choice.comp} is in ${key === pick ? label(key) : choice.comp}`);
     if (onSaved) await onSaved();

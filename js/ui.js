@@ -1,8 +1,10 @@
 // Tiny DOM helpers. Everything is built with textContent, never innerHTML,
 // so team names or notes can never inject markup.
 
+import { kindOf, plainError } from './errors.js';
+
 // An error from not reaching the server (a request that got no answer, a dropped connection), as opposed to a real fault.
-export const isNetworkError = e => /did not answer|failed to fetch|load failed|networkerror|network request failed|fetch failed|aborterror|timeouterror/i.test(String((e && e.message) || e || ''));
+export const isNetworkError = e => kindOf(e) === 'network';
 
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -31,7 +33,9 @@ export function setChildren(parent, ...kids) {
   parent.replaceChildren(...tmp.childNodes);
 }
 
+// msg: words, or an error (shown in plain words: errors.js).
 export function toast(msg, kind = 'ok') {
+  if (msg instanceof Error) msg = plainError(msg);
   if (!msg) return;                                     // an error already handled (Reload after a clash): nothing to say
   let box = document.getElementById('toasts');
   if (!box) { box = h('div', { id: 'toasts', 'aria-live': 'polite' }); document.body.append(box); }
@@ -56,17 +60,21 @@ export async function copyText(text) {
   }
 }
 
+// Writes a list taken out of the app in the change history (store.recordExport) beside the act, not before it: for what works without a connection,
+// or what a browser allows only straight after the press (the clipboard, opening the mail program).
+export const noteList = (store, ...a) => { Promise.resolve(store.recordExport(...a)).catch(e => console.warn('not recorded', e)); };
+
 // One loading look everywhere: a small ring that only appears if loading takes a moment (no flash for quick pages).
 export const spinner = (msg = 'Loading…') => h('div', { class: 'loading', role: 'status' }, h('span', { class: 'ring', 'aria-hidden': 'true' }), h('span', { class: 'sr-only' }, msg));
 
 // Wrap an async click handler: disables the button, shows errors as toasts.
 export function busy(btn, fn) {
   return async (...a) => {
-    if (btn.disabled) return;
+    if (btn.disabled || btn.hasAttribute('aria-busy')) return;      // still at it, even if the page has enabled the button again meanwhile
     btn.disabled = true;
     btn.classList.add('is-busy');                          // a spinner on the button straight away, so the tap shows
     btn.setAttribute('aria-busy', 'true');
-    try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); } finally { if (btn.dataset.done !== '1') btn.disabled = false; btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); }       // data-done: it did its job (a report sent), so it stays off
+    try { await fn(...a); } catch (e) { console.error(e); toast(e, 'err'); } finally { if (btn.dataset.done !== '1') btn.disabled = false; btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); }       // data-done: it did its job (a report sent), so it stays off
   };
 }
 
@@ -107,12 +115,13 @@ export function navigate(path, { replace = false } = {}) {
   }
   // inApp marks pages reached from inside the app, so the installed app's Back arrow knows it can go back.
   // idx numbers each history entry; anchor is the entry of the page this one belongs under (the page it was opened from, or
-  // that page's own anchor when it only sits beside it). Back goes to the anchor, not simply one step back.
+  // that page's own anchor when it only sits beside it). Back steps to the anchor when that is the screen above (app-shell.js).
   if (location.pathname + location.search !== path) {
     const cur = history.state || {}, idx = Number.isInteger(cur.idx) ? cur.idx : 0;
     const beside = sameGroup(location.pathname, path.split('?')[0]);
     const anchor = beside ? (Number.isInteger(cur.anchor) ? cur.anchor : null) : idx;
-    history[replace ? 'replaceState' : 'pushState'](replace ? history.state : { inApp: true, from: location.pathname, idx: idx + 1, anchor }, '', path);     // from: the page it was opened from
+    const under = beside ? cur.under : location.pathname;          // the anchor's address
+    history[replace ? 'replaceState' : 'pushState'](replace ? history.state : { inApp: true, from: location.pathname, idx: idx + 1, anchor, under }, '', path);     // from: the page it was opened from
   }
   window.dispatchEvent(new Event('route'));
 }

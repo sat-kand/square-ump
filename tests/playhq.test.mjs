@@ -1,7 +1,7 @@
 // The PlayHQ Edge Function's logic (supabase/functions/playhq/phq.js), against PlayHQ-shaped data.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupSeasons, legacySeasons, legacyCompetitions, legacyMatches, localStamp, matchTypeOf, run, makePhq, cachedPhq, PhqError, isUuid, pickCreds, cleanLink, tryLink, refused } from '../supabase/functions/playhq/phq.js';
+import { groupSeasons, legacySeasons, legacyCompetitions, legacyMatches, localStamp, matchTypeOf, run, makePhq, cachedPhq, PhqError, isUuid, pickCreds, cleanLink, tryLink, respond } from '../supabase/functions/playhq/phq.js';
 import { normaliseMatch, makePlayhqApi, fixtureApi, loadFixtures } from '../js/fixtures.js';
 
 const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -181,10 +181,11 @@ test('a link PlayHQ refuses is not accepted', async () => {
   assert.equal(r.name, 'Parramatta District Cricket Association');
 });
 
-test('PlayHQ is refused when the feature is off or the association is suspended', () => {
-  assert.equal(refused({ plan: 'active', on: true }), '');
-  assert.equal(refused({ plan: 'trial', on: true }), '');
-  assert.match(refused({ plan: 'suspended', on: true }), /read-only/);
-  assert.match(refused({ plan: 'active', on: false }), /switched on/);
-  assert.match(refused({ plan: 'active', on: undefined }), /switched on/);
+// The rule itself is the database's (ask_playhq: PHQ-* and SUB-1 in supabase/tests). Here: what it says is obeyed, and passed on.
+test('[PHQ-3 may not] PlayHQ is refused when the feature is off or the association is suspended', async () => {
+  for (const [message, hint] of [['This association is read-only.', 'playhq_closed'], ['PlayHQ isn’t switched on for this association.', 'playhq_off']]) {
+    const never = () => assert.fail('nothing else is used once the database says no');
+    const r = await respond(JSON.stringify({ action: 'seasons', associationId: 'a' }), { user: async () => 'a@x.test', ask: async () => ({ message, hint }), link: { creds: never, status: never }, client: never });
+    assert.deepEqual(r, { status: 403, body: { error: message, hint } });
+  }
 });

@@ -93,11 +93,11 @@ The app holds many associations, each completely separate: its own officers, ump
 
 Do this once for staging and once for production, each with its own Supabase project (dev uses staging's).
 
-1. **Create the project** in Supabase (Sydney region). In the SQL Editor run `supabase/migrations/0001_schema.sql` to `0006_platform_setup.sql` in order.
+1. **Create the project** in Supabase (Sydney region). (How migrations are recorded and checked since: `docs/DATABASE-MIGRATIONS.md`.) In the SQL Editor run `supabase/migrations/0001_schema.sql` to `0006_platform_setup.sql` in order.
 2. **Put the project's URL and publishable key** (both public by design) in [`js/config.js`](js/config.js). Leave them blank for demo mode.
 3. **Authentication → URL Configuration:** set the Site URL and add the app's address (for local work `http://localhost:8000/**`) to Redirect URLs.
 4. **Email:** Supabase's built-in sender allows only 2 emails an hour per project. Set up custom SMTP (for example Resend) under Authentication → Emails → SMTP Settings, then raise the hourly email limit under Authentication → Rate Limits. Google sign-in is optional (Authentication → Sign In / Providers).
-5. **Fixtures:** deploy `supabase/functions/playhq` (see its README) and add the secrets `PLAYHQ_API_KEY` and `PLAYHQ_TENANT` (`ca`) under Edge Functions → Secrets. The PlayHQ key is never put in the repo, in chat, or in the browser.
+5. **Fixtures:** deploy `supabase/functions/playhq` (see its README), after migration 0060. Each association adds its own PlayHQ key in Settings › Fixtures; there is no shared one. The key is never put in the repo or in chat.
 6. **Make yourself the product owner:** add your email to `platform_admins`. Then create the first association as described above, open the site, sign in, and send umpires the link from Settings.
 
 ## Match reports
@@ -119,6 +119,7 @@ Each association's members list runs for a year, from 1 July unless **Settings �
 - **A whole year without renewing** takes a member off the list when the next year starts (the same nightly job). They become Not a Member with their games and past years kept; they see Join again, and an admin approves them as usual.
 - **New** beside a member (and the New Umpire filter) means they joined for the first time this year: approved after asking to join, or added by hand (`memberships.joined_year`). A bulk upload does not count, as it usually brings in members an association already has.
 - **A type can renew by itself** (Life Member): tick it on the type. The app shows them as renewed at once, and a small nightly job puts them on the new year's list.
+- **Meetings, minutes and past associations** (migration `0069_meeting_minutes.sql`): admins with Meetings write minutes in a meeting's Minutes tab, save them for review and publish. My profile lists each association a person is or was in; its page has the meetings held while they were a member, and each one its agenda, who came and the minutes. `meeting_for_me` decides which; `membership_ends` keeps the day someone left or was suspended.
 - **Past years** are kept in `membership_years` (migration `0028_membership_years.sql`): one row per member per year with the type they had, written only by the database and only for the year in progress, so a past list never changes. The year button on Members shows them, read only when picked; **Download** saves the list shown. Someone who has left stays on the lists of the years they were a member.
 - Staging has made-up past years for PDCA: `supabase/staging-only/membership_years.sql`.
 
@@ -163,7 +164,7 @@ A Full Admin adds one in **Settings → Association**. The app trims the blank e
 - **The landing page** (`#landing` in `index.html`, styles under "The public landing page" in `css/style.css`): plain HTML for search engines, shown only at / to someone signed out in a browser (`js/pre.js`); the installed app and anyone signed in go straight to the app. Its photos (`img/site/`, WebP with JPEG for older browsers, in four widths) are CSS backgrounds or lazy pictures, so the app never downloads them, and a phone gets a phone-sized one. The app previews on it are drawn in HTML with made-up names.
 - **Who sees a member's details** (migration `0033_tighter_access.sql`, `member_card`): Full Admins and admins with Members see everything; Allocate and Availabilities also see the mobile and accreditation, never the date of birth or address; Match reports and Meetings see the name and email. Someone who already used Square Ump when an admin added them shows as a name and email until they press Share my details (on My appointments or their profile). The same migration lets only Allocate change rounds, games and allocations, and only current members read fixtures (anyone else keeps the games they were given).
 - **Security fixes** (migration `0034_security_fixes.sql`): a membership cannot be moved to another association; a profile gets a person's other memberships from `membership_lines()` (never another association's join answers); a pull-out comes only from someone who reads the fixtures or was given a game; the 10-a-day feedback limit counts bulk inserts too.
-- **The sign-in tick** (`termsTick` in `js/legal.js`, migration `0031_terms_acceptance.sql`): the email and Google sign-in both need the "I agree to the Terms of use and Privacy policy" box ticked; pressed without it, the box turns red and nothing is sent. The tick is kept on the device until the person is in (Google leaves the page and comes back), then written once by `accept_terms(version)` into `terms_acceptances` (person, version of the text, time). Nobody reads that table through the app; the platform owner reads it in the SQL editor. When the Terms or Privacy policy change in a way that matters, change `LEGAL_VERSION` and `LEGAL_DATE` in `js/legal.js`.
+- **The sign-in tick** (`termsTick` in `js/legal.js`, migration `0031_terms_acceptance.sql`): the email and Google sign-in both need the "I agree to the Terms of use and Privacy policy" box ticked; pressed without it, the box turns red and nothing is sent. The tick is kept on the device until the person is in (Google leaves the page and comes back), then written once by `accept_terms(version)` into `terms_acceptances` (person, version of the text, time). Nobody reads that table through the app; the platform owner reads it in the SQL editor. When the Terms or Privacy policy change in a way that matters, change `LEGAL_VERSION` and `LEGAL_DATE` in `js/legal.js` and add the version to `terms_versions`. Nobody is asked again because of it: people who are signed in stay signed in, and the tick at their next sign-in is recorded with the new version.
 
 Anyone signed in can use **Report a Bug or Suggestion** (account menu; Profile or More in the installed app). It goes to the `feedback` table (migration `0025_feedback.sql`) with the page, association, device and app version, at most 10 a day per person. Only the platform owner (an email in `platform_admins`) can read them, on `/feedback`, and set a status and private notes. Whether someone is the owner, and how many new reports wait, comes with the start-up answer, so it costs no extra request.
 
@@ -185,22 +186,38 @@ GitHub holds only the key that locks. The key that opens is the owner's alone: *
 
 `.github/workflows/backup-test.yml` tries all of it on made-up data whenever the backup or a migration changes, including the two recoveries below.
 
+**Where the keys are.** Production's backup password and storage keys (`BACKUP_PROD_DB_PASSWORD`, `BACKUP_PROD_R2_KEY_ID`, `BACKUP_PROD_R2_SECRET`) are secrets of the GitHub environment `production-backup` (Settings, Environments), which is limited to `main` and has no reviewer, as the backup runs at night. The repository's own secrets hold only `BACKUP_DB_PASSWORD_STAGING` for the backup. A change to the backup pushed to `staging` is tried on staging's data, restored and compared, and not stored: that job has no storage key and no production password, and locks with a key made for that one run.
+
+**After changing the backup's keys or workflow:** run Actions, Backup, Run workflow (branch `main`, database `production`). The `production` job must pass with a line `Stored production/<date>-<time>.tar.age`. Then download that file from R2 and open it with your own key (`open.sh`, below, then `open.sh --close`).
+
+**Only to the owner's key and storage.** `scripts/backup/approved-config.sha256` holds one SHA-256 of the public key, the Cloudflare account and the bucket together. It is on `main`, behind the owner's review. While it is there, the job takes those three from the environment `production-backup` only, checks them before any step is given a password, and makes no backup when one is missing, malformed or different. It never falls back to the repository's variables. **Until the file is there, everything runs as before**, with a warning in the run.
+
+**Monitor.** After a copy is stored, read back and compared, a job of its own calls [Healthchecks.io](https://healthchecks.io) (free), sending no data. Hearing nothing for a day and 12 hours, it emails the owner, also when GitHub never started the run (one started 4½ hours late on 28 December 2026). If only the call fails, the job *Tell the monitor* is red and the backup is still good.
+
+**Switching both on** (the owner; the backup keeps running throughout):
+1. Healthchecks.io: sign up, Add Check, name `Square Ump backup`, period 1 day, grace 12 hours. Copy its address (`https://hc-ping.com/…`). To see an email once, use a second check with 1 minute each, open its address once, wait, and delete it.
+2. GitHub, Settings, Environments, `production-backup`, add four secrets: `BACKUP_PROD_PUBLIC_KEY`, `BACKUP_PROD_R2_ACCOUNT` and `BACKUP_PROD_BUCKET`, with the values of the three `BACKUP_…` variables under Secrets and variables, Actions, Variables; and `BACKUP_PROD_MONITOR_URL`.
+3. On your computer: `scripts/backup/config.sh calculate <your key file>`. It works the public key out of your own key, asks for the account and the bucket without showing them, and prints the fingerprint. Only that line is given to Claude, who puts it in the file for the next release.
+4. After that release: Actions, Backup, Run workflow (`main`, `production`). *Is this the configuration the owner approved?*, `Stored production/…` and *Tell the monitor* must all pass. Open that backup once with your key. Then delete the three variables.
+
+*To undo:* a release without the file, with the three variables still there (or added again), is how it was before. A changed key or bucket is a new fingerprint, in a release.
+
 **Getting something back** (needs `age` 1.3 or newer and Docker Desktop; the live database is not touched):
 1. Cloudflare, R2, the bucket: download the night you want.
-2. `scripts/backup/open.sh <the file> <your key file>` opens it as a temporary database on your computer and prints its address, with a password made for that opening.
+2. `scripts/backup/open.sh <the file> <your key file>` opens it as a temporary database on your computer and prints its address, with a password made for that opening. The unlocked files go into `~/.square-ump-restore`, which only you can read (`OPENED=<a new folder>` chooses another, never inside a Git folder). If an opening fails or you press Ctrl-C, it cleans up; if it was cut off some other way, `open.sh --close` does.
 3. Copy the missing rows across. As in `scripts/backup/test.sh`, the table's own guards must be off while rows go back (`alter table appointments disable trigger user`, then `enable`).
-4. `scripts/backup/open.sh --close` removes the database and the unlocked files.
+4. `scripts/backup/open.sh --close` removes the database and the unlocked files. It removes only what `open.sh` made; with `OPENED`, give the same one. An opening made by the older script is pointed out and left for you to remove.
 
 **Everything is lost:**
 1. Make a new Supabase project, and open the backup as above.
-2. `TARGET_URL="postgresql://postgres.<ref>:<password>@<session pooler host>:5432/postgres" scripts/backup/restore.sh opened-backup` (refused unless the project is empty, and unless the server proves it is Supabase's, against `scripts/backup/supabase-ca.crt`; if Supabase changes its certificate, download the new one from Database settings).
+2. `TARGET_URL="postgresql://postgres.<ref>:<password>@<session pooler host>:5432/postgres" scripts/backup/restore.sh ~/.square-ump-restore` (refused unless the project is empty, and unless the server proves it is Supabase's, against `scripts/backup/supabase-ca.crt`; if Supabase changes its certificate, download the new one from Database settings).
 3. Run `supabase/after-restore.sql` in the SQL editor (nightly jobs, logo storage, backup account). Do not run old migrations again: they would bring old rules back.
-4. Upload the folders in `opened-backup/logos` to the `association-logos` bucket.
+4. Upload the folders in `~/.square-ump-restore/logos` to the `association-logos` bucket.
 5. Set again: the Vault secrets, sign-in settings (Google, email through Resend, addresses), the `playhq` function, `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Cloudflare Pages, and the new project's reference in `backup.yml`. Everyone signs in again.
 
 ## Notes
 
-- **Fixtures** come from the PlayHQ API, through the `playhq` Edge Function: it checks the caller is an officer of the association, reads the association's PlayHQ organisation ID from the database, and answers in the shape the app reads. The browser never sees the key. The app asks for all of an association's grades in one request, and the PlayHQ seasons and grades are cached for five minutes.
+- **Fixtures** come from the PlayHQ API, through the `playhq` Edge Function: it asks the database whether the caller may, uses the association's own key and organisation ID, and answers in the shape the app reads. Limits and times: `docs/security/SECURITY-ARCHITECTURE.md`, 2.16. The browser never sees the key. The app asks for all of an association's grades in one request, and the PlayHQ seasons and grades are cached for five minutes.
 - **Privacy:** other umpires see names on a published round (as on the emailed report) but never email addresses or mobiles. Unpublished allocations are only visible to officers. Umpires cannot approve themselves.
 - **Sending allocation emails automatically** is not built yet. For now the app prepares the report, the BCC list and a draft; you send it.
 - Published rounds update live: if you change an allocation after publishing, umpires see the change.
@@ -261,7 +278,7 @@ One Pages project per environment, each watching one branch: `square-ump-dev` (`
 Every push to `staging` runs `.github/workflows/staging-e2e.yml`: it waits until Cloudflare Pages is serving that commit
 (`/version.json` carries the commit), then signs in to the real staging site as three test accounts and checks it with real data. The tests are Playwright + TypeScript,
 in `e2e/` (see `e2e/README.md` for the folders and how to run them on your own computer): the officer and an umpire in Parramatta,
-and, in the staging-only test association (made-up fixtures from a faked PlayHQ, dated from today), availability and the Assign
+and, in two staging-only test associations (`supabase/staging-only/test_association.sql`; made-up fixtures from a faked PlayHQ, dated from today), availability and the Assign
 board, a new person joining and being approved, and past rounds, match reports and statistics. Every test leaves the data as it found it.
 
 One-time setup (staging only):

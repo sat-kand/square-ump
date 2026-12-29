@@ -81,26 +81,33 @@ const TOP_ADMIN = { '/allocate': 1, '/allocate/past': 1, '/past': 1, '/availabil
 const TOP_UMPIRE = { '/': 1, '/appointments': 1, '/my': 1, '/stats': 1, '/profile': 1 };
 export const isTopPage = (path, isAdmin) => !!(isAdmin ? TOP_ADMIN : TOP_UMPIRE)[path];
 
-// Where Back goes when there is nothing to go back to (the app was opened straight onto an inner page).
+// The screen one level up from this one: where Back goes, whatever was looked at before (another tab, another page).
 export function parentOf(path, isAdmin) {
+  const you = isAdmin ? '/more' : '/profile';
   if (/^\/member\//.test(path)) return '/members';
   if (/^\/round\//.test(path) || path === '/past') return '/allocate';   // a round's board, its Availability and its Report: back to Allocate
+  if (/^\/settings\/match-reports\/preview\//.test(path)) return '/settings/match-reports';
   if (/^\/settings\/./.test(path)) return '/settings';
+  if (/^\/meeting\//.test(path)) return path.endsWith('/sheet') ? path.replace(/\/sheet$/, '') : '/meetings';
   if (/^\/reports\//.test(path)) return '/reports';
   if (/^\/report\//.test(path)) return '/appointments';
-  if (/^\/settings$/.test(path) || (['/my', '/profile', '/appointments', '/stats'].includes(path) && isAdmin)) return '/more';
-  if (/^\/(availability|reports|members|meetings|appointments|settings)(\/|$)/.test(path)) return '/allocate';
+  if (/^\/(feedback|terms|privacy)$/.test(path)) return you;
+  if (/^\/(settings|meetings)$/.test(path) || (['/my', '/profile', '/appointments', '/stats'].includes(path) && isAdmin)) return '/more';
+  if (/^\/(availability|reports|members|appointments)(\/|$)/.test(path)) return '/allocate';
   if (path === '/profile/edit') return '/profile';
+  if (/^\/association\//.test(path)) return path.includes('/meeting/') ? path.replace(/\/meeting\/.*$/, '') : '/profile';
   if (/^\/(join\/|associations$)/.test(path)) return '/my';            // joining is started from My Availability
   return '/';
 }
+// Is this address the screen above? Past rounds are a tab of Allocate, so they count for a round opened from there.
+export const isUp = (address, parent) => address === parent || (parent === '/allocate' && /^\/(allocate\/past|past)$/.test(address));
 
 // Each tab remembers the page it was left on; tapping the tab you are already on goes back to its home.
 const lastIn = new Map();
 const tabsFor = isAdmin => isAdmin
   ? [['/allocate', /^\/(allocate|allocate\/past|past)$|^\/round\//], ['/availability', /^\/availability$/], ['/reports', /^\/reports(\/|$)/], ['/members', /^\/(members|member\/)/],
-    ['/more', /^\/(more|settings|my|profile|appointments|report|stats)(\/|$)/]]
-  : [['/appointments', /^\/(appointments$|report\/)/], ['/my', /^\/(my)?$/], ['/stats', /^\/stats$/], ['/profile', /^\/profile/]];
+    ['/more', /^\/(more|settings|my|profile|association|appointments|report|stats)(\/|$)/]]
+  : [['/appointments', /^\/(appointments$|report\/)/], ['/my', /^\/(my)?$/], ['/stats', /^\/stats$/], ['/profile', /^\/(profile|association\/)/]];
 export function rememberTab(path, isAdmin) {
   const t = tabsFor(isAdmin).find(([, re]) => re.test(path));
   // A member's profile is never what the Members tab returns to (it may have been opened from Availability or a round): that tab opens on the list.
@@ -128,11 +135,11 @@ export function tabBar({ path, isAdmin, pending, newDates = 0, go, allowed = () 
 
 export function backButton(path, go, isAdmin) {
   return h('button', { type: 'button', class: 'app-back', 'aria-label': 'Back', onclick: () => {
-    // Back goes to the page this one belongs under (a member opened from Availability goes back to Availability), not simply
-    // one step back through every tab and form visited on the way. A page opened straight onto goes up to its parent.
-    const st = history.state;
-    if (st && st.inApp && Number.isInteger(st.idx) && Number.isInteger(st.anchor) && st.anchor < st.idx) history.go(st.anchor - st.idx);
-    else go(parentOf(path, isAdmin));
+    // Back goes up one screen. If that screen is where this page was opened from, step back to it (it keeps its place);
+    // otherwise (reached by way of another tab) put it in this page's place.
+    const st = history.state, up = parentOf(path, isAdmin);
+    if (st && st.inApp && Number.isInteger(st.anchor) && st.anchor < st.idx && isUp(st.under, up)) history.go(st.anchor - st.idx);
+    else go(up, { replace: true });
   } }, ICONS.back());
 }
 

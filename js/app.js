@@ -1,4 +1,6 @@
 import { viewLegal, recordAccepted } from './legal.js';
+import { plainError } from './errors.js';
+import { telemetry, watchFaults } from './telemetry.js';
 import { canOpen, adminHome } from './perms.js';
 const LEGAL_PATH = /^\/(terms|privacy)$/;
 // Their own title and description, or search engines take one for a copy of the other.
@@ -9,7 +11,7 @@ const LEGAL_PAGES = {
 const ABOUT = document.querySelector('meta[name=description]')?.content;
 import { registerServiceWorker, newVersionComing, installDrawerItem, clearOfflineData, canInstall, install as installApp, keepOfflineFor } from './install.js';
 import { applyOrg } from './org-setup.js';
-import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled, BANNER_PATH } from './app-shell.js';
+import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle, isTopPage, rememberTab, parentOf, isUp, viewMore, accountList, navDrawer, ICONS, isInstalled, BANNER_PATH } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
 import { logo } from './brand.js';
@@ -25,6 +27,7 @@ import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
 import { SITE, mainOrigin, siteOrigin } from './sites.js';
 import { viewSite } from './views-site.js';
+import { viewAssociation, viewPastMeeting } from './views-association.js';
 import { membershipOf, hasLapsed } from './logic.js';
 import { newDatesAcross, totalOf, unviewed, markViewed } from './notify.js';
 import { viewReports, viewReportPreview, viewUmpireReport, warmReports } from './views-reports.js';
@@ -61,8 +64,9 @@ const go = (path, opts) => navigate(path, opts);
 async function loadUser(user) {
   S.user = user; S.landing = undefined; S.isAdmin = false; S.umpire = null; S.org = null; S.myOrgs = []; S.officerIn = []; S.pending = 0; S.owner = null; S.siteId = ''; S.siteStanding = null;
   await S.store.useOrg(null);
-  if (!user) return;
+  if (!user) { telemetry.person(''); return; }
   if (S.store.startContext) await S.store.startContext(user.email);          // everything about who they are, in one request (the store drops it again afterwards)
+  telemetry.person(user.email, S.store.telemetrySwitches && S.store.telemetrySwitches());
   S.owner = S.store.getOwner ? S.store.getOwner() : null;                    // the platform owner: { waiting: new reports }
   try {
     // Someone is only ever "in" an association they have asked to join (or are an officer of): a link or a
@@ -95,6 +99,7 @@ async function loadUser(user) {
     applyOrg(S.org);
     if (id && !S.org) localStorage.removeItem(ORG_KEY);
   } catch (e) { console.warn('association load failed', e); }
+  telemetry.place(S.org && S.org.id);
   if (!S.org) return;
   localStorage.setItem(ORG_KEY, S.org.id);
   // Who they are here: all three reads go out together (permissions are null for anyone who is not an officer).
@@ -191,7 +196,7 @@ const WARM = [[/^\/members$/, st => [st.listUmpires(), st.getSeason()]], [/^\/av
   [/^\/allocate$/, st => [st.listRounds(), st.getSeason()]], [/^\/reports$/, st => [warmReports(st)]], [/^\/(allocate\/)?past$/, st => [st.listRounds()]],
   [/^\/settings(\/[a-z-]+)?$/, st => [st.listOfficers(), st.getSeason()]],
   // Only what every meeting, or every member's page, shares: pointing along a list does not read each one.
-  [/^\/meetings?(\/[^/]+)?$/, st => [st.listMeetings(), st.listUmpires(), st.listAdmins()]], [/^\/member\/[^/]+$/, st => [st.getSeason(), st.listRounds(), st.listWithdrawals()]],
+  [/^\/meetings?(\/[^/]+)?$/, st => [st.listMeetings(), st.listUmpires()]], [/^\/member\/[^/]+$/, st => [st.getSeason(), st.listRounds(), st.listWithdrawals()]],
   // A round's tabs: the reads all three make (its games, the people, the rounds), ready before the tap lands.
   [/^\/round\/[^/]+(\/(availability|report))?$/, (st, href) => { const rid = decodeURIComponent(href.split('/')[2]); return [st.listGames(rid), st.listUmpires(), st.listRounds(), st.getRound(rid)]; }]];
 // Pages that are tabs of one page (Allocate's Upcoming and Past, Settings' sections): moving between them swaps the
@@ -215,6 +220,7 @@ setupAppMode(() => render(true), async () => {
   if (S.user) await loadUser(S.user);
   await render(true);
 });
+watchFaults();
 registerServiceWorker();
 // The header's height, for the installed app where the header stays at the top (see style.css, display-mode: standalone).
 { const top = document.getElementById('top');
@@ -236,6 +242,7 @@ for (const ev of ['pointerover', 'touchstart']) document.addEventListener(ev, wa
 // Cleared again once the session has ended: a read that was on its way may have been saved meanwhile.
 const signOut = async () => {
   restarting = true;                                  // where to go is decided below, not by the change of sign-in
+  telemetry.flush(); telemetry.person('');
   let next = '';
   await clearOfflineData();
   try { next = await S.store.signOut(); } catch { /* signed out locally anyway */ }
@@ -280,10 +287,10 @@ function siteStep(path) {
   if (path === '/join') { if (mine) leaveTo('/my'); return !!mine; }          // already in it, waiting, or not approved: their page says so
   if (OWN_PAGES.test(path)) { leaveTo(path); return true; }
   if (S.isAdmin) return false;
-  if (mine) { leaveTo(/^\/profile/.test(path) ? path : '/'); return true; }
+  if (mine) { leaveTo(/^\/(profile|association)(\/|$)/.test(path) ? path : '/'); return true; }
   if (path === '/') return false;                                              // the public page
   if (path === '/signin' && !(S.myOrgs || []).length) { go('/join', { replace: true }); return true; }      // signed in, and in no association yet
-  leaveTo(/^\/profile|^\/feedback$/.test(path) ? path : '/');
+  leaveTo(/^\/(profile|association)(\/|$)|^\/feedback$/.test(path) ? path : '/');
   return true;
 }
 // Signing in or out starts the app afresh, as if it had been closed and opened again: nothing from the
@@ -296,6 +303,7 @@ let homePath = null;                                 // where '/' took this pers
 // Allocate's two tabs (Upcoming, Past Allocations) look alike in the installed app: the logo in the bar and the big title on the banner.
 const isLanding = path => !S.user || path === (S.isAdmin ? adminHome(S) : (homePath || '/appointments'))
   || (!!S.isAdmin && adminHome(S) === '/allocate' && /^\/(allocate\/)?past$/.test(path));
+const ASSOC_PATH = /^\/association\/([^/]+)(?:\/meeting\/([^/]+))?$/;
 const ROUTES = [
   // Where they land: My Appointments once they are an approved member somewhere and have submitted availability
   // at least once; until then My Availability (joining, waiting for approval, or their first availability to give).
@@ -552,7 +560,7 @@ async function renderPage(quiet) {
   if (SITE && siteStep(routePath())) return;
   const bg = quiet === 'bg' || quiet === 'launch' || quiet === 'auto';   // built behind the scenes: nothing on screen is touched until it is ready
   if (!bg) typed = false;
-  const id = bg ? renderId : ++renderId;
+  const id = bg ? renderId : ++renderId, asked = Date.now();
   if (!bg) removeRefreshBar();
   if (!bg && (!isAppMode() || !header.firstChild)) drawHeader();       // the installed app's bar changes together with the page (paintBar), not before it
   const path = routePath();
@@ -602,7 +610,7 @@ async function renderPage(quiet) {
   if (kept && !bg && quiet !== true && kept.ver === startVer) {
     const wasFresh = main.dataset.path !== path;
     if (sibling) { main.classList.remove('enter'); keepBannerPhoto(main, kept.view); }
-    setChildren(main, kept.view); main.classList.remove('busy'); main.dataset.path = path; shownNow();
+    setChildren(main, kept.view); main.classList.remove('busy'); main.dataset.path = path; shownNow(); telemetry.screen(path, Date.now() - asked);
     if (wasFresh && !sibling) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
     if (isAppMode()) rememberTab(routePath(), S.isAdmin);
     paintBar(); restoreScroll(path);
@@ -622,6 +630,7 @@ async function renderPage(quiet) {
     else if (SITE && path === '/join') view = await viewJoin(ctx, S.siteId);
     else if (joinId) view = await viewJoin(ctx, joinId);                 // the details that association asks for
     else if (!S.umpire && /^\/profile(\/edit)?$/.test(path)) view = await viewPersonProfile(ctx);     // not in an association yet: still their own details
+    else if (ASSOC_PATH.test(path)) { const [, a, m] = ASSOC_PATH.exec(path).map(x => x && decodeURIComponent(x)); view = m ? await viewPastMeeting(ctx, a, m) : await viewAssociation(ctx, a); }     // also for one they have left, when they are in no other
     else if (path === '/associations' && S.org) { go('/'); return; }                  // no page of its own once they are in one: profile has theirs, My availability what they can join
     else if (path === '/feedback' && S.owner) view = await viewFeedback(ctx);
     else if (!S.org || (!S.umpire && !S.isAdmin)) view = await viewAssociations(ctx);   // new here: choose an association to join
@@ -643,8 +652,7 @@ async function renderPage(quiet) {
     console.error(e);
     view = isNetworkError(e)
       ? h('div', { class: 'notice err' }, h('strong', {}, 'Could not reach the server. '), 'Check your connection, then try again. ', h('button', { class: 'btn', type: 'button', onclick: () => render() }, 'Try again'))
-      : h('div', { class: 'notice err' }, h('strong', {}, 'Something went wrong. '), e.message || String(e),
-      /permission|insufficient/i.test(String(e.message)) ? h('p', {}, 'This usually means this email is not allowed to see this page, or the database permissions have not been set up.') : null);
+      : h('div', { class: 'notice err' }, h('strong', {}, 'This page could not be shown. '), plainError(e), ' ', h('button', { class: 'btn', type: 'button', onclick: () => render() }, 'Try again'));
   }
   if (id !== renderId) return; // a newer navigation superseded this one
   if (view === undefined) return;                     // it went somewhere else instead
@@ -677,6 +685,7 @@ async function renderPage(quiet) {
   noBar(!!main.querySelector(':scope > .site-page, :scope > .auth'));
   main.dataset.path = path;
   shownNow();
+  if (quiet !== true) telemetry.screen(path, Date.now() - asked);
   if (fresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
   if (isAppMode() && S.user && !(view instanceof Node && view.matches && view.matches('.notice.warn'))) rememberTab(routePath(), S.isAdmin);
   paintBar();
@@ -766,7 +775,8 @@ async function boot() {
   try {
     if (CONFIG.supabase && CONFIG.supabase.url) {
       const { createSupabaseStore } = await import('./store-supabase.js');
-      S.store = await createSupabaseStore(CONFIG.supabase);
+      S.store = await createSupabaseStore(CONFIG.supabase, { watch: telemetry });
+      telemetry.connect(S.store.logUsage);
     } else S.store = createDemoStore();
     if (!S.store.playhq && typeof window.__tuTestPlayhq === 'function') S.store.playhq = window.__tuTestPlayhq;   // the browser tests' stand-in fixture service
     // Installed app: the logo stays up until everything is ready (see onAuth below).
@@ -777,14 +787,25 @@ async function boot() {
   } catch (e) {
     console.error(e);
     endLaunch();
-    setChildren(main, h('div', { class: 'notice err' }, h('strong', {}, 'Could not start. '), e.message || String(e)));
+    setChildren(main, h('div', { class: 'notice err' }, h('strong', {}, 'Could not start. '), plainError(e)));
     return;
   }
-  window.addEventListener('route', () => render());
+  const entry = () => (history.state && history.state.idx) || 0;
+  let at = entry();                                      // which history entry is on screen
+  window.addEventListener('route', () => { at = entry(); render(); });
   window.addEventListener('popstate', () => {
-    const left = main.dataset.path;                      // Back or Forward off a page with unsaved changes: put it back and ask
-    if (!hasUnsaved() || !left || left === routePath()) { render(); return; }
-    history.pushState({ inApp: true, from: location.pathname, idx: ((history.state && history.state.idx) || 0) + 1, anchor: null }, '', left);
+    const left = main.dataset.path, was = at;            // Back or Forward off a page with unsaved changes: put it back and ask
+    at = entry();
+    if (!hasUnsaved() || !left || left === routePath()) {
+      // Installed app: the phone's own Back goes up one screen too, like the arrow in the top bar.
+      if (isAppMode() && S.user && left && left !== routePath() && at < was && !isTopPage(left, S.isAdmin)) {
+        const up = parentOf(left, S.isAdmin);
+        if (!isUp(routePath(), up)) history.replaceState(history.state, '', up);
+      }
+      render(); return;
+    }
+    history.pushState({ inApp: true, from: location.pathname, idx: at + 1, anchor: null }, '', left);
+    at = entry();
     leaveUnsaved().then(ok => { if (ok) history.back(); });
   });
   window.addEventListener('beforeunload', e => { if (hasUnsaved()) { e.preventDefault(); e.returnValue = ''; } });      // closing or reloading the tab
@@ -814,7 +835,7 @@ async function boot() {
     if (!S.isAdmin && hiddenAt && Date.now() - hiddenAt >= 15 * 60000) umpireCatchUp();
   });
   try { await S.store.completeLink(async () => prompt('To finish signing in, please type the email address the link was sent to:')); }
-  catch (e) { if (e && e.signInLink) S.linkProblem = e.message; else toast('Sign-in problem: ' + (e.message || e), 'err'); }
+  catch (e) { if (e && e.signInLink) S.linkProblem = e.message; else toast('Sign-in problem: ' + plainError(e), 'err'); }
   // If starting takes far too long (a network that never answers, say), say so instead of showing "Starting..." for ever.
   let started = false;
   const slow = setTimeout(() => {
@@ -839,7 +860,7 @@ async function boot() {
     if (mine !== loading) return;                     // a newer sign-in or sign-out has taken over
     started = true; clearTimeout(slow);
     if (user) recordAccepted(S.store);               // the sign-in tick, written once they are in (no request if there is nothing to write)
-    if (S.user && !opened) { opened = true; if (S.store.track) S.store.track('app_open', S.org ? S.org.id : null); }      // one count per start
+    if (S.user && !opened) { opened = true; if (S.store.track && !telemetry.opened(Math.round(performance.now()))) S.store.track('app_open', S.org ? S.org.id : null); }      // one count per start
     await render();                                   // always draw a page, even if part of the account failed to load
     if (launching) {
       // Installed app: the logo goes once the first page is drawn; the other tabs are made ready behind it, and

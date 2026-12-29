@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gamesFromReport, fixtureSource, syncsFromPlayhq, playhqOn, mergeFixtures } from '../js/fixtures.js';
-import { planUpload, uploadSeason, seasonIdOf, gamesFromSections, seasonGames, roundName } from '../js/own-fixtures.js';
+import { planUpload, uploadSeason, seasonIdOf, gamesFromSections, roundName } from '../js/own-fixtures.js';
+import { seasonGames } from '../js/rounds.js';
 
 // The columns of PlayHQ's Advanced Fixture Report, with made-up clubs.
 const HEAD = '"Game Date","Game Type","Grade","Round","Game Status","Venue","Playing Surface","Time","Toss Winner","Elected To","Home Team","Home Team Score","Away Team","Away Team Score","Bye","Competition","Season","Game Code","Game ID"';

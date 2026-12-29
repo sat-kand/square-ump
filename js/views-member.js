@@ -4,10 +4,11 @@
 // except one card: memberships with other associations. That card shows only the membership itself
 // (association, active or not), never another association's availability or games.
 
-import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask, popup, titleBar, sectionHead } from './ui.js';
-import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, renewalPending, suspendedBefore, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask, popup, titleBar } from './ui.js';
+import { plainError } from './errors.js';
+import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, bearerTitle, renewalPending, suspendedBefore, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
 import { membershipYear, yearName, yearRange } from './membership-year.js';
-import { myAssociationsList, shareNotices } from './views-join.js';
+import { myAssociationsList, associationSections, shareNotices } from './views-join.js';
 import { phoneFrom } from './import-members.js';
 import { can, isFullAdmin } from './perms.js';
 import { memberMeetingsCard } from './views-meetings.js';
@@ -97,6 +98,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
 
   // ---- layout
   const n = nameParts(u);
+  const role = bearerTitle(store.org, u.pid);
   const row = (label, value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, value || '—'));
 
   // Clicking a date steps it on, exactly like the officer's Availability sheet, and is marked as theirs.
@@ -123,7 +125,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
             if (to === 'none') delete days[key]; else days[key] = to;
             const next = { ...rec, days, edited, updatedAt: new Date().toISOString() };
             try { await store.saveAvailability(next); rec = next; draw(); }
-            catch (e) { console.error(e); toast(e.message || String(e), 'err'); b.disabled = false; }
+            catch (e) { console.error(e); toast(e, 'err'); b.disabled = false; }
           };
           return b;
         })));
@@ -135,8 +137,10 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   // Membership status: approve or turn down someone who has just registered, suspend a member or lift it.
   const statusBox = h('div', { class: 'status-box' });
   const saveStatus = async (patch, msg) => {
+    const was = Object.fromEntries(Object.keys(patch).map(k => [k, u[k]]));
     Object.assign(u, patch);
-    await store.saveUmpire({ ...u, updatedAt: new Date().toISOString() });
+    try { await store.saveUmpire({ ...u, updatedAt: new Date().toISOString() }); }
+    catch (e) { Object.assign(u, was); throw e; }                  // refused: shown as it still is
     drawStatus(); drawHistory();
     toast(msg, 'ok');
   };
@@ -150,9 +154,8 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
     const go = h('button', { class: 'btn primary', type: 'submit' }, 'Mark as renewed');
     const pop = popup('rep-edit', `Mark ${u.name || u.email} as renewed?`, h('form', { class: 'rep-edit-form', onsubmit: busy(go, async e => {
       e.preventDefault();
-      const was = { renewedYear: u.renewedYear, membership: u.membership };
       try { await saveStatus({ renewedYear: year, ...(sel ? { membership: sel.value } : {}) }, `Renewed for ${yearName(year, store.org)}`); pop.close(); }
-      catch (err) { Object.assign(u, was); console.error(err); toast(err.message || String(err), 'err'); }
+      catch (err) { console.error(err); toast(err, 'err'); }
     }) },
       h('p', {}, `For ${yearName(year, store.org)}, ${yearRange(year, store.org)}. Use this when they have renewed outside Square Ump.`),
       sel && h('label', {}, 'Membership type', sel),
@@ -209,8 +212,8 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   const stat = (big, label) => h('div', { class: 'stat' }, h('strong', {}, big), h('span', { class: 'muted' }, label));
 
   return h('div', { class: 'member-profile su-redesign' + (self ? '' : ' member-admin') },
-    self ? titleBar({ center: true, title: u.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') })
-      : titleBar({ title: u.name || `${n.firstName} ${n.lastName}` }),
+    self ? titleBar({ center: true, title: u.name || `${n.firstName} ${n.lastName}`, sub: role, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') })
+      : titleBar({ title: u.name || `${n.firstName} ${n.lastName}`, sub: role }),
 
     h('div', { class: 'stats' },
       stat(String(gamesUmpired), gamesUmpired === 1 ? 'Game umpired here' : 'Games umpired here'),
@@ -219,7 +222,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       stat(rate === null ? '—' : pct(rate), 'Fulfilment Rate')),
 
     h('section', { class: 'card' }, h('h2', {}, 'Membership'),
-      row('First name', n.firstName), row('Last name', n.lastName), row('Email', u.email),
+      row('First name', n.firstName), row('Last name', n.lastName), row('Email', u.email), role && row('Office bearer', role),
       !self && u.invite === 'pending' && h('p', { class: 'notice' }, 'Invitation sent. This is what you added; their own details show here once they accept.'),
       !self && u.detailsHidden && u.invite !== 'pending'
         ? h('p', { class: 'notice' }, 'They already used Square Ump when you added them. Their mobile and other details show here once they share them with you.')
@@ -278,7 +281,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
     btn.onclick = busy(btn, async () => {
       if (!await ask(`Delete ${name} from ${store.org.name || 'this association'}? They come off your Members list and can no longer give availability here. This cannot be undone, but you can add them again later.`, { ok: 'Delete member', danger: true })) return;
       try { await store.deleteUmpire(u.email); }
-      catch (e) { console.error(e); toast(`Could not delete ${name} (${e.message || e})`, 'err'); return; }
+      catch (e) { console.error(e); toast(`Could not delete ${name}. ${plainError(e)}`, 'err'); return; }
       toast(`${name} deleted from ${store.org.name || 'the association'}`, 'ok');
       if (ctx.refreshPending) ctx.refreshPending();
       ctx.go('/members');
@@ -302,14 +305,13 @@ export async function viewMyProfile(ctx) {
 
   const [assocList, share] = await Promise.all([myAssociationsList(ctx).catch(e => { console.warn('associations', e); return null; }), shareNotices(ctx).catch(() => null)]);
   return h('div', { class: 'member-profile' },
-    ...titleBar({ center: true, title: me.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') }), share,
+    ...titleBar({ center: true, title: me.name || `${n.firstName} ${n.lastName}`, sub: bearerTitle(ctx.store.org, me.pid), actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') }), share,
     h('section', { class: 'card' }, h('h2', {}, 'My details'),
       row('First name', n.firstName), row('Last name', n.lastName), row('Email', me.email), row('Mobile', phoneFrom(me.phone)),
       row('Date of birth', fmtLong(me.dob)), row('Address', me.address),
       row('Accreditation no.', me.accreditation), row('Accreditation provider', me.accreditationProvider),
       h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to your associations.')),
-    sectionHead('My associations'),
-    assocList ? h('section', { class: 'card' }, assocList) : h('p', { class: 'muted' }, 'No memberships yet.'));
+    associationSections(assocList, h('p', { class: 'muted' }, 'No memberships yet.')));
 }
 
 // The profile of someone who is not a member of any association yet (a new sign-up, or an officer with no
@@ -335,10 +337,8 @@ export async function viewPersonProfile(ctx) {
           row('Date of birth', fmtLong(p.dob)), row('Address', p.address),
           row('Accreditation no.', p.accreditation), row('Accreditation provider', p.accreditationProvider),
           h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to the associations you join.')),
-        sectionHead('My associations'),
-        h('section', { class: 'card' },
-          assocList || [h('p', { class: 'muted' }, 'You are not in an association yet.'),
-            h('a', { class: 'btn primary', href: '/associations' }, 'Join an association')]));
+        associationSections(assocList, h('section', { class: 'card' }, h('p', { class: 'muted' }, 'You are not in an association now.'),
+          h('a', { class: 'btn primary', href: '/associations' }, 'Join an association'))));
       return;
     }
     const first = h('input', { required: true, ...NAME_RULE, value: n.firstName, autocomplete: 'given-name' });
