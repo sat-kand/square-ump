@@ -278,6 +278,8 @@ test.describe('Feature: match reports', () => {
       });
 
       await Then('the officer sees no progress bar and no CSV button on Match reports', async () => {
+        // Loaded afresh: the app reads this list ahead, and shows a copy from up to 20 seconds before without asking again.
+        await reports.start();
         await reports.open();
         await expect(reports.card).toBeVisible();
         await expect(officer.locator('.rep-progress, .pbar')).toHaveCount(0);
