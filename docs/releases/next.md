@@ -34,7 +34,7 @@ The app's code grows by about a tenth, for meetings, imports and problem reports
 On staging, on a phone's installed app: a meeting with minutes, saved and published, then read as a member; the association page from My profile; Back from three screens deep; an import with one bad row. As an admin on a computer: Settings, office bearers; two quick changes in Settings.
 
 ## Settings to change by hand
-None for this release. The backup's new settings come after it, in a release of their own.
+None before the merge. The four `BACKUP_PROD_…` settings the summary lists (key, account, bucket, monitor) are for afterwards: the backup runs as before until its fingerprint comes in a release of its own (README, Backups).
 
 ## Way back
 Every page of the release before works with today's database: it has run beside it since 28 December. Rolling the app back is enough.

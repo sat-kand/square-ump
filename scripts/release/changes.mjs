@@ -31,9 +31,9 @@ const names = (path, s) => new Set((path.endsWith('.sql') ? [NAMES[1]] : [NAMES[
 const count = (s, re) => (s.match(re) || []).length;
 const lines = s => s.split('\n').map(l => l.trim().replace(/\s+/g, ' ')).filter(Boolean);
 
-// A line that makes a check easier to pass, or leaves it out.
+// A line that makes a check easier to pass, or leaves it out. Not where a test only quotes such a line.
 const LOOSE = [
-  [/\.(skip|fixme|todo)\(|\{\s*(skip|todo)\s*:/, 'leaves a test out'], [/\.only\(|\{\s*only\s*:/, 'runs only one test and leaves the others out'],
+  [/(?<!['"`][\w.]*)\.(skip|fixme|todo)\(|\{\s*(skip|todo)\s*:/, 'leaves a test out'], [/(?<!['"`][\w.]*)\.only\(|\{\s*only\s*:/, 'runs only one test and leaves the others out'],
   [/continue-on-error:\s*true/, 'a failed step no longer fails the check'], [/\|\|\s*(true|:|exit 0)\b/, 'a failure is passed over'],
   [/^retries\s*:\s*(?!0\b)|--retries|configure\(\{\s*retries/, 'tries again until it passes'], [/\bassert(\.ok)?\(\s*(true|1)\s*[,)]|\bexpect\(\s*true\s*\)/, 'a check that can never fail'],
   [/waitForTimeout\(|\btimeout\s*[:=]\s*[\d_]+/, 'waits longer, or for a fixed time'],
