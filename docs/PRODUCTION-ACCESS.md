@@ -1,6 +1,6 @@
 # Keeping production in the owner's hands: design
 
-Step 6C.1, 27 December 2026. **A design. Nothing in it is switched on**, and it is no permission to switch it on. The rules it serves are in
+Step 6C.1, 27 December 2026; files and checks added 29 December. **Nothing in it is switched on**, and it is no permission to switch it on. The rules it serves are in
 [RELEASE-GOVERNANCE.md](RELEASE-GOVERNANCE.md). Facts about GitHub and Supabase plans are from their documentation on that day.
 
 **In one sentence:** give Claude an identity of its own that can write to `dev` and `staging` and cannot write to `main`, and keep every production sign-in in a browser Claude is not in.
@@ -45,7 +45,8 @@ GitHub's terms allow one free machine account beside a personal one, set up by a
 
 ## 3. Settings for `main`
 
-*GitHub → the repository → Settings.* To be made by the owner, in this order, after Claude has its own account.
+*GitHub → the repository → Settings.* To be made by the owner, in this order, after Claude has its own account. A, B and "Database security" are ready as files in `scripts/access/rulesets/`:
+Rulesets, New ruleset, **Import a ruleset**. `node scripts/access/check-github.mjs` then compares every setting below with what was agreed.
 
 **A. Rules → Rulesets → New branch ruleset: "Main: only the owner"**
 
@@ -184,6 +185,21 @@ In doubt, the higher kind. Any migration is at least significant. A release take
 - That staging behaves as production. The two are compared by `db:verify`, on production only when the owner allows it.
 - GitHub, Supabase and Cloudflare themselves, and the security of the owner's own accounts.
 
+**Held technically, once set up:** who brings anything into `main`; approval of exactly one commit; production's keys out of reach of every branch but `main`; the backup going only to the approved key and storage; production's Supabase and Cloudflare having no account of Claude's.
+**Noticed, not prevented:** a workflow switched off or a secret replaced by an account with write access (the monitor and *Production checks* tell within 36 hours); a build put on production without `main` (within a day).
+**Held by people only:** the list above.
+
+**Can Claude's access be narrower than a collaborator's?** Yes, by *how* it connects, at no cost:
+
+| Way | Can it replace secrets, change variables or switch workflows off? |
+|---|---|
+| A classic token, or `gh auth login` (tried in practice, 29 December 2026) | **yes**, all of them |
+| An SSH key only | no: git alone. A pushed workflow can still use the repository's own secrets (staging's) and switch another workflow off |
+| Claude's GitHub app, signed in as the machine account | only what the app *and* the account both may. In Claude's cloud sessions secrets, variables, environments and keys were refused outright (seen 29 December 2026) |
+| Read access and a fork | no, but nothing reaches `dev` or `staging` without the owner merging it: too slow for daily work |
+
+**Chosen:** the app for cloud sessions, an SSH key on the Mac, and no token anywhere. `scripts/access/check-mac.sh development` checks the Mac.
+
 ## 9. Cost
 
 Nothing, while the repository is public: a second GitHub account, a second Supabase organization, rulesets and environments are free.
@@ -193,6 +209,15 @@ Nothing, while the repository is public: a second GitHub account, a second Supab
 | Private repository with these rules | needs GitHub Pro | stay public | the code can be read by anyone | Yes, **if** it becomes private. Also for the minutes |
 | A reviewer on deployments, private | not in Pro or Team | a workflow only the owner can start | one click less between owner and production | No |
 | Claude limited to one Supabase project | Team plan | two organizations | none that matters | No |
+
+**Before the repository becomes private** (after the first release; nothing to do now)
+
+- [ ] GitHub Pro is bought first: without it rulesets and environments stop working the moment it is private
+- [ ] Minutes: private repositories have 3,000 a month with Pro, against an estimate of 4,000. Look at the real figure in Billing, and set the spending limit first
+- [ ] A reviewer on an environment is not available for private repositories in Pro. The backup's needs none, and no other exists
+- [ ] Release guard and Trusted tests fetch without signing in: the guard then needs its read-only token for the fetch, and Trusted tests a deploy key that can only read
+- [ ] After the change, the same day: `check-github.mjs`, a try to push to `main` as the machine account, one backup by hand from `main`, the monitor's last call, Production checks, and a push to `dev`
+- [ ] Old run logs and forks made while it was public stay public: nothing secret may ever have been in them
 
 ## 10. Building it: Step 6C.2
 
