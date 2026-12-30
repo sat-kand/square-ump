@@ -631,7 +631,7 @@
 0045 function check_association()|1cea02e82881
 0026 function check_feedback_email()|b2c78edc61fe
 0059 function check_lists()|63c1999fe9e3
-0077 function check_own_details()|9f57c32e6ca5
+0077 function check_own_details()|835a54b5ce16
 0045 function check_report()|003c3ff9f509
 0071 function clean_diagnostics(jsonb)|d9da9435715e
 0075 function count_or_not()|c4697daa4210

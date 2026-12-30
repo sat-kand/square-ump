@@ -75,5 +75,5 @@
  "0074": { "file": "0074_usage_follow_up.sql", "sha256": "bd6d19dab3605c2b06659dd09005312b5d5cbb8f7ff6d20391afab8dbbbaa5b5" },
  "0075": { "file": "0075_small_exact_totals.sql", "sha256": "c203f0c72031799e922e40b8dd4cb29ea3139cc89a03c81bb42c0189c1bd0cec" },
  "0076": { "file": "0076_usage_totals_faster.sql", "sha256": "287900f716fecf364b8d4ac8c26007db2c339d0d3b71a947a4ace8e2b8c9cd03" },
- "0077": { "file": "0077_register_and_agree.sql", "sha256": "abf5b5ab1bd4d37b8379bcdad87cc1e4ab4577e86482fd3afd54b48ce7eb37b1" }
+ "0077": { "file": "0077_register_and_agree.sql", "sha256": "06d58ae46ed722549f6d62c23491c8f925d109cdede7660eaf97bc5097d14e10" }
 }

@@ -23,6 +23,7 @@ $$;
 create or replace function check_own_details() returns trigger language plpgsql set search_path = public as $$
 declare was people;
 begin
+  if to_regprocedure('auth.jwt()') is null then return new; end if;          -- an opened backup has no sign-in: nobody is signed in
   if coalesce(jwt_email(), '') = '' or new.email <> jwt_email() then return new; end if;
   if current_setting('su.admin_entry', true) = 'on' then return new; end if;          -- officer_add_person, an admin who is on their own sheet
   if tg_op = 'UPDATE' then was := old;
