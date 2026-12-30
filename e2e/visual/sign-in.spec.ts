@@ -200,11 +200,49 @@ for (const [name, viewport] of [['computer', { width: 1440, height: 900 }], ['ph
         await expect(gate.locator('.gate-doc')).toHaveText(['Terms of use', 'Privacy policy']);
         await expect(gate.locator('input')).toHaveCount(0);
       });
+      await When('they open the Terms', () => gate.locator('.gate-doc').first().click());
+      await Then('they open over this page, with no new window or tab', async () => {
+        const terms = page.getByRole('dialog', { name: 'Terms of use' });
+        await expect(terms).toContainText('Who can use Square Ump');
+        expect(context.pages()).toHaveLength(1);
+        await terms.getByRole('button', { name: 'Close' }).click();
+        await expect(terms).toHaveCount(0);
+        await expect(gate.getByRole('heading', { name: 'Our Terms have been updated' })).toBeVisible();
+      });
       await When('they agree', () => gate.getByRole('button', { name: 'Agree and continue' }).click());
       await Then('the app opens', async () => { await expect(page.locator('.auth:not(.gate) .join-form')).toBeVisible(); expect(agreed).toBe(1); });
     });
   });
 }
+
+test.describe('Feature: the installed app for someone in no association yet', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('Scenario: the menu gives them their profile and Sign out', async ({ page, context }) => {
+    await standIn(context);
+    await Given('someone new has signed in on the app', async () => {
+      await page.goto(MAIN + '/signin?app=1');
+      await page.getByLabel('Email address').fill('alex@example.test');
+      await button(page).click();
+      await page.locator('#login-code').fill(GOOD);
+    });
+    const tabs = page.locator('#tabbar');
+    await Then('the associations to join, with a menu below', async () => {
+      await expect(page.locator('.org-row')).toContainText(ORG.name);
+      await expect(tabs.locator('.tab-label')).toHaveText(['Join', 'Profile']);
+      await expect(tabs.locator('.tab.on')).toHaveText('Join');
+      await expect(page.locator('.app-back')).toHaveCount(0);
+    });
+    await When('they open Profile', () => tabs.getByRole('link', { name: 'Profile' }).click());
+    await Then('they can change their details and sign out', async () => {
+      await expect(page.locator('.app-account').getByRole('button', { name: 'Sign out' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Edit my details' })).toBeVisible();
+      await expect(tabs.locator('.tab.on')).toHaveText('Profile');
+    });
+    await When('they go back to Join', () => tabs.getByRole('link', { name: 'Join' }).click());
+    await Then('the associations again', () => expect(page.locator('.org-row')).toContainText(ORG.name));
+  });
+});
 
 // A path that starts with two slashes is read by a browser as another site's name.
 for (const [how, address] of [['the path', '//evil.example/signin'], ['the part after #', '/#//staging.squareump.com.au//evil.example/signin']]) {

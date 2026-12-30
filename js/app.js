@@ -465,7 +465,8 @@ function drawHeader() {
   header.classList.toggle('officer', !!S.isAdmin);
   // The bottom tab bar (only shown in the installed app on a phone).
   const old = document.getElementById('tabbar');
-  const bar = isAppMode() && S.user && S.org && (S.isAdmin || S.umpire) && tabBar({ path: routePath(), isAdmin: S.isAdmin, pending: S.pending, newDates: S.newDates || 0, go, allowed: p => canOpen(S, p) });
+  const isNew = !SITE && !S.isAdmin && (!S.org || !S.umpire);           // in no association yet: they still need their profile and Sign out
+  const bar = isAppMode() && S.user && tabBar({ path: routePath(), isAdmin: S.isAdmin, isNew, pending: S.pending, newDates: S.newDates || 0, go, allowed: p => canOpen(S, p) });
   if (bar && old && old.dataset.sig === bar.dataset.sig) {
     // Same tabs: only the highlighted one changes, so the bar itself never redraws or jumps.
     [...old.children].forEach((t, i) => { const n = bar.children[i]; t.className = n.className; if (n.getAttribute('aria-current')) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });

@@ -1,7 +1,7 @@
 // Terms of use and Privacy policy: the pages, and whether the signed-in person still has to agree to them.
 // When the text of TERMS or PRIVACY changes in a way that matters, change LEGAL_VERSION and LEGAL_DATE too, and add the
 // version to terms_versions in a new migration (0046). Set must_agree there (0077) only when everyone has to agree again.
-import { h, titleBar, busy, holdTo } from './ui.js';
+import { h, titleBar, busy, holdTo, popup } from './ui.js';
 import { authPage } from './auth-page.js';
 import { nameParts, cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem } from './logic.js';
 
@@ -40,14 +40,24 @@ function render(md) {
   return out;
 }
 
+const article = terms => [h('p', { class: 'muted small' }, `Last updated ${LEGAL_DATE}`), h('div', { class: 'legal-body' }, render(terms ? TERMS : PRIVACY))];
+
+// A link to one of them from a page that must stay as it is (signing in, registering): it opens over that page, in the app,
+// so nothing loads, no browser view opens over the installed app and what is typed stays.
+function readLink(path, text, cls) {
+  return h('a', { href: path, class: cls, onclick: e => {
+    e.preventDefault(); e.stopPropagation();                   // not the app's own page change either
+    popup('legal-pop', path === '/terms' ? 'Terms of use' : 'Privacy policy', article(path === '/terms'));
+  } }, text);
+}
+
 // /terms and /privacy: readable signed in or not.
 export function viewLegal(path) {
   const terms = path === '/terms';
   return h('div', { class: 'legal-page narrow-page su-redesign' },
     ...titleBar(terms ? 'Terms of use' : 'Privacy policy'),
     h('article', { class: 'card legal-card' },
-      h('p', { class: 'muted small' }, `Last updated ${LEGAL_DATE}`),
-      h('div', { class: 'legal-body' }, render(terms ? TERMS : PRIVACY)),
+      ...article(terms),
       h('p', { class: 'legal-other' }, 'See also the ', terms ? h('a', { href: '/privacy' }, 'Privacy policy') : h('a', { href: '/terms' }, 'Terms of use'), '.')));
 }
 
@@ -70,7 +80,6 @@ export async function termsState(store, email) {
 // The screen shown in place of the app until they agree. 'new': their details first, started from what is already known
 // (their record, else the name Google gave). 'updated': the agreement alone. done() is called once it is written down.
 export async function viewGate({ store, S, signOut }, state, done) {
-  const link = (href, text, cls) => h('a', { href, class: cls, target: '_blank', rel: 'noopener' }, text);     // a new tab: what is typed stays
   const email = S.user.email;
   const who = h('p', { class: 'auth-who' }, `Signed in as ${email}. `, h('button', { class: 'link', type: 'button', onclick: signOut }, 'Sign out'));
   // The same page as joining an association (js/auth-page.js). 'gate' is how the app knows it is already up.
@@ -82,7 +91,7 @@ export async function viewGate({ store, S, signOut }, state, done) {
   if (state === 'updated') {
     const btn = h('button', { class: 'btn primary wide', type: 'submit' }, 'Agree and continue');
     return page(false, 'Our Terms have been updated', h('form', { class: 'gate-docs', onsubmit: busy(btn, async e => { e.preventDefault(); await store.acceptTerms(LEGAL_VERSION); await done(); }) },
-      link('/terms', 'Terms of use', 'gate-doc'), link('/privacy', 'Privacy policy', 'gate-doc'), btn));
+      readLink('/terms', 'Terms of use', 'gate-doc'), readLink('/privacy', 'Privacy policy', 'gate-doc'), btn));
   }
   const [saved, given] = await Promise.all([store.getProfile(email).catch(() => null), store.getSignedInName().catch(() => '')]);
   const p = saved || {}, known = nameParts(p), from = nameParts({ name: given });
@@ -99,14 +108,13 @@ export async function viewGate({ store, S, signOut }, state, done) {
   }) },
   h('label', { class: 'half' }, 'First name', first), h('label', { class: 'half' }, 'Last name', last),
   h('label', { class: 'half' }, 'Mobile', mobile), h('label', { class: 'half' }, 'Date of birth', born),
-  h('p', { class: 'gate-agree' }, 'By registering you agree to the ', link('/terms', 'Terms of use'), ' and ', link('/privacy', 'Privacy policy'), '.'),
+  h('p', { class: 'gate-agree' }, 'By registering you agree to the ', readLink('/terms', 'Terms of use'), ' and ', readLink('/privacy', 'Privacy policy'), '.'),
   h('div', { class: 'join-btns' }, btn)));
 }
 
 // The two links under the sign-in buttons, each in a new tab so the email typed so far stays.
 export function signInLinks() {
-  const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
-  return h('p', { class: 'auth-legal' }, link('/terms', 'Terms of use'), ' · ', link('/privacy', 'Privacy policy'));
+  return h('p', { class: 'auth-legal' }, readLink('/terms', 'Terms of use'), ' · ', readLink('/privacy', 'Privacy policy'));
 }
 
 // The two links, for menus and the foot of pages.

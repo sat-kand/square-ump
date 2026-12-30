@@ -9,6 +9,9 @@
 - **Checks on what people type about themselves**: names in letters of any language, an Australian mobile, a date of birth between 5 and 100 years ago. Once given, they cannot be left blank.
 - **Joining forms**: mobile and date of birth are always required.
 - A form with several empty fields says so once, not once for each field.
+- The registering and updated Terms screens use the joining page's photo layout.
+- Terms of use and Privacy policy open inside the app from sign-in and registering; what is typed stays.
+- In the installed app, someone in no association yet now has a menu: *Join* and *Profile* (with Sign out).
 
 ## What was asked, and how we know it works
 Asked for and agreed by the owner from mockups. Database checks cover who may register, what is refused, and that an admin's import is unchanged (AUT-2, PRO-1). Browser tests cover both new screens on a computer and a phone.
