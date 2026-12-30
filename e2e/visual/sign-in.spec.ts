@@ -167,6 +167,27 @@ for (const [name, viewport] of [['computer', { width: 1440, height: 900 }], ['ph
       });
     });
 
+    test('Scenario: nothing of the app shows while the answer about their agreement is still coming', async ({ page, context }) => {
+      await standIn(context);
+      await context.route('**/rest/v1/officers*', r => r.fulfill({ json: [{ email: 'alex@example.test', perms: null }] }));       // an admin: their top bar is drawn early
+      await context.route('**/rest/v1/rpc/my_terms', async r => { await new Promise(done => setTimeout(done, 2500)); await r.fulfill({ json: 'updated' }); });
+      const seen: boolean[] = [];
+      await page.exposeFunction('sawMenu', () => seen.push(true));
+      await page.addInitScript(() => new MutationObserver(() => { if (document.querySelector('.who-name')) (window as unknown as { sawMenu(): void }).sawMenu(); }).observe(document, { childList: true, subtree: true }));
+      const asked = page.waitForRequest('**/rest/v1/rpc/my_terms');
+      await Given('an admin signs in on a slow line', () => signedIn(page));
+      await And('something asks for the page to be drawn before the answer arrives', async () => {
+        await asked;
+        await page.waitForTimeout(800);
+        await page.evaluate(() => dispatchEvent(new Event('route')));
+      });
+      await Then('the account menu never appears before the agreement screen', async () => {
+        await expect(page.locator('.gate')).toBeVisible({ timeout: 15_000 });
+        await expect(page.locator('.who-name')).toHaveCount(0);
+        expect(seen).toEqual([]);
+      });
+    });
+
     test('Scenario: the Terms were updated since they agreed', async ({ page, context }) => {
       await standIn(context);
       let agreed = 0;

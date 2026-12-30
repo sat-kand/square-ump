@@ -416,6 +416,8 @@ function orgSwitch(folded) {
 
 const noBar = on => document.documentElement.classList.toggle('no-bar', on && !isAppMode());
 function drawHeader() {
+  // Signed in but not yet known to have agreed: no bar, menu or account, not even for a moment (renderPage shows the rest).
+  if (S.user && S.terms !== 'ok') { document.documentElement.classList.remove('has-side'); drawSide(false); setChildren(header); return; }
   const demo = S.store.mode === 'demo';
   const sideOn = !!S.user && !!(S.isAdmin || S.org) && !isAppMode();
   document.documentElement.classList.toggle('has-side', sideOn);
@@ -570,7 +572,7 @@ async function renderPage(quiet) {
   if (!S.store || restarting) return;                  // the app is starting afresh: nothing more to draw here
   if (SITE && siteStep(routePath())) return;
   // Signed in but not yet agreed: that screen and nothing else (the Terms and Privacy pages stay open to read).
-  if (S.user && S.terms && S.terms !== 'ok' && !LEGAL_PATH.test(routePath())) return showGate();
+  if (S.user && S.terms !== 'ok' && !LEGAL_PATH.test(routePath())) return S.terms ? showGate() : undefined;   // no answer yet: the spinner stays
   const bg = quiet === 'bg' || quiet === 'launch' || quiet === 'auto';   // built behind the scenes: nothing on screen is touched until it is ready
   if (!bg) typed = false;
   const id = bg ? renderId : ++renderId, asked = Date.now();
