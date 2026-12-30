@@ -338,17 +338,17 @@ export const setMembershipRequired = required => { openUmpiring = required === f
 // it is listed for new umpires, and whether they must be approved before giving availability. Name and email
 // are always asked for. Stored in the association's config as `joining`.
 export const JOIN_FIELDS = [
-  { key: 'phone', label: 'Mobile', type: 'tel', autocomplete: 'tel' },
-  { key: 'dob', label: 'Date of birth', type: 'date', autocomplete: 'bday' },
+  { key: 'phone', label: 'Mobile', type: 'tel', autocomplete: 'tel', fixed: true },        // fixed: everyone gives these, whatever an
+  { key: 'dob', label: 'Date of birth', type: 'date', autocomplete: 'bday', fixed: true },   // association's settings say
   { key: 'address', label: 'Address', type: 'text', autocomplete: 'street-address' },
   { key: 'accreditation', label: 'Umpire accreditation number', type: 'text' },
   { key: 'accreditationProvider', label: 'Accreditation provider', type: 'text', list: 'acc-providers' },
 ];
-export const DEFAULT_JOIN_FIELDS = { phone: 'required', dob: 'optional', address: 'optional', accreditation: 'optional', accreditationProvider: 'optional' };
+export const DEFAULT_JOIN_FIELDS = { phone: 'required', dob: 'required', address: 'optional', accreditation: 'optional', accreditationProvider: 'optional' };
 export function joinSettings(org) {
   const j = (org && org.joining) || {};
   const fields = {};
-  for (const f of JOIN_FIELDS) fields[f.key] = ['off', 'optional', 'required'].includes((j.fields || {})[f.key]) ? j.fields[f.key] : DEFAULT_JOIN_FIELDS[f.key];
+  for (const f of JOIN_FIELDS) fields[f.key] = f.fixed ? 'required' : ['off', 'optional', 'required'].includes((j.fields || {})[f.key]) ? j.fields[f.key] : DEFAULT_JOIN_FIELDS[f.key];
   const custom = customQuestions(j.custom);
   // order: the keys on the form, as the admin arranged them. bank: the association's own questions taken off the form.
   return { open: j.open !== false, membershipRequired: j.membershipRequired !== false, fields, custom,
@@ -936,3 +936,23 @@ export const roundLockedFrom = (round, games) => { const end = roundEditableUnti
 // Past the week, on the association's own date (today) and not opened again (until: when an opening ends, or none).
 export const roundPastWindow = (round, games, today) => { const end = roundEditableUntil(round, games); return !!end && today > end; };
 export const roundLocked = (round, games, today, until, now = Date.now()) => roundPastWindow(round, games, today) && !(until && Date.parse(until) > now);
+
+// ----- what a person types about themselves (the database holds to the same, migration 0077) -----
+export const cleanName = v => String(v || '').normalize('NFC').replace(/\s+/g, ' ').trim();
+const NAME_SHAPE = /^\p{L}[\p{L}\p{M} .'’-]*$/u;
+export function nameProblem(v) {
+  const n = cleanName(v);
+  if (n.length > 50) return 'Use 50 characters or fewer.';
+  return !n || NAME_SHAPE.test(n) ? '' : 'Use letters only. Spaces, hyphens and apostrophes are fine.';
+}
+// 0412 345 678 or +61 412 345 678, spaces allowed, kept as 0412345678. Anything else comes back as typed.
+export function cleanMobile(v) {
+  const t = String(v || '').replace(/\s+/g, '').replace(/^\+614/, '04');
+  return /^04\d{8}$/.test(t) ? t : String(v || '').trim();
+}
+export const mobileProblem = v => (!String(v || '').trim() || /^04\d{8}$/.test(cleanMobile(v)) ? '' : 'Enter an Australian mobile, like 0412 345 678.');
+export function birthProblem(v, today = new Date()) {
+  if (!v) return '';
+  const years = n => `${today.getFullYear() - n}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  return v > years(5) || v < years(100) ? 'Check the date of birth.' : '';
+}

@@ -7,15 +7,15 @@ import { CONFIG } from './config.js';
 import { authPage } from './auth-page.js';
 import { orgLabel } from './org-logo.js';
 import { siteTile } from './views-site.js';
-import { termsTick, noteAccepted } from './legal.js';
-import { h, isNetworkError, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead, emptyState, popup } from './ui.js';
+import { signInLinks } from './legal.js';
+import { h, isNetworkError, NAME_RULE, providerInput, holdTo, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead, emptyState, popup } from './ui.js';
 import { plainError } from './errors.js';
 import { telemetry } from './telemetry.js';
 import { recordWithdrawal, UNTOLD } from './withdrawals.js';
 import { roundName } from './own-fixtures.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
-import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, publishedAllocFor, gamesOfMember, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings } from './logic.js';
+import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, publishedAllocFor, gamesOfMember, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings, cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem } from './logic.js';
 import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn, invitedBtn, shareNotices } from './views-join.js';
 
 // at: on an association's own address, { org, joining }: whose it is shows above the form.
@@ -35,9 +35,7 @@ export function viewLogin(ctx, at) {
   const btn = h('button', { class: 'btn primary wide', type: 'submit' }, live ? 'Email me a code' : 'Sign in (demo)');
   const gLogo = () => { const t = document.createElement('template'); t.innerHTML = '<svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.3.8-4.7l-7.9-6.1C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>'; return t.content.firstChild; };
   const google = store.signInGoogle && h('button', { class: 'btn wide google-btn', type: 'button' }, gLogo(), h('span', {}, 'Continue with Google'));
-  // The tick box under the buttons: a sign-in button pressed without it turns it red (nothing is sent), and with it the tick is noted.
-  const terms = termsTick();
-  if (google) google.onclick = busy(google, async () => { if (!terms.ok()) { terms.need(); return; } noteAccepted(); await store.signInGoogle(); });
+  if (google) google.onclick = busy(google, async () => { await store.signInGoogle(); });
 
   const remember = v => { try { v ? sessionStorage.setItem('tu-code', JSON.stringify(v)) : sessionStorage.removeItem('tu-code'); } catch { /* fine */ } };
   const friendly = e => {
@@ -68,11 +66,10 @@ export function viewLogin(ctx, at) {
     e.preventDefault();
     const addr = emailKey(email.value);
     if (!live) { await store.sendLink(addr); return; }
-    if (!terms.ok()) { terms.need(); return; }
     setChildren(msg);
     try { await store.sendCode(addr, box1); } catch (err) { setChildren(msg, warn(friendly(err))); return; }
     if (S) S.linkProblem = '';
-    problem.remove(); noteAccepted();
+    problem.remove();
     pending = { email: addr, at: Date.now() }; remember(pending);
     showCode();
   }) }, h('label', { for: 'login-email' }, 'Email address'), h('div', { class: 'mail-field' }, email), box1, btn);
@@ -109,9 +106,7 @@ export function viewLogin(ctx, at) {
       if (e) e.preventDefault();
       const token = code.value;
       if (token.length < 6) { wrong('Type the 6-digit code from the email.'); return; }
-      if (!terms.ok()) { terms.need(); return; }
       hint();
-      noteAccepted();
       try { await store.verifyCode(pending.email, token); remember(null); clearInterval(tick); }
       catch (e2) { wrong(friendly(e2)); code.select(); }
     });
@@ -142,7 +137,7 @@ export function viewLogin(ctx, at) {
       h('label', {}, 'Email', pwEmail), h('label', {}, 'Password', pwPass), pwBtn);
   };
   const page = authPage({ association: !!org, below: CONFIG.passwordLogin && store.signInPassword ? testLogin() : null },
-    org && siteTile(org), head, problem, googleBlock, step1, msg, live ? terms.el : null);
+    org && siteTile(org), head, problem, googleBlock, step1, msg, signInLinks());
   if (pending && live) showCode();
   return page;
 }
@@ -158,13 +153,16 @@ export async function viewProfile(ctx) {
   const phone = h('input', { type: 'tel', value: existing?.phone || '', autocomplete: 'tel' });
   const accreditation = h('input', { value: existing?.accreditation || '' });
   const provider = providerInput(existing?.accreditationProvider || '');
+  holdTo(first, nameProblem, first.value); holdTo(last, nameProblem, last.value);
+  holdTo(dob, birthProblem, dob.value); holdTo(phone, mobileProblem, phone.value);
+  dob.required = !!dob.value; phone.required = !!phone.value;           // once given, not taken off again
   // Signing up asks only for what is needed (a name); the rest is added later from the profile.
   const btn = h('button', { class: 'btn primary', type: 'submit' }, existing ? 'Save' : 'Apply');
   const form = h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
     e.preventDefault();
-    const names = { firstName: first.value.trim(), lastName: last.value.trim(), name: fullName(first.value, last.value) };
+    const names = { firstName: cleanName(first.value), lastName: cleanName(last.value), name: fullName(cleanName(first.value), cleanName(last.value)) };
     await store.saveUmpire(existing
-      ? { ...names, pid: existing.pid, email: S.user.email, dob: dob.value, address: address.value.trim(), phone: phone.value.trim(),
+      ? { ...names, pid: existing.pid, email: S.user.email, dob: dob.value, address: address.value.trim(), phone: cleanMobile(phone.value),
           accreditation: accreditation.value.trim(), accreditationProvider: provider.value.trim(), active: existing.active, updatedAt: new Date().toISOString() }
       : { ...names, pid: newPid(), email: S.user.email, active: S.isAdmin, updatedAt: new Date().toISOString() });
     await refreshUser();
@@ -174,9 +172,9 @@ export async function viewProfile(ctx) {
   !existing && h('h1', {}, 'Welcome'),
   !existing && h('p', { class: 'muted' }, `Apply to join ${(store.org && store.org.name) || 'the association'}. You can add the rest of your details later from your profile.`),
   h('div', { class: 'two-up' }, h('label', {}, 'First name', first), h('label', {}, 'Last name', last)),
-  existing && [h('label', {}, 'Date of birth', dob),
+  existing && [h('label', {}, existing?.dob ? 'Date of birth' : 'Date of birth (optional)', dob),
   h('label', {}, 'Address (optional)', address),
-  h('label', {}, 'Mobile (optional)', phone),
+  h('label', {}, existing?.phone ? 'Mobile' : 'Mobile (optional)', phone),
   h('div', { class: 'two-up' }, h('label', {}, 'Umpire Accreditation Number (optional)', accreditation), h('label', {}, 'Accreditation provider', provider)),
   h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to your association.')],
   h('p', {}, btn, ' ', existing && h('a', { class: 'btn', href: '/profile' }, 'Cancel')));

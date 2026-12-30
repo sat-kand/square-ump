@@ -61,7 +61,7 @@ Appointments, match reports, memberships and statistics are kept for good (O). O
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | AUT-1 | Sign in with an emailed code or Google | A | A | A | A | A | A | A | A | Never with a password, except the `.test` accounts on staging | R | same | yes |
-| AUT-2 | Record their Terms tick | D | C | C | C | C | C | C | C | Their own, for a published version | O R | same | yes |
+| AUT-2 | Agree to the Terms and Privacy policy | D | C | C | C | C | C | C | C | Their own, for a published version. The first time, only with first name, last name, date of birth and mobile on their record; asked again only for a version marked as needing it | O R | same | yes |
 
 ### Association and settings
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
@@ -99,7 +99,7 @@ Appointments, match reports, memberships and statistics are kept for good (O). O
 ### Personal profile and information
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| PRO-1 | See and change their own profile | D | A | A | A | A | A | A | A | One profile for all associations. Allowed even if an association is suspended. Not the email address | O R P | same | yes |
+| PRO-1 | See and change their own profile | D | A | A | A | A | A | A | A | One profile for all associations. Allowed even if an association is suspended. Not the email address. What they type: names in letters, an Australian mobile, a sensible date of birth; once given, not left blank | O R P | same | yes |
 | PRO-2 | See a member's mobile and accreditation | D | D | D | D | D | D | D | Members, Allocate or Availabilities | The person shares. While invited: only what the association entered | O R | same | yes |
 | PRO-3 | See a member's date of birth and address | D | D | D | D | D | D | D | Members | As PRO-2 | O R | same | yes |
 | PRO-4 | See a member's name and email | D | D | D | C | D | D | D | any | M: names only, on published rounds | R | same | yes |
@@ -304,7 +304,7 @@ Written by `node supabase/tests/coverage.mjs --write`; the **Database security**
 
 | File | What it proves |
 |---|---|
-| `permissions.sql` | each rule tried as 19 kinds of person, at least 6,020 tries, each undone; every pair of permissions; changes of status and permission taking effect at once; a new membership year; every table of a suspended association |
+| `permissions.sql` | each rule tried as 19 kinds of person, at least 6,060 tries, each undone; every pair of permissions; changes of status and permission taking effect at once; a new membership year; every table of a suspended association |
 | `rls.sql` | the conditions inside a rule, limits and locks |
 | `access.sql`, `access.txt` | every table is closed to visitors and has row-level security; nobody gains or loses a right without it showing in the commit |
 | `isolation.sql` | every table: nothing for a visitor, for someone in no association or for an admin of another one |
@@ -326,7 +326,7 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | Rule | Tests |
 |---|---|
 | AUT-1 | is the person they signed in as; a password session is nobody; and reads nothing of the person's; however the method is written; an emailed code is the person; the test accounts still sign in with a password |
-| AUT-2 | records the Terms tick; a made-up version is refused; nor a date no version was published on; the record cannot be written directly; someone not signed in cannot record a tick; the tick is written once for the person and version |
+| AUT-2 | agrees to a later version; gives their details and agrees, the first time; is told whether they have agreed; nothing is recorded the first time without their name, mobile and date of birth; agreed before a version that must be agreed: asked again; agreed to it: not asked; a made-up version is refused; nor a date no version was published on; the record cannot be written directly; someone not signed in cannot record a tick; nor register; someone who never agreed is new; register needs every detail; and a real mobile; and a name in letters; and an age from 5; and a version there is; a refusal leaves no half of it; registering saves their details and agreement; names in other scripts pass, others do not; the tick is written once for the person and version |
 | ASC-1 | the public page; not of a suspended association; a signed-out visitor reads the public page; the About text on the public page is at most 1,000 characters; an unknown address gives nothing; the associations table stays closed to them; a linked office bearer shows the member's name as it is now; ...the typed one where their details are not shared, and never another association's member; the public page gives no member's id |
 | ASC-2 | the card of an association to join; not of a suspended one; the card of an association has no office bearers; but gets its card, without addresses or answers |
 | ASC-3 | the settings; ...with the association; what showing their own past games needs, and no more; the card alone, where they have asked or were turned down; ...where membership is not required, waiting is enough; nothing of an association they have no place in; a member reads their association; an outsider reads no association row |
@@ -351,7 +351,7 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | MEM-13 | where else a member belongs; not where they are only suspended; officer sees which other associations a member belongs to; ...and so do their other memberships; nobody else learns where someone belongs |
 | MEM-15 | an association they are no longer in; someone who left: the day, and what was held until then; suspended, and taken off the list; a suspension lifted: all of it again, and not a past association; deleting a person still works, and takes these with it |
 | MEM-14 | moves a membership to another …; a member cannot move their membership; an admin cannot move one either; a member id cannot be a reserved word |
-| PRO-1 | their own profile; reads their own profile; not the email address; umpire may set own wish; umpire edits own details; a new name reaches appointments in every association; ...and what was published; a profile has a size; a changed name still reaches a locked round (0035) |
+| PRO-1 | their own profile; reads their own profile; not the email address; umpire may set own wish; umpire edits own details; not a mobile that is not Australian; nor a name with digits; nor a date of birth in the future; nor a mobile taken off once given; a new name reaches appointments in every association; ...and what was published; a profile has a size; a changed name still reaches a locked round (0035) |
 | PRO-2 | a member's mobile and accreditation; not of a member who does not share; while invited, only what the association entered; officer sees members profiles; an added person's private details stay hidden; ...in the people table too; a made-up membership gives nothing; a made-up sharing flag is not believed; once they share, their association sees them; Availabilities sees a mobile, not a date of birth or address; Allocate sees a mobile, not a date of birth or address; nothing of their own shows while invited; what was uploaded shows while invited; the association then sees their latest details |
 | PRO-3 | a member's date of birth and address; ...or straight from the profile; Members sees everything |
 | PRO-4 | a member's name; members read no profile of another; names only, on a published round; umpire cannot see another umpire profile; Match reports sees a name and email only |

@@ -10,8 +10,8 @@ import { SITE, mainOrigin } from './sites.js';
 import { authPage } from './auth-page.js';
 import { siteTile } from './views-site.js';
 import { ICONS } from './app-shell.js';
-import { h, NAME_RULE, providerInput, toast, busy, routePath, ask , titleBar, sectionHead } from './ui.js';
-import { membershipOf, standingOf, joinSettings, joinFieldsFor, missingJoinDetails, nameParts, fullName, JOIN_STATUS_LABEL, JOIN_STATUS_CHIP } from './logic.js';
+import { h, NAME_RULE, providerInput, holdTo, toast, busy, routePath, ask , titleBar, sectionHead } from './ui.js';
+import { membershipOf, standingOf, joinSettings, joinFieldsFor, missingJoinDetails, nameParts, fullName, JOIN_STATUS_LABEL, JOIN_STATUS_CHIP, cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem } from './logic.js';
 
 const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
 const statusOf = st => (st.officer && !st.u ? 'officer' : membershipOf(st.u));
@@ -171,6 +171,7 @@ export async function viewJoin(ctx, orgId) {
   if (!invite && !set.open) return h('p', { class: 'notice warn' }, `${org.name} is not taking new umpires through Square Ump right now. `, back);
 
   let profile = (await store.getProfile(S.user.email)) || {};
+  const own = profile;
   // Their own latest details; someone new to Square Ump, with none yet, gets what the association uploaded to check.
   const hasOwn = ['phone', 'dob', 'address', 'accreditation', 'accreditationProvider'].some(k => profile[k]);
   const uploaded = Object.fromEntries(Object.entries((invite && invite.details) || {}).filter(([, v]) => v));
@@ -189,15 +190,18 @@ export async function viewJoin(ctx, orgId) {
     : h('select', { 'data-field': f.key, ...req(f) }, h('option', { value: '' }, 'Choose…'),
       (f.type === 'yesno' ? ['Yes', 'No'] : f.options).map(o => h('option', { value: o, selected: had[f.key] === o }, o))) }));
 
+  holdTo(first, nameProblem, nameParts(own).firstName || ''); holdTo(last, nameProblem, nameParts(own).lastName || '');
+  for (const { f, el } of inputs) if (f.fixed) holdTo(el, f.key === 'phone' ? mobileProblem : birthProblem, own[f.key] || '');
+
   const btn = h('button', { class: 'btn primary wide' + (invite ? ' invite-yes' : ''), type: 'submit' }, invite ? 'Accept and join' : set.membershipRequired ? 'Request to join' : `Join ${org.name}`);
   // Mobile and date of birth are short: side by side when one follows the other (one under the other on a phone).
   const short = i => fields[i] && (fields[i].key === 'phone' || fields[i].key === 'dob');
   const form = h('form', { class: 'join-form', onsubmit: busy(btn, async e => {
     e.preventDefault();
-    const details = { email: S.user.email, firstName: first.value.trim(), lastName: last.value.trim() };
+    const details = { email: S.user.email, firstName: cleanName(first.value), lastName: cleanName(last.value) };
     details.name = fullName(details.firstName, details.lastName);
     const answers = {};
-    for (const { f, el } of inputs) { if (f.custom) { if (el.value.trim()) answers[f.key] = el.value.trim(); } else details[f.key] = el.value.trim(); }
+    for (const { f, el } of inputs) { if (f.custom) { if (el.value.trim()) answers[f.key] = el.value.trim(); } else details[f.key] = f.key === 'phone' ? cleanMobile(el.value) : el.value.trim(); }
     if (Object.keys(answers).length) details.answers = answers;
     const missing = missingJoinDetails(org, details);
     if (missing.length) { toast(`Please fill in: ${missing.join(', ')}`, 'err'); return; }

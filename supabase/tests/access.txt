@@ -117,6 +117,8 @@ function my_association(aid text): definer; for signed in
 function my_meeting(aid text, mid text): definer; for signed in
 function my_officers(): definer; for the server only
 function my_past_associations(): definer; for signed in
+function my_terms(): definer; for signed in
+function name_ok(n text, most integer): invoker; for signed in
 function note_action(aid text, what text, about text, ref text, details jsonb, who text): definer; for the server only
 function note_turn(aid text, who text, what text, about text, started timestamp with time zone, ended timestamp with time zone, how text): definer; for the server only
 function officer_add_person(aid text, p jsonb): definer; for signed in
@@ -145,6 +147,7 @@ function pull_out_ok(d jsonb): invoker; for signed in
 function reader_assocs(): definer; for signed in
 function record_download(aid text, list text, people integer): definer; for signed in
 function record_export(aid text, list text, ref text, how_many integer, format text, token text): definer; for signed in
+function register(v text, first text, last text, born date, mobile text): definer; for signed in
 function remove_report(aid text, gid text, p text, reason text): definer; for signed in
 function renew_automatic_members(): definer; for the server only
 function report_editable(aid text, gid text, p text): definer; for signed in

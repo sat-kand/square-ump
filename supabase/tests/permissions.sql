@@ -163,7 +163,9 @@ reset role; select as_user(pm_mail('P')); select owner_access('pm', 'support', '
 
 -- ===== Signing in =====
 select may('AUT-1','is the person they signed in as','SIGNED P',$$select 1 where jwt_email() = '{me}' and jwt_email() <> ''$$);
-select may('AUT-2','records the Terms tick','SIGNED P',$$select accept_terms('2026-12-26')$$, seen => $$select exists (select 1 from terms_acceptances where email = '{me}' and version = '2026-12-26')$$);
+select may('AUT-2','agrees to a later version','SIGNED P',$$select accept_terms('2026-12-26')$$, seen => $$select exists (select 1 from terms_acceptances where email = '{me}' and version = '2026-12-26')$$);
+select may('AUT-2','gives their details and agrees, the first time','SIGNED P',$$select register('2026-12-31','Nia','New','1990-01-01','0400000002')$$, seen => $$select exists (select 1 from terms_acceptances where email = '{me}' and version = '2026-12-31')$$);
+select may('AUT-2','is told whether they have agreed','SIGNED P',$$select 1 where my_terms() is not null$$);
 
 -- ===== Association and settings =====
 select may('ASC-1','the public page','V SIGNED',$$select 1 where association_site('pmatrix') ->> 'name' = 'Matrix'$$);
@@ -218,7 +220,7 @@ select may('MEM-13','not where they are only suspended','S',$$select 1 from memb
 select may('MEM-14','moves a membership to another ' || k,'',format('update memberships set %s where association_id = ''pm'' and email = ''free@pm.test''', s)) from (values ('association', $$association_id = 'px'$$), ('person', $$email = 'new@pm.test'$$)) v(k, s);
 
 -- ===== Profile and personal information =====
-select may('PRO-1','their own profile','SIGNED P',$$update people set phone = '0400' where email = '{me}'$$, seen => $$select phone = '0400' from people where email = '{me}'$$);
+select may('PRO-1','their own profile','SIGNED P',$$update people set phone = '0400000001' where email = '{me}'$$, seen => $$select phone = '0400000001' from people where email = '{me}'$$);
 select may('PRO-1','reads their own profile','SIGNED P',$$select 1 from people where email = '{me}' and dob is not null$$);
 select may('PRO-1','not the email address','',$$update people set email = 'z' || email where email = '{me}'$$, proof => $$select 1 from people where email = 'm@pm.test'$$);
 select may('PRO-2','a member''s mobile and accreditation','LA AP LV LM F',$$select 1 from memberships m, member_card(m) c where m.association_id = 'pm' and m.email = 'm@pm.test' and c.phone is not null and c.accreditation is not null$$, 'M');
@@ -230,7 +232,7 @@ select may('PRO-4','a member''s name','ADMINS',$$select 1 from memberships m, me
 select may('PRO-4','members read no profile of another','LM F',$$select 1 from people where email = 'm@pm.test'$$, 'M O');
 select may('PRO-4','names only, on a published round','M RN ADMINS',$$select 1 from rounds where association_id = 'pm' and id = 'up' and data::text ~ 'Name S' and data::text !~ '@'$$);
 select may('PRO-5','never what is already there','',$$select officer_add_person('pm', '{"email":"m@pm.test","phone":"0000","address":"Taken"}')$$, seen => $$select phone = '0000' or address = 'Taken' from people where email = 'm@pm.test'$$, proof => $$select 1 from people where email = 'm@pm.test' and phone is not null$$);
-select may('PRO-5','straight on the profile','M',$$update people set phone = '1' where email = 'm@pm.test'$$);
+select may('PRO-5','straight on the profile','M',$$update people set phone = '0400000001' where email = 'm@pm.test'$$);
 select may('PRO-5','a blank','LM F',$$select officer_add_person('pm', '{"email":"free@pm.test","phone":"0477"}')$$, seen => $$select phone = '0477' from people where email = 'free@pm.test'$$);
 select may('PRO-6','switches sharing on for themselves','LIST',$$update memberships set details_shared = true where association_id = 'pm' and email = '{me}'$$, seen => $$select details_shared from memberships where association_id = 'pm' and email = '{me}'$$);
 select may('PRO-6','not for someone else','',$$update memberships set details_shared = true where association_id = 'pm' and email = 'hidden@pm.test'$$, seen => $$select details_shared from memberships where association_id = 'pm' and email = 'hidden@pm.test'$$, proof => $$select 1 from memberships where association_id = 'pm' and email = 'hidden@pm.test' and not details_shared$$);

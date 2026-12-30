@@ -1,4 +1,4 @@
-import { viewLegal, recordAccepted } from './legal.js';
+import { viewLegal, viewGate, termsState, noteAgreed } from './legal.js';
 import { plainError } from './errors.js';
 import { telemetry, watchFaults } from './telemetry.js';
 import { canOpen, adminHome } from './perms.js';
@@ -553,11 +553,24 @@ async function busyWhile(fn) {
     if (--working <= 0) { working = 0; document.documentElement.classList.remove('working'); document.querySelectorAll('.nav-pending').forEach(e => e.classList.remove('nav-pending')); }
   }
 }
+async function showGate() {
+  if (main.querySelector(':scope > .gate')) return;           // already up: what is typed stays
+  const view = await viewGate(ctx, S.terms, async () => {
+    noteAgreed(S.user.email); S.terms = 'ok';
+    setChildren(main, spinner());
+    await loadUser(S.user);                                   // their name and details as just saved
+    await render();
+  });
+  if (S.terms === 'ok' || main.querySelector(':scope > .gate')) return;
+  renderId++; noBar(true); setChildren(main, view); main.classList.remove('busy'); delete main.dataset.path;
+}
 function render(quiet) { return (quiet === 'bg' || quiet === 'launch' || quiet === 'auto') ? renderPage(quiet) : busyWhile(() => renderPage(quiet)); }
 async function renderPage(quiet) {
   if (routePath() !== '/my') S.openNew = null;       // 'Answer now' opens the groups only on My availability
   if (!S.store || restarting) return;                  // the app is starting afresh: nothing more to draw here
   if (SITE && siteStep(routePath())) return;
+  // Signed in but not yet agreed: that screen and nothing else (the Terms and Privacy pages stay open to read).
+  if (S.user && S.terms && S.terms !== 'ok' && !LEGAL_PATH.test(routePath())) return showGate();
   const bg = quiet === 'bg' || quiet === 'launch' || quiet === 'auto';   // built behind the scenes: nothing on screen is touched until it is ready
   if (!bg) typed = false;
   const id = bg ? renderId : ++renderId, asked = Date.now();
@@ -854,18 +867,22 @@ async function boot() {
     const cleared = keepOfflineFor(user, !user && !!(S.store.storedSession && S.store.storedSession()));
     if (authSeen && who !== lastWho) { await cleared; freshStart(user ? undefined : '/'); return; }
     authSeen = true; lastWho = who;
-    const mine = loading = (async () => { await cleared; try { await loadUser(user); } catch (e) { console.error('loading the account failed', e); } })();
+    const mine = loading = (async () => {
+      await cleared;
+      const terms = user ? termsState(S.store, user.email) : 'ok';       // asked alongside; the device remembers an 'ok'
+      try { await loadUser(user); } catch (e) { console.error('loading the account failed', e); }
+      S.terms = await terms;
+    })();
     await mine;
     if (S.store.endStart) S.store.endStart();
     if (mine !== loading) return;                     // a newer sign-in or sign-out has taken over
     started = true; clearTimeout(slow);
-    if (user) recordAccepted(S.store);               // the sign-in tick, written once they are in (no request if there is nothing to write)
     if (S.user && !opened) { opened = true; if (S.store.track && !telemetry.opened(Math.round(performance.now()))) S.store.track('app_open', S.org ? S.org.id : null); }      // one count per start
     await render();                                   // always draw a page, even if part of the account failed to load
     if (launching) {
       // Installed app: the logo goes once the first page is drawn; the other tabs are made ready behind it, and
       // a tab tapped before then simply loads. A short grace (never longer) lets the quick ones be ready.
-      await Promise.race([prewarmTabs(), new Promise(r => setTimeout(r, 1200))]);
+      await Promise.race([S.terms === 'ok' || !S.user ? prewarmTabs() : null, new Promise(r => setTimeout(r, 1200))]);
       // A newer version is being saved: keep the launch screen up until the app has switched to it (the page then restarts on
       // it, behind the same screen), instead of landing and being thrown back to the launch screen a moment later.
       if (await Promise.race([newVersionComing(), new Promise(r => setTimeout(() => r(false), 1500))])) await new Promise(r => setTimeout(r, 6000));

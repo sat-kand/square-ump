@@ -151,6 +151,14 @@ export function markFields(list) {
 // Everything showing in a form or pop-up that is required and empty, or not in the right form (an email, a link).
 export const checkFields = root => markFields([...root.querySelectorAll('input, select, textarea')].filter(shows)
   .map(el => [el, el.required && isBlank(el) ? '' : el.validity.valid ? null : el.title || el.validationMessage]).filter(([, why]) => why !== null));
+// A rule for what someone types about themselves. problem(value) says what is wrong, or ''. What was saved before is left
+// as it is, so an old value never stops another change.
+export function holdTo(input, problem, was = '') {
+  const check = () => input.setCustomValidity(input.value === was ? '' : problem(input.value));
+  input.addEventListener('input', check); input.addEventListener('change', check);
+  check();
+  return input;
+}
 // Takes the place of the browser's own message, which points at one field at a time. Called once, when the app starts.
 export function watchFields() {
   let busyForm = null;
@@ -158,7 +166,7 @@ export function watchFields() {
     e.preventDefault();
     const form = e.target.form;
     if (!form || busyForm === form) return;                 // one event for each field: they are all marked together
-    busyForm = form; queueMicrotask(() => { busyForm = null; checkFields(form); });
+    busyForm = form; setTimeout(() => { busyForm = null; checkFields(form); });   // after the last of them: a microtask would run between two
   }, true);
   document.addEventListener('submit', e => { if (!checkFields(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);      // a space alone is not an answer
   for (const type of ['input', 'change']) document.addEventListener(type, e => { const el = e.target; if (el.classList && el.classList.contains('field-bad') && !isBlank(el) && el.validity.valid) unmark(el); }, true);
