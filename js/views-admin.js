@@ -1949,7 +1949,7 @@ export async function viewUmpires(ctx) {
       const res = await runImport(store, 'members', importBtn, async ({ store: st, ...run }) => {
         if (fresh.length) {
           const joining = { ...((store.org && store.org.joining) || {}), custom: [...ownQs(), ...fresh.map(c => ({ key: c.key, label: c.label, type: 'text', options: [], level: 'optional' }))] };
-          await st.saveOrg({ joining });
+          await st.saveOrg({ joining }, { joining: (store.org && store.org.joining) || {} });
           if (store.org) try { store.org.joining = joining; } catch (e) { /* a copy */ }
         }
         return applyMembers(st, plan, { newPid, ...run });

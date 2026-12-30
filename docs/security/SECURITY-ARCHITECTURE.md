@@ -187,7 +187,7 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 | Unknown (`unknown`) | a change was sent, no answer came | may or may not have been saved: look first |
 | Already so | taking back a request twice; the same pull-out twice (same id) | done |
 
-- **Known limits.** Saves of a round and of `association_settings` read the record and write it whole, so of two admins saving in the same second the later one wins (settings of the association itself are safe: `saveOrg`).
+- **Known limits.** Saves of a round and of `association_settings` read the record and write it whole, so of two admins saving in the same second the later one wins (settings of the association itself are safe: `saveOrg`, given what the page loaded, writes only what was changed; two changes to the same list, such as office bearers, keep the later one).
 
 ### 2.12 Audit logging
 

@@ -38,6 +38,24 @@ const deviceKind = () => (typeof matchMedia !== 'function' ? 'desktop' : matchMe
 const LINK_MESSAGE = 'This sign-in link cannot be used. It may have been used already, be more than an hour old, or have been opened in a different browser from the one you asked for it in. Get a new link below and open it in this same browser.';
 
 // watch: who is told how saves end and what goes wrong (js/telemetry.js). Without one, nobody is.
+// A window that has been open a while still shows what it loaded. What it left alone is never written back over what is
+// stored now; only what was changed is. A list is one value; settings made of named parts (contact, membership...) are
+// compared part by part.
+const isParts = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const sameValue = (a, b) => a === b || (!!a && !!b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b)
+  && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => k in b && sameValue(a[k], b[k])));
+function changedOnly(stored, mine, loaded) {
+  if (stored === undefined || loaded === undefined) return mine;
+  if (sameValue(mine, loaded)) return stored;
+  if (![stored, mine, loaded].every(isParts)) return mine;
+  const out = { ...stored };
+  for (const k of new Set([...Object.keys(loaded), ...Object.keys(mine)])) {
+    const v = changedOnly(stored[k], mine[k], loaded[k]);
+    if (v === undefined) delete out[k]; else out[k] = v;
+  }
+  return out;
+}
+
 export async function createSupabaseStore(cfg, { createClient, watch = null } = {}) {
   createClient ||= (await import(SUPABASE_SDK)).createClient;
   // The auth library's default lock is shared by every tab (navigator.locks). On phones a tab that is closed or asleep
@@ -463,12 +481,15 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
     },
     // All the settings are one value in the database. So saves go one after the other, in the order they were made, and each changes only
     // its own part of what is stored at that moment: another admin's change, or the one just before, is never put back.
-    saveOrg(patch) {
+    // loaded: the same parts as the window first showed them (changedOnly).
+    saveOrg(patch, loaded = {}) {
       const aid = A();
       const mine = savingOrg.then(async () => {
         const stored = rowToOrg(await ownOrg(aid)), was = org && org.id === aid ? org : null;
         if (!stored && !was) throw new Error('The settings could not be read, so nothing was saved. Try again.');
-        const next = { ...(stored ? { ...stored, flags: (was || {}).flags } : was), ...patch };
+        const now = stored ? { ...stored, flags: (was || {}).flags } : was;
+        const next = { ...now };
+        for (const [k, v] of Object.entries(patch)) next[k] = changedOnly(now[k], v, loaded[k]);
         const { id, site, createdBy, plan, flags, playhqOrgId, playhqLinked, ...rest } = next;   // the address, plan, flags and PlayHQ link are not the admins' to write here
         const row = orgToRow(rest); delete row.created_by;
         await reach(sb.from('associations').update(row, COUNT).eq('id', aid), 'The settings were not saved. The association may be read-only now, or your access has changed. Reload the page.');

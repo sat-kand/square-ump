@@ -44,9 +44,11 @@ export async function viewOrgSettings(ctx, section) {
 
   // One Save for a section, however many cards it has, at the bottom of the screen. It is greyed out until something is
   // different from what was loaded (putting it back greys it again), and leaving the page with changes asks first (ui.js).
-  // A part: { form, snap(): what it holds, valid(), label?(), hidden?(): nothing here to save }. `write` saves the changed ones.
+  // A part: { form, snap(): what it holds, was(): its settings as loaded, valid(), label?(), hidden?(): nothing here to save }.
+  // `write` saves the changed ones; `loaded` lets the store leave alone what was not changed here (saveOrg).
   function saveBar(key, parts, write) {
     const was = new Map(parts.map(p => [p, p.snap()]));
+    const loaded = Object.assign({}, ...parts.map(p => p.was()));
     const changed = () => parts.filter(p => p.snap() !== was.get(p));
     const btn = h('button', { class: 'btn primary', type: 'button' });
     const note = h('span', { class: 'muted small save-note' });
@@ -64,7 +66,7 @@ export async function viewOrgSettings(ctx, section) {
     const save = busy(btn, async () => {
       const list = changed();
       if (!list.length || !list.every(p => p.valid())) return;
-      await write(list, () => { stored = true; saved.add(key); bar.removeAttribute('data-unsaved'); note.textContent = ''; }, btn);
+      await write(list, () => { stored = true; saved.add(key); bar.removeAttribute('data-unsaved'); note.textContent = ''; }, btn, loaded);
       await draw();
     });
     btn.onclick = save;
@@ -95,6 +97,14 @@ export async function viewOrgSettings(ctx, section) {
     on.addEventListener('change', () => { syncBoxes(); if (!on.checked) groupErr.hidden = true; });
     syncBoxes();
     const ticked = () => groupBoxes.filter(([, b]) => b.checked).map(([k]) => k);
+    const patch = () => {
+      const groups = ticked();
+      // Switched on, or given a group it did not have: new to members who already answered.
+      const added = on.checked && groups.length && (!p.enabled || !(p.groups || []).length || groups.some(k => !(p.groups || []).includes(k)));
+      return { playerUmpire: { ...p, enabled: on.checked, groups, title: title.value.trim(), description: text.value.trim(),
+        ...(added ? { addedAt: new Date().toISOString() } : {}) } };
+    };
+    const loaded = patch();
     const card = h('form', { class: 'card player-card' },
     h('h2', {}, 'Player umpires'),
     h('label', { class: 'inline' }, on, ' Let members choose their own games to umpire'),
@@ -112,13 +122,8 @@ export async function viewOrgSettings(ctx, section) {
         if (none) toast('Choose at least one group for player umpires', 'err');
         return !none;
       },
-      patch: () => {
-        const groups = ticked();
-        // Switched on, or given a group it did not have: new to members who already answered.
-        const added = on.checked && groups.length && (!p.enabled || !(p.groups || []).length || groups.some(k => !(p.groups || []).includes(k)));
-        return { playerUmpire: { ...p, enabled: on.checked, groups, title: title.value.trim(), description: text.value.trim(),
-          ...(added ? { addedAt: new Date().toISOString() } : {}) } };
-      },
+      patch,
+      was: () => loaded,
     };
   }
 
@@ -284,6 +289,7 @@ export async function viewOrgSettings(ctx, section) {
       box,
       moveNote);
     let opened = [];
+    let loaded;
     const patch = () => {
       const groups = ui.groups.map(g => ({ key: g.key, name: g.name.trim(), ...(g.addedAt ? { addedAt: g.addedAt } : {}), ...(g.closed ? { closed: true } : {}), ...(g.own ? { own: true } : {}) }));
       const gradeGroups = Object.fromEntries(grades.map(gr => [gr, groupOf(gr)]));
@@ -324,8 +330,10 @@ export async function viewOrgSettings(ctx, section) {
         toast('Saved. Allocate will regroup the fixtures next time it opens.', 'ok');
       }
     };
+    loaded = patch();
+    if (!(org.groups || []).length) delete loaded.groups;     // only suggested so far: Save keeps them
     return {
-      form: card, patch, after,
+      form: card, patch, after, was: () => loaded,
       seen, line: liveLine,
       snap: () => JSON.stringify([ui.groups.map(g => [g.key, (g.name || '').trim(), !!g.closed]), grades.length && ui.groups.length ? grades.map(groupOf) : []]),
       valid: () => {                                        // every group needs a name: nothing is saved until each has one
@@ -476,8 +484,10 @@ export async function viewOrgSettings(ctx, section) {
     };
     drawLogo();
     form.append(h('h2', {}, 'Association'), h('label', {}, 'Name', name), h('label', {}, 'Time zone', tz), logoRow);
+    const loaded = { name: name.value.trim(), logo: shown, ...(org.timezone ? { timezone: tz.value } : {}) };
     return {
       form,
+      was: () => loaded,
       snap: () => JSON.stringify([name.value.trim(), tz.value, shown]),
       valid: () => checkFields(form),
       // The new picture is uploaded first; done(saved) tidies up whichever one is no longer shown.
@@ -557,8 +567,9 @@ export async function viewOrgSettings(ctx, section) {
       h('h3', {}, 'Office bearers'), list, h('p', {}, addPerson));
     const patch = () => ({ about: about.value.trim(), contact: { name: who.value.trim(), email: mail.value.trim().toLowerCase() },
       bearers: people.map(b => ({ role: b.role.trim(), name: b.name.trim(), ...(b.pid ? { pid: b.pid } : {}), ...(b.not ? { not: b.not } : {}) })).filter(b => b.role && b.name) });
+    const loaded = patch();
     return {
-      form, patch,
+      form, patch, was: () => loaded,
       snap: () => JSON.stringify([about.value.trim(), who.value.trim(), mail.value.trim(), people.map(b => [b.role.trim(), b.name.trim(), b.pid || '']).filter(([r, n]) => r || n)]),
       valid: () => checkFields(form),
     };
@@ -586,11 +597,11 @@ export async function viewOrgSettings(ctx, section) {
     const body = {
       association: () => {                                     // the admins sit under the association; they save in their own pop-up
         const assoc = assocPart(), page = publicPart();
-        const bar = saveBar('association', [assoc, page].filter(Boolean), async (list, stored) => {
+        const bar = saveBar('association', [assoc, page].filter(Boolean), async (list, stored, _btn, loaded) => {
           let patch = {}, done = async () => {};
           if (list.includes(assoc)) ({ patch, done } = await assoc.patch());
           if (page && list.includes(page)) Object.assign(patch, page.patch());
-          try { await store.saveOrg({ ...patch, updatedAt: new Date().toISOString() }); }
+          try { await store.saveOrg({ ...patch, updatedAt: new Date().toISOString() }, loaded); }
           catch (err) { await done(false); throw err; }
           stored();
           await done(true);
@@ -600,9 +611,9 @@ export async function viewOrgSettings(ctx, section) {
       },
       groups: async () => {                                    // player umpires choose from the same groups
         const groups = await groupsPart(), pu = playerUmpirePart();
-        const bar = saveBar('groups', [groups, pu].filter(Boolean), async (list, stored, btn) => {
+        const bar = saveBar('groups', [groups, pu].filter(Boolean), async (list, stored, btn, loaded) => {
           const g = list.includes(groups), p = !!pu && list.includes(pu);
-          await store.saveOrg({ ...(g ? groups.patch() : {}), ...(p ? pu.patch() : {}), updatedAt: new Date().toISOString() });
+          await store.saveOrg({ ...(g ? groups.patch() : {}), ...(p ? pu.patch() : {}), updatedAt: new Date().toISOString() }, loaded);
           stored();
           if (p) await ctx.refreshUser();
           if (g) await groups.after(btn);
