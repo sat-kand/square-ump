@@ -86,7 +86,7 @@ for (const [name, viewport] of [['computer', { width: 1440, height: 900 }], ['ph
       });
       await When('the right one, which starts with 0, is filled in with spaces', () => page.locator('#login-code').fill(' 012 345 '));
       await Then('it is sent as it is, by itself, and the join form opens', async () => {
-        await expect(page.locator('.join-form')).toBeVisible();
+        await expect(page.locator('.auth:not(.gate) .join-form')).toBeVisible();
         expect(service.tried).toEqual(['482716', GOOD]);
         await expect(page.locator('.auth-who')).toContainText('alex@example.test');
       });
@@ -134,7 +134,7 @@ for (const [name, viewport] of [['computer', { width: 1440, height: 900 }], ['ph
       await Then('they are asked for their details, with nothing filled in', async () => {
         await expect(gate.getByRole('heading', { name: 'Your details' })).toBeVisible();
         await expect(gate.getByLabel('First name')).toHaveValue('');
-        await expect(page.locator('.join-form')).toHaveCount(0);
+        await expect(page.locator('.auth:not(.gate) .join-form')).toHaveCount(0);
       });
       await When('they send it empty', () => gate.getByRole('button', { name: 'Agree and register' }).click());
       await Then('all four are marked and nothing is sent', async () => {
@@ -150,7 +150,7 @@ for (const [name, viewport] of [['computer', { width: 1440, height: 900 }], ['ph
         await gate.getByRole('button', { name: 'Agree and register' }).click();
       });
       await Then('each says why, and nothing is sent', async () => {
-        await expect(gate.locator('.field-why')).toHaveText(['Use letters only. Spaces, hyphens and apostrophes are fine.', 'Check the date of birth.', 'Enter an Australian mobile, like 0412 345 678.']);
+        await expect(gate.locator('.field-why')).toHaveText(['Use letters only. Spaces, hyphens and apostrophes are fine.', 'Enter an Australian mobile, like 0412 345 678.', 'Check the date of birth.']);
         await expect(gate.locator('.field-bad')).toHaveCount(4);
         expect(sent).toEqual([]);
       });
@@ -162,7 +162,7 @@ for (const [name, viewport] of [['computer', { width: 1440, height: 900 }], ['ph
         await gate.getByRole('button', { name: 'Agree and register' }).click();
       });
       await Then('they are sent tidied, once, and the app opens', async () => {
-        await expect(page.locator('.join-form')).toBeVisible();
+        await expect(page.locator('.auth:not(.gate) .join-form')).toBeVisible();
         expect(sent).toEqual([{ v: expect.any(String), first: 'José', last: "O'Brien-Smith", born: '1990-03-14', mobile: '0412345678' }]);
       });
     });
@@ -201,7 +201,7 @@ for (const [name, viewport] of [['computer', { width: 1440, height: 900 }], ['ph
         await expect(gate.locator('input')).toHaveCount(0);
       });
       await When('they agree', () => gate.getByRole('button', { name: 'Agree and continue' }).click());
-      await Then('the app opens', async () => { await expect(page.locator('.join-form')).toBeVisible(); expect(agreed).toBe(1); });
+      await Then('the app opens', async () => { await expect(page.locator('.auth:not(.gate) .join-form')).toBeVisible(); expect(agreed).toBe(1); });
     });
   });
 }

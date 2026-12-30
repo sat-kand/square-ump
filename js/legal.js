@@ -2,7 +2,7 @@
 // When the text of TERMS or PRIVACY changes in a way that matters, change LEGAL_VERSION and LEGAL_DATE too, and add the
 // version to terms_versions in a new migration (0046). Set must_agree there (0077) only when everyone has to agree again.
 import { h, titleBar, busy, holdTo } from './ui.js';
-import { logo } from './brand.js';
+import { authPage } from './auth-page.js';
 import { nameParts, cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem } from './logic.js';
 
 export const LEGAL_VERSION = '2026-12-31';
@@ -71,33 +71,36 @@ export async function termsState(store, email) {
 // (their record, else the name Google gave). 'updated': the agreement alone. done() is called once it is written down.
 export async function viewGate({ store, S, signOut }, state, done) {
   const link = (href, text, cls) => h('a', { href, class: cls, target: '_blank', rel: 'noopener' }, text);     // a new tab: what is typed stays
-  const out = h('button', { class: 'link', type: 'button', onclick: signOut }, 'Sign out');
-  const page = (...card) => h('div', { class: 'auth gate' }, logo('horizontal-dark', { width: 148, eager: true, class: 'gate-logo' }), ...card);
-  if (state === 'updated') {
-    const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Agree and continue');
-    return page(h('form', { class: 'gate-card', onsubmit: busy(btn, async e => { e.preventDefault(); await store.acceptTerms(LEGAL_VERSION); await done(); }) },
-      h('h1', {}, 'Our Terms have been updated'),
-      link('/terms', 'Terms of use', 'gate-doc'), link('/privacy', 'Privacy policy', 'gate-doc'), btn, out));
-  }
   const email = S.user.email;
+  const who = h('p', { class: 'auth-who' }, `Signed in as ${email}. `, h('button', { class: 'link', type: 'button', onclick: signOut }, 'Sign out'));
+  // The same page as joining an association (js/auth-page.js). 'gate' is how the app knows it is already up.
+  const page = (long, title, form) => {
+    const el = authPage({ long }, h('div', { class: 'auth-head' }, h('h1', {}, title)), form, who);
+    el.classList.add('gate');
+    return el;
+  };
+  if (state === 'updated') {
+    const btn = h('button', { class: 'btn primary wide', type: 'submit' }, 'Agree and continue');
+    return page(false, 'Our Terms have been updated', h('form', { class: 'gate-docs', onsubmit: busy(btn, async e => { e.preventDefault(); await store.acceptTerms(LEGAL_VERSION); await done(); }) },
+      link('/terms', 'Terms of use', 'gate-doc'), link('/privacy', 'Privacy policy', 'gate-doc'), btn));
+  }
   const [saved, given] = await Promise.all([store.getProfile(email).catch(() => null), store.getSignedInName().catch(() => '')]);
   const p = saved || {}, known = nameParts(p), from = nameParts({ name: given });
   const first = h('input', { required: true, autocomplete: 'given-name', value: known.firstName || from.firstName });
   const last = h('input', { required: true, autocomplete: 'family-name', value: known.lastName || from.lastName });
-  const born = h('input', { type: 'date', required: true, autocomplete: 'bday', value: p.dob || '' });
   const mobile = h('input', { type: 'tel', required: true, autocomplete: 'tel', placeholder: '04XX XXX XXX', value: p.phone || '' });
-  holdTo(first, nameProblem); holdTo(last, nameProblem); holdTo(born, birthProblem); holdTo(mobile, mobileProblem);
-  const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Agree and register');
-  return page(h('form', { class: 'gate-card', onsubmit: busy(btn, async e => {
+  const born = h('input', { type: 'date', required: true, autocomplete: 'bday', value: p.dob || '' });
+  holdTo(first, nameProblem); holdTo(last, nameProblem); holdTo(mobile, mobileProblem); holdTo(born, birthProblem);
+  const btn = h('button', { class: 'btn primary wide', type: 'submit' }, 'Agree and register');
+  return page(true, 'Your details', h('form', { class: 'join-form', onsubmit: busy(btn, async e => {
     e.preventDefault();
     await store.register({ version: LEGAL_VERSION, firstName: cleanName(first.value), lastName: cleanName(last.value), dob: born.value, phone: cleanMobile(mobile.value) });
     await done();
   }) },
-  h('h1', {}, 'Your details'),
-  h('div', { class: 'gate-names' }, h('label', {}, 'First name', first), h('label', {}, 'Last name', last)),
-  h('label', {}, 'Date of birth', born), h('label', {}, 'Mobile', mobile),
+  h('label', { class: 'half' }, 'First name', first), h('label', { class: 'half' }, 'Last name', last),
+  h('label', { class: 'half' }, 'Mobile', mobile), h('label', { class: 'half' }, 'Date of birth', born),
   h('p', { class: 'gate-agree' }, 'By registering you agree to the ', link('/terms', 'Terms of use'), ' and ', link('/privacy', 'Privacy policy'), '.'),
-  btn, out));
+  h('div', { class: 'join-btns' }, btn)));
 }
 
 // The two links under the sign-in buttons, each in a new tab so the email typed so far stays.
