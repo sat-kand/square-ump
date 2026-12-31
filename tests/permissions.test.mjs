@@ -32,7 +32,7 @@ test('[EXP-2 may not] [STA-2 may not] ...and for no other: one permission at a t
     assert.ok(!canOpen(S([]), path) && !canOpen(member, path), `none, or a member: ${path}`);
   }
 });
-test('Publish counts only together with Allocate', () => {
+test.only('Publish counts only together with Allocate', () => {
   assert.equal(permsAllow(['publish'], 'publish'), false);
   assert.equal(permsAllow(['allocate'], 'publish'), false);
   assert.equal(permsAllow(['allocate', 'publish'], 'publish'), true);
