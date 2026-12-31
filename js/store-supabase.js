@@ -312,7 +312,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
     // version (migrations 0031 and 0077). register: a new person's details and their agreement in one step.
     async getTermsState() { return ok(sb.rpc('my_terms')); },
     async acceptTerms(version) { await ok(sb.rpc('accept_terms', { v: version })); },
-    async register({ version, firstName, lastName, dob, phone }) { await ok(sb.rpc('register', { v: version, first: firstName, last: lastName, born: dob, mobile: phone })); },
+    async register({ version, firstName, lastName, dob, phone, guardian }) { await ok(sb.rpc('register', { v: version, first: firstName, last: lastName, born: dob, mobile: phone, guardian })); },
     // The name Google gave at sign-in, to start the form with. The person can change it.
     async getSignedInName() { const { data } = await sb.auth.getSession(); const m = data.session?.user?.user_metadata || {}; return String(m.full_name || m.name || ''); },
     async signInGoogle() { fail(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } })); },

@@ -2,7 +2,7 @@
 // The database holds to the same rules (migration 0077, supabase/tests/permissions.sql).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem, joinSettings, joinFieldsFor } from '../js/logic.js';
+import { cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem, under18, joinSettings, joinFieldsFor } from '../js/logic.js';
 import { LEGAL_VERSION, termsState, noteAgreed, TERMS_KEY } from '../js/legal.js';
 
 const memory = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
@@ -23,6 +23,12 @@ test('a date of birth is between 5 and 100 years ago', () => {
   const today = new Date(2026, 11, 31);
   for (const v of ['2021-12-31', '1990-03-14', '1926-12-31']) assert.equal(birthProblem(v, today), '', v);
   for (const v of ['2022-01-01', '2027-01-01', '1926-12-30']) assert.notEqual(birthProblem(v, today), '', v);
+});
+
+test('under 18 until the eighteenth birthday, which is when a parent is no longer asked', () => {
+  const today = new Date(2026, 11, 31);
+  for (const v of ['2009-01-01', '2015-03-14']) assert.equal(under18(v, today), true, v);
+  for (const v of ['2008-12-31', '1990-03-14', '', '2025-01-01']) assert.equal(under18(v, today), false, v);
 });
 
 test('mobile and date of birth are asked of everyone, whatever an association set', () => {

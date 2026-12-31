@@ -360,6 +360,17 @@ select denied('AUT-2 and a version there is', $$select register('latest','Nia','
 select expect('AUT-2 a refusal leaves no half of it', not exists (select 1 from people where email='new-person@x.test'));
 select register('2026-12-31','José',U&'O\2019Brien-Smith','1990-01-01','0400000002');
 select expect('AUT-2 registering saves their details and agreement', my_terms() = 'ok' and (select name = U&'Jos\00E9 O\2019Brien-Smith' from people where email='new-person@x.test'));
+-- Under 18: only with a parent's or guardian's agreement, by the form or without it (0078).
+select as_user('young@x.test');
+select denied('AUT-2 under 18 cannot register without a parent agreeing', $$select register('2026-12-31','Yan','Young',current_date - 4400,'0400000002')$$);
+select denied('AUT-2 nor by saying no', $$select register('2026-12-31','Yan','Young',current_date - 4400,'0400000002',false)$$);
+insert into people (email, first_name, last_name, name, dob, phone) values ('young@x.test','Yan','Young','Yan Young',current_date - 4400,'0400000002');
+select denied('AUT-2 nor by agreeing without the form', $$select accept_terms('2026-12-31')$$);
+select register('2026-12-31','Yan','Young',current_date - 4400,'0400000002',true);
+reset role;
+select expect('AUT-2 the parent agreeing is written down, and only for someone under 18', (select guardian from terms_acceptances where email = 'young@x.test')
+  and not (select guardian from terms_acceptances where email = 'new-person@x.test'));
+set role authenticated;
 reset role;
 select expect('AUT-2 names in other scripts pass, others do not', name_ok(U&'Nguy\1EC5n', 50) and name_ok(U&'\092A\094D\0930\093F\092F\093E', 50) and name_ok('St. John', 50)
   and not name_ok('-Sam', 50) and not name_ok('Sam2', 50) and not name_ok(U&'Sam \+01F642', 50) and not name_ok('Sam  Lee', 50) and not name_ok(repeat('a', 51), 50));

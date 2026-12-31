@@ -951,6 +951,10 @@ export function cleanMobile(v) {
   return /^04\d{8}$/.test(t) ? t : String(v || '').trim();
 }
 export const mobileProblem = v => (!String(v || '').trim() || /^04\d{8}$/.test(cleanMobile(v)) ? '' : 'Enter an Australian mobile, like 0412 345 678.');
+// Under 18 by this date of birth: registering then needs a parent's or guardian's agreement (the database holds to it, 0078).
+export function under18(v, today = new Date()) {
+  return !!v && !birthProblem(v, today) && v > `${today.getFullYear() - 18}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+}
 export function birthProblem(v, today = new Date()) {
   if (!v) return '';
   const years = n => `${today.getFullYear() - n}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;

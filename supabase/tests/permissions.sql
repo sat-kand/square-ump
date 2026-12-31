@@ -165,6 +165,7 @@ reset role; select as_user(pm_mail('P')); select owner_access('pm', 'support', '
 select may('AUT-1','is the person they signed in as','SIGNED P',$$select 1 where jwt_email() = '{me}' and jwt_email() <> ''$$);
 select may('AUT-2','agrees to a later version','SIGNED P',$$select accept_terms('2026-12-26')$$, seen => $$select exists (select 1 from terms_acceptances where email = '{me}' and version = '2026-12-26')$$);
 select may('AUT-2','gives their details and agrees, the first time','SIGNED P',$$select register('2026-12-31','Nia','New','1990-01-01','0400000002')$$, seen => $$select exists (select 1 from terms_acceptances where email = '{me}' and version = '2026-12-31')$$);
+select may('AUT-2','under 18 registers with a parent agreeing','SIGNED P',$$select register('2026-12-31','Yan','Young',current_date - 4400,'0400000002',true)$$, seen => $$select exists (select 1 from terms_acceptances where email = '{me}' and version = '2026-12-31')$$);
 select may('AUT-2','is told whether they have agreed','SIGNED P',$$select 1 where my_terms() is not null$$);
 
 -- ===== Association and settings =====

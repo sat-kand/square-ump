@@ -163,7 +163,52 @@ for (const [name, viewport] of [['computer', { width: 1440, height: 900 }], ['ph
       });
       await Then('they are sent tidied, once, and the app opens', async () => {
         await expect(page.locator('.auth:not(.gate) .join-form')).toBeVisible();
-        expect(sent).toEqual([{ v: expect.any(String), first: 'José', last: "O'Brien-Smith", born: '1990-03-14', mobile: '0412345678' }]);
+        expect(sent).toEqual([{ v: expect.any(String), first: 'José', last: "O'Brien-Smith", born: '1990-03-14', mobile: '0412345678', guardian: false }]);
+      });
+    });
+
+    test("Scenario: under 18, a parent or guardian agrees, and the line follows the date of birth", async ({ page, context }) => {
+      await standIn(context);
+      const sent: Record<string, unknown>[] = [];
+      await context.route('**/rest/v1/rpc/my_terms', r => r.fulfill({ json: sent.length ? 'ok' : 'new' }));
+      await context.route('**/rest/v1/rpc/register', r => { sent.push(r.request().postDataJSON()); return r.fulfill({ status: 204, body: '' }); });
+      await Given('someone who has never agreed signs in', () => signedIn(page));
+      const gate = page.locator('.gate');
+      const tick = gate.getByRole('checkbox', { name: /My parent or guardian agrees/ });
+      const button = gate.getByRole('button', { name: 'Agree and register' });
+      const born = gate.getByLabel('Date of birth');
+      let top = 0;
+      await When('they fill in an adult date of birth', async () => {
+        await gate.getByLabel('First name').fill('Yan');
+        await gate.getByLabel('Last name').fill('Young');
+        await gate.getByLabel('Mobile').fill('0412 345 678');
+        await born.fill('1990-03-14');
+        await expect(tick).toHaveCount(0);
+        top = (await button.boundingBox())!.y;
+      });
+      await When('the date makes them under 18', () => born.fill('2015-03-14'));
+      await Then('the tick takes the place of the line and the button stays where it was', async () => {
+        await expect(tick).not.toBeChecked();
+        await expect(gate.getByText('By registering you agree')).toHaveCount(0);
+        expect(Math.abs((await button.boundingBox())!.y - top)).toBeLessThan(1);
+      });
+      await When('the tick is changed for an adult date and back', async () => {
+        await tick.check();
+        await born.fill('1990-03-14');
+        await expect(tick).toHaveCount(0);
+        await born.fill('2015-03-14');
+      });
+      await Then('it starts unticked again', () => expect(tick).not.toBeChecked());
+      await When('they press without ticking', () => button.click());
+      await Then('it is marked and nothing is sent', async () => {
+        await expect(tick).toHaveClass(/field-bad/);
+        await expect(gate.locator('.field-why')).toHaveCount(0);
+        expect(sent).toEqual([]);
+      });
+      await When('a parent ticks and they register', async () => { await tick.check(); await expect(tick).not.toHaveClass(/field-bad/); await button.click(); });
+      await Then('the agreement is sent with it', async () => {
+        await expect(page.locator('.auth:not(.gate) .join-form')).toBeVisible();
+        expect(sent).toEqual([expect.objectContaining({ born: '2015-03-14', guardian: true })]);
       });
     });
 

@@ -132,7 +132,7 @@ export const NAME_RULE = { pattern: '.*\\S.*', title: 'Please enter a name (a sp
 // ----- required fields -----
 // Every form checks the same way: pressing save marks everything that still needs an answer in red at once, takes the person to
 // the first, and each field loses its red as soon as it is filled in. A field with something wrong (not just empty) says what.
-const isBlank = el => !String(el.value || '').trim();
+const isBlank = el => el.type === 'checkbox' ? !el.checked : !String(el.value || '').trim();
 const shows = el => !el.disabled && el.getClientRects().length > 0;
 const unmark = el => { el.classList.remove('field-bad'); el.removeAttribute('aria-invalid'); if (el.nextElementSibling && el.nextElementSibling.matches('.field-why')) el.nextElementSibling.remove(); };
 // list: [[field, what is wrong ('' when it is only empty)]]. True when there is nothing to fix.

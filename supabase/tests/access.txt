@@ -147,7 +147,7 @@ function pull_out_ok(d jsonb): invoker; for signed in
 function reader_assocs(): definer; for signed in
 function record_download(aid text, list text, people integer): definer; for signed in
 function record_export(aid text, list text, ref text, how_many integer, format text, token text): definer; for signed in
-function register(v text, first text, last text, born date, mobile text): definer; for signed in
+function register(v text, first text, last text, born date, mobile text, guardian boolean): definer; for signed in
 function remove_report(aid text, gid text, p text, reason text): definer; for signed in
 function renew_automatic_members(): definer; for the server only
 function report_editable(aid text, gid text, p text): definer; for signed in

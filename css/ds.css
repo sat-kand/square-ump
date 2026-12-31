@@ -634,6 +634,11 @@ html:has(.auth) :is(#side, .tabbar) { visibility: hidden; }        /* joining fr
 .gate-doc { display: flex; align-items: center; min-height: var(--box); padding: 0 14px; border: 1px solid var(--box-line); border-radius: var(--round); background: var(--box-fill); color: var(--box-ink); font-weight: var(--su-weight-semibold); text-decoration: none; }
 .gate-agree { grid-column: 1 / -1; margin: 0; font-size: 14px; line-height: 1.5; color: var(--soft-ink); }
 .gate-agree a { color: var(--link); text-underline-offset: 3px; }
+.gate-slot { grid-column: 1 / -1; min-height: 42px; }     /* two lines: the parent's tick takes the place of the sentence, and nothing moves */
+.auth-form .gate-parent { display: flex; flex-direction: row; gap: 10px; align-items: flex-start; font-weight: 400; line-height: 1.5; cursor: pointer; }
+.gate-parent input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--su-blue); }
+.auth-form .gate-parent:has(.field-bad), .auth-form .gate-parent:has(.field-bad) a { color: var(--box-bad); }
+.gate-parent input.field-bad { outline: 2px solid var(--box-bad); outline-offset: 1px; }
 .auth-head h1 { margin: 0; font-weight: var(--su-weight-heavy); line-height: 1.25; }
 .auth-head p { margin: 6px 0 0; overflow-wrap: anywhere; }
 .auth-form .notice, .auth-form .email-signin, .auth-form .code-step form { margin: 0; }
