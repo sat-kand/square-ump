@@ -443,11 +443,19 @@ select expect('ALC-5 ...with its round and appointment, and no others', rows_vis
 select expect('FIX-1 ...and no fixture list', rows_visible($$select 1 from fixture_rounds('sec', null)$$) = 0);
 
 -- 3 and 5: limited admins
-select as_user('s-av@x.test');
-select expect('FIX-2 Availabilities cannot change allocations', changed($$update appointments set pid='sa' where association_id='sec'$$) = 0);
+-- Allocate and Availabilities are one permission (0079): saved with either name, an admin holds both.
+select as_user('s-full@x.test');
+select expect('ADM-4 saved with Allocate or Availabilities alone, an admin holds both', (select bool_and(perms @> '{allocate,availability}' and cardinality(perms) = 2) from officers where email in ('s-alloc@x.test','s-av@x.test')));
+select as_user('s-rep@x.test');
+select expect('FIX-2 Match reports cannot change allocations', changed($$update appointments set pid='sa' where association_id='sec'$$) = 0);
 select expect('FIX-3 ...or delete games or rounds', changed($$delete from games where association_id='sec'$$) = 0 and changed($$delete from rounds where association_id='sec'$$) = 0);
 select expect('WDR-4 ...or pull-outs', changed($$update withdrawals set handled=false where association_id='sec'$$) = 0);
 select denied('FIX-2 ...or add a round', $$insert into rounds (association_id,id) values ('sec','x')$$);
+select as_user('s-av@x.test');
+select expect('ADM-4 an admin saved with Availabilities may allocate', officer_can('sec','allocate') and officer_can('sec','availability') and not officer_can('sec','publish') and not officer_can('sec','members'));
+select as_user('s-rep@x.test');
+select expect('ADM-4 not held by an admin saved with neither name', not officer_can('sec','allocate') and not officer_can('sec','availability'));
+select as_user('s-av@x.test');
 insert into seasons (association_id,id,data) values ('sec','s1','{}');
 insert into availability (association_id,season_id,email,data) values ('sec','s1','s-u@x.test','{}');
 select expect('AVL-5 Availabilities saves dates and answers', rows_visible($$select 1 from availability where association_id='sec'$$) = 1);

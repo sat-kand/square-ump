@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shift, windowOf, phase, running, started, agendaItems, cleanItems, statusOf, attendanceLines, tally, record, invitedMembers, fmtTime, meetingProblems, checkinUrl, attendanceCsv } from '../js/meetings.js';
+import { shift, windowOf, phase, running, started, agendaItems, cleanItems, statusOf, attendanceLines, tally, record, invitedMembers, fmtTime, meetingProblems, checkinUrl } from '../js/meetings.js';
+import { buildMeetingPdf } from '../js/meeting-pdf.js';
 import { canOpen } from '../js/perms.js';
 import { nowIn, orgZone } from '../js/reports.js';
 
@@ -36,8 +37,6 @@ test('lines and tally', () => {
   assert.deepEqual(lines.map(l => l.member.name), ['Ava', 'Ben', 'Cal', 'Dee']);
   const t = tally(lines);
   assert.equal(t.attended, 2); assert.equal(t.apology, 1); assert.equal(t.absent, 1); assert.equal(t.replyOnline, 1);
-  const csv = attendanceCsv(m, lines);
-  assert.match(csv, /Ava,a@x,,In person/); assert.match(csv, /Dee,d@x,,Absent/);
 });
 
 test('record counts only meetings that are over', () => {
@@ -113,4 +112,14 @@ test('[MTG-4 may] [MTG-4 may not] the page opens and closes check-in on the asso
       assert.deepEqual([before, opens, closes, after].map(x => at(x, zone)), ['upcoming', 'open', 'open', 'over'], `${zone || 'no zone'}, on a device in ${device}`);
     }
   }
+});
+
+test('the meeting PDF: the agenda until there are minutes, then who attended, who apologised and the minutes', () => {
+  const read = o => new TextDecoder('latin1').decode(buildMeetingPdf(o).bytes());
+  const base = { title: 'Committee', facts: [['When', 'Tue 9 Feb']], agenda: '1. Welcome\n2. Umpire fees' };
+  const before = read(base);
+  assert.match(before, /Agenda/); assert.match(before, /Umpire fees/); assert.doesNotMatch(before, /Attended|Minutes/);
+  const after = read({ ...base, minutes: { published: false, attended: ['Ava'], apologies: ['Cal'], items: [{ title: 'Fees', text: 'Agreed. ' + 'x'.repeat(400) }] } });
+  assert.match(after, /Minutes \\\(not yet published\\\)/); assert.match(after, /Attended \\\(1\\\)/); assert.match(after, /Ava/); assert.match(after, /Cal/); assert.match(after, /Fees/);
+  assert.doesNotMatch(after, /x{200}/, 'a long word is broken onto lines');
 });

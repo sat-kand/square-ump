@@ -44,7 +44,8 @@ function tabs(rid, active, email = true, played = false) {
 // A round's pages (Assign, Availability, Report): the round and its dates in the title bar, then its tabs.
 const roundHead = (round, rid, active, email, cls = '') => [
   ...titleBar({ title: roundHeading(round), sub: fmtRange(round.dates), cls }),
-  tabs(rid, active, email, (round.end || '') < todayLocal())];
+  tabs(rid, active, email && !roundPlayed(round), roundPlayed(round))];
+const roundPlayed = round => (round.end || '') < todayLocal();
 
 // ---------------------------------------------------------------------------
 // Allocate: one tile per competition showing its next round
@@ -1475,7 +1476,8 @@ export async function viewReport(ctx, rid) {
     ...roundHead(round, rid, '/report', isFullAdmin(ctx.S), 'noprint'),
     h('div', { class: 'card rr-actions noprint' },
       !round.published && h('p', { class: 'notice' }, 'This round is not published yet, so umpires cannot see it in the app. Publish it from the Assign tab.'),
-      h('div', { class: 'rr-btns' }, save, isFullAdmin(ctx.S) && [copyEmails, draft])),
+      // Emailing the umpires is for a round still to come: not one already played (Past Allocations).
+      h('div', { class: 'rr-btns' }, save, isFullAdmin(ctx.S) && !roundPlayed(round) && [copyEmails, draft])),
     h('div', { class: 'report' }, sections.map(s => h('section', { class: 'report-section' },
       h('h2', {}, `${s.label} – ${fmtRange(s.dates)}`),
       // Phones and the installed app: one card a game (the Umpires column would be off the screen). Computers, printing and
@@ -1748,7 +1750,9 @@ export async function viewUmpires(ctx) {
   const thisYear = membershipYear(store.org);
   if (ui.loadedFor !== FKEY || ui.year >= thisYear) ui.year = null;
   // The members, and the past year's list when one is picked (null: the year in progress).
-  let [members, past] = await Promise.all([store.listUmpires(), ui.year ? store.listMembershipYear(ui.year) : null]);
+  // Who the admins are is for Full Admins only (ADM-1), so only they can filter on it.
+  let [members, past, officers] = await Promise.all([store.listUmpires(), ui.year ? store.listMembershipYear(ui.year) : null, isFullAdmin(ctx.S) ? store.listOfficers() : null]);
+  const admins = officers && new Set(officers.map(o => o.email.toLowerCase()));
   const wrap = h('div', { class: 'members-page su-redesign' });
   const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e, 'err'); } };
   // The sort and filter choices are also kept on this device until they are cleared or the person signs out.
@@ -2026,7 +2030,8 @@ export async function viewUmpires(ctx) {
   // New: joined this year. It is a tag beside their type, so it has a filter choice of its own.
   const NEW = 'new-member', isNew = u => !past && isNewMember(store.org, u);
   const BEARER = 'office-bearer', titleOf = u => (past ? '' : bearerTitle(store.org, u.pid));
-  const hasKey = (u, k) => (k === NEW ? isNew(u) : k === BEARER ? !!titleOf(u) : standing(u).key === k);
+  const ADMIN = 'admin', isAdmin = u => !!admins && admins.has(String(u.email || '').toLowerCase());
+  const hasKey = (u, k) => (k === NEW ? isNew(u) : k === BEARER ? !!titleOf(u) : k === ADMIN ? isAdmin(u) : standing(u).key === k);
   const inFilter = u => {
     const k = standing(u).key, ship = past ? ui.yearShip : ui.mship;
     return ship.length ? ship.some(x => hasKey(u, x)) : past || !['rejected', 'nonmember'].includes(k);
@@ -2091,8 +2096,10 @@ export async function viewUmpires(ctx) {
     const n = fn => list.filter(fn).length;
     // Choices without counts; a membership nobody has is left out (unless it is ticked).
     const mshipOpts = past ? [...new Map(list.map(u => { const s = standing(u); return [s.key, s.label]; }))].sort((a, b) => a[1].localeCompare(b[1]))
-      : [...standings(store.org), [NEW, 'New umpire'], [BEARER, 'Office bearers']].filter(([k]) => ui.mship.includes(k) || n(u => hasKey(u, k)) > 0);
-    const ship = past ? ui.yearShip : (ui.mship = ui.mship.filter(v => mshipOpts.some(o => o[0] === v)));
+      : [...standings(store.org), [NEW, 'New umpire'], [BEARER, 'Office bearers'], [ADMIN, 'Admin']].filter(([k]) => ui.mship.includes(k) || n(u => hasKey(u, k)) > 0);
+    // Changed in place: an open Filter pop-up ticks this same list, so it must stay the one the page reads.
+    const ship = past ? ui.yearShip : ui.mship;
+    if (!past) for (let i = ship.length - 1; i >= 0; i--) if (!mshipOpts.some(o => o[0] === ship[i])) ship.splice(i, 1);
     const q = ui.q.trim().toLowerCase();
     // Default order: people waiting for approval first, then by first name. Clicking a column heading sorts by it
     // (A to Z, then Z to A on the next click); empty values stay at the end either way, and ties go by last then first name.

@@ -24,10 +24,10 @@ const ymd = iso => (iso || '').slice(0, 10);
 export async function viewMember(ctx, pid, { self = false } = {}) {
   const { store } = ctx;
   const today = todayLocal();
-  // An admin without Members (Allocate or Availabilities only) sees the profile and the mobile number, but not the date of
+  // An admin without Members (Allocate only) sees the profile and the mobile number, but not the date of
   // birth or address, and changes nothing. The database gives them no more (member_card, migration 0033).
   const manage = self || can(ctx.S, 'members');
-  const editAvail = !self && (can(ctx.S, 'availability') || can(ctx.S, 'allocate'));
+  const editAvail = !self && can(ctx.S, 'allocate');
   const [u, season] = await Promise.all([self ? ctx.S.umpire : store.getUmpireByPid(pid), store.getSeason()]);
   if (!u) return h('p', { class: 'notice warn' }, 'Member not found. ', h('a', { href: '/members' }, 'Back to members'));
 

@@ -23,7 +23,7 @@ First written 26 December 2026, from the owner's decisions, the README, the Priv
 | F | Full Admin | *Full admin* | `is_full_officer(aid)` |
 | P | Platform owner | Oxley Tech | `is_platform_admin()`, or the Supabase dashboard |
 
-- **Admin permissions** (`js/perms.js`): **Allocate**, **Publish** (counts only with Allocate), **Availabilities**, **Members**, **Match reports**, **Meetings**. Several ticked add together; none takes anything away.
+- **Admin permissions** (`js/perms.js`): **Allocate**, **Publish** (counts only with Allocate), **Members**, **Match reports**, **Meetings**. Several ticked add together; none takes anything away. **Allocate** includes what was **Availabilities** (0079): the database stores both names together.
 - **Admin and member are separate.** An admin is not a member until they join like anyone else. Someone who is both has both sets of rights.
 - **Player umpire** is not a role. It is a way for a member to choose games, where the platform owner has switched the feature on.
 - **Each association is judged on its own.** Every code above means "in this association".
@@ -73,7 +73,7 @@ Appointments, match reports, memberships and statistics are kept for good (O). O
 | ASC-5 | Change plan, address or features | D | D | D | D | D | D | D | D | Platform owner only | O R | same | yes |
 | ASC-6 | Create an association | D | D | D | D | D | D | D | D | Platform owner only | O | same | yes |
 | ASC-7 | Close an association and remove its data | D | D | D | D | D | D | D | D | Platform owner. A copy if asked for, then deleted within 90 days. Past games and match reports stay, with the association's and the umpires' names | O (26 Dec 2026) P | to build | none |
-| ASC-8 | Change groups and how grades are grouped | D | D | D | D | D | D | D | Allocate or Availabilities | | R L | same | yes |
+| ASC-8 | Change groups and how grades are grouped | D | D | D | D | D | D | D | Allocate | | R L | same | yes |
 | ASC-9 | Change how people join, the membership form and types | D | D | D | D | D | D | D | Members | Not when the membership year starts, which is ASC-4 | O (26 Dec 2026) | same | yes |
 | ASC-10 | Change match report questions and due days | D | D | D | D | D | D | D | Match reports | | R L | same | yes |
 
@@ -82,7 +82,7 @@ Appointments, match reports, memberships and statistics are kept for good (O). O
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | MEM-1 | Ask to join | D | C | D | D | D | D | C | C | Joining is open. Nobody arrives approved. R: a rejection stands until an admin changes it, and the person is told whom to ask; someone who *Declined* may still accept | O (26 Dec 2026) R | same | yes |
 | MEM-2 | Take back their own request | D | D | A | D | D | D | D | D | | T | same | yes |
-| MEM-3 | Add a person by hand | D | D | D | D | D | D | D | Members | They are Invited, not a member. Availabilities may add a non-member found in a sheet, nothing more | O R | same | yes |
+| MEM-3 | Add a person by hand | D | D | D | D | D | D | D | Members | They are Invited, not a member. Allocate may add a non-member found in a sheet, nothing more | O R | same | yes |
 | MEM-4 | Upload a member list | D | D | D | D | D | D | D | Members | They are members at once and are asked to confirm | O | same | yes |
 | MEM-5 | Accept or decline an invitation | D | D | C | C | D | C | D | D | The person themselves only. R: only who *Declined* | O | same | yes |
 | MEM-6 | Approve or reject | D | D | D | D | D | D | D | Members | Never themselves, except that a Full Admin may approve themselves. Only a Full Admin turns down a Full Admin | O (26 Dec 2026) R L | same | yes |
@@ -91,7 +91,7 @@ Appointments, match reports, memberships and statistics are kept for good (O). O
 | MEM-9 | Remove a member | D | D | D | D | D | D | D | Members | Not someone who is on a game | R L | same | yes |
 | MEM-10 | Leave the association | D | D | A | C | D | D | D | C | No published games to come. Past games stay, and so do admin rights, which are separate | O (26 Dec 2026) | same | yes |
 | MEM-11 | See the members list: name, email, status, type | D | D | D | D | D | D | D | any | Everyone sees their own line | O (26 Dec 2026) R P | same | yes |
-| MEM-12 | See past years' lists | D | D | D | D | D | D | D | Members, Allocate or Availabilities | Everyone sees their own years | R | same | yes |
+| MEM-12 | See past years' lists | D | D | D | D | D | D | D | Members or Allocate | Everyone sees their own years | R | same | yes |
 | MEM-13 | See which other associations a member belongs to | D | D | D | D | D | D | D | Members | The person shares, and is a current member there. Nothing else from there | O P | same | yes |
 | MEM-15 | See which associations they were in before, and how that ended | D | D | D | D | A | D | A | D | Their own. S and X: left, taken off the list, suspended or not renewed. An admin only as such a person | O (27 Dec 2026) | same | yes |
 | MEM-14 | Move a membership to another person or association | D | D | D | D | D | D | D | D | | S | same | yes |
@@ -100,7 +100,7 @@ Appointments, match reports, memberships and statistics are kept for good (O). O
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | PRO-1 | See and change their own profile | D | A | A | A | A | A | A | A | One profile for all associations. Allowed even if an association is suspended. Not the email address. What they type: names in letters, an Australian mobile, a sensible date of birth; once given, not left blank | O R P | same | yes |
-| PRO-2 | See a member's mobile and accreditation | D | D | D | D | D | D | D | Members, Allocate or Availabilities | The person shares. While invited: only what the association entered | O R | same | yes |
+| PRO-2 | See a member's mobile and accreditation | D | D | D | D | D | D | D | Members or Allocate | The person shares. While invited: only what the association entered | O R | same | yes |
 | PRO-3 | See a member's date of birth and address | D | D | D | D | D | D | D | Members | As PRO-2 | O R | same | yes |
 | PRO-4 | See a member's name and email | D | D | D | C | D | D | D | any | M: names only, on published rounds | R | same | yes |
 | PRO-5 | Change someone else's profile | D | D | D | D | D | D | D | C | Members may fill in blanks, once the person shares. Never what is already there | R | same | yes |
@@ -115,15 +115,16 @@ Appointments, match reports, memberships and statistics are kept for good (O). O
 | ADM-1 | See who the admins are and what they may do | D | D | D | D | D | D | D | F only | Every admin sees their own permissions | O (26 Dec 2026) | same | yes |
 | ADM-2 | Add, change or remove an admin | D | D | D | D | D | D | D | F only | Never their own permissions; one Full Admin always remains | O L | same | yes |
 | ADM-3 | Keep admin rights while their own membership is suspended | – | – | – | – | C | C | A | – | Paused while suspended or rejected, unless they are the only Full Admin (or every other one is stopped too). Declining an invitation pauses nothing. An admin need not be a member, so X keeps them | O (26 Dec 2026) | same | yes |
+| ADM-4 | Be saved with Allocate and hold only half of it | – | – | – | – | – | – | – | – | One permission: saved as Allocate or as the old Availabilities, an admin holds both. Publish still counts only with Allocate | O (31 Dec 2026) | same | yes |
 
 ### Availability
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | AVL-1 | Give and change their own answers | D | D | C | A | D | D | D | C | For a season the association has, and a day still to come. W: only where the association does not require membership. X must ask to join first. Admins must join like anyone else | O R | same | yes |
 | AVL-2 | Change an answer for a day that has passed | D | D | D | D | D | D | D | D | After the day, answers are fixed for everyone. The rest of the same save goes through | O (26 Dec 2026) | same | yes |
-| AVL-3 | See other people's answers | D | D | D | D | D | D | D | Availabilities, Allocate or Members | | R | same | yes |
-| AVL-4 | Change someone else's answers | D | D | D | D | D | D | D | Availabilities or Allocate |  | O (26 Dec 2026) | same | yes |
-| AVL-5 | Add seasons, dates and groups | D | D | D | D | D | D | D | Availabilities or Allocate | | O L R | same | yes |
+| AVL-3 | See other people's answers | D | D | D | D | D | D | D | Allocate or Members | | R | same | yes |
+| AVL-4 | Change someone else's answers | D | D | D | D | D | D | D | Allocate |  | O (26 Dec 2026) | same | yes |
+| AVL-5 | Add seasons, dates and groups | D | D | D | D | D | D | D | Allocate | | O L R | same | yes |
 | AVL-6 | See the season's dates | D | D | C | A | D | D | D | any | W: as AVL-1 | T | same | yes |
 
 ### Player umpires (only where the platform owner has switched it on)
@@ -147,7 +148,7 @@ Grounds, teams and clubs are not lists of their own. They are part of a game, so
 ### Allocations, publishing and locking
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ALC-1 | See unpublished rounds and allocations | D | D | D | D | D | D | D | Allocate, Publish or Availabilities |  | O (26 Dec 2026) | same | yes |
+| ALC-1 | See unpublished rounds and allocations | D | D | D | D | D | D | D | Allocate or Publish |  | O (26 Dec 2026) | same | yes |
 | ALC-2 | Allocate umpires | D | D | D | D | D | D | D | Allocate | The round is not locked | O L | same | yes |
 | ALC-3 | Put a suspended or turned-down person on a game | D | D | D | D | D | D | D | D | Members and non-members with availability may be put on; non-members show a warning | R | app | app |
 | ALC-4 | Publish, publish again or unpublish | D | D | D | D | D | D | D | Allocate and Publish | Not a locked round (ALC-6) | O L | same | yes |
@@ -162,7 +163,7 @@ There is no "accept": saying nothing means they are standing.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | WDR-1 | Pull out of their own game | D | D | D | C | C | D | C | C | A published game they were given. It stands: only an admin puts them back | R | same | yes, and app |
 | WDR-2 | Pull out after the game's day | D | D | D | D | D | D | D | D |  | O (26 Dec 2026) | same | yes |
-| WDR-3 | See pull-outs | D | D | D | D | D | D | D | Allocate, Availabilities or Members | | R L | same | yes |
+| WDR-3 | See pull-outs | D | D | D | D | D | D | D | Allocate or Members | | R L | same | yes |
 | WDR-4 | Mark one as dealt with | D | D | D | D | D | D | D | Allocate | | L | same | yes |
 
 ### Match reports
@@ -203,10 +204,10 @@ There is no "accept": saying nothing means they are standing.
 ### Imports, exports and statistics
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| EXP-1 | Import members / availability / fixtures | D | D | D | D | D | D | D | Members / Availabilities / Allocate | Shown before anything is written; doubtful rows start unticked; one at a time for each person; agreed limits (SECURITY-ARCHITECTURE.md, 2.15) | O R | same | yes, and app |
+| EXP-1 | Import members / availability / fixtures | D | D | D | D | D | D | D | Members / Allocate / Allocate | Shown before anything is written; doubtful rows start unticked; one at a time for each person; agreed limits (SECURITY-ARCHITECTURE.md, 2.15) | O R | same | yes, and app |
 | EXP-2 | Download lists: members, attendance, reports, allocations | D | D | D | D | D | D | D | C | Only what that admin can already see. Members (Full Admin), attendance (Meetings) and allocations (Allocate) are recorded: who, which list, how many, when. So is emailing a list or copying its addresses (Full Admin). Reports have no download | O (26 Dec 2026) S | same | yes, and app |
 | STA-1 | See their own statistics, across associations | D | C | C | C | C | C | C | C | Their own | O P | same | yes |
-| STA-2 | See a member's statistics | D | D | D | D | D | D | D | Members, Allocate or Availabilities | For this association only | P | same | yes, and app |
+| STA-2 | See a member's statistics | D | D | D | D | D | D | D | Members or Allocate | For this association only | P | same | yes, and app |
 
 ### PlayHQ, plan and platform
 | Id | May they… | V | N | W | M | S | R | X | Admin | Condition | Source | Now | Tests |
@@ -295,16 +296,16 @@ The owner decided all 18 open questions on 26 December 2026, and more that came 
 
 Written by `node supabase/tests/coverage.mjs --write`; the **Database security** check fails when it is out of date or a rule has no test. Counted by rule, each cell of its row on its own.
 
-| Rules | 110 |
+| Rules | 111 |
 |---|---|
-| Covered: everyone the rule allows may, everyone it denies may not | 106 |
+| Covered: everyone the rule allows may, everyone it denies may not | 107 |
 | Covered as far as it is built; the rest is agreed and *to build*, and a test fails when it is | 0 |
 | Nothing that can be tested yet | 4 |
 | **Missing a test** | **0** |
 
 | File | What it proves |
 |---|---|
-| `permissions.sql` | each rule tried as 19 kinds of person, at least 6,060 tries, each undone; every pair of permissions; changes of status and permission taking effect at once; a new membership year; every table of a suspended association |
+| `permissions.sql` | each rule tried as 19 kinds of person, at least 6,100 tries, each undone; every pair of permissions; changes of status and permission taking effect at once; a new membership year; every table of a suspended association |
 | `rls.sql` | the conditions inside a rule, limits and locks |
 | `access.sql`, `access.txt` | every table is closed to visitors and has row-level security; nobody gains or loses a right without it showing in the commit |
 | `isolation.sql` | every table: nothing for a visitor, for someone in no association or for an admin of another one |
@@ -362,6 +363,7 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | ADM-1 | their own permissions; who the other admins are |
 | ADM-2 | adds an admin; changes what an admin may do; removes an admin; never their own permissions; ...nor adds themselves; the last Full Admin is not made less; ...or removed; umpire cannot add an officer; officer still present; ...and no new admin; taking an admin off keeps what they could do |
 | ADM-3 | an admin need not be a member; the only Full Admin keeps their rights while suspended; ...but not when there is another Full Admin; no admin right is left while suspended: ; ...nor while rejected; a former member who is an admin keeps their rights; an admin who declined to be a member keeps their rights |
+| ADM-4 | saved with Allocate or Availabilities alone, an admin holds both; an admin saved with Availabilities may allocate; not held by an admin saved with neither name |
 | AVL-1 | their own answers; ...where membership is not required; a former member asks to join first; a former member who has asked again, where membership is not required; not for a season that is not there; umpire cannot write availability for someone else; own availability saved; a request waiting for approval cannot give availability; with membership not required, a request can give availability; someone turned down cannot change their availability; a member saves availability for the season; not for a made-up season; nor a huge row |
 | AVL-2 | ...for a day that has passed; someone else's, for a day that has passed; the days to come in the same save go through; a sheet cleared of its days to come is left as it was sent |
 | AVL-3 | someone else's answers; a Match reports admin reads no availability |
@@ -371,7 +373,7 @@ People a rule names who are not tried for it: AUT-1 V (a visitor signs in with S
 | PLU-1 | sets it up; switches the feature on; (app) player umpiring is off unless the platform owner has switched it on for the association |
 | PLU-2 | puts nobody on a game themselves; (app) a chosen game goes on the board with the name filled in and the grade turned on; (app) a game a regular umpire already holds is not given a player umpire as another; they are put in if the place is ever emptied; (app) a choice naming an open group cannot put them on a game of another group |
 | FIX-1 | a game they are not on; ...its ground and time; a game they were given; the fixture list; ...where membership is not required; umpire sees both games (fixtures); two-day game has two day rows; u2 sees nothing in an association they have not joined; other association officer sees no pdca games; anon cannot read; waiting for approval: no games; a member sees every game; the fixture list has every round, without who is on it; ...and no fixture list |
-| FIX-2 | a round; a game, saved with its days; a grade; a game's teams; never to another association; save_games saves a two-day game with an appointment; umpire cannot save games; Availabilities cannot change allocations; ...or add a round; a round cannot be moved to another association; ...or renamed; an admin of two associations changes a round in its own; ...but does not move it to the other; ...or give it another id; an update saves the new ground and teams; ...and the ground is there; a game new to a round starts with no one, as before; ...so a game moved to another week is allocated again |
+| FIX-2 | a round; a game, saved with its days; a grade; a game's teams; never to another association; save_games saves a two-day game with an appointment; umpire cannot save games; Match reports cannot change allocations; ...or add a round; a round cannot be moved to another association; ...or renamed; an admin of two associations changes a round in its own; ...but does not move it to the other; ...or give it another id; an update saves the new ground and teams; ...and the ground is there; a game new to a round starts with no one, as before; ...so a game moved to another week is allocated again |
 | FIX-3 | deletes a round not published; deletes a published round; deletes a published game; never a locked round; deleting a game still takes its appointments with it; ...or delete games or rounds; Members cannot delete a game; Allocate cannot delete a published round; no Publish: a published round keeps its games |
 | FIX-4 | reads game notes; writes them; the notes are not kept on the game; an admin reads them beside it; a note can be cleared, and what is not sent stays; a member still reads the game; but none of its notes; nor writes one; the notes go with the game |
 | FIX-5 | a locked game's …; the ground once a Full Admin has opened it; a locked round keeps its dates; ...its grounds; ...and its times; no day is added to a game in it; ...or moved to it; a locked round keeps its teams; ...its places; ...and its games: none is hidden; ...none added; ...none moved in; and saving it from the board is refused; ...who changes no ground either; ...and a save with new grounds and teams goes through; opened by a Full Admin, its ground and teams change |

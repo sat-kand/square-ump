@@ -5,7 +5,7 @@
 // The rules are in meetings.js; the database checks the same (supabase/migrations/0018_meetings.sql).
 
 import { telemetry } from './telemetry.js';
-import { downloadCsv, h, setChildren, toast, busy, popup, ask, markFields, pageBanner, titleBar, sectionHead, isNetworkError, emptyState } from './ui.js';
+import { h, setChildren, toast, busy, popup, ask, markFields, pageBanner, titleBar, sectionHead, isNetworkError, emptyState } from './ui.js';
 import { plainError } from './errors.js';
 import { mainOrigin } from './sites.js';
 import { fmtDay } from './logic.js';
@@ -14,8 +14,9 @@ import { can } from './perms.js';
 import { logo } from './brand.js';
 import { minutesPanel } from './views-minutes.js';
 import { orgTile, orgLabel } from './org-logo.js';
-import { MODES, STATUS, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl, attendanceCsv,
+import { MODES, STATUS, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl,
   record, invitedMembers, isInvited, fmtTime, fmtSpan, meetingProblems, nameOf, statusOf, running, started } from './meetings.js';
+import { saveMeetingPdf } from './meeting-pdf.js';
 
 const whenLine = m => `${fmtDay(m.date)} · ${fmtSpan(m)}`;
 export const whereLine = m => m.mode === 'online' ? 'Online' : m.mode === 'both' ? `${m.venue} · or online` : m.venue;
@@ -158,6 +159,19 @@ export async function viewMeeting(ctx, mid) {
     if (!(await ask(`Delete “${m.title}”?\n\nIt goes from your members' appointments, with its attendance${saved ? ' and minutes' : ''}.`, { ok: 'Delete', danger: true }))) return;
     try { await store.deleteMeeting(mid); toast('Meeting deleted', 'ok'); go('/meetings', { replace: true }); } catch (e) { console.error(e); toast(e, 'err'); }
   };
+  const who = m.audience === 'bearers' ? 'Office bearers' : 'All members';
+  // The PDF: the meeting and its agenda, or once minutes are saved, who attended, who apologised and the minutes.
+  // With names in it, so it is written down first, like any list taken out.
+  const download = async () => {
+    const had = minutes && minutes.saved();
+    const names = list => list.map(l => nameOf(l.member));
+    const notes = had ? { published: !!had.published_at, items: had.items, attended: names(lines.filter(l => l.status === 'in_person' || l.status === 'online')), apologies: names(lines.filter(l => l.status === 'apology')) } : null;
+    try {
+      await store.recordExport('attendance', mid, notes ? notes.attended.length + notes.apologies.length : 0, 'pdf');
+      saveMeetingPdf(m, { title: m.title, facts: [['When', whenLine(m)], ['Where', whereLine(m)], ['Who', who]], agenda: m.agenda || '', minutes: notes });
+      toast('PDF saved to your downloads', 'ok');
+    } catch (e) { console.error(e); toast(e, 'err'); }
+  };
   // The meeting's facts in one card (when, where, who, the agenda), then the counts, then the attendance list.
   const kv = (label, ...value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, ...value));
   // Once it has started: Attendance and Minutes, as two tabs.
@@ -177,11 +191,10 @@ export async function viewMeeting(ctx, mid) {
   return h('div', { class: 'meeting-page su-redesign' },
     ...titleBar({ title: m.title,
       actions: [h('button', { type: 'button', class: 'btn', onclick: () => meetingForm(ctx, m) }, 'Edit'),
-        h('button', { type: 'button', class: 'btn', onclick: e => busy(e.currentTarget, async () => {
-          await store.recordExport('attendance', mid, lines.length); downloadCsv(`${m.title} ${m.date}.csv`.replace(/[^\w .-]+/g, ''), attendanceCsv(m, lines)); })() }, 'Export'),
+        h('button', { type: 'button', class: 'btn', onclick: e => busy(e.currentTarget, download)() }, 'Download PDF'),
         h('button', { type: 'button', class: 'btn danger-text', onclick: del }, 'Delete')] }),
     h('section', { class: 'card mt-facts' },
-      kv('When', whenLine(m)), kv('Where', whereLine(m)), kv('Who', m.audience === 'bearers' ? 'Office bearers' : 'All members'),
+      kv('When', whenLine(m)), kv('Where', whereLine(m)), kv('Who', who),
       m.agenda ? kv('Agenda', h('span', { class: 'mt-facts-agenda' }, m.agenda)) : null),
     ...(minutes ? [tabs, attendance, minutes.el] : [attendance]));
 }

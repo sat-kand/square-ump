@@ -76,5 +76,6 @@
  "0075": { "file": "0075_small_exact_totals.sql", "sha256": "c203f0c72031799e922e40b8dd4cb29ea3139cc89a03c81bb42c0189c1bd0cec" },
  "0076": { "file": "0076_usage_totals_faster.sql", "sha256": "287900f716fecf364b8d4ac8c26007db2c339d0d3b71a947a4ace8e2b8c9cd03" },
  "0077": { "file": "0077_register_and_agree.sql", "sha256": "06d58ae46ed722549f6d62c23491c8f925d109cdede7660eaf97bc5097d14e10" },
- "0078": { "file": "0078_parent_consent.sql", "sha256": "ac37b714a5815d2fb1c7ec260533b8adfe2c411eeefa4ac0e2bf28885eea0f5e" }
+ "0078": { "file": "0078_parent_consent.sql", "sha256": "ac37b714a5815d2fb1c7ec260533b8adfe2c411eeefa4ac0e2bf28885eea0f5e" },
+ "0079": { "file": "0079_allocate_covers_availability.sql", "sha256": "19d7f03637700da3cac2a8be34b58131378dbed07ae5f866bbb36c8caeced43e" }
 }

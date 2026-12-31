@@ -315,7 +315,8 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
     async register({ version, firstName, lastName, dob, phone, guardian }) { await ok(sb.rpc('register', { v: version, first: firstName, last: lastName, born: dob, mobile: phone, guardian })); },
     // The name Google gave at sign-in, to start the form with. The person can change it.
     async getSignedInName() { const { data } = await sb.auth.getSession(); const m = data.session?.user?.user_metadata || {}; return String(m.full_name || m.name || ''); },
-    async signInGoogle() { fail(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } })); },
+    // Google's account chooser every time, even with one account signed in, so no one is let in without seeing which.
+    async signInGoogle() { fail(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/', queryParams: { prompt: 'select_account' } } })); },
     // Is a sign-in still kept in this browser? (It can be while the library reports nobody: an old one it cannot renew offline.)
     storedSession() {
       const key = `sb-${new URL(cfg.url).hostname.split('.')[0]}-auth-token`;

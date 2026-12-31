@@ -1,42 +1,35 @@
-# Agree to the Terms once, and register with name, date of birth and mobile
+# Meeting PDF, one Allocate permission, and fixes
 
 <!-- The next release, in the owner's language. Public: no security findings, no names of people. Every part is asked for in a significant release (docs/RELEASE-RUNBOOK.md). -->
 
 ## What changes for people
-- **Sign-in**: no tick box. Links to the Terms of use and Privacy policy sit under the buttons.
-- **First time**: after signing in, a new person gives first name, last name, date of birth and mobile, and presses *Agree and register*. With Google, the name is filled in from Google and can be changed.
-- **Existing users**: asked once to agree to the updated Terms, on a screen titled *Our Terms have been updated*. After that, only when a later version needs it.
-- **Checks on what people type about themselves**: names in letters of any language, an Australian mobile, a date of birth between 5 and 100 years ago. Once given, they cannot be left blank.
-- **Under 18**: registering needs a tick that a parent or guardian agrees; it follows the date of birth and is recorded. The Terms now let a young person register before joining an association.
-- **Joining forms**: mobile and date of birth are always required.
-- A form with several empty fields says so once, not once for each field.
-- The registering and updated Terms screens use the joining page's photo layout.
-- Terms of use and Privacy policy open inside the app from sign-in and registering; what is typed stays.
-- In the installed app, someone in no association yet now has a menu: *Join* and *Profile* (with Sign out).
+- **Google sign-in**: Google's account chooser shows every time, even with one account on the browser.
+- **Meetings**: *Export* (a spreadsheet of names and emails) is now *Download PDF*: when, where, who and the agenda. Once minutes are saved, they take the agenda's place, with the names of who attended and who apologised only.
+- **Admin permissions**: *Allocate* now covers availabilities too; the separate *Availabilities* tick is gone. Admins who had either one have both.
+- **Past allocations**: a round that has been played no longer offers *Copy umpire emails* or *Open email draft*.
+- **Members**: every tick in the filter is applied and kept, and Full Admins can filter to *Admin*.
 
 ## What was asked, and how we know it works
-Asked for and agreed by the owner from mockups. Database checks cover who may register, what is refused, and that an admin's import is unchanged (AUT-2, PRO-1). Browser tests cover both new screens on a computer and a phone.
+All asked for by the owner. Database checks cover the merged permission for every kind of person (ADM-4). Browser tests cover the filter, the PDF and the account chooser.
 
 ## Agreed rules that change, and what was assumed
-AUT-2: agreeing the first time needs name, date of birth and mobile on the record, and under 18 a parent's or guardian's agreement; asked again only for a version marked as needing it. PRO-1: own details are checked. Assumed: imports, admin entries and existing records stay as they are.
+Allocate and Availabilities are one permission (ADM-4). Publish still needs its own tick, with Allocate. Assumed: an admin who had Publish without Allocate, which did nothing, loses that tick.
 
 ## Privacy and customer data
-Date of birth and mobile are now asked of everyone who registers, whether or not they join an association. The Terms and Privacy policy are version 31 December 2026 and say so.
+The meeting download no longer holds anyone's email address. It is still written down before the file is made.
 
 ## Speed and running cost
-One small request the first time each device opens a new version of the app's Terms; nothing after that. No new service or cost.
+The Members page reads the admin list, for Full Admins only, together with the members. No new service or cost.
 
 ## Known limits and open risks
-- A mobile number is checked for its shape only; no SMS is sent.
-- The parent's tick cannot be checked: a young person could tick it, or give an older date. People under 18 who already agreed are not asked.
-- With no signal the app opens without asking, and asks next time.
-- Existing members with no date of birth or mobile are not asked for them.
+- A PDF shows letters outside Western European alphabets as "?".
+- A page still open from before the release may show both old ticks until it reloads; saving either one gives both.
 
 ## Try by hand
-On staging: sign in with an account that used the app before (expect *Our Terms have been updated*), then with a new email address (expect *Your details*). Try a name with a digit and a landline number.
+On staging: sign in with Google; download a meeting with and without minutes; open an admin's permissions; tick two filters on Members.
 
 ## Settings to change by hand
-None. Migrations 0077 and then 0078 are run on production before the merge: the app that is live today keeps working with it, apart from refusing own details that break the checks above. Between the two, someone new still gets in, but their agreement is not written down; the new app asks them for their details and agreement.
+None. Migration 0079 is run on production before the merge.
 
 ## Way back
-Revert the app. Migrations 0077 and 0078 can stay: the older app still lets everyone in, and records agreement as before for people who agreed earlier. For someone who never agreed and has no name, date of birth and mobile on their record, nothing is recorded until a short new migration lifts that rule or the new app is back.
+Revert the app. Migration 0079 can stay: the older app shows both ticks, both set.

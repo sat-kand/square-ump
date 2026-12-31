@@ -717,6 +717,7 @@
 0054 function officer_can(text,text)|43849635f07b
 0054 function officer_of_person(text)|35c724b46dbb
 0054 function officer_sees_members(text)|f0aa6f6fd3d7
+0079 function officers_one_allocate()|0353c4993ae2
 0054 function officers_with(text[])|cb7193816378
 0028 function on_members_list(memberships)|aa6b0125a57a
 0061 function own_associations(text[])|18e2eab74f10
@@ -1325,6 +1326,7 @@
 0059 trigger officers.limit_adds|c4705f194023
 0059 trigger officers.limit_row|45c2d7913c02
 0013 trigger officers.trg_guard_officers|fe99847698da
+0079 trigger officers.trg_officers_one_allocate|6d9f690bcd7c
 0037 trigger people.limit_size|5f6fd2c7acfd
 0077 trigger people.trg_own_details|4cb2c88fd5d6
 0035 trigger people.trg_spread_name|adae781eebd4
@@ -1430,3 +1432,4 @@ touched 0075: 82, standing 80, the rest replaced by 0076
 touched 0076: 2, standing 2
 touched 0077: 12, standing 9, the rest replaced by 0078
 touched 0078: 6, standing 6
+touched 0079: 2, standing 2

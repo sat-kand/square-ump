@@ -3,7 +3,6 @@
 // in its association's own time zone (the database checks the same window: meeting_window, supabase/migrations/0058_meeting_time_zone.sql).
 // No times are kept for replies, check-ins or joins: only what each member did.
 
-import { csvOf } from './reports.js';
 
 export const MODES = { in_person: 'In person', online: 'Online', both: 'In person and online' };
 export const STATUS = { in_person: 'In person', online: 'Online', apology: 'Apology', absent: 'Absent', pending: 'Not checked in' };
@@ -71,12 +70,6 @@ export function tally(lines) {
 
 // The meeting's check-in address, in its printed QR code.
 export const checkinUrl = (origin, aid, mid, token) => `${origin}/checkin/${encodeURIComponent(aid)}/${encodeURIComponent(mid)}/${encodeURIComponent(token)}`;
-
-// A spreadsheet of the meeting's attendance.
-export function attendanceCsv(m, lines) {
-  return csvOf([['Meeting', m.title], ['Date', m.date], [], ['Member', 'Email', 'Replied', 'Attendance'],
-    ...lines.map(l => [nameOf(l.member), l.member.email || '', l.reply ? STATUS[l.reply] : '', STATUS[l.status]])]);
-}
 
 // A member's record over a set of meetings that are over: how many they attended (in person or online).
 export function record(meetings, myRows, now) {
