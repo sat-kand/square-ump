@@ -6,7 +6,7 @@ import { h, setChildren, titleBar, emptyState } from './ui.js';
 import { fmtDay } from './logic.js';
 import { orgLabel } from './org-logo.js';
 import { yearName } from './membership-year.js';
-import { statusOf, fmtSpan } from './meetings.js';
+import { statusOf, fmtTime } from './meetings.js';
 import { chip, whereLine, minutesItems } from './views-meetings.js';
 import { myAssociations, associationChip, leaveButton } from './views-join.js';
 
@@ -52,7 +52,7 @@ export async function viewPastMeeting(ctx, aid, mid) {
   return page('Meeting', { href: linkTo(aid), label: m.orgName },
     h('section', { class: 'card past-meeting' },
       h('div', { class: 'row-between' }, h('div', {}, h('span', { class: 'muted small' }, m.orgName), h('h2', { class: 'past-meeting-title' }, m.title),
-        h('p', { class: 'muted' }, `${fmtDay(m.date)} ${m.date.slice(0, 4)} · ${fmtSpan(m)} · ${whereLine(m)}`)),
+        h('p', { class: 'muted' }, `${fmtDay(m.date)} ${m.date.slice(0, 4)} · ${fmtTime(m.start)} · ${whereLine(m)}`)),
       m.minutes ? h('button', { type: 'button', class: 'btn noprint past-meeting-print', onclick: () => print() }, 'Print') : null),
       h('h3', {}, 'Agenda'), m.agenda ? h('p', { class: 'mt-text' }, m.agenda) : h('p', { class: 'muted' }, 'There was no agenda.'),
       m.minutes ? [h('h3', {}, 'Attendance'), names('Attended', m.attended), names('Apologies', m.apologies),

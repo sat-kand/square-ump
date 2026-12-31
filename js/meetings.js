@@ -1,13 +1,13 @@
 // Meetings: the rules, with no page code, so they can be tested on their own.
-// A meeting is open for checking in and joining from half an hour before it starts to half an hour after it ends,
-// in its association's own time zone (the database checks the same window: meeting_window, supabase/migrations/0058_meeting_time_zone.sql).
+// A meeting is open for checking in and joining from half an hour before it starts until 4 hours after it starts,
+// in its association's own time zone (the database checks the same window: meeting_window, supabase/migrations/0080_meetings_start_only.sql).
 // No times are kept for replies, check-ins or joins: only what each member did.
 
-import { csvOf } from './reports.js';
 
 export const MODES = { in_person: 'In person', online: 'Online', both: 'In person and online' };
 export const STATUS = { in_person: 'In person', online: 'Online', apology: 'Apology', absent: 'Absent', pending: 'Not checked in' };
 export const MARGIN_MIN = 30;
+export const OPEN_MIN = 4 * 60;
 
 const pad = n => String(n).padStart(2, '0');
 // 'YYYY-MM-DD', 'HH:MM', minutes to add -> 'YYYY-MM-DDTHH:MM' (plain calendar arithmetic, no time zone)
@@ -16,17 +16,16 @@ export function shift(date, time, mins) {
   const t = new Date(Date.UTC(y, m - 1, d, hh, mm + mins));
   return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}T${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}`;
 }
-export const windowOf = m => ({ opens: shift(m.date, m.start, -MARGIN_MIN), closes: shift(m.date, m.end, MARGIN_MIN) });
+export const windowOf = m => ({ opens: shift(m.date, m.start, -MARGIN_MIN), closes: shift(m.date, m.start, OPEN_MIN) });
 // now: { date, time } in the association's zone (reports.js nowIn). 'upcoming' | 'open' | 'over'
 export function phase(m, now) {
   const at = `${now.date}T${now.time}`, w = windowOf(m);
   return at < w.opens ? 'upcoming' : at > w.closes ? 'over' : 'open';
 }
 
-// On now only between its start and its end: the half hour either side is for checking in.
+// On now from its start until check-in closes: an association calls a meeting with a start time only.
 export function running(m, now) {
-  const at = `${now.date}T${now.time}`;
-  return at >= `${m.date}T${m.start}` && at < `${m.date}T${m.end}`;
+  return started(m, now) && phase(m, now) === 'open';
 }
 
 export const started = (m, now) => `${now.date}T${now.time}` >= `${m.date}T${m.start}`;
@@ -72,12 +71,6 @@ export function tally(lines) {
 // The meeting's check-in address, in its printed QR code.
 export const checkinUrl = (origin, aid, mid, token) => `${origin}/checkin/${encodeURIComponent(aid)}/${encodeURIComponent(mid)}/${encodeURIComponent(token)}`;
 
-// A spreadsheet of the meeting's attendance.
-export function attendanceCsv(m, lines) {
-  return csvOf([['Meeting', m.title], ['Date', m.date], [], ['Member', 'Email', 'Replied', 'Attendance'],
-    ...lines.map(l => [nameOf(l.member), l.member.email || '', l.reply ? STATUS[l.reply] : '', STATUS[l.status]])]);
-}
-
 // A member's record over a set of meetings that are over: how many they attended (in person or online).
 export function record(meetings, myRows, now) {
   const by = new Map((myRows || []).map(r => [r.meetingId, r]));
@@ -102,14 +95,12 @@ export function fmtTime(t) {
   if (!Number.isFinite(h)) return '';
   return `${((h + 11) % 12) + 1}:${pad(m || 0)} ${h < 12 ? 'am' : 'pm'}`;
 }
-export const fmtSpan = m => `${fmtTime(m.start)} – ${fmtTime(m.end)}`;
 
 // What the meeting form asks, checked before saving: every field that needs fixing at once, as [field, what is wrong ('' when it is empty)].
 // A new or moved start may not have passed (old: the meeting being changed); the database checks too (migration 0068).
 export function meetingProblems(m, now, old) {
   const blank = k => !String(m[k] || '').trim(), out = [];
-  for (const k of ['title', 'date', 'start', 'end', ...(hasVenue(m) ? ['venue'] : []), ...(m.mode === 'in_person' ? [] : ['link'])]) if (blank(k)) out.push([k, '']);
-  if (!blank('start') && !blank('end') && m.end <= m.start) out.push(['end', 'The meeting must end after it starts.']);
+  for (const k of ['title', 'date', 'start', ...(hasVenue(m) ? ['venue'] : []), ...(m.mode === 'in_person' ? [] : ['link'])]) if (blank(k)) out.push([k, '']);
   const moved = !old || old.date !== m.date || old.start !== m.start;
   if (now && moved && !blank('date') && !blank('start') && `${m.date}T${m.start}` < `${now.date}T${now.time}`) {
     out.push(m.date < now.date ? ['date', 'Choose today or a later date.'] : ['start', 'Choose a time that has not passed.']);

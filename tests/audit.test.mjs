@@ -8,11 +8,11 @@ const src = Object.fromEntries(js.map(f => [f, readFileSync(new URL(`../js/${f}`
 
 test('[SR-28] every list made into a file is written down: a new download can\'t be added without it', () => {
   let n = 0;
-  for (const [f, s] of Object.entries(src)) for (const m of s.matchAll(/(?<!function )\b(downloadCsv|saveReportPdf)\(/g)) {
+  for (const [f, s] of Object.entries(src)) for (const m of s.matchAll(/(?<!function )\b(downloadCsv|saveReportPdf|saveMeetingPdf)\(/g)) {
     const near = s.slice(Math.max(0, m.index - 250), m.index + 450), kind = near.match(/(?:store\.recordExport\(|noteList\(store, )'(members|attendance|allocations)'/);
     assert.ok(kind, `${f}: ${m[1]} without store.recordExport beside it`); n++;
-    // A list in a spreadsheet: first the record, then the file. No record, no file.
-    if (m[1] === 'downloadCsv') assert.match(s.slice(Math.max(0, m.index - 160), m.index), /await store\.recordExport\([^;]*\); $/, `${f}: the record comes first`);
+    // A list in a file: first the record, then the file. No record, no file.
+    if (m[1] !== 'saveReportPdf') assert.match(s.slice(Math.max(0, m.index - 160), m.index), /await store\.recordExport\([^;]*\);\s+$/, `${f}: the record comes first`);
   }
   assert.equal(n, 3, 'the downloads there are: members, attendance, allocations. A new one goes in AUDIT-LOGGING.md, section 2, too');
 });

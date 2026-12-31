@@ -5,7 +5,7 @@
 // The rules are in meetings.js; the database checks the same (supabase/migrations/0018_meetings.sql).
 
 import { telemetry } from './telemetry.js';
-import { downloadCsv, h, setChildren, toast, busy, popup, ask, markFields, pageBanner, titleBar, sectionHead, isNetworkError, emptyState } from './ui.js';
+import { h, setChildren, toast, busy, popup, ask, markFields, pageBanner, titleBar, sectionHead, isNetworkError, emptyState } from './ui.js';
 import { plainError } from './errors.js';
 import { mainOrigin } from './sites.js';
 import { fmtDay } from './logic.js';
@@ -14,10 +14,11 @@ import { can } from './perms.js';
 import { logo } from './brand.js';
 import { minutesPanel } from './views-minutes.js';
 import { orgTile, orgLabel } from './org-logo.js';
-import { MODES, STATUS, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl, attendanceCsv,
-  record, invitedMembers, isInvited, fmtTime, fmtSpan, meetingProblems, nameOf, statusOf, running, started } from './meetings.js';
+import { MODES, STATUS, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl,
+  record, invitedMembers, isInvited, fmtTime, meetingProblems, nameOf, statusOf, running, started } from './meetings.js';
+import { saveMeetingPdf, logoPicture, letterhead, longDate } from './meeting-pdf.js';
 
-const whenLine = m => `${fmtDay(m.date)} · ${fmtSpan(m)}`;
+const whenLine = m => `${fmtDay(m.date)} · ${fmtTime(m.start)}`;
 export const whereLine = m => m.mode === 'online' ? 'Online' : m.mode === 'both' ? `${m.venue} · or online` : m.venue;
 export const chip = (text, kind = '') => h('span', { class: `mt-chip ${kind}`.trim() }, text);
 const STATUS_KIND = { in_person: 'ok', online: 'blue', apology: 'amber', absent: 'red', pending: '' };
@@ -64,7 +65,7 @@ export async function viewMeetings(ctx) {
 function meetingForm(ctx, old) {
   if (!old) telemetry.begin('meeting_started', undefined, { again: true });
   const { store, S, go } = ctx;
-  const m = old ? { ...old } : { title: '', date: '', start: '19:30', end: '21:00', mode: 'in_person', venue: '', link: '', audience: 'all', agenda: '', askReply: false };
+  const m = old ? { ...old } : { title: '', date: '', start: '19:30', mode: 'in_person', venue: '', link: '', audience: 'all', agenda: '', askReply: false };
   const els = {};
   const input = (k, attrs = {}) => (els[k] = h('input', { value: m[k] || '', oninput: e => { m[k] = e.target.value; }, ...attrs }));
   const venue = field('Where', input('venue', { maxlength: 200 }));
@@ -84,7 +85,7 @@ function meetingForm(ctx, old) {
   });
   const pop = popup('mt-form', old ? 'Change meeting' : 'New meeting',
     field('Title', input('title', { maxlength: 120, required: true })),
-    h('div', { class: 'mt-3' }, field('Date', input('date', { type: 'date', required: true, ...(old ? {} : { min: nowOf(S.org).date }) })), field('Starts', input('start', { type: 'time', required: true })), field('Ends', input('end', { type: 'time', required: true }))),
+    h('div', { class: 'mt-3' }, field('Date', input('date', { type: 'date', required: true, ...(old ? {} : { min: nowOf(S.org).date }) })), field('Starts', input('start', { type: 'time', required: true }))),
     h('div', { class: 'mt-field' }, h('span', { class: 'mt-label' }, 'How'), seg([['in_person', 'In person'], ['online', 'Online'], ['both', 'Both']], m.mode, v => { m.mode = v; showWhere(); })),
     venue, link,
     h('div', { class: 'mt-field' }, h('span', { class: 'mt-label' }, "Who's invited"), seg([['all', 'All members'], ['bearers', 'Office bearers']], m.audience, v => { m.audience = v; }), h('span', { class: 'muted small' }, 'Office bearers are invited once linked to their profile in Settings.')),
@@ -158,6 +159,20 @@ export async function viewMeeting(ctx, mid) {
     if (!(await ask(`Delete “${m.title}”?\n\nIt goes from your members' appointments, with its attendance${saved ? ' and minutes' : ''}.`, { ok: 'Delete', danger: true }))) return;
     try { await store.deleteMeeting(mid); toast('Meeting deleted', 'ok'); go('/meetings', { replace: true }); } catch (e) { console.error(e); toast(e, 'err'); }
   };
+  const who = m.audience === 'bearers' ? 'Office bearers' : 'All members';
+  // The PDF: the meeting and its agenda, or once minutes are saved, who attended, who apologised and the minutes.
+  // With names in it, so it is written down first, like any list taken out.
+  const download = async () => {
+    const had = minutes && minutes.saved();
+    const names = list => list.map(l => nameOf(l.member));
+    const notes = had ? { published: !!had.published_at, items: had.items, attended: names(lines.filter(l => l.status === 'in_person' || l.status === 'online')), apologies: names(lines.filter(l => l.status === 'apology')) } : null;
+    try {
+      const org = { name: S.org.name, logo: await logoPicture(S.org.logo), ...letterhead(S.org) };
+      await store.recordExport('attendance', mid, notes ? notes.attended.length + notes.apologies.length : 0, 'pdf');
+      saveMeetingPdf(m, { org, title: m.title, facts: [longDate(m.date), fmtTime(m.start), whereLine(m), m.audience === 'bearers' && who], agenda: m.agenda || '', minutes: notes });
+      toast('PDF saved to your downloads', 'ok');
+    } catch (e) { console.error(e); toast(e, 'err'); }
+  };
   // The meeting's facts in one card (when, where, who, the agenda), then the counts, then the attendance list.
   const kv = (label, ...value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, ...value));
   // Once it has started: Attendance and Minutes, as two tabs.
@@ -177,11 +192,10 @@ export async function viewMeeting(ctx, mid) {
   return h('div', { class: 'meeting-page su-redesign' },
     ...titleBar({ title: m.title,
       actions: [h('button', { type: 'button', class: 'btn', onclick: () => meetingForm(ctx, m) }, 'Edit'),
-        h('button', { type: 'button', class: 'btn', onclick: e => busy(e.currentTarget, async () => {
-          await store.recordExport('attendance', mid, lines.length); downloadCsv(`${m.title} ${m.date}.csv`.replace(/[^\w .-]+/g, ''), attendanceCsv(m, lines)); })() }, 'Export'),
+        h('button', { type: 'button', class: 'btn', onclick: e => busy(e.currentTarget, download)() }, 'Download PDF'),
         h('button', { type: 'button', class: 'btn danger-text', onclick: del }, 'Delete')] }),
     h('section', { class: 'card mt-facts' },
-      kv('When', whenLine(m)), kv('Where', whereLine(m)), kv('Who', m.audience === 'bearers' ? 'Office bearers' : 'All members'),
+      kv('When', whenLine(m)), kv('Where', whereLine(m)), kv('Who', who),
       m.agenda ? kv('Agenda', h('span', { class: 'mt-facts-agenda' }, m.agenda)) : null),
     ...(minutes ? [tabs, attendance, minutes.el] : [attendance]));
 }
@@ -285,7 +299,7 @@ function meetingCard(ctx, { x, m, ph, row }, email) {
       h('div', { class: 'mt-org' }, orgLabel(x.org, 28)),                  // whose meeting it is, as a game's card says
       ph === 'open' ? h('div', {}, chip(running(m, nowOf(x.org)) ? '● On now' : '● Check-in open', 'ok')) : null,
       h('h3', {}, m.title),
-      h('p', { class: 'mt-card-when' }, h('strong', {}, fmtDay(m.date)), ' ', h('span', { class: 'muted' }, fmtSpan(m))),
+      h('p', { class: 'mt-card-when' }, h('strong', {}, fmtDay(m.date)), ' ', h('span', { class: 'muted' }, fmtTime(m.start))),
       h('p', { class: 'mt-card-where' }, hasVenue(m) ? m.venue : 'Online', m.mode === 'both' ? h('span', { class: 'muted' }, ' · or online') : null),
       actions);
   };
@@ -305,7 +319,7 @@ function meetingDetails(x, m) {
   const row = (label, ...value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, ...value));
   popup('mt-detail-pop', m.title,
     h('p', {}, chip(x.org.name)),
-    row('When', fmtDay(m.date), ' · ', fmtSpan(m)),
+    row('When', fmtDay(m.date), ' · ', fmtTime(m.start)),
     row('Where', hasVenue(m) ? m.venue : 'Online', m.mode === 'both' ? ' · or online' : ''),
     m.audience === 'bearers' ? row('Who', 'Office bearers') : null,
     h('h3', { class: 'mt-detail-agenda-h' }, 'Agenda'),

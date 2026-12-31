@@ -353,3 +353,13 @@ test.describe('Feature: the sign-in photo and form fit every screen', () => {
     });
   }
 });
+
+test('Scenario: Continue with Google always asks which account', async ({ page, context }) => {
+  await standIn(context);
+  let asked: URL | null = null;
+  await context.route(u => u.pathname.endsWith('/auth/v1/authorize'), route => { asked = new URL(route.request().url()); return route.fulfill({ status: 200, contentType: 'text/html', body: 'Google' }); });
+  await page.goto(OWN + '/join');
+  await page.getByRole('button', { name: 'Continue with Google' }).click();
+  await expect.poll(() => asked?.searchParams.get('prompt')).toBe('select_account');
+  expect(asked!.searchParams.get('provider')).toBe('google');
+});

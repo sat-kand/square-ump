@@ -7,7 +7,7 @@ const KEY = 'pdca-umpires-demo-v2', LINK = 'https://meet.example/room';
 async function atMeeting(browser: Browser, baseURL: string | undefined) {
   const state = JSON.parse(readFileSync(UMPIRE, 'utf8'));
   const item = state.origins[0].localStorage.find((x: { name: string }) => x.name === KEY), db = JSON.parse(item.value), [aid] = Object.keys(db.orgs);
-  db.orgs[aid].meetings = { now: { id: 'now', title: 'Umpires’ briefing', date: '2026-12-16', start: '09:45', end: '11:00', mode: 'both', venue: 'Club rooms', link: LINK, audience: 'all', agenda: '' } };
+  db.orgs[aid].meetings = { now: { id: 'now', title: 'Umpires’ briefing', date: '2026-12-16', start: '09:45', mode: 'both', venue: 'Club rooms', link: LINK, audience: 'all', agenda: '' } };
   db.orgs[aid].meetingKeys = { now: 'made-up-code' }; db.orgs[aid].attendance = {};
   item.value = JSON.stringify(db);
   const context = await browser.newContext({ storageState: state, viewport: PHONE, baseURL, timezoneId: 'Australia/Sydney', locale: 'en-AU' });

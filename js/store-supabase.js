@@ -25,9 +25,9 @@ const rowToReopen = r => ({ gameId: r.game_id, pid: r.pid, until: r.until });
 const reportRow = (aid, r) => { const { gameId, pid, email, roundId, date, submittedAt, updatedAt, ...data } = r; return { association_id: aid, game_id: gameId, pid: String(pid), email: String(email).toLowerCase(), round_id: roundId || null, game_date: date || null, data, submitted_at: submittedAt || new Date().toISOString(), updated_at: new Date().toISOString() }; };                                              // PostgREST returns at most 1000 rows a call
 
 // Meetings (migration 0018) as the app reads them.
-const rowToMeeting = r => r && ({ id: r.id, title: r.title, date: r.meeting_date, start: String(r.start_time || '').slice(0, 5), end: String(r.end_time || '').slice(0, 5),
+const rowToMeeting = r => r && ({ id: r.id, title: r.title, date: r.meeting_date, start: String(r.start_time || '').slice(0, 5),
   mode: r.mode, venue: r.venue || '', link: [].concat(r.meeting_links || [])[0]?.link || r.link || '', audience: r.audience, agenda: r.agenda || '', askReply: !!r.ask_reply, createdBy: r.created_by || '' });
-const meetingRow = (aid, m) => ({ association_id: aid, title: String(m.title).trim(), meeting_date: m.date, start_time: m.start, end_time: m.end, mode: m.mode,
+const meetingRow = (aid, m) => ({ association_id: aid, title: String(m.title).trim(), meeting_date: m.date, start_time: m.start, mode: m.mode,
   venue: m.mode === 'online' ? null : (String(m.venue || '').trim() || null), link: m.mode === 'in_person' ? null : (String(m.link || '').trim() || null),
   audience: m.audience === 'bearers' ? 'bearers' : 'all', agenda: String(m.agenda || '').trim() || null, ask_reply: !!m.askReply });
 const rowToAttendance = r => ({ meetingId: r.meeting_id, email: r.email, reply: r.reply || '', attended: r.attended || '', officerStatus: r.officer_status || '' });
@@ -315,7 +315,8 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
     async register({ version, firstName, lastName, dob, phone, guardian }) { await ok(sb.rpc('register', { v: version, first: firstName, last: lastName, born: dob, mobile: phone, guardian })); },
     // The name Google gave at sign-in, to start the form with. The person can change it.
     async getSignedInName() { const { data } = await sb.auth.getSession(); const m = data.session?.user?.user_metadata || {}; return String(m.full_name || m.name || ''); },
-    async signInGoogle() { fail(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } })); },
+    // Google's account chooser every time, even with one account signed in, so no one is let in without seeing which.
+    async signInGoogle() { fail(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/', queryParams: { prompt: 'select_account' } } })); },
     // Is a sign-in still kept in this browser? (It can be while the library reports nobody: an old one it cannot renew offline.)
     storedSession() {
       const key = `sb-${new URL(cfg.url).hostname.split('.')[0]}-auth-token`;

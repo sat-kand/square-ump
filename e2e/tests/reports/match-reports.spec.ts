@@ -253,7 +253,7 @@ test.describe('Feature: match reports', () => {
         // Say what the page shows if it does not come: a question left over from another test looks the same as a save that stalled.
         await umpire.locator('.appts-page').waitFor({ timeout: 30_000 }).catch(async e => {
           const text = (sel: string) => umpire.locator(sel).allInnerTexts().then(t => t.join(' | ').slice(0, 300)).catch(() => '?');
-          throw new Error(`Still on ${new URL(umpire.url()).pathname}. Buttons: ${await text('.rep-send button')}. Notices: ${await text('.notice')}. Toasts: ${await text('.toast')}. ${e.message}`);
+          throw new Error(`Still on ${new URL(umpire.url()).pathname}. Buttons: ${await text('.rep-send button')}. Notices: ${await text('.notice:visible')}. Toasts: ${await text('.toast')}. ${e.message}`);
         });
       });
       await Then('the card leaves My appointments', () => expect(ofTestAssociation(umpire)).toHaveCount(0));

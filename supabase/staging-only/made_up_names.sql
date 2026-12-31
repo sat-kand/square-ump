@@ -1,4 +1,4 @@
--- STAGING ONLY. Never run on production: it replaces real people for good (undo: open the staging backup made before it).
+-- STAGING ONLY. Never run on production: it replaces real people for good (there is no undo: staging's backups are tried and thrown away).
 -- Gives every member of one association (pdca), and people left over in no association, a made-up name, email, mobile, birth date, address and accreditation number,
 -- everywhere they are stored. Emails people sign in to staging with are kept, so nobody is locked out; the automated test
 -- accounts (@thirdumpire.test) are left alone. Run it again after real members have been brought into staging:

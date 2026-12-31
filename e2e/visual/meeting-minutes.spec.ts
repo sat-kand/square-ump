@@ -8,7 +8,7 @@ type Db = { orgs: Record<string, any>; session: string };
 async function open(browser: Browser, baseURL: string | undefined, who: string, path: string, change: (x: any, db: Db) => void, viewport = DESKTOP): Promise<Page> {
   const state = JSON.parse(readFileSync(who, 'utf8'));
   const item = state.origins[0].localStorage.find((x: { name: string }) => x.name === KEY), db: Db = JSON.parse(item.value), x = Object.values(db.orgs)[0];
-  const meeting = (id: string, title: string, date: string, audience = 'all') => ({ id, title, date, start: '09:30', end: '11:00', mode: 'in_person', venue: 'Club rooms', link: '', audience, agenda: '1. Welcome\n2. Finals appointments\n- Next meeting' });
+  const meeting = (id: string, title: string, date: string, audience = 'all') => ({ id, title, date, start: '09:30', mode: 'in_person', venue: 'Club rooms', link: '', audience, agenda: '1. Welcome\n2. Finals appointments\n- Next meeting' });
   x.meetings = { now: meeting('now', 'Monthly meeting', '2026-12-16'), old: meeting('old', 'Season launch', '2026-10-06'), last: meeting('last', 'Last year AGM', '2025-09-02'), board: meeting('board', 'Committee', '2026-11-01', 'bearers') };
   const at = (mid: string, email: string, more: object) => ({ [`${mid}__${email}`]: { meetingId: mid, email, reply: '', attended: '', officerStatus: '', ...more } });
   x.attendance = { ...at('old', 'umpire1@demo.test', { attended: 'in_person' }), ...at('old', 'umpire2@demo.test', { reply: 'apology' }), ...at('now', 'umpire2@demo.test', { attended: 'in_person' }) };
@@ -137,3 +137,21 @@ test('installed app: Back goes up one screen after a visit to another tab, by th
   await page.goBack();
   await expect(page).toHaveURL(/\/profile$/);
 });
+
+for (const [size, viewport] of [['desktop', DESKTOP], ['phone', PHONE]] as const) {
+  test(`${size}: a meeting downloads as a PDF: the agenda, or the minutes with who attended and apologised only`, async ({ browser, baseURL }) => {
+    const page = await open(browser, baseURL, ADMIN, '/meeting/old', () => {}, viewport);
+    const read = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download PDF' }).and(page.locator(':visible')).first().click()]);
+      return { name: file.suggestedFilename(), text: readFileSync((await file.path())!, 'latin1') };
+    };
+    const had = await read();
+    expect(had.name).toBe('season-launch-2026-10-06.pdf');
+    for (const words of ['Season launch minutes', 'Attended \\(1\\)', 'Apologies \\(1\\)', 'Finals', 'Six games are needed.']) expect(had.text).toContain(words);
+    expect(had.text).not.toContain('@');
+    await page.goto('/meeting/now');
+    const soon = await read();
+    expect(soon.text).toContain('Finals appointments');
+    expect(soon.text).not.toContain('Attended');
+  });
+}

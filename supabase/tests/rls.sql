@@ -443,11 +443,19 @@ select expect('ALC-5 ...with its round and appointment, and no others', rows_vis
 select expect('FIX-1 ...and no fixture list', rows_visible($$select 1 from fixture_rounds('sec', null)$$) = 0);
 
 -- 3 and 5: limited admins
-select as_user('s-av@x.test');
-select expect('FIX-2 Availabilities cannot change allocations', changed($$update appointments set pid='sa' where association_id='sec'$$) = 0);
+-- Allocate and Availabilities are one permission (0079): saved with either name, an admin holds both.
+select as_user('s-full@x.test');
+select expect('ADM-4 saved with Allocate or Availabilities alone, an admin holds both', (select bool_and(perms @> '{allocate,availability}' and cardinality(perms) = 2) from officers where email in ('s-alloc@x.test','s-av@x.test')));
+select as_user('s-rep@x.test');
+select expect('FIX-2 Match reports cannot change allocations', changed($$update appointments set pid='sa' where association_id='sec'$$) = 0);
 select expect('FIX-3 ...or delete games or rounds', changed($$delete from games where association_id='sec'$$) = 0 and changed($$delete from rounds where association_id='sec'$$) = 0);
 select expect('WDR-4 ...or pull-outs', changed($$update withdrawals set handled=false where association_id='sec'$$) = 0);
 select denied('FIX-2 ...or add a round', $$insert into rounds (association_id,id) values ('sec','x')$$);
+select as_user('s-av@x.test');
+select expect('ADM-4 an admin saved with Availabilities may allocate', officer_can('sec','allocate') and officer_can('sec','availability') and not officer_can('sec','publish') and not officer_can('sec','members'));
+select as_user('s-rep@x.test');
+select expect('ADM-4 not held by an admin saved with neither name', not officer_can('sec','allocate') and not officer_can('sec','availability'));
+select as_user('s-av@x.test');
 insert into seasons (association_id,id,data) values ('sec','s1','{}');
 insert into availability (association_id,season_id,email,data) values ('sec','s1','s-u@x.test','{}');
 select expect('AVL-5 Availabilities saves dates and answers', rows_visible($$select 1 from availability where association_id='sec'$$) = 1);
@@ -813,7 +821,7 @@ insert into appointments (association_id,game_id,date,slot_index,pid) values ('s
 update memberships set suspended = true where association_id='sec' and email='s-out@x.test';
 update memberships set answers = '{"q":"private"}' where association_id='sec' and email='s-u@x.test';
 select expect('PRO-8 answers leave the membership row', (select answers is null from memberships where association_id='sec' and email='s-u@x.test') and (select data ->> 'q' = 'private' from member_answers where association_id='sec' and email='s-u@x.test'));
-insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode,link,created_by) values ('sec','mt1','M','2099-01-01','19:00','20:00','online','https://meet.test/abc','s-full@x.test');
+insert into meetings (association_id,id,title,meeting_date,start_time,mode,link,created_by) values ('sec','mt1','M','2099-01-01','19:00','online','https://meet.test/abc','s-full@x.test');
 select expect('MTG-5 the link is put away and nobody is named', (select link = 'https://hidden.invalid' and created_by is null from meetings where id='mt1') and (select link = 'https://meet.test/abc' from meeting_links where meeting_id='mt1'));
 set role authenticated; select as_user('s-rep@x.test');
 select expect('PRO-8 Match Reports reads no join answers', not exists (select 1 from member_answers));
@@ -844,7 +852,7 @@ select expect('PLT-1 the new helpers cannot be called from the app', not has_fun
 
 -- 0047: meeting changes are logged, a round cannot be moved, feedback shows the sender's address
 reset role; select as_user('s-full@x.test'); delete from audit_log;
-insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode,created_by) values ('sec','mt7','Seven','2099-01-02','19:00','20:00','in_person',null);
+insert into meetings (association_id,id,title,meeting_date,start_time,mode,created_by) values ('sec','mt7','Seven','2099-01-02','19:00','in_person',null);
 set role authenticated; select as_user('s-mem@x.test');
 insert into meeting_attendance (association_id,meeting_id,email,reply) values ('sec','mt7','s-mem@x.test','apology');
 reset role;
@@ -867,7 +875,7 @@ select expect('FBK-2 the feedback email shows the address beside a typed name', 
 insert into associations (id, name) values ('sec3', 'Sec three');
 insert into people (email, name) values ('rg-u@x.test', 'Rae'), ('rg-w@x.test', 'Wim');
 insert into memberships (association_id,email,pid,active,approved) values ('sec','rg-u@x.test','rg1',true,true), ('sec3','rg-u@x.test','rg3',true,true), ('sec','rg-w@x.test','rgw',false,false);
-insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode) values ('sec','rm1','One','2099-01-02','19:00','20:00','in_person'), ('sec','rm2','Two','2099-01-03','19:00','20:00','in_person'), ('sec3','rm1','Theirs','2099-01-02','19:00','20:00','in_person');
+insert into meetings (association_id,id,title,meeting_date,start_time,mode) values ('sec','rm1','One','2099-01-02','19:00','in_person'), ('sec','rm2','Two','2099-01-03','19:00','in_person'), ('sec3','rm1','Theirs','2099-01-02','19:00','in_person');
 set role authenticated; select as_user('rg-u@x.test');
 insert into meeting_attendance (association_id,meeting_id,email,reply) values ('sec','rm1','rg-u@x.test','apology');
 select as_user('s-full@x.test'); update meeting_attendance set officer_status = 'absent' where association_id = 'sec' and meeting_id = 'rm1' and email = 'rg-u@x.test'; select as_user('rg-u@x.test');
@@ -933,63 +941,63 @@ insert into associations (id,name,plan) values ('tz','Zones','active');
 insert into people (email,name) values ('tz-m@x.test','Zoe'); insert into memberships (association_id,email,pid,approved,active) values ('tz','tz-m@x.test','z1',true,true);
 create function zone_is(z text) returns void language plpgsql set session_replication_role = replica as $$      -- as stored, past the guards; null: never chosen
 begin update associations set config = case when z is null then coalesce(config,'{}') - 'timezone' else coalesce(config,'{}') || jsonb_build_object('timezone', z) end where id='tz'; end $$;
-create function window_of(d date, s time, e time) returns text language plpgsql as $$ declare w text; begin
-  insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode) values ('tz','w','W',d,s,e,'in_person');
+create function window_of(d date, s time) returns text language plpgsql as $$ declare w text; begin
+  insert into meetings (association_id,id,title,meeting_date,start_time,mode) values ('tz','w','W',d,s,'in_person');
   select to_char(opens at time zone 'UTC','MM-DD HH24:MI') || ' > ' || to_char(closes at time zone 'UTC','MM-DD HH24:MI') into w from meeting_window('tz','w');
   delete from meetings where association_id='tz'; return w; end $$;
 do $$ declare c record; got text; begin
   for c in select * from (values
-    -- 7:30 to 9:00 pm in summer, then in winter: opens at 7:00, closes at 9:30, in Universal Time
-    ('Sydney summer',   'Australia/Sydney',   '2027-01-12'::date,'19:30'::time,'21:00'::time,'01-12 08:00 > 01-12 10:30'),
-    ('Sydney winter',   'Australia/Sydney',   '2027-07-13','19:30','21:00','07-13 09:00 > 07-13 11:30'),
-    ('Brisbane summer', 'Australia/Brisbane', '2027-01-12','19:30','21:00','01-12 09:00 > 01-12 11:30'),
-    ('Brisbane winter', 'Australia/Brisbane', '2027-07-13','19:30','21:00','07-13 09:00 > 07-13 11:30'),
-    ('Adelaide summer', 'Australia/Adelaide', '2027-01-12','19:30','21:00','01-12 08:30 > 01-12 11:00'),
-    ('Adelaide winter', 'Australia/Adelaide', '2027-07-13','19:30','21:00','07-13 09:30 > 07-13 12:00'),
-    ('Darwin summer',   'Australia/Darwin',   '2027-01-12','19:30','21:00','01-12 09:30 > 01-12 12:00'),
-    ('Darwin winter',   'Australia/Darwin',   '2027-07-13','19:30','21:00','07-13 09:30 > 07-13 12:00'),
-    ('Perth summer',    'Australia/Perth',    '2027-01-12','19:30','21:00','01-12 11:00 > 01-12 13:30'),
-    ('Perth winter',    'Australia/Perth',    '2027-07-13','19:30','21:00','07-13 11:00 > 07-13 13:30'),
+    -- 7:30 pm in summer, then in winter: opens at 7:00, closes at 11:30, in Universal Time
+    ('Sydney summer',   'Australia/Sydney',   '2027-01-12'::date,'19:30'::time,'01-12 08:00 > 01-12 12:30'),
+    ('Sydney winter',   'Australia/Sydney',   '2027-07-13','19:30','07-13 09:00 > 07-13 13:30'),
+    ('Brisbane summer', 'Australia/Brisbane', '2027-01-12','19:30','01-12 09:00 > 01-12 13:30'),
+    ('Brisbane winter', 'Australia/Brisbane', '2027-07-13','19:30','07-13 09:00 > 07-13 13:30'),
+    ('Adelaide summer', 'Australia/Adelaide', '2027-01-12','19:30','01-12 08:30 > 01-12 13:00'),
+    ('Adelaide winter', 'Australia/Adelaide', '2027-07-13','19:30','07-13 09:30 > 07-13 14:00'),
+    ('Darwin summer',   'Australia/Darwin',   '2027-01-12','19:30','01-12 09:30 > 01-12 14:00'),
+    ('Darwin winter',   'Australia/Darwin',   '2027-07-13','19:30','07-13 09:30 > 07-13 14:00'),
+    ('Perth summer',    'Australia/Perth',    '2027-01-12','19:30','01-12 11:00 > 01-12 15:30'),
+    ('Perth winter',    'Australia/Perth',    '2027-07-13','19:30','07-13 11:00 > 07-13 15:30'),
     -- the clocks go forward on 3 October 2027 (2:00 becomes 3:00) and back on 4 April 2027 (3:00 becomes 2:00)
-    ('the evening before the clocks go forward','Australia/Sydney','2027-10-02','19:30','21:00','10-02 09:00 > 10-02 11:30'),
-    ('the evening after',                       'Australia/Sydney','2027-10-03','19:30','21:00','10-03 08:00 > 10-03 10:30'),
-    ('starting just as they go forward',        'Australia/Sydney','2027-10-03','03:00','04:00','10-02 15:30 > 10-02 17:30'),
-    ('running through the change forward',      'Australia/Sydney','2027-10-03','01:00','04:00','10-02 14:30 > 10-02 17:30'),
-    ('running through the change back',         'Australia/Sydney','2027-04-04','01:00','04:00','04-03 13:30 > 04-03 18:30'),
-    ('the same mornings where clocks never change','Australia/Brisbane','2027-10-03','03:00','04:00','10-02 16:30 > 10-02 18:30'),
-    -- a meeting starts and ends on one day; its half hours may reach the day before and the day after
-    ('closing after midnight',  'Australia/Perth', '2027-01-12','22:00','23:50','01-12 13:30 > 01-12 16:20'),
-    ('opening before midnight', 'Australia/Sydney','2027-01-12','00:10','01:00','01-11 12:40 > 01-11 14:30')) v(k,z,d,s,e,want) loop
-    perform zone_is(c.z); got := window_of(c.d, c.s, c.e);
+    ('the evening before the clocks go forward','Australia/Sydney','2027-10-02','19:30','10-02 09:00 > 10-02 13:30'),
+    ('the evening after',                       'Australia/Sydney','2027-10-03','19:30','10-03 08:00 > 10-03 12:30'),
+    ('starting just as they go forward',        'Australia/Sydney','2027-10-03','03:00','10-02 15:30 > 10-02 20:00'),
+    ('four hours through the change forward',   'Australia/Sydney','2027-10-03','01:00','10-02 14:30 > 10-02 19:00'),
+    ('four hours through the change back',      'Australia/Sydney','2027-04-04','01:00','04-03 13:30 > 04-03 18:00'),
+    ('the same mornings where clocks never change','Australia/Brisbane','2027-10-03','03:00','10-02 16:30 > 10-02 21:00'),
+    -- the 4 hours may reach the next day, and the half hour before may reach the day before
+    ('closing after midnight',  'Australia/Perth', '2027-01-12','22:00','01-12 13:30 > 01-12 18:00'),
+    ('opening before midnight', 'Australia/Sydney','2027-01-12','00:10','01-11 12:40 > 01-11 17:10')) v(k,z,d,s,want) loop
+    perform zone_is(c.z); got := window_of(c.d, c.s);
     if got is distinct from c.want then raise exception 'FAIL: MTG-4 the window: %: % not %', c.k, got, c.want; end if;
     raise notice 'PASS (%): MTG-4 the window: %', current_user, c.k;
   end loop; end $$;
 select zone_is(null);
-select expect('MTG-4 no zone chosen: Sydney', window_of('2027-01-12','19:30','21:00') = '01-12 08:00 > 01-12 10:30');
+select expect('MTG-4 no zone chosen: Sydney', window_of('2027-01-12','19:30') = '01-12 08:00 > 01-12 12:30');
 select zone_is('');
-select expect('MTG-4 an empty one: Sydney', window_of('2027-01-12','19:30','21:00') = '01-12 08:00 > 01-12 10:30');
+select expect('MTG-4 an empty one: Sydney', window_of('2027-01-12','19:30') = '01-12 08:00 > 01-12 12:30');
 select zone_is('Mars/Base');      -- one saved before unknown zones were refused
-select expect('MTG-4 an unknown one: Sydney, and nothing breaks', window_of('2027-01-12','19:30','21:00') = '01-12 08:00 > 01-12 10:30' and assoc_today('tz') = (now() at time zone 'Australia/Sydney')::date);
+select expect('MTG-4 an unknown one: Sydney, and nothing breaks', window_of('2027-01-12','19:30') = '01-12 08:00 > 01-12 12:30' and assoc_today('tz') = (now() at time zone 'Australia/Sydney')::date);
 select expect('MTG-4 no such association or meeting: no window', (select opens is null and closes is null from meeting_window('tz','none')) and assoc_zone('none') is null);
 -- The edges, against the real clock: a zone where it is about midday now, so the whole window is on one day.
 select zone_is((select z from (select 'Etc/GMT' || case when n < 0 then '+' || -n else '-' || n end as z from generate_series(-12,14) n) q
                  where extract(hour from now() at time zone z) = 12 limit 1));
-create function check_in_at(from_now interval, until_now interval) returns text language plpgsql as $$      -- opens and closes this long from now
+create function check_in_at(starts_in interval) returns text language plpgsql as $$      -- a meeting that starts this long from now
 declare t timestamp := now() at time zone (select config->>'timezone' from associations where id='tz'); why text := 'in';
 begin
   delete from meetings where association_id='tz';
-  insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode) values ('tz','e','E',t::date,(t + from_now + interval '30 minutes')::time,(t + until_now - interval '30 minutes')::time,'in_person');
+  insert into meetings (association_id,id,title,meeting_date,start_time,mode) values ('tz','e','E',(t + starts_in)::date,(t + starts_in)::time,'in_person');
   update meeting_keys set token='tok' where association_id='tz' and meeting_id='e';
   perform as_user('tz-m@x.test'); set local role authenticated;
   begin perform meeting_check_in('tz','e','tok'); exception when others then why := sqlerrm; end;
   reset role; perform as_user(''); return why; end $$;
-select expect('MTG-4 a second before it opens: not yet', check_in_at('1 second','2 hours') = 'not_yet');
-select expect('MTG-4 the moment it opens', check_in_at('0 seconds','2 hours') = 'in');
-select expect('MTG-4 the moment it closes', check_in_at('-2 hours','0 seconds') = 'in');
-select expect('MTG-4 a second after it closes: over', check_in_at('-2 hours','-1 second') = 'over');
+select expect('MTG-4 a second before it opens: not yet', check_in_at('30 minutes 1 second') = 'not_yet');
+select expect('MTG-4 the moment it opens', check_in_at('30 minutes') = 'in');
+select expect('MTG-4 4 hours after it starts', check_in_at('-4 hours') = 'in');
+select expect('MTG-4 a second after that: over', check_in_at('-4 hours -1 second') = 'over');
 select expect('MTG-4 the zone cannot be asked from the app', not has_function_privilege('authenticated','assoc_zone(text)','execute') and not has_function_privilege('anon','assoc_zone(text)','execute'));
 delete from meetings where association_id='tz'; delete from memberships where association_id='tz'; delete from people where email='tz-m@x.test'; delete from associations where id='tz';
-drop function zone_is(text); drop function window_of(date,time,time); drop function check_in_at(interval,interval);
+drop function zone_is(text); drop function window_of(date,time); drop function check_in_at(interval);
 
 -- 0059: imports take turns, and what an admin writes is limited (EXP-1, standards RC-1 and RC-2)
 reset role; select as_user('');
@@ -1029,7 +1037,7 @@ select denied('ALC-2 a game over the size limit', $$select save_games('lim','r1'
 select denied('ALC-2 a ground over the size limit', $$select save_games('lim','r1',jsonb_build_array(jsonb_build_object('game',jsonb_build_object('id','big'),'days',jsonb_build_array(jsonb_build_object('day_no',1,'date','2099-01-01','ground',repeat('a',4001))))))$$);
 select denied('ALC-2 game notes over the size limit', $$insert into game_notes (association_id,game_id,change_note) values ('lim','g',repeat('a',10001))$$);
 select denied('MEM-2 a membership over the size limit', $$insert into memberships (association_id,email,pid,membership) values ('lim','x@x.test',repeat('p',60001),'x')$$);
-select denied('MTG-1 a meeting id over the size limit', $$insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode) values ('lim',repeat('m',10001),'M','2099-01-01','19:00','20:00','in_person')$$);
+select denied('MTG-1 a meeting id over the size limit', $$insert into meetings (association_id,id,title,meeting_date,start_time,mode) values ('lim',repeat('m',10001),'M','2099-01-01','19:00','in_person')$$);
 select denied('EXP-1 too many games at once', $$select save_games('lim','r1',(select jsonb_agg(jsonb_build_object('game',jsonb_build_object('id','n'||n))) from generate_series(1,501) n))$$);
 select expect('EXP-1 ...the most there may be', saves($$select save_games('lim','r1',(select jsonb_agg(jsonb_build_object('game',jsonb_build_object('id','n'||n))) from generate_series(1,500) n))$$));
 select expect('EXP-1 ...and all are there', (select count(*) = 500 from games where association_id='lim'));
@@ -1167,7 +1175,7 @@ insert into officers (association_id,email,perms) values ('au','u-f@x.test',null
 insert into platform_admins (email) values ('u-own@x.test');
 insert into seasons (association_id,id) values ('au','s'); insert into grades (association_id,name) values ('au','A');
 insert into people (email,name) values ('u-1@x.test','Una'), ('u-2@x.test','Ugo'); insert into memberships (association_id,email,pid,active,approved) values ('au','u-1@x.test','u1',true,true), ('au','u-2@x.test','u2',true,true);
-insert into meetings (association_id,id,title,meeting_date,start_time,end_time,mode) values ('au','mt','Meet','2099-01-02','19:00','20:00','in_person');
+insert into meetings (association_id,id,title,meeting_date,start_time,mode) values ('au','mt','Meet','2099-01-02','19:00','in_person');
 insert into rounds (association_id,id,published,start_date,end_date,data) values ('au','r',false,'2099-01-05','2099-01-11','{}');
 create function logged(what text) returns integer language sql security definer as $$ select count(*)::int from audit_log where association_id in ('au','au2') and action = what $$;      -- how many, without being able to read them
 create function last_log() returns audit_log language sql security definer as $$ select * from audit_log order by id desc limit 1 $$;
@@ -1294,8 +1302,8 @@ grant execute on function seen_by(text), past(text), said(text) to authenticated
 -- one yesterday, one held the last day of the year before, one far off; the year in progress is put past any doubt by the dates it gives
 select as_user('mn-f@x.test'); update associations set config = jsonb_build_object('membership', jsonb_build_object('yearStart', to_char(current_date - 45, 'FMMM'))) where id = 'mn'; select as_user('');
 set session_replication_role = replica;
-insert into meetings (association_id, id, title, meeting_date, start_time, end_time, mode, venue, agenda) values
-  ('mn','yest','Yesterday',assoc_today('mn') - 1,'18:00','19:00','in_person','Rooms','1. Finals'), ('mn','next','Next',assoc_today('mn') + 20,'18:00','19:00','in_person','Rooms',null), ('mn','prev','Last year',assoc_today('mn') - 370,'18:00','19:00','in_person','Rooms',null);
+insert into meetings (association_id, id, title, meeting_date, start_time, mode, venue, agenda) values
+  ('mn','yest','Yesterday',assoc_today('mn') - 1,'18:00','in_person','Rooms','1. Finals'), ('mn','next','Next',assoc_today('mn') + 20,'18:00','in_person','Rooms',null), ('mn','prev','Last year',assoc_today('mn') - 370,'18:00','in_person','Rooms',null);
 insert into membership_years (association_id, year, email, pid, type_name) values ('mn', membership_year_at((select config from associations where id = 'mn'), assoc_today('mn') - 370), 'mn-a@x.test', 'mna', 'Member');
 insert into meeting_attendance (association_id, meeting_id, email, reply, attended, officer_status) values ('mn','yest','mn-a@x.test',null,'in_person',null), ('mn','yest','mn-b@x.test','apology',null,null), ('mn','yest','mn-c@x.test',null,'online','absent'), ('mn','yest','mn-n@x.test','in_person',null,null);
 set session_replication_role = origin;
@@ -1321,7 +1329,7 @@ set role authenticated; select as_user('mn-a@x.test'); select leave_association(
 select expect('MEM-15 someone who left: the day, and what was held until then', past('mn-a@x.test') = 'left:true' and seen_by('mn-a@x.test') = 'prev,yest');
 select as_user('mn-f@x.test'); update memberships set suspended = true where association_id = 'mn' and email = 'mn-b@x.test'; delete from memberships where association_id = 'mn' and email = 'mn-c@x.test';
 select expect('MEM-15 suspended, and taken off the list', past('mn-b@x.test') = 'suspended:-' and past('mn-c@x.test') = 'removed:true' and past('mn-n@x.test') is null);
-reset role; select as_user(''); insert into meetings (association_id, id, title, meeting_date, start_time, end_time, mode, venue) values ('mn','soon','Soon',assoc_today('mn') + 1,'18:00','19:00','in_person','Rooms');
+reset role; select as_user(''); insert into meetings (association_id, id, title, meeting_date, start_time, mode, venue) values ('mn','soon','Soon',assoc_today('mn') + 1,'18:00','in_person','Rooms');
 insert into meeting_minutes (association_id, meeting_id, items, saved_by, published_at) values ('mn','soon','[{"title":"A","text":"b"}]','x',now());      -- published, so only the dates decide
 set role authenticated;
 select expect('MTG-2 held after the day it stopped: not theirs', seen_by('mn-a@x.test') = 'prev,yest' and seen_by('mn-b@x.test') = 'yest' and seen_by('mn-c@x.test') = 'yest' and seen_by('mn-n@x.test') = 'soon,yest');

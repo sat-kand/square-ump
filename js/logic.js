@@ -960,3 +960,13 @@ export function birthProblem(v, today = new Date()) {
   const years = n => `${today.getFullYear() - n}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   return v > years(5) || v < years(100) ? 'Check the date of birth.' : '';
 }
+
+// The association the app opens on. An admin opens on one they run: a choice of one they are only a member of holds while
+// the app is open (`visit`), never into the next launch, or they would land in the umpire view every time.
+export function startingOrg({ visit, picked, orgs, officerIn }) {
+  const mine = id => !!id && orgs.some(o => o.id === id);
+  if (mine(visit)) return visit;
+  if (mine(picked) && (!officerIn.length || officerIn.includes(picked))) return picked;
+  const o = orgs.find(x => officerIn.includes(x.id)) || orgs[0];
+  return o ? o.id : null;
+}

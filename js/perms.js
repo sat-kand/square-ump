@@ -3,9 +3,8 @@
 // (supabase/migrations/0013_officer_perms.sql), so hiding a page here is for clarity, not the only lock.
 
 export const PERMS = [
-  { key: 'allocate', label: 'Allocate', hint: 'Allocate umpires, handle pull-outs, Past Allocations' },
+  { key: 'allocate', label: 'Allocate', hint: 'Allocate umpires, handle pull-outs, Past Allocations, availabilities: see answers, add dates and groups' },
   { key: 'publish', label: 'Publish', hint: 'Send rounds and changes to umpires' },
-  { key: 'availability', label: 'Availabilities', hint: 'See answers, add dates and groups' },
   { key: 'members', label: 'Members', hint: 'Add, approve, edit, remove' },
   { key: 'reports', label: 'Match reports', hint: 'Read reports, set questions' },
   { key: 'meetings', label: 'Meetings', hint: 'Call meetings, see attendance' },
@@ -25,12 +24,11 @@ export const isFullAdmin = S => !!(S && S.isAdmin) && S.perms === null;
 
 // Which permission a page of the officer's side needs ('' = any admin).
 export function pathPerm(path) {
-  if (/^\/(allocate|allocate\/past|past)$|^\/round\//.test(path)) return 'allocate';
-  if (/^\/availability$/.test(path)) return 'availability';
+  if (/^\/(allocate|allocate\/past|past|availability)$|^\/round\//.test(path)) return 'allocate';
   if (/^\/reports$/.test(path)) return 'reports';
   if (/^\/settings\/match-reports(\/|$)/.test(path)) return 'reports';
   if (/^\/settings\/membership-form(\/|$)/.test(path)) return 'members';
-  if (/^\/member\//.test(path)) return 'member';                  // a member's profile: also for Allocate and Availabilities (read-only)
+  if (/^\/member\//.test(path)) return 'member';                  // a member's profile: also for Allocate (read-only)
   if (/^\/members$/.test(path)) return 'members';
   if (/^\/meetings?(\/|$)/.test(path)) return 'meetings';
   if (/^\/settings(\/|$)/.test(path)) return 'full';
@@ -38,7 +36,7 @@ export function pathPerm(path) {
 }
 export const canOpen = (S, path) => {
   const p = pathPerm(path);
-  if (p === 'member') return can(S, 'members') || can(S, 'allocate') || can(S, 'availability');
+  if (p === 'member') return can(S, 'members') || can(S, 'allocate');
   return !p || can(S, p);
 };
 

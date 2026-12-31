@@ -15,8 +15,8 @@ const FULL = null, member = { isAdmin: false, perms: null };
 
 // Each page, with the permissions that open it. Everyone else is kept out, a member included.
 const PAGES = {
-  '/allocate': ['allocate'], '/allocate/past': ['allocate'], '/round/r1': ['allocate'], '/availability': ['availability'], '/members': ['members'],
-  '/reports': ['reports'], '/settings/match-reports': ['reports'], '/settings/membership-form': ['members'], '/meetings': ['meetings'], '/meeting/m1': ['meetings'], '/member/p1': ['members', 'allocate', 'availability'], '/settings': [],
+  '/allocate': ['allocate'], '/allocate/past': ['allocate'], '/round/r1': ['allocate'], '/availability': ['allocate'], '/members': ['members'],
+  '/reports': ['reports'], '/settings/match-reports': ['reports'], '/settings/membership-form': ['members'], '/meetings': ['meetings'], '/meeting/m1': ['meetings'], '/member/p1': ['members', 'allocate'], '/settings': [],
 };
 test('[EXP-2 may] [STA-2 may] a page, and the lists downloaded from it, opens for the permission it needs and for a Full Admin', () => {
   for (const [path, needs] of Object.entries(PAGES)) {

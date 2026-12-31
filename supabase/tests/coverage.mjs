@@ -76,7 +76,8 @@ for (const f of readdirSync(new URL('tests/', root)).filter(f => f.endsWith('.te
 }
 
 // ----- one against the other -----
-const NAMES = { Allocate: ['LA', 'AP', 'F'], Availabilities: ['LV', 'F'], Members: ['LM', 'F'], 'Match reports': ['LR', 'F'], Meetings: ['LT', 'F'], Publish: ['LP', 'AP', 'F'] };
+// Allocate and the old Availabilities are one permission (0079): LA, AP and LV all hold it.
+const NAMES = { Allocate: ['LA', 'AP', 'LV', 'F'], Members: ['LM', 'F'], 'Match reports': ['LR', 'F'], Meetings: ['LT', 'F'], Publish: ['LP', 'AP', 'F'] };
 const GROUPS = { V: ['V'], N: ['N'], W: ['W'], M: ['M', 'RN'], S: ['S'], R: ['R'], X: ['X'] };
 function gaps(r) {
   const g = got[r.id]; if (!g) return ['no test'];

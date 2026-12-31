@@ -39,7 +39,7 @@ Everything is a row of `audit_log`. There is no second place.
 | Features switched on or off, for one or for all; PlayHQ limits | `association_flags`, `feature_flags`, `playhq_limits` | **new** |
 | Who the platform owner is | `platform_admins` | **new** |
 | Download of the members list | `DOWNLOAD` | yes, without format |
-| Download of a meeting's attendance, or a round's allocations | `DOWNLOAD` | **new** |
+| Download of a meeting as a PDF (with attendance once there are minutes), or of a round's allocations | `DOWNLOAD` | **new** |
 | An email draft to a list of members, or their addresses copied | `EMAIL`, `COPY` | **new** (0062) |
 | Oxley Tech opens an association's data | `ACCESS` | **new** |
 | An import: which, how many, how it ended | `IMPORT` | **new** (its rows were) |
@@ -79,7 +79,7 @@ An import and a PlayHQ update get **one line for the whole**, with the number of
 - **It is a record of using the button, not a wall.** An admin may read the list to see it on the screen, and someone who skips the app could copy it without this record. What they can read is decided by the matrix.
 - **No record, no file**, for members and attendance. **Allocations are the exception**: that page works without a connection and the file holds what is on the screen, so the PDF is made and the record is sent beside it. Offline, it is missing.
 
-**Email and copy** (owner, 26 December 2026) use the same function, with `email` or `copy` as the format. For Full Admins, who are the only ones offered it: Email these (Members), Email not answered (Availabilities), Email not submitted (Reports), Copy umpire emails and Open email draft (a round's report).
+**Email and copy** (owner, 26 December 2026) use the same function, with `email` or `copy` as the format. For Full Admins, who are the only ones offered it: Email these (Members), Email not answered (Availabilities), Email not submitted (Reports), Copy umpire emails and Open email draft (the report of a round still to be played).
 
 - **Recorded:** who, which association, when, which list, `EMAIL` or `COPY`, for how many people, outcome `started`. A draft too long for the mail program copies the addresses instead, and is recorded as `COPY`.
 - **Never:** the addresses, the subject or text, or what is on the clipboard. **`started` doesn't say an email was sent**: that happens in the admin's own mail program.

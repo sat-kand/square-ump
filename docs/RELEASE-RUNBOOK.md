@@ -9,10 +9,10 @@ Nothing described here deploys by itself. Releases stay manual: the owner runs t
 |---|---|---|
 | 1 | Claude | Writes `docs/releases/next.md`, in the owner's language. Everything on `dev`, then `staging`; all checks green |
 | 2 | Claude | `npm run release:candidate`: makes `release/<date>` from exactly what staging runs, with its summary. NO-GO makes no branch. Pushes it and opens the pull request, with the machine account |
-| 3 | Owner | Reads the summary and the **Release guard**'s list on the pull request. If it lists tests, workflows, permissions or migrations: starts **Trusted tests** with the full commit |
+| 3 | Owner | Reads the summary and the **Release guard**'s list on the pull request. If it lists tests, workflows, permissions or migrations: starts **Trusted tests** with the full commit, and reads each line under LOOK. Claude asks for it in words when the release needs it |
 | 4 | Owner | Tries it on staging. Then one comment: `Accepted on staging: <full commit>` *(not for a small release)* |
 | 5 | Owner | For each step that cannot be undone, a comment of its own: `Yes, this cannot be undone: 0077 in <full commit>` |
-| 6 | Owner | Approves on GitHub. `npm run release:approved -- <number> <commit>` says whether all of it holds for exactly that commit |
+| 6 | Owner | Approves on GitHub. **Release evidence** then looks again and has to be green (or press *Re-run jobs* on it). `npm run release:approved -- <number> <commit>` says whether all of it holds for exactly that commit |
 | 7 | Owner | In this order: fresh backup (sensitive ones), SQL, Edge Function, settings, **then** merge |
 | 8 | Both | Section 5. Then `npm run release:record -- <number>` writes `docs/releases/<date>-<commit>.md`, on `dev` |
 
@@ -32,6 +32,9 @@ The tool takes the highest that applies, and any migration is at least *signific
 ## 3. What the summary answers
 
 GO: nothing is left. CONDITIONAL GO: only if the listed things are done. NO-GO: a check failed, is missing or still runs; a test or gate was silenced; an old migration changed; `main` is not contained; or something is not written down.
+**On the pull request**, *Release evidence* adds what can only be known there: NO-GO when the Release guard is missing, never started or failed for this commit, or when Trusted tests are needed and
+the owner has not run them for it since `main` last moved. It cannot see whether Trusted tests said YES or LOOK, only that they did not say NO: reading them is the owner's. From Claude's session
+`release:approved` cannot read the Trusted tests repository and says NO-GO; the owner's own `gh`, or the check on the pull request, can.
 An earlier failure on the same commit is always named, though it passed later. It also says what changed in agreed rules (the permission matrix), the size of the app, new nightly jobs and services, and minutes of GitHub's checks. There are no fixed limits for those: a jump needs a reason in `next.md`. Load testing is Step 7.
 
 **Arriving in parts.** The database comes first, the function second, the app last. The summary compares names and shapes both ways: the app people still have open (and the installed one, until it is opened again) with the new database and function; and the new app with the old ones.

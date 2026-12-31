@@ -67,7 +67,7 @@ Until 27 December 2026 migrations were pasted by hand and nothing was kept. The 
 |---|---|---|
 | ran here | run and recorded by `db:apply` | 0 so far |
 | definitions match | something it set still stands, and is as in the code | 57 |
-| replaced, and what replaced it matches | nothing of it is left to see, which is right: 0005, 0007, 0010, 0014, 0038 | 5 |
+| replaced, and what replaced it matches | nothing of it is left to see, which is right: 0005, 0007, 0010, 0014, 0038 (on that day; later ones have joined them: the lines `standing 0` in `state.txt`) | 5 |
 | its effect is not there | **conflicting**: 0016 | 1 |
 | pending, missing, or not possible to tell | | 0 |
 

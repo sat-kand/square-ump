@@ -1,11 +1,11 @@
 # Keeping production in the owner's hands: design
 
-Step 6C.1, 27 December 2026; files and checks added 29 December. **Nothing in it is switched on**, and it is no permission to switch it on. The rules it serves are in
+Step 6C.1, 27 December 2026; files and checks added 29 December; **in use since 30 December 2026**. What is true today is in section 12: sections 1 to 11 are the design, and how it was before. The rules it serves are in
 [RELEASE-GOVERNANCE.md](RELEASE-GOVERNANCE.md). Facts about GitHub and Supabase plans are from their documentation on that day.
 
 **In one sentence:** give Claude an identity of its own that can write to `dev` and `staging` and cannot write to `main`, and keep every production sign-in in a browser Claude is not in.
 
-## 1. Today
+## 1. As it was on 27 December 2026
 
 | Part | How it works | Held by |
 |---|---|---|
@@ -70,6 +70,8 @@ Only the owner's account can bring anything into `main`, and even that only thro
 | Block force pushes, restrict deletions | on |
 
 Claude opens the pull request, so the owner can approve it. One new commit and the approval is gone.
+
+**In B as well**, since 31 December 2026 in its file, for the owner to add: required checks **Release guard** and **Release evidence**. A check that is required and never started blocks the merge; one that is not required is only missing. They are in B, so the emergency path (B off) still works without them.
 
 **C. "Database security"** stays as it is. Add **Visual checks** and **Staging end-to-end** only when they report on every pull request: a required check that does not run blocks for ever. Until then the release sheet shows them.
 
@@ -227,7 +229,7 @@ Each part waits for the owner's yes. The owner makes accounts and settings; Clau
 2. **Owner:** two browser profiles; take the Claude extension out of the one with production.
 3. **Owner:** connect Claude to GitHub again, as the machine account. Other repositories Claude works on need the same invitation. **Claude:** push a harmless commit to `dev`. *If this connection does not work with it, stop here; nothing else has changed.*
 4. **Claude:** `CODEOWNERS` and the release sheet script, on `dev` and `staging`. **Owner:** merge them, the last time the old way.
-5. **Owner:** rulesets A and B first on a branch `practice-main` (section 11), then on `main`. Then D and E.
+5. **Owner:** (as done: ruleset A first, B once Claude worked as its own account) rulesets A and B first on a branch `practice-main` (section 11), then on `main`. Then D and E.
 6. **Owner:** environment `production-backup`; type its keys in again. **Claude:** `backup.yml` uses it, and staging tries the backup without its keys. **Owner:** after one good night, delete the old secrets, then run the backup once by hand (README, Backups).
 7. **Owner:** Supabase: a second organization, move staging into it, invite Claude's account as *Developer*. Production does not move.
 
@@ -256,3 +258,29 @@ On `practice-main`, a branch that publishes nothing, and on staging. No test tou
 | switch a ruleset off and on | works |
 
 Each result is written down with its date. `main` gets the rules only after all of these are right.
+
+## 12. State on 31 December 2026
+
+*Verified*: seen by a machine or by Claude, with where. *Owner*: the owner did it and said so; nothing Claude may read shows it.
+
+| Part | State | On what evidence |
+|---|---|---|
+| Claude works as `oxleytech-dev`, without admin rights | Verified | GitHub's answer for this account: push yes, admin and maintain no. Its pushes and pull requests carry that name |
+| Rulesets A, B and C on `main`, C on `staging` | Verified | GitHub's rules for the branches, read 31 December. Who may pass A by is only shown to the owner |
+| Release guard and Release evidence required on `main` | **Open** | the owner adds them to ruleset B |
+| Release guard and Release evidence run, and stop what they should | Verified after the repair | trial pull request 24, closed without merging. A `dev` without main's last merge: stopped. The same with it: guard passed, evidence NO-GO, as nobody had run Trusted tests ([run](https://github.com/sat-kand/square-ump/actions/runs/52910953943)). A test marked "only" and the required check switched off: both stopped it ([run](https://github.com/sat-kand/square-ump/actions/runs/52911212797)). Not tried on GitHub yet: evidence turning green, which needs the owner's Trusted tests |
+| Trusted tests, a repository only the owner writes to | Verified | its three files are the ones in this repository; two runs by the owner |
+| Claude's Supabase account reaches staging only | Verified | its list of organizations has one, with one project |
+| Production's Supabase and Cloudflare list only the owner | Owner | |
+| Two macOS accounts, both checked | Owner | output of `check-mac.sh` for both. The Claude extension stays in the owner's own Chrome, by choice: production is opened in Safari only, and those sites are signed out in Chrome |
+| The backup goes only to the approved key and storage | Verified | run of 31 December: the approved configuration, 59 tables restored and compared, stored |
+| That backup opens with the owner's key, from both kept copies of it | Owner | confirmed 31 December 2026 |
+| An office bearers' meeting saved on the live site stays for office bearers | Owner | confirmed 31 December 2026 |
+| The risks that stay open after Step 6 (the owner's private package) | Accepted by the owner | 31 December 2026, in the owner's words |
+| The monitor is told after a good backup | Verified | job *Tell the monitor*. That an email arrives when nothing is heard: owner, with a trial check |
+| The three old variables are gone | Owner | `check-github.mjs` shows it, run as the owner |
+| Production's migrations are recorded | Verified | `supabase/environments/production.json`: 0001 to 0078, no difference |
+| No real person's details on staging | Owner | the count of 30 December, and the owner's word that all are made up |
+
+**A limit seen in use:** GitHub shows an account that may push the page *Secrets and variables*. It never shows what a secret holds, but such an account can replace one. This is the limit of section 8;
+the fingerprint and the monitor answer for it.

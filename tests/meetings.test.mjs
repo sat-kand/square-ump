@@ -1,13 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shift, windowOf, phase, running, started, agendaItems, cleanItems, statusOf, attendanceLines, tally, record, invitedMembers, fmtTime, meetingProblems, checkinUrl, attendanceCsv } from '../js/meetings.js';
+import { shift, windowOf, phase, running, started, agendaItems, cleanItems, statusOf, attendanceLines, tally, record, invitedMembers, fmtTime, meetingProblems, checkinUrl } from '../js/meetings.js';
+import { buildMeetingPdf, logoPicture, letterhead, longDate, agendaLines } from '../js/meeting-pdf.js';
+import { CONFIG } from '../js/config.js';
 import { canOpen } from '../js/perms.js';
 import { nowIn, orgZone } from '../js/reports.js';
 
-const m = { id: 'm1', title: 'January Monthly Meeting', date: '2027-01-12', start: '19:30', end: '21:00', mode: 'both', venue: 'Clubrooms', link: 'https://zoom.us/j/1', audience: 'all' };
+const m = { id: 'm1', title: 'January Monthly Meeting', date: '2027-01-12', start: '19:30', mode: 'both', venue: 'Clubrooms', link: 'https://zoom.us/j/1', audience: 'all' };
 
-test('the check-in window is half an hour either side, across midnight too', () => {
-  assert.deepEqual(windowOf(m), { opens: '2027-01-12T19:00', closes: '2027-01-12T21:30' });
+test('check-in opens half an hour before the start and closes 4 hours after it, across midnight too', () => {
+  assert.deepEqual(windowOf(m), { opens: '2027-01-12T19:00', closes: '2027-01-12T23:30' });
+  assert.deepEqual(windowOf({ date: '2027-01-12', start: '22:00' }), { opens: '2027-01-12T21:30', closes: '2027-01-13T02:00' });
   assert.equal(shift('2027-01-12', '23:50', 30), '2027-01-13T00:20');
   assert.equal(shift('2027-01-01', '00:10', -30), '2026-12-31T23:40');
 });
@@ -15,8 +18,8 @@ test('the check-in window is half an hour either side, across midnight too', () 
 test('phase follows the window', () => {
   assert.equal(phase(m, { date: '2027-01-12', time: '18:59' }), 'upcoming');
   assert.equal(phase(m, { date: '2027-01-12', time: '19:00' }), 'open');
-  assert.equal(phase(m, { date: '2027-01-12', time: '21:30' }), 'open');
-  assert.equal(phase(m, { date: '2027-01-12', time: '21:31' }), 'over');
+  assert.equal(phase(m, { date: '2027-01-12', time: '23:30' }), 'open');
+  assert.equal(phase(m, { date: '2027-01-12', time: '23:31' }), 'over');
   assert.equal(phase(m, { date: '2027-01-13', time: '08:00' }), 'over');
 });
 
@@ -36,8 +39,6 @@ test('lines and tally', () => {
   assert.deepEqual(lines.map(l => l.member.name), ['Ava', 'Ben', 'Cal', 'Dee']);
   const t = tally(lines);
   assert.equal(t.attended, 2); assert.equal(t.apology, 1); assert.equal(t.absent, 1); assert.equal(t.replyOnline, 1);
-  const csv = attendanceCsv(m, lines);
-  assert.match(csv, /Ava,a@x,,In person/); assert.match(csv, /Dee,d@x,,Absent/);
 });
 
 test('record counts only meetings that are over', () => {
@@ -55,9 +56,9 @@ test('invited: approved members, or admins only', () => {
   assert.deepEqual(invitedMembers({ ...m, audience: 'bearers' }, board, org).map(u => u.email), ['c@x']);
 });
 
-test('on now is from the start to the end, not the whole check-in window', () => {
+test('on now is from the start until check-in closes', () => {
   const on = time => running(m, { date: m.date, time });
-  assert.deepEqual(['19:15', '19:30', '20:59', '21:00', '21:09'].map(on), [false, true, true, false, false]);
+  assert.deepEqual(['19:15', '19:30', '21:00', '23:30', '23:31'].map(on), [false, true, true, true, false]);
 });
 
 test('[MTG-1 may] [MTG-1 may not] a new or moved meeting cannot start in the past', () => {
@@ -80,8 +81,7 @@ test('times, checks and the check-in address', () => {
   assert.equal(fmtTime('19:30'), '7:30 pm'); assert.equal(fmtTime('00:05'), '12:05 am'); assert.equal(fmtTime('12:00'), '12:00 pm');
   const bad = x => meetingProblems({ ...m, ...x }).map(p => p[0]);
   assert.deepEqual(bad({}), []);
-  assert.deepEqual(bad({ title: ' ', date: '', start: '', end: '', venue: '', link: '' }), ['title', 'date', 'start', 'end', 'venue', 'link'], 'everything missing, all at once');
-  assert.match(meetingProblems({ ...m, end: '19:00' })[0][1], /end after/);
+  assert.deepEqual(bad({ title: ' ', date: '', start: '', venue: '', link: '' }), ['title', 'date', 'start', 'venue', 'link'], 'everything missing, all at once');
   assert.match(meetingProblems({ ...m, link: 'zoom.us/j/1' })[0][1], /https/);
   assert.deepEqual(bad({ mode: 'in_person', venue: '' }), ['venue']);
   assert.deepEqual(bad({ mode: 'in_person', link: '' }), []);
@@ -105,12 +105,66 @@ test('[MTG-4 may] [MTG-4 may not] the page opens and closes check-in on the asso
   t.mock.timers.enable({ apis: ['Date'] });
   for (const device of ['Australia/Sydney', 'Australia/Perth', 'Europe/London', 'Pacific/Auckland']) {
     process.env.TZ = device;
-    for (const [zone, opens, closes] of [                                        // 12 January 2027, 7:30 to 9:00 pm there
-      ['Australia/Sydney', '2027-01-12T08:00:00Z', '2027-01-12T10:30:00Z'], ['Australia/Brisbane', '2027-01-12T09:00:00Z', '2027-01-12T11:30:00Z'],
-      ['Australia/Adelaide', '2027-01-12T08:30:00Z', '2027-01-12T11:00:00Z'], ['Australia/Darwin', '2027-01-12T09:30:00Z', '2027-01-12T12:00:00Z'],
-      ['Australia/Perth', '2027-01-12T11:00:00Z', '2027-01-12T13:30:00Z'], ['', '2027-01-12T08:00:00Z', '2027-01-12T10:30:00Z'], ['Mars/Base', '2027-01-12T08:00:00Z', '2027-01-12T10:30:00Z']]) {
+    for (const [zone, opens, closes] of [                                        // 12 January 2027, 7:30 pm there
+      ['Australia/Sydney', '2027-01-12T08:00:00Z', '2027-01-12T12:30:00Z'], ['Australia/Brisbane', '2027-01-12T09:00:00Z', '2027-01-12T13:30:00Z'],
+      ['Australia/Adelaide', '2027-01-12T08:30:00Z', '2027-01-12T13:00:00Z'], ['Australia/Darwin', '2027-01-12T09:30:00Z', '2027-01-12T14:00:00Z'],
+      ['Australia/Perth', '2027-01-12T11:00:00Z', '2027-01-12T15:30:00Z'], ['', '2027-01-12T08:00:00Z', '2027-01-12T12:30:00Z'], ['Mars/Base', '2027-01-12T08:00:00Z', '2027-01-12T12:30:00Z']]) {
       const before = new Date(Date.parse(opens) - 60000).toISOString(), after = new Date(Date.parse(closes) + 60000).toISOString();
       assert.deepEqual([before, opens, closes, after].map(x => at(x, zone)), ['upcoming', 'open', 'open', 'over'], `${zone || 'no zone'}, on a device in ${device}`);
     }
   }
+});
+
+test('the meeting PDF: the agenda until there are minutes, then who attended, who apologised and the minutes', () => {
+  const read = o => new TextDecoder('latin1').decode(buildMeetingPdf(o).bytes());
+  const base = { title: 'Committee', facts: [['When', 'Tue 9 Feb']], agenda: '1. Welcome\n2. Umpire fees' };
+  const before = read(base);
+  assert.match(before, /Committee agenda/); assert.match(before, /Umpire fees/); assert.doesNotMatch(before, /Attended|minutes/);
+  const after = read({ ...base, minutes: { published: false, attended: ['Ava'], apologies: ['Cal'], items: [{ title: 'Fees', text: 'Agreed. ' + 'x'.repeat(400) }] } });
+  assert.match(after, /Committee minutes/); assert.match(after, /Not yet published/); assert.match(after, /Attended \\\(1\\\)/); assert.match(after, /Ava/); assert.match(after, /Cal/); assert.match(after, /Fees/);
+  assert.doesNotMatch(after, /x{200}/, 'a long word is broken onto lines');
+});
+
+test('the meeting PDF carries the association’s name, and its logo as a picture in its own shape', () => {
+  const read = org => new TextDecoder('latin1').decode(buildMeetingPdf({ org, title: 'Committee' }).bytes());
+  const plain = read({ name: 'Riverside Umpires', logo: null });
+  assert.match(plain, /Riverside Umpires/); assert.doesNotMatch(plain, /XObject/);
+  const branded = read({ name: 'Riverside Umpires', logo: { jpeg: '\xff\xd8\xff\xd9', width: 200, height: 100 } });
+  assert.match(branded, /\/Subtype \/Image \/Width 200 \/Height 100 [^>]*\/DCTDecode \/Length 4 >>/);
+  assert.match(branded, /q 92 0 0 46 [\d.]+ [\d.]+ cm \/Im1 Do Q/); assert.match(branded, /\/XObject << \/Im1 \d+ 0 R >>/);
+});
+
+test('the PDF’s logo is fetched from where the association’s logo is kept, not from its stored name', async t => {
+  const asked = [], was = { Image: globalThis.Image, document: globalThis.document, url: CONFIG.supabase.url };
+  t.after(() => { globalThis.Image = was.Image; globalThis.document = was.document; CONFIG.supabase.url = was.url; });
+  CONFIG.supabase.url = 'https://x.supabase.co';
+  globalThis.Image = class { set src(v) { asked.push(v); } async decode() {} get naturalWidth() { return 100; } get naturalHeight() { return 50; } };
+  globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, drawImage() {} }), toDataURL: () => 'data:image/jpeg;base64,/9j/' }) };
+  assert.deepEqual(await logoPicture('riverside/0b1c-2d.webp'), { jpeg: '\xff\xd8\xff', width: 100, height: 50 });
+  assert.deepEqual(asked, ['https://x.supabase.co/storage/v1/object/public/association-logos/riverside/0b1c-2d.webp']);
+  assert.equal(await logoPicture(''), null);
+});
+
+test('the letterhead names the president, secretary and contact email from Settings, and leaves out what is not there', () => {
+  const org = { bearers: [{ role: 'Vice President', name: 'Val Vice' }, { role: ' president ', name: 'Pat Lee' }, { role: 'Secretary', name: 'Sam Roy' }, { role: 'Treasurer', name: 'Tess Ng' }], contact: { name: 'x', email: 'hello@example.com' } };
+  assert.deepEqual(letterhead(org), { president: 'Pat Lee', secretary: 'Sam Roy', email: 'hello@example.com' });
+  assert.deepEqual(letterhead({}), { president: '', secretary: '', email: '' });
+  const read = o => new TextDecoder('latin1').decode(buildMeetingPdf({ org: { name: 'Riverside Umpires', logo: null, ...o }, title: 'AGM' }).bytes());
+  const full = read(letterhead(org));
+  for (const word of ['PRESIDENT', 'Pat Lee', 'SECRETARY', 'Sam Roy', 'EMAIL', 'hello@example.com', 'AGM agenda', 'Page 1 of 1']) assert.ok(full.includes(word), word);
+  assert.doesNotMatch(full, /Val Vice|Tess Ng/);
+  assert.doesNotMatch(read(letterhead({})), /PRESIDENT|SECRETARY|EMAIL/);
+});
+
+test('agenda lines: numbered items headed up to their colon, bullets, and the rest as typed', () => {
+  assert.deepEqual(agendaLines('2. Minutes: Approve them.\n3) Start at 7:30\n- One email\nOut:'), [
+    { number: '2', heading: 'Minutes', text: 'Approve them.' }, { number: '3', heading: 'Start at 7:30', text: '' }, { bullet: true, text: 'One email' }, { text: 'Out:' }]);
+  assert.equal(longDate('2026-11-03'), 'Tuesday 3 November 2026');
+});
+
+test('a long agenda runs on to more pages, each one numbered', () => {
+  const doc = buildMeetingPdf({ title: 'Committee', agenda: Array.from({ length: 80 }, (_, i) => `${i + 1}. Item: words`).join('\n') });
+  const out = new TextDecoder('latin1').decode(doc.bytes());
+  assert.ok(doc.pageCount > 1);
+  assert.ok(out.includes(`Page ${doc.pageCount} of ${doc.pageCount}`));
 });

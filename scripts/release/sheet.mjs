@@ -1,5 +1,6 @@
 // The two texts a person reads: the Release guard's list and the release summary (docs/RELEASE-RUNBOOK.md).
 // Names and lines come from code nobody has reviewed yet, so they are shown as plain code, on one line and cut short.
+import { trustedNeeded } from './evidence.mjs';
 export const code = (s, max = 160) => { const x = String(s).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ').replace(/`/g, "'").trim(); return `\`${x.length > max ? x.slice(0, max) + '…' : x || ' '}\``; };
 const some = (list, say, max = 15) => [...list.slice(0, max).map(x => `- ${say(x)}`), ...(list.length > max ? [`- and ${list.length - max} more`] : [])];
 const short = c => c.slice(0, 7);
@@ -59,6 +60,7 @@ export function decide(a, n, checks) {
   if (a.tests.removed.length + a.tests.linesGone.length + a.tests.filesGone.length + a.tests.looser.length) first.push('look at the tests that were taken out, changed or made easier');
   if (a.rules.changed.length) first.push(`agree that these rules read differently now: ${a.rules.changed.join(', ')}`);
   if (a.cost.hosts.length) first.push(`agree that it asks another service: ${a.cost.hosts.join(', ')}`);
+  if (trustedNeeded(a).length) first.push(`Trusted tests, run by the owner for exactly this commit, do not say NO: it changes ${trustedNeeded(a).join(', ').toLowerCase()}. Without them it is NO-GO`);
   if (a.look.length) first.push('look at what is listed under "Look closely"');
   return { word: no.length ? 'NO-GO' : first.length ? 'CONDITIONAL GO' : 'GO', no, first };
 }
@@ -91,7 +93,7 @@ export function summary(a, n, checks, { fingerprint, today }) {
   if (a.breaks) out.push(`## ${PLAN}`, get(PLAN) || 'NOT WRITTEN', '');
   out.push('## Tests', '| Check | Result |', '|---|---|', ...(checks || []).map(c => `| ${c.shown} | ${c.state === 'passed' ? `passed${c.on && c.on !== a.head ? `, reused from ${short(c.on)}: what it reads has not changed` : ''}${c.before ? `, after failing ${c.before}×` : ''}` : `**${c.state}**`} |`), '', ...testLines(a.tests), '');
   const last = sql.filter(m => m.final && !m.onProduction).map(m => m.v);
-  const steps = [a.kind !== 'standard' && `Try it on staging, then comment on the pull request: \`Accepted on staging: ${a.head}\``, ...last.map(v => `For ${v}, a comment of its own: \`Yes, this cannot be undone: ${v} in ${a.head}\``), 'Approve exactly the commit below on GitHub', a.kind === 'sensitive' && wait.length && 'Make a fresh backup and see it stored', wait.length && 'Run the migrations above, in order', a.functions.some(f => !f.gone) && 'Deploy the Edge Function', a.settings.added.length && 'Set the new settings', 'Merge', 'Wait for Production checks, then try production by hand'].filter(Boolean);
+  const steps = ['See **Release guard** pass on the pull request. If it is not there or did not start, that is NO-GO', trustedNeeded(a).length && `Run **Trusted tests** in square-ump-trusted-tests with \`${a.head}\`, and read what it says`, a.kind !== 'standard' && `Try it on staging, then comment on the pull request: \`Accepted on staging: ${a.head}\``, ...last.map(v => `For ${v}, a comment of its own: \`Yes, this cannot be undone: ${v} in ${a.head}\``), 'Approve exactly the commit below on GitHub', 'See **Release evidence** green on the pull request. Red is NO-GO: do not merge', a.kind === 'sensitive' && wait.length && 'Make a fresh backup and see it stored', wait.length && 'Run the migrations above, in order', a.functions.some(f => !f.gone) && 'Deploy the Edge Function', a.settings.added.length && 'Set the new settings', 'Merge', 'Wait for Production checks, then try production by hand'].filter(Boolean);
   out.push('## Order', ...steps.map((s, i) => `${i + 1}. ${s}`), '', '## Way back', ...(get('Way back') ? [get('Way back'), ''] : []), `- The app: Cloudflare, Rollback to the build of \`${short(a.base)}\`. The database does not go back with it.`, ...(sql.length ? ['- The database: a new migration, never by removing one. Restoring a backup is the last resort.'] : []), ...(a.functions.length ? [`- The Edge Function: deploy its files as they are in \`${short(a.base)}\`.`] : []), '');
   out.push('## Exactly this', '| | |', '|---|---|', `| Commit | \`${a.head}\` |`, `| On main | \`${a.base}\` |`, `| Contents (git tree) | \`${a.tree}\` |`, `| The site's files | \`${a.site.slice(0, 16)}\` |`, `| Newest migration | ${a.migrations.newest || 'none'} |`, `| Commits, files | ${a.commits}, ${a.files.length} |`, `| This summary | \`${fingerprint}\` |`, '', 'A new commit, or a change of main, makes this summary and any approval void.');
   return out.join('\n') + '\n';

@@ -44,7 +44,7 @@ test('Scenario: a meeting that is not deleted says why, and stays', async ({ con
   await steady(context); await page.setViewportSize(PHONE);
   await open(page, '/meetings');
   const mid = await page.evaluate(async () => { const s = (window as any).__pdca.S.store;
-    const id = await s.saveMeeting({ title: 'Season review', date: '2027-01-20', start: '18:00', end: '19:00', mode: 'in_person', venue: 'Clubhouse', audience: 'all' });
+    const id = await s.saveMeeting({ title: 'Season review', date: '2027-01-20', start: '18:00', mode: 'in_person', venue: 'Clubhouse', audience: 'all' });
     s.deleteMeeting = async () => { throw Object.assign(new Error('Nothing was removed. It may be gone already, or your access has changed. Reload the page and look.'), { kind: 'nothing' }); }; return id; });
   await page.evaluate(id => (window as any).__pdca.go(`/meeting/${id}`), mid);
   await page.getByRole('button', { name: /^Delete/ }).first().click();

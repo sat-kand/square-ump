@@ -85,9 +85,14 @@ export function analyse(dir, base, head) {
   if (owners == null ? hadOwners : lines(owners).filter(l => !l.startsWith('#')).join('\n') !== '* @sat-kand') stop('CODEOWNERS no longer gives every file to the owner alone');
   if (was.has('scripts/backup/approved-config.sha256') && !now.has('scripts/backup/approved-config.sha256')) stop('The approved fingerprint of the backup is gone: production would go back to settings nobody checks');
   else if (was.get('scripts/backup/approved-config.sha256')?.blob !== now.get('scripts/backup/approved-config.sha256')?.blob) look('The approved fingerprint of the backup is new. Is it, letter for letter, the one you worked out yourself?');
-  for (const f of ['database-security.yml', 'release-guard.yml', 'production-checks.yml', 'security-scan.yml', 'backup.yml']) if (was.has('.github/workflows/' + f) && !now.has('.github/workflows/' + f)) stop(`The workflow ${f} is gone`);
+  for (const f of ['database-security.yml', 'release-guard.yml', 'release-evidence.yml', 'production-checks.yml', 'security-scan.yml', 'backup.yml']) if (was.has('.github/workflows/' + f) && !now.has('.github/workflows/' + f)) stop(`The workflow ${f} is gone`);
   const gate = at(head, '.github/workflows/database-security.yml') || '';
   if (!/^    name: Database security\b/m.test(gate) || !/^  pull_request:/m.test(gate) || /^    if:|continue-on-error/m.test(gate)) stop('The required check "Database security" could be left out or no longer reports on a release');
+  // The two that look at a release: always started, never left out, and not in a way GitHub refuses.
+  for (const [f, name] of [['release-guard.yml', 'Release guard'], ['release-evidence.yml', 'Release evidence']]) {
+    const s = text['.github/workflows/' + f]?.now; if (!s) continue;
+    if (!new RegExp(`^    name: ${name}$`, 'm').test(s) || !/^  pull_request:\n    branches: \[main\]$/m.test(s) || /^    if:|^ +(- )?if:|continue-on-error|^\s+paths/m.test(s)) stop(`"${name}" could be left out, or does not report on a release`);
+  }
   for (const [p, t] of Object.entries(text)) if (p.startsWith('.github/workflows/')) {
     for (const [re, words] of [[/pull_request_target|workflow_run/, 'starts with more rights than the code it is started by'], [/environment:\s*['"]?production/, 'can use production\'s environment'], [/:\s*write\b/, 'may write to GitHub'], [/self-hosted/, 'runs on a computer of our own']])
       if (count(t.now, new RegExp(re, 'g')) > count(t.was, new RegExp(re, 'g'))) look(`${p} ${words}, in a place where it did not before`);

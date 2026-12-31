@@ -68,5 +68,5 @@ export function minutesPanel(ctx, m, saved, people) {
   }
 
   if (saved) read(); else { const a = agendaItems(m.agenda); write(a.length ? a : [{ title: '', text: '' }]); }
-  return { el, refresh: () => { if (saved && !el.querySelector('.mt-min-items')) read(); } };
+  return { el, saved: () => saved, refresh: () => { if (saved && !el.querySelector('.mt-min-items')) read(); } };
 }

@@ -135,13 +135,13 @@ insert into membership_years (association_id, year, email, pid, type_name) value
 insert into report_locked values ('ps', 'g-lk', current_date - 30);
 insert into round_locked values ('ps', 'lk', current_date - 30);
 insert into playhq_links (association_id, secret_id, org_end, key_end, added_by) values ('ps', gen_random_uuid(), 'x', 'x', 'f@pm.test');
--- "now": at most an hour long and never past midnight, so the check-in window is open whenever the tests run
-insert into meetings (association_id, id, title, meeting_date, start_time, end_time, mode, audience, link)
-  select a, m, m, (now() at time zone 'Australia/Sydney')::date + d, t.s, t.s + interval '40 minutes', o, au, 'https://x.test/' || m from unnest('{pm,ps}'::text[]) a,
+-- "now": started just now (never later than 11 pm), so the check-in window is open whenever the tests run
+insert into meetings (association_id, id, title, meeting_date, start_time, mode, audience, link)
+  select a, m, m, (now() at time zone 'Australia/Sydney')::date + d, t.s, o, au, 'https://x.test/' || m from unnest('{pm,ps}'::text[]) a,
     (values ('now','both',0,'all'),('person','in_person',0,'all'),('board','both',0,'bearers'),('later','both',3,'all'),('over','both',-3,'all')) v(m, o, d, au),
     (select least((now() at time zone 'Australia/Sydney')::time, time '23:00') as s) t;
 -- held in 2001, when M, RN, S and X were members (membership_years); S and X were stopped later that year
-insert into meetings (association_id, id, title, meeting_date, start_time, end_time, mode, audience, agenda) select a, m, m, date '2001-10-10', '18:00', '19:00', 'in_person', au, 'Agenda' from unnest('{pm,ps}'::text[]) a, (values ('old','all'),('oldb','bearers'),('oldd','all')) v(m, au);
+insert into meetings (association_id, id, title, meeting_date, start_time, mode, audience, agenda) select a, m, m, date '2001-10-10', '18:00', 'in_person', au, 'Agenda' from unnest('{pm,ps}'::text[]) a, (values ('old','all'),('oldb','bearers'),('oldd','all')) v(m, au);
 insert into membership_ends select 'pm', 2001, pm_mail(c), date '2001-12-01', h from (values ('S','suspended'),('X','left')) v(c, h);
 insert into membership_ends select 'ps', 2001, 'x@pm.test', date '2001-12-01', 'left';
 insert into meeting_minutes (association_id, meeting_id, items, saved_by, published_at) select a, m, '[{"title":"One","text":"Said"}]', 'Name F', p from unnest('{pm,ps}'::text[]) a, (values ('old', now()), ('oldb', now()), ('oldd', null)) v(m, p);
@@ -198,7 +198,7 @@ select may('MEM-1','an admin asks like anyone else','ADMINS',$$insert into membe
 select may('MEM-1','asks again, waiting to be approved','X',$$update memberships set non_member = false where association_id = 'pm' and email = '{me}' and non_member$$, 'I', $$select not coalesce(approved, false) and not active from memberships where association_id = 'pm' and email = '{me}'$$);
 select may('MEM-1','not already approved','LM F',$$insert into memberships (association_id, email, pid, active, approved) values ('pm', 'new@pm.test', 'ask', true, true)$$);
 select may('MEM-2','takes back their own request','W I',$$delete from memberships where association_id = 'pm' and email = '{me}'$$);
-select may('MEM-3','a person by hand','LV LM F',$$insert into memberships (association_id, email, pid, active, non_member) values ('pm', 'new@pm.test', 'pm_new', false, true)$$, seen => $$select not active and not coalesce(approved, false) from memberships where association_id = 'pm' and pid = 'pm_new'$$);
+select may('MEM-3','a person by hand','LV LA AP LM F',$$insert into memberships (association_id, email, pid, active, non_member) values ('pm', 'new@pm.test', 'pm_new', false, true)$$, seen => $$select not active and not coalesce(approved, false) from memberships where association_id = 'pm' and pid = 'pm_new'$$);
 select may('MEM-3','...with a type: Availabilities adds a name and nothing more','LM F',$$insert into memberships (association_id, email, pid, active, non_member, membership) values ('pm', 'new@pm.test', 'pm_new', false, true, 't1')$$);
 select may('MEM-3','sends an invitation','LM F',$$insert into memberships (association_id, email, pid, active, non_member, invite) values ('pm', 'new@pm.test', 'pm_new', false, true, 'pending')$$);
 select may('MEM-4','a member straight away, from a list','LM F',$$insert into memberships (association_id, email, pid, active, approved) values ('pm', 'new@pm.test', 'pm_new', true, true)$$, seen => $$select approved and invite = 'pending' and not details_shared from memberships where association_id = 'pm' and pid = 'pm_new'$$);
@@ -273,7 +273,7 @@ select may('AVL-6','...where membership is not required','W M RN F',$$select 1 f
 -- ===== Player umpires =====
 select may('PLU-1','sets it up','F P',$$update associations set config = config || '{"playerUmpire":{"enabled":true,"title":"T"}}' where id = 'pm'$$);
 select may('PLU-1','switches the feature on','P',$$insert into association_flags values ('pm', 'player_umpire', true) on conflict (association_id, key) do update set enabled = true$$);
-select may('PLU-2','puts nobody on a game themselves','LA AP F',$$insert into appointments (association_id, game_id, date, slot_index, pid, player_umpire) values ('pm', 'g-up2', current_date + 5, 0, 'pm_free', true)$$);
+select may('PLU-2','puts nobody on a game themselves','LA AP LV F',$$insert into appointments (association_id, game_id, date, slot_index, pid, player_umpire) values ('pm', 'g-up2', current_date + 5, 0, 'pm_free', true)$$);
 
 -- ===== Fixtures =====
 select may('FIX-1','a game they are not on','M RN ADMINS',$$select 1 from games where association_id = 'pm' and id = 'g-up2'$$);
@@ -281,30 +281,30 @@ select may('FIX-1','...its ground and time','M RN ADMINS',$$select 1 from game_d
 select may('FIX-1','a game they were given','M RN S X ADMINS',$$select 1 from games where association_id = 'pm' and id = 'g-up'$$);
 select may('FIX-1','the fixture list','M RN ADMINS',$$select 1 from fixture_rounds('pm', null) where id = 'dr'$$);
 select may('FIX-1','...where membership is not required','W M RN F',$$select 1 from games where association_id = 'pn' and id = 'g-up'$$, 'S X I');
-select may('FIX-2','a round','LA AP F',$$insert into rounds (association_id, id, published) values ('pm', 'nw', false)$$);
-select may('FIX-2','a game, saved with its days','LA AP F',$$select save_games('pm', 'dr', '[{"game":{"id":"nw","slots":1},"days":[{"day_no":1,"date":"2099-01-01"}],"appts":[]}]')$$, seen => $$select exists (select 1 from game_days where association_id = 'pm' and game_id = 'nw')$$);
-select may('FIX-2','a grade','LA AP F',$$insert into grades (association_id, name) values ('pm', 'B')$$);
-select may('FIX-2','a game''s teams','LA AP F',$$update games set home_name = 'Other' where association_id = 'pm' and id = 'g-up'$$);
+select may('FIX-2','a round','LA AP LV F',$$insert into rounds (association_id, id, published) values ('pm', 'nw', false)$$);
+select may('FIX-2','a game, saved with its days','LA AP LV F',$$select save_games('pm', 'dr', '[{"game":{"id":"nw","slots":1},"days":[{"day_no":1,"date":"2099-01-01"}],"appts":[]}]')$$, seen => $$select exists (select 1 from game_days where association_id = 'pm' and game_id = 'nw')$$);
+select may('FIX-2','a grade','LA AP LV F',$$insert into grades (association_id, name) values ('pm', 'B')$$);
+select may('FIX-2','a game''s teams','LA AP LV F',$$update games set home_name = 'Other' where association_id = 'pm' and id = 'g-up'$$);
 select may('FIX-2','never to another association','',$$update games set association_id = 'px', round_id = 'xr' where association_id = 'pm' and id = 'g-up2'$$, proof => $$select 1 from games where association_id = 'pm' and id = 'g-up2'$$);
-select may('FIX-3','deletes a round not published','LA AP F',$$delete from rounds where association_id = 'pm' and id = 'dr'$$);
+select may('FIX-3','deletes a round not published','LA AP LV F',$$delete from rounds where association_id = 'pm' and id = 'dr'$$);
 select may('FIX-3','deletes a published round','AP F',$$delete from rounds where association_id = 'pm' and id = 'up'$$);
 select may('FIX-3','deletes a published game','AP F',$$delete from games where association_id = 'pm' and id = 'g-up2'$$);
 select may('FIX-3','never a locked round','',$$delete from rounds where association_id = 'pm' and id = 'lk'$$);
 select may('FIX-4','reads game notes','ADMINS',$$select 1 from game_notes where association_id = 'pm' and game_id = 'g-up' and change_note is not null$$);
-select may('FIX-4','writes them','LA AP F',$$update game_notes set change_note = 'New' where association_id = 'pm' and game_id = 'g-up'$$);
+select may('FIX-4','writes them','LA AP LV F',$$update game_notes set change_note = 'New' where association_id = 'pm' and game_id = 'g-up'$$);
 select may('FIX-5','a locked game''s ' || k,'',s) from (values ('ground', $$update game_days set ground = 'X' where association_id = 'pm' and game_id = 'g-lk'$$), ('teams', $$update games set home_name = 'X' where association_id = 'pm' and id = 'g-lk'$$),
   ('place in the round', $$insert into games (association_id, id, round_id) values ('pm', 'late', 'lk')$$)) v(k, s);
-select may('FIX-5','the ground once a Full Admin has opened it','LA AP F',$$update game_days set ground = 'X' where association_id = 'pm' and game_id = 'g-op'$$);
-select may('FIX-6','a postponed game to its new week','LA AP F',format($$select save_games('pm', 'dr', '[{"game":{"id":"g-lk","slots":1},"days":[{"day_no":1,"date":"%s"}],"appts":[]}]')$$, current_date + 9),
+select may('FIX-5','the ground once a Full Admin has opened it','LA AP LV F',$$update game_days set ground = 'X' where association_id = 'pm' and game_id = 'g-op'$$);
+select may('FIX-6','a postponed game to its new week','LA AP LV F',format($$select save_games('pm', 'dr', '[{"game":{"id":"g-lk","slots":1},"days":[{"day_no":1,"date":"%s"}],"appts":[]}]')$$, current_date + 9),
   seen => $$select round_id = 'dr' and not exists (select 1 from appointments where association_id = 'pm' and game_id = 'g-lk') from games where association_id = 'pm' and id = 'g-lk'$$);
 
 -- ===== Allocations, publishing and locking =====
 select may('ALC-1','a draft round','LA LP AP LV F',$$select 1 from rounds where association_id = 'pm' and id = 'dr' and data ? 'secretBoard'$$);
 select may('ALC-1','who is on a draft','LA LP AP LV F',$$select 1 from appointments where association_id = 'pm' and game_id = 'g-dr'$$);
 select may('ALC-1','...or that there is one','LA LP AP LV F',$$select 1 from rounds where association_id = 'pm' and not published$$);
-select may('ALC-2','allocates an umpire','LA AP F',$$insert into appointments (association_id, game_id, date, slot_index, pid) values ('pm', 'g-up2', current_date + 5, 0, 'pm_free')$$);
-select may('ALC-2','changes one','LA AP F',$$update appointments set pid = 'pm_free' where association_id = 'pm' and game_id = 'g-up' and pid = 'pm_m'$$);
-select may('ALC-2','takes one off','LA AP F',$$delete from appointments where association_id = 'pm' and game_id = 'g-up' and pid = 'pm_m'$$);
+select may('ALC-2','allocates an umpire','LA AP LV F',$$insert into appointments (association_id, game_id, date, slot_index, pid) values ('pm', 'g-up2', current_date + 5, 0, 'pm_free')$$);
+select may('ALC-2','changes one','LA AP LV F',$$update appointments set pid = 'pm_free' where association_id = 'pm' and game_id = 'g-up' and pid = 'pm_m'$$);
+select may('ALC-2','takes one off','LA AP LV F',$$delete from appointments where association_id = 'pm' and game_id = 'g-up' and pid = 'pm_m'$$);
 select may('ALC-2','not someone of another association','',$$insert into appointments (association_id, game_id, date, slot_index, pid) values ('pm', 'g-up2', current_date + 5, 0, 'px_both')$$, proof => $$select 1 from memberships where pid = 'px_both'$$);
 select may('ALC-4','publishes','AP F',$$update rounds set published = true, data = data || '{"publishedAlloc":{},"publishedAt":"x"}' where association_id = 'pm' and id = 'dr'$$);
 select may('ALC-4','publishes again','AP F',$$update rounds set data = data || '{"publishedAlloc":{},"publishedAt":"y"}' where association_id = 'pm' and id = 'up'$$);
@@ -316,7 +316,7 @@ select may('ALC-5','not the working board, which can be ahead of what was publis
 select may('ALC-5','...where membership is not required','W M RN F',$$select 1 from rounds where association_id = 'pn' and id = 'up'$$, 'I');
 select may('ALC-6','a locked round''s umpires','',$$update appointments set pid = 'pm_free' where association_id = 'pm' and game_id = 'g-lk' and pid = 'pm_m'$$);
 select may('ALC-6','what was published of it','',$$update rounds set published = false where association_id = 'pm' and id = 'lk'$$, proof => $$select 1 from rounds where association_id = 'pm' and id = 'lk' and published$$);
-select may('ALC-6','its umpires once a Full Admin has opened it','LA AP F',$$update appointments set pid = 'pm_free' where association_id = 'pm' and game_id = 'g-op' and pid = 'pm_m'$$);
+select may('ALC-6','its umpires once a Full Admin has opened it','LA AP LV F',$$update appointments set pid = 'pm_free' where association_id = 'pm' and game_id = 'g-op' and pid = 'pm_m'$$);
 select may('ALC-6','publishing it once opened','AP F',$$update rounds set published = false where association_id = 'pm' and id = 'op'$$);
 select may('ALC-7','opens a locked round','F P',$$insert into round_reopens (association_id, round_id, until) values ('pm', 'lk', now() + interval '24 hours')$$);
 select may('ALC-7','not for longer than a day','',$$insert into round_reopens (association_id, round_id, until) values ('pm', 'lk', now() + interval '3 days')$$);
@@ -324,11 +324,11 @@ select may('ALC-7','not for longer than a day','',$$insert into round_reopens (a
 -- ===== Pulling out =====
 select may('WDR-1','pulls out of their own game','M RN S X',format($$insert into withdrawals (association_id, id, email, pid, data) values ('pm', 'own', '{me}', '{pid}', '{"games":[{"roundId":"up","gameId":"g-up","date":"%s"}]}')$$, current_date + 5));
 select may('WDR-1','not for someone else','',format($$insert into withdrawals (association_id, id, email, pid, data) values ('pm', 'oth', 'free@pm.test', 'pm_free', '{"games":[{"roundId":"up","gameId":"g-up","date":"%s"}]}')$$, current_date + 5));
-select may('WDR-1','it stands: they cannot take it back','LA AP F',$$delete from withdrawals where association_id = 'pm' and id = 'w1'$$);
+select may('WDR-1','it stands: they cannot take it back','LA AP LV F',$$delete from withdrawals where association_id = 'pm' and id = 'w1'$$);
 select may('WDR-2','...once the day has passed','',format($$insert into withdrawals (association_id, id, email, pid, data) values ('pm', 'old', '{me}', '{pid}', '{"games":[{"roundId":"pa","gameId":"g-pa","date":"%s"}]}')$$, current_date - 2), proof => $$select 1 from games where association_id = 'pm' and id = 'g-pa'$$);
 select may('WDR-2','...nor hidden among days to come','',format($$insert into withdrawals (association_id, id, email, pid, data) values ('pm', 'mix', '{me}', '{pid}', '{"games":[{"roundId":"up","gameId":"g-up","date":"%s"},{"roundId":"pa","gameId":"g-pa","date":"%s"}]}')$$, current_date + 5, current_date - 2), proof => $$select 1 from games where association_id = 'pm' and id = 'g-pa'$$);
 select may('WDR-3','pull-outs','LA AP LV LM F',$$select 1 from withdrawals where association_id = 'pm' and id = 'w1'$$);
-select may('WDR-4','marks one as dealt with','LA AP F',$$update withdrawals set handled = true where association_id = 'pm' and id = 'w1'$$);
+select may('WDR-4','marks one as dealt with','LA AP LV F',$$update withdrawals set handled = true where association_id = 'pm' and id = 'w1'$$);
 
 -- ===== Match reports =====
 select may('REP-1','sends their own report','M RN S X',$$insert into match_reports (association_id, game_id, pid, email, data) values ('pm', 'g-pa', '{pid}', '{me}', '{"answers":{}}')$$);
@@ -348,9 +348,9 @@ select may('REP-5','not without a reason','',$$select remove_report('pm', 'g-op'
 select may('REP-5','not straight from the table','',$$delete from match_reports where association_id = 'pm' and game_id = 'g-op'$$);
 
 -- ===== Meetings =====
-select may('MTG-1','calls a meeting','LT F',$$insert into meetings (association_id, title, meeting_date, start_time, end_time) values ('pm', 'New', current_date + 9, '18:00', '19:00')$$);
+select may('MTG-1','calls a meeting','LT F',$$insert into meetings (association_id, title, meeting_date, start_time) values ('pm', 'New', current_date + 9, '18:00')$$);
 select may('MTG-1','changes one','LT F',$$update meetings set title = 'Moved' where association_id = 'pm' and id = 'later'$$);
-select may('MTG-1','calls one that has already started','',$$insert into meetings (association_id, title, meeting_date, start_time, end_time) values ('pm', 'Gone', current_date - 2, '18:00', '19:00')$$);
+select may('MTG-1','calls one that has already started','',$$insert into meetings (association_id, title, meeting_date, start_time) values ('pm', 'Gone', current_date - 2, '18:00')$$);
 select may('MTG-1','moves one into the past','',$$update meetings set meeting_date = current_date - 2 where association_id = 'pm' and id = 'later'$$);
 select may('MTG-1','renames one already held','LT F',$$update meetings set title = 'Renamed' where association_id = 'pm' and id = 'over'$$);
 select may('MTG-1','cancels one','LT F',$$delete from meetings where association_id = 'pm' and id = 'later'$$);
@@ -425,17 +425,17 @@ select may('FBK-3','not without one','',$$select support_report('SU-AAAA-BBBB-CC
 reset role; delete from usage_sessions; delete from error_groups; delete from usage_days; delete from usage_people; delete from usage_sums; delete from usage_left_out; delete from usage_features; delete from usage_metrics; delete from feedback where ref is not null; update feature_flags set enabled_by_default = false where key like 'telemetry%';
 select may('EXP-2','downloads the members list, which is written down','F',$$select record_download('pm', 'members 2026/27', 40)$$, seen => $$select exists (select 1 from audit_log where association_id = 'pm' and action = 'DOWNLOAD' and actor = '{me}' and row_key = 'members 2026/27')$$);
 select may('EXP-2','downloads a meeting''s attendance, which is written down','LT F',$$select record_export('pm', 'attendance', 'over', 3, 'csv')$$, seen => $$select exists (select 1 from audit_log where association_id = 'pm' and action = 'DOWNLOAD' and actor = '{me}' and table_name = 'meetings' and row_key = 'over' and new_row ->> 'records' = '3' and new_row ->> 'format' = 'csv' and new_row ->> 'outcome' = 'allowed')$$);
-select may('EXP-2','downloads the allocations of a round, which is written down','LA AP F',$$select record_export('pm', 'allocations', 'up', 2, 'pdf')$$, seen => $$select exists (select 1 from audit_log where association_id = 'pm' and action = 'DOWNLOAD' and actor = '{me}' and table_name = 'rounds' and row_key = 'up')$$);
+select may('EXP-2','downloads the allocations of a round, which is written down','LA AP LV F',$$select record_export('pm', 'allocations', 'up', 2, 'pdf')$$, seen => $$select exists (select 1 from audit_log where association_id = 'pm' and action = 'DOWNLOAD' and actor = '{me}' and table_name = 'rounds' and row_key = 'up')$$);
 select may('EXP-2','downloads the members list, the new way','F',$$select record_export('pm', 'members', 'members 2026/27', 40, 'csv')$$);
 select may('EXP-2','emails a list of members, or copies their addresses, which is written down','F',$$select record_export('pm', 'members', 'members 2026/27', 40, 'email')$$, seen => $$select exists (select 1 from audit_log where association_id = 'pm' and action = 'EMAIL' and actor = '{me}' and new_row ->> 'records' = '40' and new_row ->> 'outcome' = 'started')$$);
 select may('EXP-2','...the umpires of a round','F',$$select record_export('pm', 'allocations', 'up', 2, 'copy')$$, seen => $$select exists (select 1 from audit_log where association_id = 'pm' and action = 'COPY' and actor = '{me}' and row_key = 'up')$$);
 select may('EXP-2','...who has not answered, or not sent a report','F',s) from (values ($$select record_export('pm', 'availability', 'all', 2, 'email')$$), ($$select record_export('pm', 'reports', 'week of 2026-12-21', 2, 'email')$$)) v(s);
 select may('EXP-1','starts an import of members','LM F',$$select import_turn('pm', 'members', 'token-members')$$);
-select may('EXP-1','starts an import of availability','LV F',$$select import_turn('pm', 'availability', 'token-availability')$$);
-select may('EXP-1','starts an import of fixtures','LA AP F',$$select import_turn('pm', 'fixtures', 'token-fixtures')$$);
+select may('EXP-1','starts an import of availability','LV LA AP F',$$select import_turn('pm', 'availability', 'token-availability')$$);
+select may('EXP-1','starts an import of fixtures','LA AP LV F',$$select import_turn('pm', 'fixtures', 'token-fixtures')$$);
 select may('EXP-1','what an import of members saves','LM F',$$insert into invite_details (association_id, email, data) values ('pm', 'free@pm.test', '{"phone":"1"}')$$);
-select may('EXP-1','what an import of availability saves','LV F',$$update associations set config = config || '{"availImport":{"by":"x"}}' where id = 'pm'$$);
-select may('EXP-1','what an import of fixtures saves','LA AP F',$$select save_games('pm', 'dr', '[{"game":{"id":"up1","slots":0},"days":[{"day_no":1,"date":"2099-01-01"}],"appts":[]}]')$$);
+select may('EXP-1','what an import of availability saves','LV LA AP F',$$update associations set config = config || '{"availImport":{"by":"x"}}' where id = 'pm'$$);
+select may('EXP-1','what an import of fixtures saves','LA AP LV F',$$select save_games('pm', 'dr', '[{"game":{"id":"up1","slots":0},"days":[{"day_no":1,"date":"2099-01-01"}],"appts":[]}]')$$);
 
 -- ===== Statistics: worked out from the published games, pull-outs and years a person is shown =====
 select may('STA-1','their own games, in every association together','M',$$select 1 from unnest(own_games()) g having count(distinct split_part(g, '|', 1)) = 4$$);
@@ -453,9 +453,9 @@ select may('PHQ-1','not while the feature is off','',$$select ask_playhq('pm', '
 select may('PHQ-3','not while the feature is off','',$$select ask_playhq('pm', 'games')$$, proof => $$select 1 where not assoc_feature('pm', 'playhq')$$);
 reset role; update association_flags set enabled = true where association_id in ('pm','ps') and key = 'playhq';
 select may('PHQ-1','is let through to connect it','F',$$select ask_playhq('pm', 'connect')$$);
-select may('PHQ-3','is let through to the seasons','LA AP F',$$select ask_playhq('pm', 'look')$$);
-select may('PHQ-3','is let through to the games','LA AP F',$$select ask_playhq('pm', 'games')$$);
-select may('PHQ-3','takes the turn to update them','LA AP F',$$select ask_playhq('pm', 'turn', 'token-sync')$$);
+select may('PHQ-3','is let through to the seasons','LA AP LV F',$$select ask_playhq('pm', 'look')$$);
+select may('PHQ-3','is let through to the games','LA AP LV F',$$select ask_playhq('pm', 'games')$$);
+select may('PHQ-3','takes the turn to update them','LA AP LV F',$$select ask_playhq('pm', 'turn', 'token-sync')$$);
 select may('PHQ-3','not in a suspended association','',$$select ask_playhq('ps', 'games')$$, proof => $$select 1 from associations where id = 'ps' and plan = 'suspended'$$);
 select may('PHQ-1','not in a suspended association','',$$select ask_playhq('ps', 'connect')$$, proof => $$select 1 from associations where id = 'ps' and plan = 'suspended'$$);
 select may('PHQ-3','cannot change how often','',$$update playhq_limits set assoc_day = 9999$$, proof => $$select 1 from playhq_limits$$);
@@ -476,7 +476,7 @@ begin
     execute format('select count(*) from %I where association_id = ''ps''', t.name) into n;
     continue when t.name in ('feedback', 'events', 'usage_events', 'usage_days', 'usage_people', 'usage_sums', 'usage_left_out', 'usage_features', 'usage_metrics', 'error_samples');                   -- not the association's: they still work (SUB-1)
     if n = 0 then raise exception 'FAIL: SUB-1 % has no row of the suspended association to try', t.name; end if;
-    foreach c in array pm_codes('M LA LV LM LR LT F') loop
+    foreach c in array pm_codes('M LA LV AP LM LR LT F') loop
       if pm_try(c, format('update %I set association_id = association_id where association_id = ''ps''', t.name)) > 0 then raise exception 'FAIL: SUB-1 % could be changed by %', t.name, c; end if;
       if pm_try(c, format('delete from %I where association_id = ''ps''', t.name)) > 0 then raise exception 'FAIL: SUB-1 % could be deleted by %', t.name, c; end if;
       raise notice 'PASS (authenticated): SUB-1 % of a suspended association: % may not', t.name, c;
@@ -488,7 +488,7 @@ end $$;
 select may('SUB-1','adds ' || k || ' in a suspended association','',s, proof => $$select 1 from associations where id = 'ps' and plan = 'suspended'$$) from (values
   ('a round', $$insert into rounds (association_id, id, published) values ('ps', 'n', false)$$), ('a member', $$insert into memberships (association_id, email, pid, active) values ('ps', '{me}', 'n', false)$$),
   ('an answer', $$insert into availability (association_id, season_id, email, data) values ('ps', 's1', '{me}', '{}')$$), ('a pull-out', $$insert into withdrawals (association_id, id, email, pid, data) values ('ps', 'n', '{me}', '{pid}', '{"games":[]}')$$),
-  ('a report', $$insert into match_reports (association_id, game_id, pid, email, data) values ('ps', 'g-pa', '{pid}', '{me}', '{"answers":{}}')$$), ('a meeting', $$insert into meetings (association_id, title, meeting_date, start_time, end_time) values ('ps', 'N', current_date + 9, '18:00', '19:00')$$),
+  ('a report', $$insert into match_reports (association_id, game_id, pid, email, data) values ('ps', 'g-pa', '{pid}', '{me}', '{"answers":{}}')$$), ('a meeting', $$insert into meetings (association_id, title, meeting_date, start_time) values ('ps', 'N', current_date + 9, '18:00')$$),
   ('a reply', $$insert into meeting_attendance (association_id, meeting_id, email, reply) values ('ps', 'later', '{me}', 'online')$$), ('a check-in', $$select meeting_check_in('ps', 'now', 'code-now')$$), ('minutes', $$select save_minutes('ps', 'now', '[{"title":"One","text":"x"}]', false, 0)$$), ('an answer to an invitation', $$select answer_invitation('ps', true)$$),
   ('an admin', $$insert into officers (association_id, email) values ('ps', 'free@pm.test')$$), ('a season', $$insert into seasons (association_id, id) values ('ps', 'n')$$)) v(k, s);
 -- Adding people is a change too: no new name, and no blank filled in for a member who shares their details.
@@ -507,10 +507,10 @@ begin
     update officers set perms = array[p1, p2] where association_id = 'pm' and email = 'free@pm.test';
     for pr in select * from (values ('allocates', $q$update games set home_name = 'Z' where association_id = 'pm' and id = 'g-up'$q$), ('publishes', $q$update rounds set published = false where association_id = 'pm' and id = 'up'$q$),
       ('adds a season', $q$insert into seasons (association_id, id) values ('pm', 'cmb')$q$), ('approves', $q$update memberships set approved = true where association_id = 'pm' and email = 'w@pm.test'$q$),
-      ('reads reports', $q$select 1 from match_reports where association_id = 'pm' and game_id = 'g-op'$q$), ('calls a meeting', $q$insert into meetings (association_id, title, meeting_date, start_time, end_time) values ('pm', 'N', current_date + 9, '18:00', '19:00')$q$),
+      ('reads reports', $q$select 1 from match_reports where association_id = 'pm' and game_id = 'g-op'$q$), ('calls a meeting', $q$insert into meetings (association_id, title, meeting_date, start_time) values ('pm', 'N', current_date + 9, '18:00')$q$),
       ('changes settings', $q$update associations set name = 'Z' where id = 'pm'$q$), ('adds an admin', $q$insert into officers (association_id, email) values ('pm', 'new@pm.test')$q$)) v(what, stmt) loop
       ok := pm_try('FREE', pr.stmt) > 0;
-      if ok <> (pm_try(codes ->> p1, pr.stmt) > 0 or pm_try(codes ->> p2, pr.stmt) > 0 or (pr.what = 'publishes' and array[p1, p2] <@ '{allocate,publish}')) then raise exception 'FAIL: TEN-2 % and % together: %', p1, p2, pr.what; end if;
+      if ok <> (pm_try(codes ->> p1, pr.stmt) > 0 or pm_try(codes ->> p2, pr.stmt) > 0 or (pr.what = 'publishes' and (array[p1, p2] <@ '{allocate,publish}' or array[p1, p2] <@ '{availability,publish}'))) then raise exception 'FAIL: TEN-2 % and % together: %', p1, p2, pr.what; end if;
       raise notice 'PASS (authenticated): TEN-2 % with %: % %', p1, p2, pr.what, case when ok then 'may' else 'may not' end;
     end loop;
   end loop;

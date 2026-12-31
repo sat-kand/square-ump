@@ -107,7 +107,7 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
       await When('they try to use what they were not given', async () => {
         tries['give themselves every permission'] = await api(limited, 'PATCH', `officers?association_id=eq.${TEST_ORG.id}&email=eq.${APPLICANT}`, { perms: null });
         tries['add another admin'] = await api(limited, 'POST', 'officers', { association_id: TEST_ORG.id, email: 'e2e-probe@thirdumpire.test' });
-        tries['call a meeting'] = await api(limited, 'POST', 'meetings', { association_id: TEST_ORG.id, title: 'Probe', meeting_date: sydneyToday(), start_time: '19:00', end_time: '20:00' });
+        tries['call a meeting'] = await api(limited, 'POST', 'meetings', { association_id: TEST_ORG.id, title: 'Probe', meeting_date: sydneyToday(), start_time: '19:00' });
         for (const t of ['rounds', 'games', 'appointments']) tries[`change ${t}`] = await api(limited, 'PATCH', `${t}?association_id=eq.${TEST_ORG.id}`, { association_id: TEST_ORG.id });
         tries['add a logo'] = { status: await storage(limited, 'POST', `${TEST_ORG.id}/e2e-probe.png`, true), body: null };
       });
@@ -137,7 +137,7 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
       await Given('the officer calls a meeting for next week', async () => {
         await api(officer, 'DELETE', `meetings?association_id=eq.${TEST_ORG.id}&title=eq.E2E security check`);
         const r = await api<any[]>(officer, 'POST', 'meetings', {
-          association_id: TEST_ORG.id, title: 'E2E security check', meeting_date: addDays(sydneyToday(), 7), start_time: '19:00', end_time: '20:00',
+          association_id: TEST_ORG.id, title: 'E2E security check', meeting_date: addDays(sydneyToday(), 7), start_time: '19:00',
           mode: 'both', venue: 'Test Hall', link: 'https://example.test/meeting',
         });
         expect(r.status, 'the meeting is saved').toBe(201);
@@ -148,7 +148,7 @@ test.describe('Feature: the database keeps each person to what is theirs', () =>
       });
       const tries: Record<string, ApiResult> = {};
       await When('the umpire tries, straight at the database, to', async () => {
-        tries['call a meeting'] = await api(ump, 'POST', 'meetings', { association_id: TEST_ORG.id, title: 'Probe', meeting_date: sydneyToday(), start_time: '19:00', end_time: '20:00' });
+        tries['call a meeting'] = await api(ump, 'POST', 'meetings', { association_id: TEST_ORG.id, title: 'Probe', meeting_date: sydneyToday(), start_time: '19:00' });
         tries['change the meeting'] = await api(ump, 'PATCH', `meetings?association_id=eq.${TEST_ORG.id}&id=eq.${mid}`, { title: 'E2E security check' });
         tries['record themselves as present'] = await api(ump, 'POST', 'meeting_attendance', { association_id: TEST_ORG.id, meeting_id: mid, email: UMPIRE, officer_status: 'in_person' });
         tries['record another member\'s reply'] = await api(ump, 'POST', 'meeting_attendance', { association_id: TEST_ORG.id, meeting_id: mid, email: 'e2e-jo.carter@thirdumpire.test', reply: 'apology' });
