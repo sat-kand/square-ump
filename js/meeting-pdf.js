@@ -2,6 +2,7 @@
 // who attended and who apologised, and the minutes, take the agenda's place. Never the whole list of people invited.
 
 import { pdfDoc, downloadPdf, wrapText, textWidth } from './pdf.js';
+import { logoUrl } from './org-logo.js';
 
 const PAGE = [595.28, 841.89];                        // A4, upright
 const M = 48, LINE = 14, BODY = 10, LOGO = 44;
@@ -72,7 +73,9 @@ export function buildMeetingPdf({ org = null, title, facts = [], agenda = '', mi
 export const meetingFileName = (title, date) => `${`${title} ${date}`.replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase()}.pdf`;
 
 // The logo as the PDF needs it: a JPEG on white, at most 240 pixels a side. null when it cannot be had: the name stands alone.
-export async function logoPicture(src) {
+// logo: as kept on the association (org.logo), which is the file's name, not its address.
+export async function logoPicture(logo) {
+  const src = logoUrl(logo);
   if (!src) return null;
   try {
     const img = new Image();

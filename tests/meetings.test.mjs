@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { shift, windowOf, phase, running, started, agendaItems, cleanItems, statusOf, attendanceLines, tally, record, invitedMembers, fmtTime, meetingProblems, checkinUrl } from '../js/meetings.js';
-import { buildMeetingPdf } from '../js/meeting-pdf.js';
+import { buildMeetingPdf, logoPicture } from '../js/meeting-pdf.js';
+import { CONFIG } from '../js/config.js';
 import { canOpen } from '../js/perms.js';
 import { nowIn, orgZone } from '../js/reports.js';
 
@@ -131,4 +132,15 @@ test('the meeting PDF carries the association’s name, and its logo as a pictur
   const branded = read({ name: 'Riverside Umpires', logo: { jpeg: '\xff\xd8\xff\xd9', width: 200, height: 100 } });
   assert.match(branded, /\/Subtype \/Image \/Width 200 \/Height 100 [^>]*\/DCTDecode \/Length 4 >>/);
   assert.match(branded, /q 44 0 0 22 [\d.]+ [\d.]+ cm \/Im1 Do Q/); assert.match(branded, /\/XObject << \/Im1 \d+ 0 R >>/);
+});
+
+test('the PDF’s logo is fetched from where the association’s logo is kept, not from its stored name', async t => {
+  const asked = [], was = { Image: globalThis.Image, document: globalThis.document, url: CONFIG.supabase.url };
+  t.after(() => { globalThis.Image = was.Image; globalThis.document = was.document; CONFIG.supabase.url = was.url; });
+  CONFIG.supabase.url = 'https://x.supabase.co';
+  globalThis.Image = class { set src(v) { asked.push(v); } async decode() {} get naturalWidth() { return 100; } get naturalHeight() { return 50; } };
+  globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, drawImage() {} }), toDataURL: () => 'data:image/jpeg;base64,/9j/' }) };
+  assert.deepEqual(await logoPicture('riverside/0b1c-2d.webp'), { jpeg: '\xff\xd8\xff', width: 100, height: 50 });
+  assert.deepEqual(asked, ['https://x.supabase.co/storage/v1/object/public/association-logos/riverside/0b1c-2d.webp']);
+  assert.equal(await logoPicture(''), null);
 });
