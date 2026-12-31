@@ -34,7 +34,7 @@ One small request the first time each device opens a new version of the app's Te
 On staging: sign in with an account that used the app before (expect *Our Terms have been updated*), then with a new email address (expect *Your details*). Try a name with a digit and a landline number.
 
 ## Settings to change by hand
-None. Migration 0077 is run on production before the merge: the app that is live today keeps working with it, apart from refusing own details that break the checks above.
+None. Migration 0077 is run on production before the merge: the app that is live today keeps working with it, apart from refusing own details that break the checks above. Between the two, someone new still gets in, but their agreement is not written down; the new app asks them for their details and agreement.
 
 ## Way back
-Revert the app. Migration 0077 can stay: the older app records agreement as before, except that someone who never agreed must have name, date of birth and mobile on their record first, so a short new migration to lift that would be needed if the app were taken back.
+Revert the app. Migration 0077 can stay: the older app still lets everyone in, and records agreement as before for people who agreed earlier. For someone who never agreed and has no name, date of birth and mobile on their record, nothing is recorded until a short new migration lifts that rule or the new app is back.
