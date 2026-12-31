@@ -274,7 +274,9 @@ Each result is written down with its date. `main` gets the rules only after all 
 | Production's Supabase and Cloudflare list only the owner | Owner | |
 | Two macOS accounts, both checked | Owner | output of `check-mac.sh` for both. The Claude extension stays in the owner's own Chrome, by choice: production is opened in Safari only, and those sites are signed out in Chrome |
 | The backup goes only to the approved key and storage | Verified | run of 31 December: the approved configuration, 59 tables restored and compared, stored |
-| That backup opens with the owner's key | Owner | |
+| That backup opens with the owner's key, from both kept copies of it | Owner | confirmed 31 December 2026 |
+| An office bearers' meeting saved on the live site stays for office bearers | Owner | confirmed 31 December 2026 |
+| The risks that stay open after Step 6 (the owner's private package) | Accepted by the owner | 31 December 2026, in the owner's words |
 | The monitor is told after a good backup | Verified | job *Tell the monitor*. That an email arrives when nothing is heard: owner, with a trial check |
 | The three old variables are gone | Owner | `check-github.mjs` shows it, run as the owner |
 | Production's migrations are recorded | Verified | `supabase/environments/production.json`: 0001 to 0078, no difference |
