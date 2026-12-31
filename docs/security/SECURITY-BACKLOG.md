@@ -13,7 +13,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 | 3 | Admins have no second sign-in step | High | Decided: not built (owner, 26 December 2026). Accepted risk |
 | 4 | 12 tables do not force row-level security | Low | Done (0048), run on production 26 December 2026 |
 | 5 | Unused table rights given by Supabase's defaults | Medium | Done (0048), run on production 26 December 2026 |
-| 6 | Real databases are not compared with the agreed rights | Medium | Staging: `npm run db:verify` compares everything (27 December 2026). Production: matched by hand, 26 December 2026; the same command is ready and waits for the owner's yes |
+| 6 | Real databases are not compared with the agreed rights | Medium | Staging: `npm run db:verify` compares everything (27 December 2026). Production: read with the same command on 31 December 2026, at 0076 and at 0078, no difference. Each reading needs the owner's yes |
 | 7 | Older functions fix their path to `public` | Low | Open |
 | 8 | Workflows use movable version tags | Medium | Open. New workflow is pinned |
 | 9 | Inline styles are allowed by the page's policy | Low | Open |
@@ -21,7 +21,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 | 11 | Closing an association | Before commercial launch | Decided, not started: with 10 |
 | 12 | Recording when Oxley Tech looks at an association's data | Before commercial launch | Built (0061), run on production 26 December 2026. Open: the first real use in the dashboard |
 | 13 | A subscription that is not paid | Before payments are switched on | Decided: read-only from the day after a missed payment. Not started |
-| 14 | No record of which migrations ran on production | Medium | Staging: done 27 December 2026 ([DATABASE-MIGRATIONS.md](../DATABASE-MIGRATIONS.md)). Production: built and tried, waits for the owner's two approvals |
+| 14 | No record of which migrations ran on production | Medium | Staging: done 27 December 2026 ([DATABASE-MIGRATIONS.md](../DATABASE-MIGRATIONS.md)). Production: done 31 December 2026, 0001 to 0076 as its first record, then 0077 and 0078 |
 | 15 | An Activity history page for an association | Future feature | Not started, on purpose |
 
 ## 1. Database security tests are not automatic
@@ -84,7 +84,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 - **Business impact.** Production could differ from what was tested, in either direction.
 - **Remediation.** Paste `supabase/tests/access-list.sql` into the SQL editor (it only reads) and compare with `access.txt` after each release. Later: let the nightly backup, which already reads the structure, make the comparison.
 - **Priority.** Medium.
-- **Implementation.** Staging: `npm run db:verify`, after each migration. Production: with item 14.
+- **Implementation.** Staging: `npm run db:verify`, after each migration. Production: after each release with SQL, with the owner's yes.
 - **Verification.** Staging: all 38 tables, 3 views, 67 functions and 96 policies matched on 26 December 2026. **Production: compared the same day at 0057, reading the catalogue only: tables, columns, table and column rights, functions and their text, policies, triggers, views, constraints, indexes, nightly jobs, storage and roles. Everything matched the migrations; the one difference from staging is the change history's 400 days instead of 7, which is meant (AL-5).**
 
 ## 7. Older functions fix their path to `public`
@@ -124,7 +124,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 - **Business impact.** One can be missed, or run in the wrong order, and nobody sees it until something fails. An app that needs a migration can reach people before it. Finding out today means comparing the whole structure (item 6) or asking the owner. It has happened: 0058 was reported as run, and was not there when the catalogue was read on 26 December 2026. It was run after that: 0058, 0059 and 0060 were read from production the same day and match.
 - **Remediation.** With Step 6B: a table of the migrations that ran (number, fingerprint, time), written by each migration, and a check before a release that production has all of them. Which tool, and whether it may write to production, is for the owner to decide then.
 - **Priority.** Medium: every migration can be run twice safely, and the structure was compared at 0057, and what 0058 to 0060 define after them, and matched.
-- **Implementation.** Built and used on staging since 27 December 2026. Production's first record is a proposal (DATABASE-MIGRATIONS.md, section 9).
+- **Implementation.** Built and used on staging since 27 December 2026. Production's first record was made on 31 December 2026 (DATABASE-MIGRATIONS.md, section 9).
 - **Verification.** Tried on throwaway databases: first record, runs, and every way one goes wrong. Staging matches the code but for three known differences.
 
 # Agreed rules that are not built

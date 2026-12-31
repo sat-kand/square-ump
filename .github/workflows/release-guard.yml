@@ -1,13 +1,17 @@
 # For the owner, before approving a release: what in it touches workflows, permissions, migrations, the backup, libraries, tests or
 # the release rules themselves, and which checks were taken out or made easier. It shows on the pull request into main.
 #
-# It starts from main's own copy of this file and of scripts/release (pull_request_target), so a pull request cannot change how it
-# is looked at. In return it must never run anything of the pull request: that is only fetched, as text in git's store, and never
-# checked out, installed or started. It has no secrets, and may only read. tests/release.test.mjs holds it to this.
+# It uses main's copy of scripts/release, and the pull request is only fetched, as text in git's store: never checked out, installed
+# or started. It has no secrets, and may only read. tests/release.test.mjs holds it to this.
+#
+# It started with pull_request_target until 31 December 2026. GitHub refuses that in public repositories since 2 December 2026, so it
+# never ran once (startup_failure, no job, no red mark). With pull_request this file itself comes from the pull request. Three things
+# answer for that: "Release evidence" looks again and asks for this run; a changed workflow always needs Trusted tests; and those run
+# main's tests of this file, from a repository the release's author cannot write to.
 name: Release guard
 
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, edited, ready_for_review]
 

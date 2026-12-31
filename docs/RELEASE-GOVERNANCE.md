@@ -53,11 +53,16 @@ without passwords and without a second step for admins.
 | Backup test | when the backup or a migration changes | the same | those files are the same |
 | Staging end-to-end | – | every push but wording | never: it tests the real site and database |
 | Security scan | every push | every push | never: new holes are found in old versions |
-| Release guard, on a pull request into `main` | – | – | never: it is about one commit on one `main` |
+| Release guard, then Release evidence, on a pull request into `main` | – | – | never: they are about one commit on one `main` |
+| Trusted tests, started by the owner in their own repository | – | – | never: the same |
 
 **Reuse** (`scripts/ci/passed-before.sh`) counts only a push to this repository where that very step ran and passed, less than
 7 days ago, with the same files, workflow and script. Failed, stopped, left out, older, from a copy of the repository, or not
 known: the check runs. A run by hand is always in full. `tests/ci.test.mjs` tries each of these.
+
+**Missing is not passed.** A release is NO-GO when the Release guard did not run, did not start or did not pass for exactly its commit, or when Trusted tests are
+needed (a test, workflow, permission or migration changed) and the owner has not run them for it. *Release evidence* says so on the pull request, and `release:approved` says it again.
+Why it is written down: on pull requests 22 and 23 the guard ended in `startup_failure` and left no mark, and Trusted tests were not run for 23. Nobody was told.
 
 **By level** (SECURITY-CHECKLIST.md, section 1). GitHub works out what applies from the files, never from the level someone gave it:
 
@@ -84,11 +89,11 @@ Agreed direction. **Nothing here is permission to build it or to touch productio
 
 | Step | What |
 |---|---|
-| 6B | Record which migrations ran, and compare it with what is there. **Built, staging only** (27 December 2026): [DATABASE-MIGRATIONS.md](DATABASE-MIGRATIONS.md). Production's first record is proposed there, section 9, and waits for the owner |
+| 6B | Record which migrations ran, and compare it with what is there. **Done**: [DATABASE-MIGRATIONS.md](DATABASE-MIGRATIONS.md). Production's first record was made on 31 December 2026 |
 | 6C.1 | Design: a person's approval enforced, production apart from AI. **Written** (27 December 2026): [PRODUCTION-ACCESS.md](PRODUCTION-ACCESS.md) |
-| 6C.2, 6C.3 | Build that design, then prove it without production. **Files and checks built** (29 December 2026); the accounts and settings are the owner's to make |
-| after | Production's first migration record: **prepared**, two operations that each wait for the owner ([RELEASE-RUNBOOK.md](RELEASE-RUNBOOK.md), section 6) |
-| 6D | What is left of production's keys, protected releases, steps to roll back. **Built**: summary, Release guard, approval check, runbook |
+| 6C.2, 6C.3 | Build that design, then prove it without production. **In use** since 30 December 2026: the state of each part is in PRODUCTION-ACCESS.md, section 12 |
+| after | Production's first migration record: **made** (31 December 2026) |
+| 6D | What is left of production's keys, protected releases, steps to roll back. **Built**: summary, Release guard, Release evidence, approval check, runbook. The guard first worked after its repair on 31 December 2026; making both checks required is the owner's |
 | 6E | A rehearsal with made-up data. **Built**: `tests/release-rehearsal.test.mjs`, on every push |
 | 6F | Switching on automation for production. **Not built, on purpose**: releases stay manual until the owner decides otherwise |
 
@@ -96,5 +101,5 @@ The aim: AI prepares, machines check, the owner tries it and approves the exact 
 run afterwards, and the owner decides on recovery and rollback.
 
 - Approval belongs to the contents reviewed. A changed commit, migration, setting or built file cancels it.
-- **For 6C.2 and 6D:** AI's development access must be technically unable to reach production, not only told not to. Today the rule in
-  section 1 rests on being followed.
+- **For 6C.2 and 6D:** AI's development access must be technically unable to reach production, not only told not to. Since 30 December 2026 it is: an account
+  of its own without `main`, and a Supabase organization without production. What still rests on being followed is in PRODUCTION-ACCESS.md, section 8.

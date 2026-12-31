@@ -46,7 +46,15 @@ test('[SR-33] a release from staging to production, with everything that should 
   hub.set({ [`${R}/pulls/21`]: pull(head), [`${R}/git/ref/heads/main`]: { object: { sha: r.base } }, [`${R}/compare/`]: { behind_by: 0 }, [`${R}/pulls/21/reviews`]: [review(head)], [`${R}/issues/21/comments`]: [{ ...who('sat-kand'), body: 'Great work, happy with it' }] });
   said = run('approved', '21', head); assert.equal(said.ok, false); assert.match(said.out, /acceptance on staging/); assert.match(said.out, /0002 cannot be undone/);
   const words = [{ ...who('sat-kand'), body: `Accepted on staging: ${head}` }, { ...who('sat-kand'), body: `Yes, this cannot be undone: 0002 in ${head}` }];
-  hub.set({ [`${R}/issues/21/comments`]: words }); said = run('approved', '21', head); assert.ok(said.ok, said.out);
+  hub.set({ [`${R}/issues/21/comments`]: words });
+
+  // Everything the owner had to say is said. What the machines had to say is not there yet: the guard never started, nobody ran Trusted tests.
+  const G = `${R}/actions/workflows/release-guard.yml/runs`, TT = 'repos/sat-kand/square-ump-trusted-tests/actions/runs', by = { login: 'sat-kand' }, day = '2099-01-01T00:00:00Z';
+  const guard = conclusion => ({ workflow_runs: [{ head_sha: head, path: '.github/workflows/release-guard.yml', status: 'completed', conclusion, created_at: day, html_url: 'https://x/g' }] }), trusted = (c, conclusion = 'success') => ({ workflow_runs: [{ display_title: `Trusted tests of ${c}`, path: '.github/workflows/trusted-tests.yml', event: 'workflow_dispatch', head_branch: 'main', actor: by, triggering_actor: by, status: 'completed', conclusion, created_at: day, html_url: 'https://x/t' }] });
+  const both = () => [run('approved', '21', head), run('evidence', r.base, head)], refused = re => { for (const x of both()) { assert.equal(x.ok, false); assert.match(x.out, /NO-GO/); assert.match(x.out, re); } };
+  refused(/did not say whether it ran/); hub.set({ [G]: guard('startup_failure'), [TT]: { workflow_runs: [] } }); refused(/never started[\s\S]*has not run them for this commit/);
+  hub.set({ [G]: guard('success') }); refused(/has not run them/); hub.set({ [TT]: trusted(r.base) }); refused(/has not run them/); hub.set({ [TT]: trusted(head, 'failure') }); refused(/Trusted tests: failure/);
+  hub.set({ [TT]: trusted(head) }); for (const x of both()) assert.ok(x.ok, x.out);
 
   // A commit after the approval, and main moving on: void.
   const late = r.commit({ 'js/a.js': '// slipped in\n' }); r.git('push', '-q', 'origin', 'staging'); hub.set({ [`${R}/pulls/21`]: pull(late) });
@@ -64,7 +72,7 @@ test('[SR-33] a release from staging to production, with everything that should 
   // The record.
   hub.set({ [`${R}/pulls/21`]: pull(head, { state: 'closed', merged_at: '2026-12-29T04:00:00Z', merged_by: { login: 'sat-kand' }, merge_commit_sha: merged }), [`${R}/commits/${merged}/check-runs`]: checks(['outside']) });
   said = run('record', '21'); assert.ok(said.ok, said.out); const kept = readdirSync(join(r.dir, 'docs/releases')).find(f => f.startsWith('2026-12-29-')), text = readFileSync(join(r.dir, 'docs/releases', kept), 'utf8');
-  for (const s of [merged, head, 'by sat-kand', 'Yes, this cannot be undone: 0002', 'Production checks | success', 'TO FILL IN']) assert.ok(text.includes(s), s);
+  for (const s of [merged, head, 'by sat-kand', 'Yes, this cannot be undone: 0002', 'Production checks | success', 'Evidence | Release guard: passed', 'Evidence | Trusted tests: ran', 'TO FILL IN']) assert.ok(text.includes(s), s);
 });
 
 test('[SR-34] the backup counts only when production\'s own job passed in the last 36 hours, and is switched on', t => {

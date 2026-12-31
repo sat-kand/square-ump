@@ -147,7 +147,7 @@ for (const [size, viewport] of [['desktop', DESKTOP], ['phone', PHONE]] as const
     };
     const had = await read();
     expect(had.name).toBe('season-launch-2026-10-06.pdf');
-    for (const words of ['Minutes', 'Attended \\(1\\)', 'Apologies \\(1\\)', 'Finals', 'Six games are needed.']) expect(had.text).toContain(words);
+    for (const words of ['Season launch minutes', 'Attended \\(1\\)', 'Apologies \\(1\\)', 'Finals', 'Six games are needed.']) expect(had.text).toContain(words);
     expect(had.text).not.toContain('@');
     await page.goto('/meeting/now');
     const soon = await read();

@@ -1,10 +1,10 @@
 // What the Release guard finds, what makes an approval void, and when a release may be called ready (scripts/release).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { analyse } from '../scripts/release/changes.mjs';
-import { ACCEPTED, FINAL, approvalProblems, needed, results } from '../scripts/release/evidence.mjs';
+import { ACCEPTED, FINAL, approvalProblems, evidence, evidenceText, needed, results, trustedNeeded } from '../scripts/release/evidence.mjs';
 import { PARTS, code, decide, guard, notes, summary } from '../scripts/release/sheet.mjs';
 import { problems as siteProblems } from '../scripts/release/verify-site.mjs';
 import { FILES, migration, repo, sha256, swap } from './release-kit.mjs';
@@ -90,7 +90,7 @@ test('[SR-32] nothing of the looked-at commit runs, and its names cannot pose as
 
 test('[SR-32] the guard starts from main, reads only, has no secret, and never checks out or runs the pull request', () => {
   const s = read('.github/workflows/release-guard.yml').replace(/^\s*#.*$/gm, '');
-  assert.match(s, /^  pull_request_target:\n    branches: \[main\]/m); assert.match(s, /^permissions:\n  contents: read\n\n/m); assert.doesNotMatch(s, /secrets\.|write|npm|npx|checkout refs|git (checkout|switch|merge|reset|worktree)|GH_TOKEN|github\.token|cache/);
+  assert.match(s, /^  pull_request:\n    branches: \[main\]\n    types: \[opened, synchronize, reopened, edited, ready_for_review\]$/m); assert.match(s, /^permissions:\n  contents: read\n\n/m); assert.doesNotMatch(s, /secrets\.|write|npm|npx|checkout refs|git (checkout|switch|merge|reset|worktree)|GH_TOKEN|github\.token|cache/);
   assert.equal((s.match(/uses:/g) || []).length, 1); assert.match(s, /uses: actions\/checkout@[0-9a-f]{40}\s.*\n\s+with: \{ ref: main, fetch-depth: 0, persist-credentials: false \}/);
   assert.equal(s.slice(s.indexOf('run: |')).includes('${{'), false, 'nothing of the pull request is pasted into the script'); assert.match(s, /cancel-in-progress: true/);
   assert.equal(read('.github/CODEOWNERS').replace(/^#.*\n/gm, '').trim(), '* @sat-kand');
@@ -139,6 +139,58 @@ test('[SR-33] GO needs every check and every word; what is left for the owner ma
   assert.equal(word({ ...small, stop: ['x'] }, written(), ok), 'NO-GO');
   const text = summary(final, written(), ok, { fingerprint: 'f', today: '2026-12-29' }); for (const s of [final.head, final.base, final.tree, 'cannot be undone', `Accepted on staging: ${final.head}`, `Yes, this cannot be undone: 0002 in ${final.head}`, 'The database does not go back with it']) assert.ok(text.includes(s), s);
   assert.ok(summary(small, written(), ok, { fingerprint: 'f', today: 'x' }).split('\n').length < 75, 'a small release stays short');
+});
+
+// ----- the Release guard and Trusted tests have to have run
+const H = 'c'.repeat(40), M0 = 'a'.repeat(40), changed = (...areas) => ({ head: H, base: M0, stop: [], areas: Object.fromEntries(areas.map(n => [n, [{}]])) }), SINCE = '2026-12-31T00:00:00Z';
+const guardRun = (conclusion = 'success', more = {}) => ({ head_sha: H, path: '.github/workflows/release-guard.yml', status: 'completed', conclusion, created_at: '2026-12-31T01:00:00Z', html_url: 'https://x/guard', ...more });
+const trustedRun = (conclusion = 'success', more = {}) => ({ display_title: `Trusted tests of ${H}`, path: '.github/workflows/trusted-tests.yml', event: 'workflow_dispatch', head_branch: 'main', actor: { login: 'sat-kand' }, triggering_actor: { login: 'sat-kand' }, status: 'completed', conclusion, created_at: '2026-12-31T02:00:00Z', html_url: 'https://x/trusted', ...more });
+const missing = (a, more = {}) => evidence(a, { guard: [guardRun()], trusted: [trustedRun()], since: SINCE, ...more }).missing.join('\n');
+
+test('[SR-37] a guard that is missing, never started, failed or was left out is a NO-GO', () => {
+  const small = changed(); assert.equal(missing(small), '');
+  for (const [guard, re] of [[null, /did not say whether it ran/], [[], /did not run for this commit/], [[guardRun('startup_failure')], /startup_failure, so it never started/], [[guardRun('failure')], /failure/], [[guardRun('skipped')], /skipped/], [[guardRun('cancelled')], /cancelled/], [[guardRun('neutral')], /neutral/], [[guardRun(null, { status: 'queued' })], /still running/],
+    [[guardRun('success', { head_sha: 'd'.repeat(40) })], /did not run for this commit/], [[guardRun('success', { path: '.github/workflows/other.yml' })], /did not run/], [[guardRun(), guardRun('failure', { created_at: '2026-12-31T03:00:00Z' })], /failure/]]) assert.match(missing(small, { guard }), re);
+  assert.match(missing({ ...small, stop: ['CODEOWNERS is gone'] }), /looked at again: CODEOWNERS is gone/, 'a guard that was made to say yes');
+  assert.match(evidenceText(small, evidence(small, { guard: [], trusted: [], since: SINCE })), /NO-GO[\s\S]*Do not approve or merge/); assert.match(evidenceText(small, evidence(small, { guard: [guardRun()], trusted: [], since: SINCE })), /all there[\s\S]*not needed/);
+});
+
+test('[SR-37] Trusted tests are needed for tests, workflows, permissions and migrations, by the owner, for this commit, on this main', () => {
+  assert.deepEqual(trustedNeeded(changed()), []); assert.deepEqual(trustedNeeded(changed('Libraries', 'Sign-in')), []);
+  for (const area of ['Tests', 'Workflows', 'Permissions', 'Migrations and their record']) {
+    const a = changed(area), no = (trusted, re) => assert.match(missing(a, { trusted }), re, area); assert.equal(missing(a), '');
+    no(null, /did not say whether they ran/); no([], /has not run them for this commit/); no([trustedRun('failure')], /failure/); no([trustedRun('cancelled')], /cancelled/); no([trustedRun(null, { status: 'in_progress' })], /still running/);
+    no([trustedRun('success', { display_title: `Trusted tests of ${'d'.repeat(40)}` })], /has not run/); no([trustedRun('success', { display_title: `Trusted tests of ${H.slice(0, 7)}` })], /has not run/);
+    no([trustedRun('success', { actor: { login: 'oxleytech-dev' } })], /has not run/); no([trustedRun('success', { triggering_actor: { login: 'oxleytech-dev' } })], /has not run/); no([trustedRun('success', { path: '.github/workflows/x.yml' })], /has not run/); no([trustedRun('success', { head_branch: 'try' })], /has not run/);
+    no([trustedRun('success', { created_at: '2026-12-30T23:59:00Z' })], /before main came to where it is now/); no([trustedRun(), trustedRun('failure', { created_at: '2026-12-31T04:00:00Z' })], /failure/);
+    assert.match(missing(a, { since: '' }), /before main/, 'not known: not enough');
+  }
+});
+
+test('[SR-37] the summary says what still has to run, and never GO without it', t => {
+  const a = after(t, { 'tests/b.test.mjs': "test('one more', () => assert.equal(1, 1));\n" }), ok = needed(a).map(n => ({ ...n, state: 'passed', on: a.head })), d = decide(a, written(), ok);
+  assert.equal(d.word, 'CONDITIONAL GO'); assert.match(d.first.join(), /Trusted tests, run by the owner for exactly this commit/);
+  const text = summary(a, written(), ok, { fingerprint: 'f', today: 'x' }); assert.match(text, /1\. See \*\*Release guard\*\* pass/); assert.match(text, /2\. Run \*\*Trusted tests\*\*/); assert.match(text, /See \*\*Release evidence\*\* green/); assert.ok(text.indexOf('Release evidence** green') < text.indexOf('. Merge'));
+});
+
+test('[SR-37] no workflow starts in a way GitHub refuses in a public repository', () => {
+  for (const f of readdirSync(new URL('../.github/workflows/', import.meta.url))) assert.doesNotMatch(read('.github/workflows/' + f).replace(/^\s*#.*$/gm, ''), /pull_request_target/, `${f}: it would end in startup_failure, without a mark on the pull request`);
+});
+
+test('[SR-37] the evidence check reads only, always reports, and pastes nothing of the pull request into its script', () => {
+  const s = read('.github/workflows/release-evidence.yml').replace(/^\s*#.*$/gm, '');
+  assert.match(s, /^  pull_request:\n    branches: \[main\]$/m); assert.match(s, /^  pull_request_review:\n    types: \[submitted, dismissed\]$/m); assert.match(s, /^permissions:\n  contents: read\n  actions: read\n\n/m); assert.match(s, /^    name: Release evidence$/m);
+  assert.doesNotMatch(s, /secrets\.|write|npm|npx|\bif:|continue-on-error|\|\| true|git (checkout|switch|merge|reset|worktree)|environment/); assert.equal((s.match(/uses:/g) || []).length, 1); assert.match(s, /ref: main, fetch-depth: 0, persist-credentials: false/); assert.equal(s.slice(s.indexOf('run: |')).includes('${{'), false);
+  assert.match(s, /node "\$tool" evidence "\$\(git rev-parse HEAD\)" "\$HEAD_SHA" --wait/);
+});
+
+test('[SR-37] neither of the two can be made to look away quietly', t => {
+  for (const [f, name] of [['release-guard.yml', 'Release guard'], ['release-evidence.yml', 'Release evidence']]) {
+    const F = '.github/workflows/' + f, real = read(F), files = { ...FILES, [F]: real }, now = (from, to) => { const s = real.replace(from, to); assert.notEqual(s, real, String(from)); return { [F]: s }; }, re = new RegExp(`"${name}" could be left out`);
+    assert.deepEqual(after(t, { [F]: real + '# more\n' }, files).stop, []);
+    for (const change of [now(`    name: ${name}\n`, '    name: Other\n'), now('    runs-on:', '    if: false\n    runs-on:'), now('      - name:', '      - if: false\n        name:'), now('    timeout-minutes:', '    continue-on-error: true\n    timeout-minutes:'), now('  pull_request:\n', '  pull_request_target:\n'), now('    branches: [main]\n', "    branches: [main]\n    paths: ['js/**']\n")]) stops(t, change, re, files);
+    stops(t, { [F]: null }, new RegExp(`${f.replace('.', '\\.')} is gone`), files);
+  }
 });
 
 // ----- the site itself
