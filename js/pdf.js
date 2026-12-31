@@ -1,4 +1,4 @@
-// A very small PDF writer — enough for the allocation report: Helvetica text, rules, and pages.
+// A very small PDF writer — enough for the allocation report: Helvetica text, rules, pictures and pages.
 // Written by hand so the report downloads as a real file with no extra library and no network.
 //
 //   const doc = pdfDoc({ size: LANDSCAPE_A4 });
@@ -78,7 +78,7 @@ const n2 = v => (Math.round(v * 100) / 100).toString();
 
 export function pdfDoc({ size = LANDSCAPE_A4, title = '' } = {}) {
   const [W, H] = size;
-  const pages = [];
+  const pages = [], pictures = [];
   let ops = null;
   const api = {
     width: W,
@@ -95,13 +95,19 @@ export function pdfDoc({ size = LANDSCAPE_A4, title = '' } = {}) {
       ops.push(`${n2(grey)} G ${n2(width)} w ${n2(x1)} ${n2(H - y1)} m ${n2(x2)} ${n2(H - y2)} l S`);
       return api;
     },
-    bytes() { return build(pages, size, title); },
+    // A JPEG, placed by its top-left corner. { jpeg: its bytes as a text of one character each, width, height: in pixels }.
+    image(pic, x, y, w, h) {
+      if (!pictures.includes(pic)) pictures.push(pic);
+      ops.push(`q ${n2(w)} 0 0 ${n2(h)} ${n2(x)} ${n2(H - y - h)} cm /Im${pictures.indexOf(pic) + 1} Do Q`);
+      return api;
+    },
+    bytes() { return build(pages, size, title, pictures); },
     blob() { return new Blob([api.bytes()], { type: 'application/pdf' }); },
   };
   return api;
 }
 
-function build(pages, [W, H], title) {
+function build(pages, [W, H], title, pictures) {
   const objs = [];                                   // objs[i] is object number i + 1
   const add = body => { objs.push(body); return objs.length; };
   const kidsNo = 2;                                  // the Pages object, filled in below
@@ -109,12 +115,14 @@ function build(pages, [W, H], title) {
   add('');                                           // placeholder for Pages
   const fontReg = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   const fontBold = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const images = pictures.map(p => add(`<< /Type /XObject /Subtype /Image /Width ${p.width} /Height ${p.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpeg.length} >>\nstream\n${p.jpeg}\nendstream`));
+  const xobjects = images.length ? ` /XObject << ${images.map((n, i) => `/Im${i + 1} ${n} 0 R`).join(' ')} >>` : '';
   const pageNos = [];
   for (const ops of pages) {
     const stream = ops.join('\n');
     const contents = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
     pageNos.push(add(`<< /Type /Page /Parent ${kidsNo} 0 R /MediaBox [0 0 ${n2(W)} ${n2(H)}] `
-      + `/Resources << /Font << /F1 ${fontReg} 0 R /F2 ${fontBold} 0 R >> >> /Contents ${contents} 0 R >>`));
+      + `/Resources << /Font << /F1 ${fontReg} 0 R /F2 ${fontBold} 0 R >>${xobjects} >> /Contents ${contents} 0 R >>`));
   }
   objs[kidsNo - 1] = `<< /Type /Pages /Count ${pageNos.length} /Kids [${pageNos.map(n => `${n} 0 R`).join(' ')}] >>`;
   const info = add(`<< /Title (${esc(title)}) /Producer (Square Ump) >>`);

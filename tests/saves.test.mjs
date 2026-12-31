@@ -21,7 +21,7 @@ async function mk({ count = 1, rows = [], saved } = {}) {
   await s.useOrg('au'); asked.length = 0;
   return { s, asked };
 }
-const MEETING = { id: 'm1', title: 'AGM', date: '2027-02-01', start: '18:00', end: '19:00', mode: 'in_person' };
+const MEETING = { id: 'm1', title: 'AGM', date: '2027-02-01', start: '18:00', mode: 'in_person' };
 const CHANGES = {
   'a meeting changed': s => s.saveMeeting(MEETING), 'a meeting deleted': s => s.deleteMeeting('m1'), 'the settings': s => s.saveOrg({ name: 'B' }),
   'what an admin may do': s => s.setAdminPerms('a@x.test', ['members']), 'an admin removed': s => s.removeAdmin('a@x.test'), 'an admin added who is one already': s => s.addAdmin('a@x.test', null),

@@ -201,7 +201,7 @@
 0018 column meetings.audience|29632ff44d18
 0018 column meetings.created_at|4dd28bf20a31
 0018 column meetings.created_by|58ad9d4f7384
-0018 column meetings.end_time|3b3837443764
+0080 column meetings.end_time|b0ad4869aade
 0018 column meetings.id|db2adcc6a5de
 0018 column meetings.link|58ad9d4f7384
 0018 column meetings.meeting_date|eab6dba0c8ba
@@ -694,7 +694,7 @@
 0069 function meeting_for_me(text,text,date)|0220662632fb
 0043 function meeting_join_online(text,text)|7df2b5a911f9
 0069 function meeting_visible(text,text)|f8b3e8c18bfc
-0058 function meeting_window(text,text)|a02b7c3cd656
+0080 function meeting_window(text,text)|1635423f1d6b
 0054 function member_card(memberships)|7e1b140a76ec
 0034 function membership_lines(text)|b88be4f63e1d
 0054 function membership_stopped(text,text)|867023cc0c3f
@@ -703,8 +703,8 @@
 0069 function membership_year_of(jsonb)|99d384342e6d
 0036 function move_game_notes()|18ab64c022f7
 0069 function move_membership_year()|3abceaa49ceb
-0069 function my_association(text)|869181bcd65d
-0069 function my_meeting(text,text)|1dda799b6337
+0080 function my_association(text)|e4cade94739b
+0080 function my_meeting(text,text)|6521a7691659
 0054 function my_officers()|596325cee09b
 0069 function my_past_associations()|87b763447fce
 0077 function my_terms()|56a2656d8c37
@@ -1371,7 +1371,7 @@ touched 0014: 2, standing 0, the rest replaced by 0017 0054
 touched 0015: 21, standing 14, the rest replaced by 0019 0033 0048
 touched 0016: 1, standing 1
 touched 0017: 25, standing 17, the rest replaced by 0029 0035 0036 0043 0047 0054 0061
-touched 0018: 77, standing 65, the rest replaced by 0023 0039 0043 0048 0054 0058 0067 0069
+touched 0018: 77, standing 64, the rest replaced by 0023 0039 0043 0048 0054 0067 0069 0080
 touched 0019: 3, standing 2, the rest replaced by 0048
 touched 0020: 4, standing 3, the rest replaced by 0061
 touched 0021: 21, standing 18, the rest replaced by 0048 0054
@@ -1411,7 +1411,7 @@ touched 0054: 53, standing 48, the rest replaced by 0055 0058 0061 0064
 touched 0055: 3, standing 2, the rest replaced by 0061
 touched 0056: 2, standing 2
 touched 0057: 3, standing 1, the rest replaced by 0067
-touched 0058: 4, standing 4
+touched 0058: 4, standing 3, the rest replaced by 0080
 touched 0059: 52, standing 47, the rest replaced by 0061
 touched 0060: 39, standing 37, the rest replaced by 0061
 touched 0061: 45, standing 43, the rest replaced by 0062
@@ -1422,7 +1422,7 @@ touched 0065: 3, standing 0, the rest replaced by 0066
 touched 0066: 3, standing 3
 touched 0067: 7, standing 5, the rest replaced by 0069
 touched 0068: 2, standing 2
-touched 0069: 46, standing 46
+touched 0069: 46, standing 44, the rest replaced by 0080
 touched 0070: 1, standing 1
 touched 0071: 199, standing 186, the rest replaced by 0073 0075 0076
 touched 0072: 8, standing 7, the rest replaced by 0075
@@ -1433,3 +1433,4 @@ touched 0076: 2, standing 2
 touched 0077: 12, standing 9, the rest replaced by 0078
 touched 0078: 6, standing 6
 touched 0079: 2, standing 2
+touched 0080: 4, standing 4
