@@ -829,6 +829,8 @@ html.app.has-tabs .install-card.card { bottom: calc(var(--tab-h) + env(safe-area
 .section-title { display: none; }
 html.app .settings-page.has-section .section-title { display: block; }
 html.app .settings-back { display: none !important; }
+html.app #top .admin-view { order: 2; margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; padding: 0 .8rem; border: 1px solid rgba(255,255,255,.45); border-radius: 999px; background: none; color: #fff; font: inherit; font-weight: 700; font-size: .85rem; }
+html.app #top .admin-view svg { width: 1.1rem; height: 1.1rem; }
 html.app #top .who { display: none; }                       /* the account lives in the More tab (officers) or the Profile tab (umpires) */
 .list-group { margin: 0 0 1.4rem; }
 .list-title { font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 .45rem .9rem; }

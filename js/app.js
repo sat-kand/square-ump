@@ -28,7 +28,7 @@ import { viewAssociations, viewJoin } from './views-join.js';
 import { SITE, mainOrigin, siteOrigin } from './sites.js';
 import { viewSite } from './views-site.js';
 import { viewAssociation, viewPastMeeting } from './views-association.js';
-import { membershipOf, hasLapsed } from './logic.js';
+import { membershipOf, hasLapsed, startingOrg } from './logic.js';
 import { newDatesAcross, totalOf, unviewed, markViewed } from './notify.js';
 import { viewReports, viewReportPreview, viewUmpireReport, warmReports } from './views-reports.js';
 import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview, viewSeasonAvailability, viewReport, viewUmpires } from './views-admin.js';
@@ -36,6 +36,9 @@ import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview
 const S = { store: null, user: null, org: null, isAdmin: false, umpire: null };
 const ORG_KEY = 'pdca-org';            // the association this browser last used
 const PICK_KEY = 'pdca-org-picked';   // the one they chose themselves (an automatic choice is not remembered over an association they officiate)
+const VISIT_KEY = 'su-org-visit';     // the one open in this run of the app: it holds through a reload, not into the next launch (see startingOrg)
+const visiting = () => { try { return sessionStorage.getItem(VISIT_KEY); } catch (e) { return null; } };
+const visit = id => { try { sessionStorage.setItem(VISIT_KEY, id); } catch (e) { /* private mode */ } };
 const pickedOrg = () => { try { const id = localStorage.getItem(ORG_KEY); return id && localStorage.getItem(PICK_KEY) === id ? id : null; } catch (e) { return null; } };
 // Links shared before pages had real paths (/#/join/bcdca) still work.
 if (/^#\/(?![/\\])./.test(location.hash)) history.replaceState(null, '', location.hash.slice(1));
@@ -50,7 +53,7 @@ const siteOrg = () => (siteAsked ||= S.store.getSite(SITE).catch(e => { siteAske
 const leaveTo = path => { restarting = true; location.replace(mainOrigin() + path + (S.siteId ? `?org=${encodeURIComponent(S.siteId)}` : '')); };
 // Sent on from an association's address: that association comes first here.
 { const q = new URLSearchParams(location.search), id = !SITE && q.get('org');
-  if (id) { try { localStorage.setItem(ORG_KEY, id); localStorage.setItem(PICK_KEY, id); } catch { /* private mode */ } history.replaceState(history.state, '', location.pathname); } }
+  if (id) { try { localStorage.setItem(ORG_KEY, id); localStorage.setItem(PICK_KEY, id); } catch { /* private mode */ } visit(id); history.replaceState(history.state, '', location.pathname); } }
 if (BANNER_PATH.test(location.pathname)) document.documentElement.classList.add('has-banner');
 const header = document.getElementById('top');
 // Dev and staging builds carry data-env (scripts/build.mjs): a DEV or STAGING label in the top bar, so a developer always
@@ -85,11 +88,12 @@ async function loadUser(user) {
       S.siteStanding = standings.find(st => st.orgId === S.siteId) || null;
       if (!S.siteStanding || !S.siteStanding.officer) return;
     }
-    let id = SITE ? S.siteId : pickedOrg();
     // Nobody has to pick one: My page shows them all. Open one they officiate first (by name), else the first by name, until they choose another.
     S.myOrgs.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-    if (!S.officerIn.length) S.myOrgs.sort((a, b) => (b.id === id) - (a.id === id));       // an umpire sent on from an association's address: that one first
-    if (!mine.includes(id)) { const o = S.myOrgs.find(x => S.officerIn.includes(x.id)) || S.myOrgs[0]; id = o ? o.id : null; }
+    const picked = pickedOrg(), first = visiting() || picked;
+    if (!S.officerIn.length) S.myOrgs.sort((a, b) => (b.id === first) - (a.id === first));       // an umpire sent on from an association's address: that one first
+    let id = SITE ? (mine.includes(S.siteId) ? S.siteId : null) : startingOrg({ visit: visiting(), picked, orgs: S.myOrgs, officerIn: S.officerIn });
+    if (SITE && !id) { const o = S.myOrgs.find(x => S.officerIn.includes(x.id)) || S.myOrgs[0]; id = o ? o.id : null; }
     // An umpire's page is built around an association they are a member of, never one they are still waiting to
     // join (the others, waiting ones included, show on the same page below it).
     const memberOf = standings.filter(st => st.u && membershipOf(st.u) === 'member').map(st => st.orgId);
@@ -104,7 +108,8 @@ async function loadUser(user) {
   localStorage.setItem(ORG_KEY, S.org.id);
   // Who they are here: all three reads go out together (permissions are null for anyone who is not an officer).
   const [isAdmin, umpire, perms] = await Promise.all([
-    S.store.isAdmin(user.email).catch(e => { console.warn('admin check failed', e); return false; }),
+    // Not answered: go by the standings read above, so a dropped connection never turns an admin into an umpire. The database still decides what they may do.
+    S.store.isAdmin(user.email).catch(e => { console.warn('admin check failed', e); return S.officerIn.includes(S.org.id); }),
     S.store.getUmpire(user.email).catch(e => { console.warn('umpire load failed', e); return null; }),
     S.store.getMyPerms ? S.store.getMyPerms(user.email).catch(e => { console.warn('permissions', e); return []; }) : []]);
   S.isAdmin = !!isAdmin; S.umpire = hasLapsed(umpire) || (umpire && umpire.invite === 'declined') ? null : umpire;
@@ -171,7 +176,7 @@ function chooseOrg(id, opts = {}) {
   document.documentElement.classList.add('working'); return busyWhile(() => switchOrg(id, opts));
 }
 async function switchOrg(id, opts = {}) {
-  localStorage.setItem(ORG_KEY, id); localStorage.setItem(PICK_KEY, id);
+  localStorage.setItem(ORG_KEY, id); localStorage.setItem(PICK_KEY, id); visit(id);
   S.openGroup = opts.open || '';                        // a group to open on My availability
   if (S.user) await loadUser(S.user);
   const path = routePath();
@@ -184,6 +189,8 @@ async function switchOrg(id, opts = {}) {
 // Only associations they are an officer of: a membership elsewhere is already on their My Availability page, and
 // switching into it would leave them on an umpire's page with no way back.
 const switchable = () => (S.myOrgs || []).filter(o => (!S.org || o.id !== S.org.id) && (S.officerIn || []).includes(o.id));
+// An admin looking at an association they are only a member of: one tap back to the one they run.
+const toAdmin = () => chooseOrg(switchable()[0].id).then(() => go('/'));
 function switchItems() {
   const others = switchable();
   if (!others.length) return [];
@@ -442,6 +449,8 @@ function drawHeader() {
       envTag('env-tag-bar'),
       // Desktop: the DEV or STAGING label (the association and its switcher are at the top of the sidebar).
       sideOn && envTag('env-tag-top'),
+      // Installed app: the account menu is not in the bar, so an admin in the umpire view gets the way back here.
+      isAppMode() && S.user && !S.isAdmin && switchable().length > 0 && h('button', { type: 'button', class: 'admin-view', onclick: toAdmin }, ICONS.swap(), 'Admin view'),
       // The account menu, top right as on most sites: their name, then profile, availability and Sign out.
       S.user && (() => {
         const name = (S.umpire && S.umpire.name) || S.user.email;

@@ -35,6 +35,7 @@ Every key, cache and cookie, whose it is and when it goes. `tests/browser-storag
 | `demo-codes` | local | Shows the code screen in tests | js/store-demo.js | Made up | The browser | Until removed | Demo only |
 | `pdca-umpires-demo-v2` | local | The whole demo | js/store-demo.js, js/pre.js | Made up | The browser | Until erased | Demo only: "Erase all demo data" |
 | `tu-code` | session | The address a sign-in code was sent to | js/views-umpire.js | Personal | This tab | Until signed in | Closing the tab |
+| `su-org-visit` | session | The association open in this run of the app | js/app.js | Choice | This tab | Until the tab or app closes | Closing it |
 | `su-site-after` | session | Where to go after signing in with Google | js/app.js | Choice | This tab | Until signed in | Used once |
 | `tu-reports-ui` | session | The week and filters on Match Reports | js/views-reports.js | Choice | This tab | Until the tab closes | Closing the tab |
 | `tu-grades-*` | session | Which grades PlayHQ gave last time | js/views-org.js | None | Association, this tab | Until the tab closes | Closing the tab |
