@@ -143,7 +143,7 @@ test('[SR-33] GO needs every check and every word; what is left for the owner ma
 
 // ----- the Release guard and Trusted tests have to have run
 const H = 'c'.repeat(40), M0 = 'a'.repeat(40), changed = (...areas) => ({ head: H, base: M0, stop: [], areas: Object.fromEntries(areas.map(n => [n, [{}]])) }), SINCE = '2026-12-31T00:00:00Z';
-const guardRun = (conclusion = 'success', more = {}) => ({ head_sha: H, path: '.github/workflows/release-guard.yml', status: 'completed', conclusion, created_at: '2026-12-31T01:00:00Z', html_url: 'https://x/guard', ...more });
+const guardRun = (conclusion = 'success', more = {}) => ({ head_sha: H, path: '.github/workflows/release-guard.yml', event: 'pull_request', status: 'completed', conclusion, created_at: '2026-12-31T01:00:00Z', html_url: 'https://x/guard', ...more });
 const trustedRun = (conclusion = 'success', more = {}) => ({ display_title: `Trusted tests of ${H}`, path: '.github/workflows/trusted-tests.yml', event: 'workflow_dispatch', head_branch: 'main', actor: { login: 'sat-kand' }, triggering_actor: { login: 'sat-kand' }, status: 'completed', conclusion, created_at: '2026-12-31T02:00:00Z', html_url: 'https://x/trusted', ...more });
 const missing = (a, more = {}) => evidence(a, { guard: [guardRun()], trusted: [trustedRun()], since: SINCE, ...more }).missing.join('\n');
 
@@ -151,6 +151,8 @@ test('[SR-37] a guard that is missing, never started, failed or was left out is 
   const small = changed(); assert.equal(missing(small), '');
   for (const [guard, re] of [[null, /did not say whether it ran/], [[], /did not run for this commit/], [[guardRun('startup_failure')], /startup_failure, so it never started/], [[guardRun('failure')], /failure/], [[guardRun('skipped')], /skipped/], [[guardRun('cancelled')], /cancelled/], [[guardRun('neutral')], /neutral/], [[guardRun(null, { status: 'queued' })], /still running/],
     [[guardRun('success', { head_sha: 'd'.repeat(40) })], /did not run for this commit/], [[guardRun('success', { path: '.github/workflows/other.yml' })], /did not run/], [[guardRun(), guardRun('failure', { created_at: '2026-12-31T03:00:00Z' })], /failure/]]) assert.match(missing(small, { guard }), re);
+  const refused = guardRun('startup_failure', { event: 'pull_request_target', created_at: '2026-12-31T05:00:00Z' });      // main's older copy, beside the new one
+  assert.equal(missing(small, { guard: [refused, guardRun()] }), ''); assert.match(missing(small, { guard: [refused] }), /never started/); assert.match(missing(small, { guard: [refused, guardRun('failure')] }), /failure/);
   assert.match(missing({ ...small, stop: ['CODEOWNERS is gone'] }), /looked at again: CODEOWNERS is gone/, 'a guard that was made to say yes');
   assert.match(evidenceText(small, evidence(small, { guard: [], trusted: [], since: SINCE })), /NO-GO[\s\S]*Do not approve or merge/); assert.match(evidenceText(small, evidence(small, { guard: [guardRun()], trusted: [], since: SINCE })), /all there[\s\S]*not needed/);
 });

@@ -46,7 +46,8 @@ const latest = runs => [...runs].sort((x, y) => (x.created_at < y.created_at ? 1
  *  since: when main came to where it is. An older run compared with an older main. */
 export function evidence(a, { guard, trusted, since }) {
   const out = [], lines = [], why = trustedNeeded(a);
-  const g = guard && latest(guard.filter(r => r.head_sha === a.head && r.path === '.github/workflows/release-guard.yml'));
+  // Until this is on main, main's older copy starts as well, the way GitHub refuses. It counts only when there is no other.
+  const own = (guard || []).filter(r => r.head_sha === a.head && r.path === '.github/workflows/release-guard.yml'), started = own.filter(r => r.event === 'pull_request'), g = latest(started.length ? started : own);
   if (!guard) out.push('Release guard: GitHub did not say whether it ran');
   else if (!g) out.push('Release guard: it did not run for this commit');
   else if (g.status !== 'completed' || g.conclusion !== 'success') out.push(`Release guard: ${ended(g)}${g.conclusion === 'startup_failure' ? ', so it never started and looked at nothing' : ''}, ${g.html_url}`);
