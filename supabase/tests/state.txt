@@ -328,7 +328,9 @@
 0001 column sync_runs.started_at|4dd28bf20a31
 0031 column terms_acceptances.accepted_at|4dd28bf20a31
 0031 column terms_acceptances.email|5761984865ea
+0078 column terms_acceptances.guardian|ed323d50d86f
 0031 column terms_acceptances.version|5761984865ea
+0077 column terms_versions.must_agree|ed323d50d86f
 0046 column terms_versions.version|5761984865ea
 0071 column usage_days.admin|b41115eee4fb
 0071 column usage_days.association_id|28dfbfc3b254
@@ -610,7 +612,7 @@
 0071 flag telemetry_diagnostics|68934a3e9455
 0071 flag telemetry_errors|68934a3e9455
 0071 flag telemetry_usage|68934a3e9455
-0046 function accept_terms(text)|9184607183dd
+0078 function accept_terms(text)|cff3cc5a0c7f
 0018 function add_meeting_key()|e8cd660c4ed6
 0035 function answer_invitation(text,boolean,jsonb)|8cd184e90648
 0043 function appointed_to(text,text,text)|15385e99d5cc
@@ -630,6 +632,7 @@
 0045 function check_association()|1cea02e82881
 0026 function check_feedback_email()|b2c78edc61fe
 0059 function check_lists()|63c1999fe9e3
+0077 function check_own_details()|835a54b5ce16
 0045 function check_report()|003c3ff9f509
 0071 function clean_diagnostics(jsonb)|d9da9435715e
 0075 function count_or_not()|c4697daa4210
@@ -704,10 +707,12 @@
 0069 function my_meeting(text,text)|1dda799b6337
 0054 function my_officers()|596325cee09b
 0069 function my_past_associations()|87b763447fce
+0077 function my_terms()|56a2656d8c37
+0077 function name_ok(text,integer)|6a589f245c79
 0062 function note_action(text,text,text,text,jsonb,text)|eb7950262ec1
 0061 function note_connection()|84f4d99c1290
 0061 function note_turn(text,text,text,text,timestamp with time zone,timestamp with time zone,text)|1e9a5eb584b0
-0063 function officer_add_person(text,jsonb)|18e6d29bdff7
+0077 function officer_add_person(text,jsonb)|c1727b02a3b4
 0054 function officer_assocs()|e9246158e8ed
 0054 function officer_can(text,text)|43849635f07b
 0054 function officer_of_person(text)|35c724b46dbb
@@ -736,6 +741,7 @@
 0037 function real_season()|4a1c6cda64aa
 0061 function record_download(text,text,integer)|e0e248a65e9f
 0062 function record_export(text,text,text,integer,text,text)|834da27493c9
+0078 function register(text,text,text,date,text,boolean)|9815ff01763a
 0054 function remove_report(text,text,text,text)|0b694f0a2ff6
 0028 function renew_automatic_members()|96322f640234
 0040 function report_editable(text,text,text)|c417394e390f
@@ -787,12 +793,14 @@
 0066 gone function association_contact(text)
 0061 gone function import_turn(text,text,text,boolean)
 0067 gone function meeting_admins(text)
+0078 gone function register(text,text,text,date,text)
 0075 gone function usage_totals(date,date,text)
 0048 gone new tables open to anon
 0048 gone new tables open to authenticated
 0066 gone rights function association_contact(p_site text)
 0061 gone rights function import_turn(aid text, kind text, token text, done boolean)
 0067 gone rights function meeting_admins(aid text)
+0078 gone rights function register(v text, first text, last text, born date, mobile text)
 0075 gone rights function usage_totals(from_day date, to_day date, aid text)
 0033 gone rule association_settings.set_all
 0019 gone rule audit_log.audit_read
@@ -945,6 +953,8 @@
 0069 rights function my_meeting(aid text, mid text): definer; for signed in
 0054 rights function my_officers(): definer; for the server only
 0069 rights function my_past_associations(): definer; for signed in
+0077 rights function my_terms(): definer; for signed in
+0077 rights function name_ok(n text, most integer): invoker; for signed in
 0061 rights function note_action(aid text, what text, about text, ref text, details jsonb, who text): definer; for the server only
 0061 rights function note_turn(aid text, who text, what text, about text, started timestamp with time zone, ended timestamp with time zone, how text): definer; for the server only
 0009 rights function officer_add_person(aid text, p jsonb): definer; for signed in
@@ -973,6 +983,7 @@
 0033 rights function reader_assocs(): definer; for signed in
 0054 rights function record_download(aid text, list text, people integer): definer; for signed in
 0061 rights function record_export(aid text, list text, ref text, how_many integer, format text, token text): definer; for signed in
+0078 rights function register(v text, first text, last text, born date, mobile text, guardian boolean): definer; for signed in
 0054 rights function remove_report(aid text, gid text, p text, reason text): definer; for signed in
 0028 rights function renew_automatic_members(): definer; for the server only
 0017 rights function report_editable(aid text, gid text, p text): definer; for signed in
@@ -1234,6 +1245,7 @@
 0049 terms version 2026-12-26|c4ca4238a0b9
 0062 terms version 2026-12-27|c4ca4238a0b9
 0070 terms version 2026-12-28|c4ca4238a0b9
+0077 terms version 2026-12-31|c4ca4238a0b9
 0003 trigger appointments.audit_appointments|4b3329dfcc8c
 0059 trigger appointments.limit_row|35c55b095cd0
 0030 trigger appointments.round_lock|12e799e66e07
@@ -1314,6 +1326,7 @@
 0059 trigger officers.limit_row|45c2d7913c02
 0013 trigger officers.trg_guard_officers|fe99847698da
 0037 trigger people.limit_size|5f6fd2c7acfd
+0077 trigger people.trg_own_details|4cb2c88fd5d6
 0035 trigger people.trg_spread_name|adae781eebd4
 0061 trigger platform_admins.audit_platform_admins|6ba6881071f7
 0061 trigger playhq_limits.audit_playhq_limits|616c0e4c3e4f
@@ -1347,11 +1360,11 @@ touched 0005: 20, standing 0, the rest replaced by 0048
 touched 0006: 10, standing 9, the rest replaced by 0029
 touched 0007: 5, standing 0, the rest replaced by 0017 0033 0053 0054
 touched 0008: 1, standing 1
-touched 0009: 2, standing 1, the rest replaced by 0063
-touched 0010: 2, standing 0, the rest replaced by 0039 0063
+touched 0009: 2, standing 1, the rest replaced by 0077
+touched 0010: 2, standing 0, the rest replaced by 0039 0077
 touched 0011: 25, standing 15, the rest replaced by 0012 0017 0043 0048 0053 0054 0055
 touched 0012: 20, standing 13, the rest replaced by 0013 0017 0040 0048
-touched 0013: 23, standing 9, the rest replaced by 0017 0018 0039 0047 0054 0055 0063
+touched 0013: 23, standing 9, the rest replaced by 0017 0018 0039 0047 0054 0055 0077
 touched 0014: 2, standing 0, the rest replaced by 0017 0054
 touched 0015: 21, standing 14, the rest replaced by 0019 0033 0048
 touched 0016: 1, standing 1
@@ -1369,22 +1382,22 @@ touched 0027: 1, standing 1
 touched 0028: 35, standing 30, the rest replaced by 0035 0048 0054 0069
 touched 0029: 7, standing 5, the rest replaced by 0054 0066
 touched 0030: 19, standing 15, the rest replaced by 0040 0043 0048
-touched 0031: 10, standing 7, the rest replaced by 0046 0048
+touched 0031: 10, standing 7, the rest replaced by 0048 0078
 touched 0032: 2, standing 0, the rest replaced by 0054 0066
-touched 0033: 59, standing 44, the rest replaced by 0034 0035 0039 0046 0053 0054 0063
+touched 0033: 59, standing 44, the rest replaced by 0034 0035 0039 0046 0053 0054 0077
 touched 0034: 12, standing 8, the rest replaced by 0035 0054
-touched 0035: 27, standing 23, the rest replaced by 0047 0048 0054 0063
+touched 0035: 27, standing 23, the rest replaced by 0047 0048 0054 0077
 touched 0036: 18, standing 16, the rest replaced by 0048 0054
 touched 0037: 17, standing 14, the rest replaced by 0045 0054 0059
 touched 0038: 1, standing 0, the rest replaced by 0054
-touched 0039: 19, standing 12, the rest replaced by 0053 0054 0063
+touched 0039: 19, standing 12, the rest replaced by 0053 0054 0077
 touched 0040: 33, standing 25, the rest replaced by 0043 0048 0050 0051
 touched 0041: 5, standing 2, the rest replaced by 0043 0054
 touched 0042: 2, standing 1, the rest replaced by 0061
 touched 0043: 36, standing 27, the rest replaced by 0048 0054 0061
 touched 0044: 6, standing 5, the rest replaced by 0054
 touched 0045: 11, standing 10, the rest replaced by 0069
-touched 0046: 10, standing 7, the rest replaced by 0048
+touched 0046: 10, standing 6, the rest replaced by 0048 0078
 touched 0047: 6, standing 6
 touched 0048: 55, standing 54, the rest replaced by 0055
 touched 0049: 1, standing 1
@@ -1401,7 +1414,7 @@ touched 0059: 52, standing 47, the rest replaced by 0061
 touched 0060: 39, standing 37, the rest replaced by 0061
 touched 0061: 45, standing 43, the rest replaced by 0062
 touched 0062: 3, standing 3
-touched 0063: 1, standing 1
+touched 0063: 1, standing 0, the rest replaced by 0077
 touched 0064: 2, standing 1, the rest replaced by 0066
 touched 0065: 3, standing 0, the rest replaced by 0066
 touched 0066: 3, standing 3
@@ -1415,3 +1428,5 @@ touched 0073: 2, standing 1, the rest replaced by 0076
 touched 0074: 2, standing 0, the rest replaced by 0075 0076
 touched 0075: 82, standing 80, the rest replaced by 0076
 touched 0076: 2, standing 2
+touched 0077: 12, standing 9, the rest replaced by 0078
+touched 0078: 6, standing 6

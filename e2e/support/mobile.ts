@@ -4,8 +4,8 @@ import { When, Then, And } from './bdd';
 
 // Changing a mobile number and proving it was kept (README, "Tests that change data"). Both numbers are ones ACMA
 // reserves for fiction, so neither is anyone's.
-export const BASELINE_MOBILE = '0491 570 006';
-export const CHANGED_MOBILE = '0491 570 156';
+export const BASELINE_MOBILE = '0491570006';
+export const CHANGED_MOBILE = '0491570156';
 
 /** Where the number is kept, asked directly, not what a screen happens to show. */
 export type Stored = { read(): Promise<string>; write(value: string): Promise<void> };

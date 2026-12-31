@@ -11,7 +11,8 @@ const upTo = (r, last) => {
   const keep = v => v.slice(0, 4) <= last, only63 = o => Object.fromEntries(Object.entries(o).filter(([k]) => keep(k)));
   return { ...r, files: r.files.filter(keep), text: only63(r.text), manifest: only63(r.manifest), touched: only63(r.touched),
     staging: r.staging && { ...r.staging, history: (r.staging.history || []).filter(keep), log: (r.staging.log || []).filter(l => keep(l.version)) },
-    production: r.production && { ...r.production, reported: only63(r.production.reported || {}) } };
+    // As it was before its first record (31 December 2026): only what was known from before.
+    production: r.production && { environment: 'production', exceptions: {}, reported: only63(r.production.reported || {}) } };
 };
 const real = upTo(whole, '0063');
 // The real files, with more of them or something changed.

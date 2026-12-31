@@ -8,7 +8,7 @@ test('an association with no joining settings asks for a mobile, lists itself an
   assert.equal(s.open, true);
   assert.equal(s.membershipRequired, true);
   assert.equal(s.fields.phone, 'required');
-  assert.equal(s.fields.dob, 'optional');
+  assert.equal(s.fields.dob, 'required');               // asked of everyone, whatever the association set
 });
 
 test('settings are read from the association, ignoring junk values', () => {

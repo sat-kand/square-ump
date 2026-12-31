@@ -67,7 +67,7 @@ export function viewJoinForm(ctx, after = []) {
         h('div', { class: 'row-between' }, h('h2', {}, `Questions on the form · ${qs.length}`),
           h('button', { class: 'btn primary', type: 'button', onclick: () => edit(null) }, 'Add your own question')),
         h('p', { class: 'muted small' }, 'First name, last name and email are always asked for.'),
-        qs.length ? formQuestions(qs, { sub: subOf, own: f => f.custom, move, edit, remove })
+        qs.length ? formQuestions(qs, { sub: subOf, own: f => f.custom, fixed: f => f.fixed, move, edit, remove })
           : h('p', { class: 'muted' }, 'No other questions. Add some from the question bank below, or write your own.')),
       h('section', { class: 'card' },
         h('h2', {}, 'Question bank'),

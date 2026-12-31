@@ -112,30 +112,15 @@ data, not this record: after a restore, make a first record again.
 |---|---|---|
 | Throwaway databases (`run-rls.sh`) | all, every time | tried there: `supabase/tests/tracking.sh` |
 | Staging, used by `dev` too | AI, by `db:apply` | yes, since 27 December 2026 |
-| Production | the owner only | none yet. `environments/production.json` keeps what is known from before: compared on 26 December 2026, or reported by the owner. It is not a reading |
+| Production | the owner only | yes, since 31 December 2026. `environments/production.json` keeps the last reading, and what was known before the record |
 
-## 9. The first record of production: a proposal
+## 9. The first record of production
 
-**Not done, and not approved.** Two steps, each with its own yes from the owner. No key, password or token is made or shared: the owner pastes the SQL into production's own SQL editor.
-
-**Step A, read only**
-
-- *Needed:* the owner signed in to Supabase, about five minutes. `npm run db:verify -- production --approved "…"` prints the exact SQL, which the owner sees first.
-- *Read:* names and fingerprints of tables, columns, rules, rights, functions, triggers and nightly jobs; the switches; published terms versions; yes or no to four questions about stored data (0016, 0036, 0042, 0044). No names, emails or games.
-- *Written:* nothing. It runs as `read only`, which the database itself enforces.
-- *Then:* we compare. Anything unexpected is explained before step B is even proposed: `db:baseline` prints nothing while one difference is left. An agreed one is written in `environments/production.json` under `exceptions`, with its reason.
-
-**Step B, the record**
-
-- *Written:* two new places the app cannot reach, `supabase_migrations` and `release_log`: three small tables, one function that keeps the log from being changed, and about 130 lines.
-- *Existing objects:* none changes. *The app:* nothing changes, no release is needed, and nobody notices. No migration is run.
-- *People's data:* not read, not touched, not locked. A backup is made the same day first, though nothing needs it.
-- *Checked:* the SQL compares the state again itself and records nothing if one thing is off. Afterwards step A's SQL is run once more.
-- *If it was wrong:* before any migration has been recorded through it, the two new places are removed and it is made again; nothing else depends on them. Later, a correction is a new line in the log, never a changed one.
-
-**What the owner would approve:** A, with the exact SQL and commit. Then, having seen the result, B, with the exact SQL and commit. If either changes, the approval is gone.
+**Made on 31 December 2026**, by the owner, from release `ae0b5dc`: 0001 to 0076, after `db:verify` showed no difference. Read again straight
+after: no difference. When each migration first ran is not known. What it created is in `supabase/tracking/setup.sql`; corrections are new lines in
+the log, never changed ones. A restored backup does not hold the record: make it again.
 
 ## 10. Production releases later
 
 Steps 6C to 6F, not built. Whatever carries a release out must: run only the migrations of the exact approved commit; check history, fingerprints and
-state first and stop on any doubt; run and record as section 3 says; and leave recovery to the owner. Until production has its record the owner runs each file by hand, and what was run is written in `environments/production.json` as reported. Afterwards `db:apply -- production --approved "…"` prints one SQL that checks, runs and records, for the owner to paste.
+state first and stop on any doubt; run and record as section 3 says; and leave recovery to the owner. Production has its record, so `db:apply -- production --approved "…"` prints one SQL that checks, runs and records, for the owner to paste.

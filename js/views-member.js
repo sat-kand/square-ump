@@ -4,9 +4,9 @@
 // except one card: memberships with other associations. That card shows only the membership itself
 // (association, active or not), never another association's availability or games.
 
-import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask, popup, titleBar } from './ui.js';
+import { h, NAME_RULE, providerInput, holdTo, toast, setChildren, busy, todayLocal, ask, popup, titleBar } from './ui.js';
 import { plainError } from './errors.js';
-import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, bearerTitle, renewalPending, suspendedBefore, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
+import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem, bearerTitle, renewalPending, suspendedBefore, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
 import { membershipYear, yearName, yearRange } from './membership-year.js';
 import { myAssociationsList, associationSections, shareNotices } from './views-join.js';
 import { phoneFrom } from './import-members.js';
@@ -344,17 +344,19 @@ export async function viewPersonProfile(ctx) {
     const first = h('input', { required: true, ...NAME_RULE, value: n.firstName, autocomplete: 'given-name' });
     const last = h('input', { required: true, ...NAME_RULE, value: n.lastName, autocomplete: 'family-name' });
     const inputs = FIELDS.map(([k, label, type]) => [k, label, (k === 'accreditationProvider' ? providerInput(p[k] || '') : h('input', { type, value: p[k] || '' }))]);
+    holdTo(first, nameProblem, first.value); holdTo(last, nameProblem, last.value);
+    for (const [k, , el] of inputs) if (k === 'phone' || k === 'dob') { holdTo(el, k === 'phone' ? mobileProblem : birthProblem, el.value); el.required = !!el.value; }   // once given, not taken off again
     const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
     setChildren(root, ...titleBar({ title: 'Edit my details', center: true }), h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
       e.preventDefault();
-      const next = { email, firstName: first.value.trim(), lastName: last.value.trim(), name: `${first.value.trim()} ${last.value.trim()}`.trim() };
-      for (const [k, , el] of inputs) next[k] = el.value.trim();
+      const next = { email, firstName: cleanName(first.value), lastName: cleanName(last.value), name: `${cleanName(first.value)} ${cleanName(last.value)}`.trim() };
+      for (const [k, , el] of inputs) next[k] = k === 'phone' ? cleanMobile(el.value) : el.value.trim();
       await store.saveProfile(next);
       mine.current = { ...mine.current, ...next };
       editing = false; toast('Details saved'); draw();
     }) },
     h('div', { class: 'two-up' }, h('label', {}, 'First name', first), h('label', {}, 'Last name', last)),
-    inputs.map(([k, label, el]) => h('label', {}, label + (k === 'accreditationProvider' ? '' : ' (optional)'), el)),
+    inputs.map(([k, label, el]) => h('label', {}, label + (k === 'accreditationProvider' || p[k] && (k === 'phone' || k === 'dob') ? '' : ' (optional)'), el)),
     h('p', {}, btn, ' ', h('button', { class: 'btn', type: 'button', onclick: () => { editing = false; draw(); } }, 'Cancel'))));
   };
   draw();

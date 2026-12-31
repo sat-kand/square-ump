@@ -290,8 +290,9 @@ export const formQuestions = (qs, o) => h('ol', { class: 'plain rep-qs' }, qs.ma
   h('div', { class: 'rep-q-tools' },
     h('button', { type: 'button', class: 'btn small icon', 'aria-label': `Move ${q.label} up`, disabled: i === 0, onclick: () => o.move(i, -1) }, '↑'),
     h('button', { type: 'button', class: 'btn small icon', 'aria-label': `Move ${q.label} down`, disabled: i === qs.length - 1, onclick: () => o.move(i, 1) }, '↓'),
-    h('button', { type: 'button', class: 'btn small', onclick: () => o.edit(q) }, 'Edit'),
-    h('button', { type: 'button', class: 'btn small danger', onclick: () => o.remove(q) }, 'Remove')))));
+    o.fixed && o.fixed(q) ? h('span', { class: 'muted small' }, 'Always required') : [
+      h('button', { type: 'button', class: 'btn small', onclick: () => o.edit(q) }, 'Edit'),
+      h('button', { type: 'button', class: 'btn small danger', onclick: () => o.remove(q) }, 'Remove')]))));
 // The question bank: what can be added. drop: deletes one of the association's own for good.
 export const bankQuestions = (qs, o) => h('ul', { class: 'plain rep-qs bank' }, qs.map(q => h('li', { class: 'rep-q' },
   questionText(q, o),

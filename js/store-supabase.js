@@ -308,8 +308,13 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
       if (!/@thirdumpire\.test$/.test(email)) throw new Error('Password sign-in is only for the test accounts.');
       fail(await sb.auth.signInWithPassword({ email, password }));
     },
-    // The person ticked the Terms of use and Privacy policy box at sign-in (js/legal.js): write down which version (migration 0031).
+    // Agreement to the Terms of use and Privacy policy (js/legal.js): whether it is still needed, and writing it down with the
+    // version (migrations 0031 and 0077). register: a new person's details and their agreement in one step.
+    async getTermsState() { return ok(sb.rpc('my_terms')); },
     async acceptTerms(version) { await ok(sb.rpc('accept_terms', { v: version })); },
+    async register({ version, firstName, lastName, dob, phone, guardian }) { await ok(sb.rpc('register', { v: version, first: firstName, last: lastName, born: dob, mobile: phone, guardian })); },
+    // The name Google gave at sign-in, to start the form with. The person can change it.
+    async getSignedInName() { const { data } = await sb.auth.getSession(); const m = data.session?.user?.user_metadata || {}; return String(m.full_name || m.name || ''); },
     async signInGoogle() { fail(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } })); },
     // Is a sign-in still kept in this browser? (It can be while the library reports nobody: an old one it cannot renew offline.)
     storedSession() {
@@ -963,7 +968,7 @@ export function makeSharedFetch(base, { ttlMs = 3000, now = () => Date.now() } =
 }
 
 // Database functions are all asked with POST. These only read, so no answer from one leaves nothing in doubt (tests/saves.test.mjs keeps the list whole).
-export const READS = ['association_cards', 'association_site', 'fixture_rounds', 'former_rounds', 'membership_lines', 'membership_year_counts', 'my_association', 'my_meeting', 'my_past_associations', 'own_associations', 'start_context'];
+export const READS = ['association_cards', 'association_site', 'fixture_rounds', 'former_rounds', 'membership_lines', 'membership_year_counts', 'my_association', 'my_meeting', 'my_past_associations', 'my_terms', 'own_associations', 'start_context'];
 export const isChange = url => { const m = /\/rest\/v1\/(?:(rpc)\/)?([a-z_]+)/.exec(url); return !!m && !(m[1] && READS.includes(m[2])); };
 
 // The telemetry's own request: it also gets through while the page closes, is not asked again, and nobody waits for it.

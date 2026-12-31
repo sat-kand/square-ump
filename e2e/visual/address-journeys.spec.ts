@@ -97,6 +97,7 @@ test.describe('Feature: an association has its own address', () => {
       await signIn(page, 'nobody');
       await expect(page).toHaveURL(OWN + '/join');
       await page.getByLabel('First name').fill('Sam'); await page.getByLabel('Last name').fill('Rivers'); await page.getByLabel('Mobile').fill('0400 000 012');
+      await page.getByLabel('Date of birth').fill('1990-03-14');
       await page.getByRole('button', { name: 'Request to join' }).click();
     });
     await Then('they are on the main address, waiting for approval', async () => { await expect(page).toHaveURL(MAIN + '/my'); await expect(page.locator('.pending-card')).toContainText('Waiting for approval'); });

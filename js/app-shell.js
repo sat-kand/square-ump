@@ -78,7 +78,7 @@ export const ICONS = {
 
 // The tabs: officers get Allocate, Availability, Members and More; umpires get Availability and Profile.
 const TOP_ADMIN = { '/allocate': 1, '/allocate/past': 1, '/past': 1, '/availability': 1, '/reports': 1, '/members': 1, '/more': 1 };
-const TOP_UMPIRE = { '/': 1, '/appointments': 1, '/my': 1, '/stats': 1, '/profile': 1 };
+const TOP_UMPIRE = { '/': 1, '/associations': 1, '/appointments': 1, '/my': 1, '/stats': 1, '/profile': 1 };
 export const isTopPage = (path, isAdmin) => !!(isAdmin ? TOP_ADMIN : TOP_UMPIRE)[path];
 
 // The screen one level up from this one: where Back goes, whatever was looked at before (another tab, another page).
@@ -114,13 +114,17 @@ export function rememberTab(path, isAdmin) {
   if (t) { if (t[0] === '/members' && path !== '/members') lastIn.delete('/members'); else lastIn.set(t[0], path + location.search); }
 }
 
-export function tabBar({ path, isAdmin, pending, newDates = 0, go, allowed = () => true }) {
+// isNew: signed in but in no association yet. Their two pages: the associations to join, and their profile (with Sign out).
+export function tabBar({ path, isAdmin, isNew = false, pending, newDates = 0, go, allowed = () => true }) {
   const tab = (href, label, icon, active, badge) => h('a', { href, class: 'tab' + (active ? ' on' : ''), 'aria-current': active ? 'page' : null,
       onclick: e => { e.preventDefault(); const on = e.currentTarget.classList.contains('on');     // read now: the bar is kept between pages
         if (on && location.pathname === href) scrollTo({ top: 0, behavior: 'smooth' }); else { e.currentTarget.classList.add('nav-pending'); go(on ? href : (lastIn.get(href) || href)); } } },
     h('span', { class: 'tab-icon' }, icon(), badge > 0 && h('span', { class: 'tab-badge', 'aria-label': `${badge} waiting` }, badge > 9 ? '9+' : badge)), h('span', { class: 'tab-label' }, label));
   const on = href => tabsFor(isAdmin).find(([h0]) => h0 === href)[1].test(path);
-  const tabs = isAdmin
+  const tabs = isNew
+    ? [tab('/associations', 'Join', ICONS.members, !/^\/(profile|terms|privacy)/.test(path)),
+      tab('/profile', 'Profile', ICONS.profile, /^\/(profile|association\/)/.test(path))]
+    : isAdmin
     ? [tab('/allocate', 'Allocate', ICONS.allocate, on('/allocate')),
       tab('/availability', 'Availabilities', ICONS.availability, on('/availability')),
       tab('/reports', 'Reports', ICONS.sheet, on('/reports')),

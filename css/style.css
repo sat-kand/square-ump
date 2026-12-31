@@ -1828,17 +1828,6 @@ html.app #top.titled .env-tag-bar { display: inline-flex; order: 1; margin-left:
 @media (max-width: 560px) { .member-profile .year-history .kv { grid-template-columns: 6rem 1fr; } }
 .captcha-box:empty { display: none; }
 
-/* The tick box under the sign-in buttons (js/legal.js). The message line always has its space, so nothing moves when it appears. */
-.terms-tick { margin: .7rem 0 0; }
-.terms-row { display: flex; gap: .75rem; align-items: flex-start; padding: .6rem; border: 2px solid transparent; border-radius: 12px; }
-.terms-tick .terms-row label { display: block; margin: 0; font-size: .9rem; line-height: 1.5; font-weight: 400; color: #334155; }
-.terms-row a { color: inherit; text-decoration: underline; }
-.terms-box { appearance: none; -webkit-appearance: none; box-sizing: border-box; width: 22px; height: 22px; padding: 0; margin: 1px 0 0; flex: none; position: relative; cursor: pointer; border: 2px solid #64748B; border-radius: 6px; background: #fff; }
-.terms-box:checked { background: #1638A8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px 14px no-repeat; border-color: #1638A8; }
-.terms-box:focus-visible { outline: 3px solid #A9BAEB; outline-offset: 2px; }
-.terms-msg { margin: 4px 0 0; min-height: 1.3rem; font-size: .8rem; font-weight: 600; color: #B42318; }
-.terms-tick.bad .terms-row { border-color: #B42318; background: #FEF3F2; }
-.terms-tick.bad .terms-box { border-color: #B42318; }
 
 /* ----- invitations ----- */
 .chip.invited-chip { background: #DDE4F6; color: #0B2A6E; font-weight: 600; }

@@ -62,13 +62,11 @@ for (const [name, viewport] of [['computer', { width: 1440, height: 900 }], ['ph
         await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
         await page.getByLabel('Email address').fill('alex@example.test');
       });
-      const at = await top(page);
-      await When('they ask for a code without agreeing to the terms', () => button(page).click());
-      await Then('it says so, nothing is sent and nothing moves', async () => {
-        await expect(page.locator('.terms-msg')).toHaveText('Tick the box to agree before you sign in.');
-        expect(service.codes).toBe(0); expect(Math.abs(await top(page) - at)).toBeLessThanOrEqual(1);
+      await Then('there is no box to tick, only the Terms and Privacy links', async () => {
+        await expect(page.locator('.auth-form input[type=checkbox]')).toHaveCount(0);
+        await expect(page.locator('.auth-legal a')).toHaveText(['Terms of use', 'Privacy policy']);
       });
-      await When('there is no connection', async () => { service.down = true; await page.getByRole('checkbox').check(); await button(page).click(); });
+      await When('there is no connection', async () => { service.down = true; await button(page).click(); });
       await Then('it says so', () => expect(page.getByRole('alert')).toContainText('No connection'));
 
       await When('it is back', async () => { service.down = false; await button(page).click(); });
@@ -88,7 +86,7 @@ for (const [name, viewport] of [['computer', { width: 1440, height: 900 }], ['ph
       });
       await When('the right one, which starts with 0, is filled in with spaces', () => page.locator('#login-code').fill(' 012 345 '));
       await Then('it is sent as it is, by itself, and the join form opens', async () => {
-        await expect(page.locator('.join-form')).toBeVisible();
+        await expect(page.locator('.auth:not(.gate) .join-form')).toBeVisible();
         expect(service.tried).toEqual(['482716', GOOD]);
         await expect(page.locator('.auth-who')).toContainText('alex@example.test');
       });
@@ -116,6 +114,181 @@ for (const [name, viewport] of [['computer', { width: 1440, height: 900 }], ['ph
   });
 }
 
+for (const [name, viewport] of [['computer', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test.describe(`Feature: agreeing to the Terms once · ${name}`, () => {
+    test.use({ viewport });
+    const signedIn = async (page: Page) => {
+      await page.goto(OWN + '/join');
+      await page.getByLabel('Email address').fill('alex@example.test');
+      await button(page).click();
+      await page.locator('#login-code').fill(GOOD);
+    };
+
+    test('Scenario: the first time, their details and agreement come before anything else', async ({ page, context }) => {
+      await standIn(context);
+      const sent: Record<string, string>[] = [];
+      await context.route('**/rest/v1/rpc/my_terms', r => r.fulfill({ json: sent.length ? 'ok' : 'new' }));
+      await context.route('**/rest/v1/rpc/register', r => { sent.push(r.request().postDataJSON()); return r.fulfill({ status: 204, body: '' }); });
+      await Given('someone who has never agreed signs in', () => signedIn(page));
+      const gate = page.locator('.gate');
+      await Then('they are asked for their details, with nothing filled in', async () => {
+        await expect(gate.getByRole('heading', { name: 'Your details' })).toBeVisible();
+        await expect(gate.getByLabel('First name')).toHaveValue('');
+        await expect(page.locator('.auth:not(.gate) .join-form')).toHaveCount(0);
+      });
+      await When('they send it empty', () => gate.getByRole('button', { name: 'Agree and register' }).click());
+      await Then('all four are marked and nothing is sent', async () => {
+        await expect(gate.locator('.field-bad')).toHaveCount(4);
+        await expect(page.locator('.toast')).toHaveCount(1);                 // said once, not once for each field
+        expect(sent).toEqual([]);
+      });
+      await When('the entries are wrong', async () => {
+        await gate.getByLabel('First name').fill('Alex@1');
+        await gate.getByLabel('Last name').fill('   ');
+        await gate.getByLabel('Date of birth').fill('2025-01-01');
+        await gate.getByLabel('Mobile').fill('02 9000 0000');
+        await gate.getByRole('button', { name: 'Agree and register' }).click();
+      });
+      await Then('each says why, and nothing is sent', async () => {
+        await expect(gate.locator('.field-why')).toHaveText(['Use letters only. Spaces, hyphens and apostrophes are fine.', 'Enter an Australian mobile, like 0412 345 678.', 'Check the date of birth.']);
+        await expect(gate.locator('.field-bad')).toHaveCount(4);
+        expect(sent).toEqual([]);
+      });
+      await When('they are put right', async () => {
+        await gate.getByLabel('First name').fill('  José  ');
+        await gate.getByLabel('Last name').fill("O'Brien-Smith");
+        await gate.getByLabel('Date of birth').fill('1990-03-14');
+        await gate.getByLabel('Mobile').fill('+61 412 345 678');
+        await gate.getByRole('button', { name: 'Agree and register' }).click();
+      });
+      await Then('they are sent tidied, once, and the app opens', async () => {
+        await expect(page.locator('.auth:not(.gate) .join-form')).toBeVisible();
+        expect(sent).toEqual([{ v: expect.any(String), first: 'José', last: "O'Brien-Smith", born: '1990-03-14', mobile: '0412345678', guardian: false }]);
+      });
+    });
+
+    test("Scenario: under 18, a parent or guardian agrees, and the line follows the date of birth", async ({ page, context }) => {
+      await standIn(context);
+      const sent: Record<string, unknown>[] = [];
+      await context.route('**/rest/v1/rpc/my_terms', r => r.fulfill({ json: sent.length ? 'ok' : 'new' }));
+      await context.route('**/rest/v1/rpc/register', r => { sent.push(r.request().postDataJSON()); return r.fulfill({ status: 204, body: '' }); });
+      await Given('someone who has never agreed signs in', () => signedIn(page));
+      const gate = page.locator('.gate');
+      const tick = gate.getByRole('checkbox', { name: /My parent or guardian agrees/ });
+      const button = gate.getByRole('button', { name: 'Agree and register' });
+      const born = gate.getByLabel('Date of birth');
+      let top = 0;
+      await When('they fill in an adult date of birth', async () => {
+        await gate.getByLabel('First name').fill('Yan');
+        await gate.getByLabel('Last name').fill('Young');
+        await gate.getByLabel('Mobile').fill('0412 345 678');
+        await born.fill('1990-03-14');
+        await expect(tick).toHaveCount(0);
+        top = (await button.boundingBox())!.y;
+      });
+      await When('the date makes them under 18', () => born.fill('2015-03-14'));
+      await Then('the tick takes the place of the line and the button stays where it was', async () => {
+        await expect(tick).not.toBeChecked();
+        await expect(gate.getByText('By registering you agree')).toHaveCount(0);
+        expect(Math.abs((await button.boundingBox())!.y - top)).toBeLessThan(1);
+      });
+      await When('the tick is changed for an adult date and back', async () => {
+        await tick.check();
+        await born.fill('1990-03-14');
+        await expect(tick).toHaveCount(0);
+        await born.fill('2015-03-14');
+      });
+      await Then('it starts unticked again', () => expect(tick).not.toBeChecked());
+      await When('they press without ticking', () => button.click());
+      await Then('it is marked and nothing is sent', async () => {
+        await expect(tick).toHaveClass(/field-bad/);
+        await expect(gate.locator('.field-why')).toHaveCount(0);
+        expect(sent).toEqual([]);
+      });
+      await When('a parent ticks and they register', async () => { await tick.check(); await expect(tick).not.toHaveClass(/field-bad/); await button.click(); });
+      await Then('the agreement is sent with it', async () => {
+        await expect(page.locator('.auth:not(.gate) .join-form')).toBeVisible();
+        expect(sent).toEqual([expect.objectContaining({ born: '2015-03-14', guardian: true })]);
+      });
+    });
+
+    test('Scenario: nothing of the app shows while the answer about their agreement is still coming', async ({ page, context }) => {
+      await standIn(context);
+      await context.route('**/rest/v1/officers*', r => r.fulfill({ json: [{ email: 'alex@example.test', perms: null }] }));       // an admin: their top bar is drawn early
+      await context.route('**/rest/v1/rpc/my_terms', async r => { await new Promise(done => setTimeout(done, 2500)); await r.fulfill({ json: 'updated' }); });
+      const seen: boolean[] = [];
+      await page.exposeFunction('sawMenu', () => seen.push(true));
+      await page.addInitScript(() => new MutationObserver(() => { if (document.querySelector('.who-name')) (window as unknown as { sawMenu(): void }).sawMenu(); }).observe(document, { childList: true, subtree: true }));
+      const asked = page.waitForRequest('**/rest/v1/rpc/my_terms');
+      await Given('an admin signs in on a slow line', () => signedIn(page));
+      await And('something asks for the page to be drawn before the answer arrives', async () => {
+        await asked;
+        await page.waitForTimeout(800);
+        await page.evaluate(() => dispatchEvent(new Event('route')));
+      });
+      await Then('the account menu never appears before the agreement screen', async () => {
+        await expect(page.locator('.gate')).toBeVisible({ timeout: 15_000 });
+        await expect(page.locator('.who-name')).toHaveCount(0);
+        expect(seen).toEqual([]);
+      });
+    });
+
+    test('Scenario: the Terms were updated since they agreed', async ({ page, context }) => {
+      await standIn(context);
+      let agreed = 0;
+      await context.route('**/rest/v1/rpc/my_terms', r => r.fulfill({ json: agreed ? 'ok' : 'updated' }));
+      await context.route('**/rest/v1/rpc/accept_terms', r => { agreed++; return r.fulfill({ status: 204, body: '' }); });
+      await Given('someone who agreed to an older version signs in', () => signedIn(page));
+      const gate = page.locator('.gate');
+      await Then('they are told, with both to read', async () => {
+        await expect(gate.getByRole('heading', { name: 'Our Terms have been updated' })).toBeVisible();
+        await expect(gate.locator('.gate-doc')).toHaveText(['Terms of use', 'Privacy policy']);
+        await expect(gate.locator('input')).toHaveCount(0);
+      });
+      await When('they open the Terms', () => gate.locator('.gate-doc').first().click());
+      await Then('they open over this page, with no new window or tab', async () => {
+        const terms = page.getByRole('dialog', { name: 'Terms of use' });
+        await expect(terms).toContainText('Who can use Square Ump');
+        expect(context.pages()).toHaveLength(1);
+        await terms.getByRole('button', { name: 'Close' }).click();
+        await expect(terms).toHaveCount(0);
+        await expect(gate.getByRole('heading', { name: 'Our Terms have been updated' })).toBeVisible();
+      });
+      await When('they agree', () => gate.getByRole('button', { name: 'Agree and continue' }).click());
+      await Then('the app opens', async () => { await expect(page.locator('.auth:not(.gate) .join-form')).toBeVisible(); expect(agreed).toBe(1); });
+    });
+  });
+}
+
+test.describe('Feature: the installed app for someone in no association yet', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('Scenario: the menu gives them their profile and Sign out', async ({ page, context }) => {
+    await standIn(context);
+    await Given('someone new has signed in on the app', async () => {
+      await page.goto(MAIN + '/signin?app=1');
+      await page.getByLabel('Email address').fill('alex@example.test');
+      await button(page).click();
+      await page.locator('#login-code').fill(GOOD);
+    });
+    const tabs = page.locator('#tabbar');
+    await Then('the associations to join, with a menu below', async () => {
+      await expect(page.locator('.org-row')).toContainText(ORG.name);
+      await expect(tabs.locator('.tab-label')).toHaveText(['Join', 'Profile']);
+      await expect(tabs.locator('.tab.on')).toHaveText('Join');
+      await expect(page.locator('.app-back')).toHaveCount(0);
+    });
+    await When('they open Profile', () => tabs.getByRole('link', { name: 'Profile' }).click());
+    await Then('they can change their details and sign out', async () => {
+      await expect(page.locator('.app-account').getByRole('button', { name: 'Sign out' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Edit my details' })).toBeVisible();
+      await expect(tabs.locator('.tab.on')).toHaveText('Profile');
+    });
+    await When('they go back to Join', () => tabs.getByRole('link', { name: 'Join' }).click());
+    await Then('the associations again', () => expect(page.locator('.org-row')).toContainText(ORG.name));
+  });
+});
+
 // A path that starts with two slashes is read by a browser as another site's name.
 for (const [how, address] of [['the path', '//evil.example/signin'], ['the part after #', '/#//staging.squareump.com.au//evil.example/signin']]) {
   test(`[SR-7] signing in never leads to another site, whatever ${how} of the link says`, async ({ page, context }) => {
@@ -124,7 +297,6 @@ for (const [how, address] of [['the path', '//evil.example/signin'], ['the part 
     await page.goto(MAIN + address);
     if (!await page.getByLabel('Email address').isVisible().catch(() => false)) await page.getByRole('link', { name: 'Sign in' }).or(page.getByLabel('Email address')).first().click();
     await page.getByLabel('Email address').fill('alex@example.test');
-    await page.getByRole('checkbox').check();
     await button(page).click();
     const restarted = page.waitForEvent('framenavigated');                    // the app starts afresh for whoever signed in
     await page.locator('#login-code').fill(GOOD);

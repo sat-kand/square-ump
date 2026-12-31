@@ -75,7 +75,7 @@ test('a change that got no answer is "may or may not have been saved"; a read, o
 
 test('every database function the app asks is known to read or to change', () => {
   const asked = new Set([...src.matchAll(/\.rpc\('([a-z_]+)'/g)].map(m => m[1]));
-  const changes = ['accept_terms', 'answer_invitation', 'ask_playhq', 'import_turn', 'leave_association', 'meeting_check_in', 'meeting_join_online', 'officer_add_person', 'record_export', 'remove_report', 'save_games', 'save_minutes', 'send_feedback', 'support_report'];
+  const changes = ['accept_terms', 'answer_invitation', 'ask_playhq', 'import_turn', 'leave_association', 'meeting_check_in', 'meeting_join_online', 'officer_add_person', 'record_export', 'register', 'remove_report', 'save_games', 'save_minutes', 'send_feedback', 'support_report'];
   assert.deepEqual([...asked].sort(), [...changes, ...READS, 'log_usage'].sort());      // log_usage: the telemetry's own, neither (quietFetch)
   for (const c of changes) assert.equal(isChange(`https://x/rest/v1/rpc/${c}`), true); for (const r of READS) assert.equal(isChange(`https://x/rest/v1/rpc/${r}`), false);
 });
