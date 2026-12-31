@@ -75,6 +75,8 @@ const esc = str => [...String(str == null ? '' : str)].map(ch => {
 }).join('');
 
 const n2 = v => (Math.round(v * 100) / 100).toString();
+// color: [red, green, blue], each 0 to 1; without it, a shade of grey.
+const rgb = c => c.map(n2).join(' ');
 
 export function pdfDoc({ size = LANDSCAPE_A4, title = '' } = {}) {
   const [W, H] = size;
@@ -87,12 +89,12 @@ export function pdfDoc({ size = LANDSCAPE_A4, title = '' } = {}) {
     page() { ops = []; pages.push(ops); return api; },
     select(i) { ops = pages[i]; return api; },          // go back to a finished page (to add a footer)
     // x, y are from the top-left; y is the text baseline.
-    text(str, x, y, { size: fs = 10, bold = false, grey = 0 } = {}) {
-      ops.push(`BT /${bold ? 'F2' : 'F1'} ${n2(fs)} Tf ${n2(grey)} g ${n2(x)} ${n2(H - y)} Td (${esc(str)}) Tj ET`);
+    text(str, x, y, { size: fs = 10, bold = false, grey = 0, color = null } = {}) {
+      ops.push(`BT /${bold ? 'F2' : 'F1'} ${n2(fs)} Tf ${color ? rgb(color) + ' rg' : n2(grey) + ' g'} ${n2(x)} ${n2(H - y)} Td (${esc(str)}) Tj ET`);
       return api;
     },
-    line(x1, y1, x2, y2, { width = 0.5, grey = 0.75 } = {}) {
-      ops.push(`${n2(grey)} G ${n2(width)} w ${n2(x1)} ${n2(H - y1)} m ${n2(x2)} ${n2(H - y2)} l S`);
+    line(x1, y1, x2, y2, { width = 0.5, grey = 0.75, color = null } = {}) {
+      ops.push(`${color ? rgb(color) + ' RG' : n2(grey) + ' G'} ${n2(width)} w ${n2(x1)} ${n2(H - y1)} m ${n2(x2)} ${n2(H - y2)} l S`);
       return api;
     },
     // A JPEG, placed by its top-left corner. { jpeg: its bytes as a text of one character each, width, height: in pixels }.

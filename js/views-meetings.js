@@ -16,7 +16,7 @@ import { minutesPanel } from './views-minutes.js';
 import { orgTile, orgLabel } from './org-logo.js';
 import { MODES, STATUS, phase, windowOf, hasVenue, hasOnline, attendanceLines, tally, checkinUrl,
   record, invitedMembers, isInvited, fmtTime, meetingProblems, nameOf, statusOf, running, started } from './meetings.js';
-import { saveMeetingPdf, logoPicture } from './meeting-pdf.js';
+import { saveMeetingPdf, logoPicture, letterhead, longDate } from './meeting-pdf.js';
 
 const whenLine = m => `${fmtDay(m.date)} · ${fmtTime(m.start)}`;
 export const whereLine = m => m.mode === 'online' ? 'Online' : m.mode === 'both' ? `${m.venue} · or online` : m.venue;
@@ -167,9 +167,9 @@ export async function viewMeeting(ctx, mid) {
     const names = list => list.map(l => nameOf(l.member));
     const notes = had ? { published: !!had.published_at, items: had.items, attended: names(lines.filter(l => l.status === 'in_person' || l.status === 'online')), apologies: names(lines.filter(l => l.status === 'apology')) } : null;
     try {
-      const org = { name: S.org.name, logo: await logoPicture(S.org.logo) };
+      const org = { name: S.org.name, logo: await logoPicture(S.org.logo), ...letterhead(S.org) };
       await store.recordExport('attendance', mid, notes ? notes.attended.length + notes.apologies.length : 0, 'pdf');
-      saveMeetingPdf(m, { org, title: m.title, facts: [['When', whenLine(m)], ['Where', whereLine(m)], ['Who', who]], agenda: m.agenda || '', minutes: notes });
+      saveMeetingPdf(m, { org, title: m.title, facts: [longDate(m.date), fmtTime(m.start), whereLine(m), m.audience === 'bearers' && who], agenda: m.agenda || '', minutes: notes });
       toast('PDF saved to your downloads', 'ok');
     } catch (e) { console.error(e); toast(e, 'err'); }
   };

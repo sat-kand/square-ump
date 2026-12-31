@@ -4,7 +4,7 @@
 
 ## What changes for people
 - **Google sign-in**: Google's account chooser shows every time, even with one account on the browser.
-- **Meetings**: *Export* (a spreadsheet of names and emails) is now *Download PDF*: when, where, who and the agenda. Once minutes are saved, they take the agenda's place, with the names of who attended and who apologised only. The PDF carries the association's logo and name.
+- **Meetings**: *Export* (a spreadsheet of names and emails) is now *Download PDF*: when, where, who and the agenda. Once minutes are saved, they take the agenda's place, with the names of who attended and who apologised only. The PDF is on the association's letterhead: logo and name, then the President, Secretary and contact email from Settings.
 - **Meeting times**: a meeting has a start time only. Check-in opens half an hour before it and closes 4 hours after it.
 - **Admins who are also members elsewhere**: the app opens on the association they run, and the installed app has an *Admin view* button while they are looking at another.
 - **Admin permissions**: *Allocate* now covers availabilities too; the separate *Availabilities* tick is gone. Admins who had either one have both.

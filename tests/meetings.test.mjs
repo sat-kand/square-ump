@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { shift, windowOf, phase, running, started, agendaItems, cleanItems, statusOf, attendanceLines, tally, record, invitedMembers, fmtTime, meetingProblems, checkinUrl } from '../js/meetings.js';
-import { buildMeetingPdf, logoPicture } from '../js/meeting-pdf.js';
+import { buildMeetingPdf, logoPicture, letterhead, longDate, agendaLines } from '../js/meeting-pdf.js';
 import { CONFIG } from '../js/config.js';
 import { canOpen } from '../js/perms.js';
 import { nowIn, orgZone } from '../js/reports.js';
@@ -119,9 +119,9 @@ test('the meeting PDF: the agenda until there are minutes, then who attended, wh
   const read = o => new TextDecoder('latin1').decode(buildMeetingPdf(o).bytes());
   const base = { title: 'Committee', facts: [['When', 'Tue 9 Feb']], agenda: '1. Welcome\n2. Umpire fees' };
   const before = read(base);
-  assert.match(before, /Agenda/); assert.match(before, /Umpire fees/); assert.doesNotMatch(before, /Attended|Minutes/);
+  assert.match(before, /Committee agenda/); assert.match(before, /Umpire fees/); assert.doesNotMatch(before, /Attended|minutes/);
   const after = read({ ...base, minutes: { published: false, attended: ['Ava'], apologies: ['Cal'], items: [{ title: 'Fees', text: 'Agreed. ' + 'x'.repeat(400) }] } });
-  assert.match(after, /Minutes \\\(not yet published\\\)/); assert.match(after, /Attended \\\(1\\\)/); assert.match(after, /Ava/); assert.match(after, /Cal/); assert.match(after, /Fees/);
+  assert.match(after, /Committee minutes/); assert.match(after, /Not yet published/); assert.match(after, /Attended \\\(1\\\)/); assert.match(after, /Ava/); assert.match(after, /Cal/); assert.match(after, /Fees/);
   assert.doesNotMatch(after, /x{200}/, 'a long word is broken onto lines');
 });
 
@@ -131,7 +131,7 @@ test('the meeting PDF carries the association’s name, and its logo as a pictur
   assert.match(plain, /Riverside Umpires/); assert.doesNotMatch(plain, /XObject/);
   const branded = read({ name: 'Riverside Umpires', logo: { jpeg: '\xff\xd8\xff\xd9', width: 200, height: 100 } });
   assert.match(branded, /\/Subtype \/Image \/Width 200 \/Height 100 [^>]*\/DCTDecode \/Length 4 >>/);
-  assert.match(branded, /q 44 0 0 22 [\d.]+ [\d.]+ cm \/Im1 Do Q/); assert.match(branded, /\/XObject << \/Im1 \d+ 0 R >>/);
+  assert.match(branded, /q 92 0 0 46 [\d.]+ [\d.]+ cm \/Im1 Do Q/); assert.match(branded, /\/XObject << \/Im1 \d+ 0 R >>/);
 });
 
 test('the PDF’s logo is fetched from where the association’s logo is kept, not from its stored name', async t => {
@@ -143,4 +143,28 @@ test('the PDF’s logo is fetched from where the association’s logo is kept, n
   assert.deepEqual(await logoPicture('riverside/0b1c-2d.webp'), { jpeg: '\xff\xd8\xff', width: 100, height: 50 });
   assert.deepEqual(asked, ['https://x.supabase.co/storage/v1/object/public/association-logos/riverside/0b1c-2d.webp']);
   assert.equal(await logoPicture(''), null);
+});
+
+test('the letterhead names the president, secretary and contact email from Settings, and leaves out what is not there', () => {
+  const org = { bearers: [{ role: 'Vice President', name: 'Val Vice' }, { role: ' president ', name: 'Pat Lee' }, { role: 'Secretary', name: 'Sam Roy' }, { role: 'Treasurer', name: 'Tess Ng' }], contact: { name: 'x', email: 'hello@example.com' } };
+  assert.deepEqual(letterhead(org), { president: 'Pat Lee', secretary: 'Sam Roy', email: 'hello@example.com' });
+  assert.deepEqual(letterhead({}), { president: '', secretary: '', email: '' });
+  const read = o => new TextDecoder('latin1').decode(buildMeetingPdf({ org: { name: 'Riverside Umpires', logo: null, ...o }, title: 'AGM' }).bytes());
+  const full = read(letterhead(org));
+  for (const word of ['PRESIDENT', 'Pat Lee', 'SECRETARY', 'Sam Roy', 'EMAIL', 'hello@example.com', 'AGM agenda', 'Page 1 of 1']) assert.ok(full.includes(word), word);
+  assert.doesNotMatch(full, /Val Vice|Tess Ng/);
+  assert.doesNotMatch(read(letterhead({})), /PRESIDENT|SECRETARY|EMAIL/);
+});
+
+test('agenda lines: numbered items headed up to their colon, bullets, and the rest as typed', () => {
+  assert.deepEqual(agendaLines('2. Minutes: Approve them.\n3) Start at 7:30\n- One email\nOut:'), [
+    { number: '2', heading: 'Minutes', text: 'Approve them.' }, { number: '3', heading: 'Start at 7:30', text: '' }, { bullet: true, text: 'One email' }, { text: 'Out:' }]);
+  assert.equal(longDate('2026-11-03'), 'Tuesday 3 November 2026');
+});
+
+test('a long agenda runs on to more pages, each one numbered', () => {
+  const doc = buildMeetingPdf({ title: 'Committee', agenda: Array.from({ length: 80 }, (_, i) => `${i + 1}. Item: words`).join('\n') });
+  const out = new TextDecoder('latin1').decode(doc.bytes());
+  assert.ok(doc.pageCount > 1);
+  assert.ok(out.includes(`Page ${doc.pageCount} of ${doc.pageCount}`));
 });
