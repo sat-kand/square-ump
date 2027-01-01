@@ -91,6 +91,8 @@ try {
     const first = await build(pages[ADMIN]);
     await test('a page open from before');
     if (added.length) { stack.migrate('change', now.at, { after: had.at(-1) }); await pages[ADMIN].waitForTimeout(1500); await test('the same page, not reloaded, after the migrations'); }
+    // For its first 20 seconds a page in a browser starts again on a new version (js/install.js), which is meant. This one is open longer than that.
+    await pages[ADMIN].waitForTimeout(20_500);
     site.use(now.at, sha(now)); await test('the same page, not reloaded, after the new app is out');
     // The installed app, closed and opened again: js/boot.js takes the new version up before anything of the old one runs.
     for (const p of Object.values(pages)) { await open(p, '/'); await p.waitForTimeout(3000); await open(p, '/'); }
