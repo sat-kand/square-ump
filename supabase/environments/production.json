@@ -1,17 +1,30 @@
 {
  "environment": "production",
  "verified": {
-  "at": "2026-12-31T02:38Z",
+  "at": "2027-01-01T06:49Z",
   "postgres": "17.12",
-  "expected": "0078",
-  "things": 1334,
-  "missing": [],
+  "expected": "0081",
+  "things": 1336,
+  "missing": [
+   "function change_round(text,text,jsonb,text[])",
+   "function game_mark(games)",
+   "function publish_round(text,text,jsonb,jsonb,text)",
+   "function save_association(text,jsonb,jsonb)",
+   "function save_games_seen(text,text,jsonb)",
+   "function save_season(text,text,jsonb,text,timestamp with time zone)",
+   "rights function change_round(aid text, rid text, changes jsonb, gone text[])",
+   "rights function game_mark(g public.games)",
+   "rights function publish_round(aid text, rid text, shown jsonb, checks jsonb, agreed text)",
+   "rights function save_association(aid text, changes jsonb, seen jsonb)",
+   "rights function save_games_seen(aid text, rid text, items jsonb)",
+   "rights function save_season(aid text, sid text, content jsonb, seen_id text, seen_at timestamp with time zone)"
+  ],
   "changed": [],
   "extra": [],
   "exceptions_wrong": []
  },
  "exceptions": {},
- "history": [ "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015", "0016", "0017", "0018", "0019", "0020", "0021", "0022", "0023", "0024", "0025", "0026", "0027", "0028", "0029", "0030", "0031", "0032", "0033", "0034", "0035", "0036", "0037", "0038", "0039", "0040", "0041", "0042", "0043", "0044", "0045", "0046", "0047", "0048", "0049", "0050", "0051", "0052", "0053", "0054", "0055", "0056", "0057", "0058", "0059", "0060", "0061", "0062", "0063", "0064", "0065", "0066", "0067", "0068", "0069", "0070", "0071", "0072", "0073", "0074", "0075", "0076", "0077", "0078" ],
+ "history": [ "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015", "0016", "0017", "0018", "0019", "0020", "0021", "0022", "0023", "0024", "0025", "0026", "0027", "0028", "0029", "0030", "0031", "0032", "0033", "0034", "0035", "0036", "0037", "0038", "0039", "0040", "0041", "0042", "0043", "0044", "0045", "0046", "0047", "0048", "0049", "0050", "0051", "0052", "0053", "0054", "0055", "0056", "0057", "0058", "0059", "0060", "0061", "0062", "0063", "0064", "0065", "0066", "0067", "0068", "0069", "0070", "0071", "0072", "0073", "0074", "0075", "0076", "0077", "0078", "0079", "0080" ],
  "log": [
   { "version": "0001", "event": "baseline", "print": "4cc823dd5ee9", "at": "2026-12-31T00:27Z" },
   { "version": "0002", "event": "baseline", "print": "9aeb6ee4dd1a", "at": "2026-12-31T00:27Z" },
@@ -92,7 +105,11 @@
   { "version": "0077", "event": "started", "print": "06d58ae46ed7", "at": "2026-12-31T02:09Z" },
   { "version": "0078", "event": "started", "print": "ac37b714a581", "at": "2026-12-31T02:09Z" },
   { "version": "0077", "event": "applied", "print": "06d58ae46ed7", "at": "2026-12-31T02:09Z" },
-  { "version": "0078", "event": "applied", "print": "ac37b714a581", "at": "2026-12-31T02:09Z" }
+  { "version": "0078", "event": "applied", "print": "ac37b714a581", "at": "2026-12-31T02:09Z" },
+  { "version": "0079", "event": "started", "print": "19d7f0363770", "at": "2026-12-31T23:32Z" },
+  { "version": "0080", "event": "started", "print": "43b809b265f2", "at": "2026-12-31T23:32Z" },
+  { "version": "0079", "event": "applied", "print": "19d7f0363770", "at": "2026-12-31T23:32Z" },
+  { "version": "0080", "event": "applied", "print": "43b809b265f2", "at": "2026-12-31T23:32Z" }
  ],
  "reported": {
   "0001": "compared 2026-12-26",
