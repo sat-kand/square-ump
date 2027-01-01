@@ -34,7 +34,7 @@ The last column is about tests and routines. A place where the app is found not 
 | Privacy and personal data | `PRO-*` `FBK-*` `NOT-*` `SR-20` | `rls.sql` `permissions.sql` `imports.spec.ts` | Gate; browser part After | Policy wording against what the app does | Deleting an account is not built (backlog 10) |
 | Offline storage | `SR-1` `SR-2` `SR-3` `SR-25` | `sw-data.test.mjs` `offline-copy.test.mjs` `browser-storage.test.mjs` | Gate | A shared phone: sign out, go offline, sign in as someone else | – |
 | Input validation | `SR-16` `SR-17` `SR-23` `ASC-4` `ASC-9` | `rls.sql` `import-sheet.test.mjs` `bad-entries.test.mjs` | Gate | | – |
-| Resource consumption | `USE-*` `FBK-1` `NOT-2` `EXP-1` | `rls.sql` `import-sheet.test.mjs` | Gate | Supabase and Cloudflare usage | No load test with many people at once |
+| Resource consumption | `USE-*` `FBK-1` `NOT-2` `EXP-1` | `rls.sql` `mail-together.sh` `import-sheet.test.mjs` | Gate | Supabase and Cloudflare usage | No load test with many people at once |
 | File imports and exports | `EXP-*` `SR-18` `SR-23` `SR-28` | `import-guard.test.mjs` `audit.test.mjs` `imports.spec.ts` `downloads.spec.ts` | Gate; browser part After | | – |
 | External integration controls | `PHQ-*` `SR-8` `SR-11` `SR-24` | `playhq-limits.test.mjs` `integration-guard.test.mjs` `meeting-safety.spec.ts` | Gate; browser part After | The function deployed is the one in the repository | Real PlayHQ is never called by a test |
 | Audit logging | `AUD-*` `PLT-2` `SR-28` | `rls.sql` `audit.test.mjs` | Gate | Oxley Tech's own access is written down when the dashboard is used | The dashboard can't enforce it (backlog 12) |
