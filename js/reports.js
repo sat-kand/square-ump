@@ -345,9 +345,43 @@ export function appointedUmpires({ rounds, gamesByRound, allocOf }) {
   return out;
 }
 
-// The weeks that have finished games with umpires, newest first, as their start dates.
-export function reportWeeks(lines, today, weekStart = 1) {
-  return [...new Set(lines.filter(l => lastDayOf(l.g) && lastDayOf(l.g) <= today).map(l => weekOf(lastDayOf(l.g), weekStart)))].sort().reverse();
+// The weeks a finished game with an umpire can be in, newest first, as their start dates: from the published rounds alone, without reading a
+// game. Some may turn out to have none (the round had other dates, or nobody was on them): weekWalk passes those over.
+export function weeksToLook(rounds, today, weekStart = 1) {
+  const out = new Set(), add = d => { if (d && d <= today) out.add(weekOf(d, weekStart)); };
+  for (const r of rounds) {
+    if (!r.published) continue;
+    for (const days of Object.values(r.publishedAlloc || {})) for (const [d, on] of Object.entries(days || {})) if ((on || []).some(a => a && a.p)) add(d);
+    if (r.start && r.start <= today) for (let d = weekOf(r.start, weekStart), end = [r.end || r.start, today].sort()[0], n = 0; d <= end && n < 60; d = addDays(d, 7), n++) out.add(d);
+  }
+  return [...out].filter(w => w <= today).sort().reverse();
+}
+/** Goes from week to week. has(week): is there something to show in it (it is read for that)? A week without is not offered again.
+ *  jump(week): the newest week up to that one that can have something, when the weeks themselves don't say (reports are off). */
+export function weekWalk(list, { has, jump = null }) {
+  let weeks = [...list];
+  const drop = w => { weeks = weeks.filter(x => x !== w); }, add = w => { if (!weeks.includes(w)) weeks = [...weeks, w].sort().reverse(); };
+  const settle = async w => { if (!jump || !w) return; const to = await jump(w); weeks = weeks.filter(x => x > w || (to && x <= to)); if (to) add(to); };
+  const next = (w, by) => weeks[weeks.indexOf(w) + by];
+  return {
+    get weeks() { return weeks; }, add,
+    /** This one, if it is there to show. */
+    async at(w) { if (!w || !weeks.includes(w) || !await has(w)) return false; await settle(next(w, 1)); return true; },
+    async newest() {
+      for (await settle(weeks[0]); weeks.length;) {
+        const w = weeks[0];
+        if (!await has(w)) { drop(w); await settle(weeks[0]); } else if (weeks[0] === w) { await settle(weeks[1]); return w; }      // (reading it can bring a newer one to light)
+      }
+      return null;
+    },
+    /** One older (1) or newer (-1) than w; null when there is none. */
+    async step(w, by) {
+      for (let to; (to = weeks.includes(w) ? next(w, by) : null);) {
+        if (!await has(to)) { drop(to); if (by > 0) await settle(next(w, 1)); } else if (next(w, by) === to) { if (by > 0) await settle(next(to, 1)); return to; }
+      }
+      return null;
+    },
+  };
 }
 export const inWeek = (l, start, weekStart = 1) => weekOf(lastDayOf(l.g), weekStart) === start;
 

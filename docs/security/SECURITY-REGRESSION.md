@@ -41,7 +41,7 @@ The last column is about tests and routines. A place where the app is found not 
 | Backup and recovery | `SR-12` `SR-13` `SR-14` `SR-15` `SR-29` `SR-30` `SR-31` | `config-check.test.mjs` `open-backup.test.mjs` `backup-config.test.mjs` `scripts/backup/test.sh` | Settings: Gate. Whole run: After, when the backup or a migration changes | A real backup opened with the owner's key now and then | No record of a restore into a real, new project having been tried |
 | Secrets management | `SR-10` `SR-24` `SR-35` | `config-check.test.mjs` `access.test.mjs` `security-scan.yml` | Key check: Gate. Secret scan: After | Keys changed when someone leaves or a key may have leaked | Most workflows use movable version tags (backlog 8) |
 | Deployment configuration | `MTG-*` `SR-9` `SR-10` `SR-11` `SR-27` | `config-check.test.mjs` `site.spec.ts` `meeting-safety.spec.ts` | Settings: Gate. Live site: After, and production every morning | Supabase and Cloudflare dashboard settings | – |
-| Release and approval | `SR-32` `SR-33` `SR-34` `SR-36` `SR-37` | `release.test.mjs` `release-rehearsal.test.mjs` `alive.spec.ts` `production-checks.yml` | Tools: Gate. Release guard and Release evidence: on each release. Live site: After | The owner reads the change; Trusted tests are started by hand, and missed by Release evidence when they were not | Whether a change is what was meant |
+| Release and approval | `SR-32` `SR-33` `SR-34` `SR-36` `SR-37` `SR-38` | `release.test.mjs` `release-rehearsal.test.mjs` `alive.spec.ts` `production-checks.yml` | Tools: Gate. Release guard and Release evidence: on each release. Live site: After | The owner reads the change; Trusted tests are started by hand, and missed by Release evidence when they were not. The backup before a sensitive one is the owner's to start | Whether a change is what was meant |
 
 ## 3. Requirements outside the matrix
 
@@ -84,6 +84,7 @@ The last column is about tests and routines. A place where the app is found not 
 | SR-35 | Production's keys stay in its own jobs, and off the computer Claude works on | `tests/release.test.mjs` `tests/access.test.mjs` |
 | SR-36 | main's tests are run on a release from outside it | `tests/release-rehearsal.test.mjs` |
 | SR-37 | A Release guard that did not run, or Trusted tests that were needed and not run, stop a release | `tests/release.test.mjs` |
+| SR-38 | A release waits for the owner's own words for its commit; a sensitive one also for a backup of production of that day, between the approval and the first change | `tests/release.test.mjs` |
 
 ## 4. Running them
 

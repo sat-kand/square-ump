@@ -1,22 +1,25 @@
-# Is everything there that a release needs before it may be merged? It fails, and says NO-GO, when the Release guard did not run or did not
-# pass for exactly this commit, or when Trusted tests are needed and the owner has not run them for it (docs/RELEASE-RUNBOOK.md, section 3).
+# Is everything there that a release needs before it may be merged? It fails, and says NO-GO, until it is (docs/RELEASE-RUNBOOK.md, section 3):
+#   every release                the Release guard passed for exactly this commit; Trusted tests, where they are needed
+#   significant and sensitive    the owner's own words that exactly this commit was accepted on staging, and for each step that cannot be undone
+#   sensitive                    approved by the owner, then a backup of production of that day, made before the first change there; and that
+#                                getting a backup back was rehearsed
 # A guard that never started leaves no mark of its own, so somebody else has to miss it: this does.
 #
-# It looks again when a review is given. After Trusted tests: approve, or press "Re-run jobs" here.
-# It has no secrets. Its token may only read, and is for asking GitHub about runs. It uses main's copy of scripts/release; only while main
-# has none that knows this question (the release that brings it), the pull request's.
+# TO LOOK AGAIN: press "Re-run jobs" on this check. Nothing else is needed, and never a new commit. It does not start by itself at a review or a
+# comment: a second run beside the first would leave the first one red, and GitHub then refuses the merge (it did, on 1 January 2027).
+# It has no secrets. Its token may only read, and is for asking GitHub. It uses main's copy of scripts/release. While main's copy does not know
+# these rules (the release that brings them), the pull request's own copy is asked as well, and both have to agree.
 name: Release evidence
 
 on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, edited, ready_for_review]
-  pull_request_review:
-    types: [submitted, dismissed]
 
 permissions:
   contents: read
   actions: read
+  pull-requests: read
 
 concurrency:
   group: release-evidence-${{ github.event.pull_request.number }}
@@ -39,9 +42,10 @@ jobs:
           [[ $NUMBER =~ ^[0-9]+$ && $HEAD_SHA =~ ^[0-9a-f]{40}$ ]]
           git fetch --quiet --no-tags --no-recurse-submodules origin "+refs/pull/$NUMBER/head:refs/guard/head"
           [ "$(git rev-parse refs/guard/head)" = "$HEAD_SHA" ] || { echo "::error::The pull request has moved on: see the newer run."; exit 1; }
-          tool=scripts/release/release.mjs
-          if ! grep -q "what === 'evidence'" "$tool"; then
-            echo "::warning::main does not know this check yet, so the pull request's own copy of it is used"
-            mkdir "$RUNNER_TEMP/own" && git archive "$HEAD_SHA" scripts/release | tar -xf - -C "$RUNNER_TEMP/own"; tool="$RUNNER_TEMP/own/$tool"
+          base=$(git rev-parse HEAD) tool=scripts/release/release.mjs
+          if ! grep -q "'--pull'" "$tool"; then
+            echo "::warning::main does not know all of these rules yet, so the pull request's own copy is asked as well"
+            mkdir "$RUNNER_TEMP/own" && git archive "$HEAD_SHA" scripts/release | tar -xf - -C "$RUNNER_TEMP/own"
+            node "$RUNNER_TEMP/own/$tool" evidence "$base" "$HEAD_SHA" --pull "$NUMBER" --wait
           fi
-          node "$tool" evidence "$(git rev-parse HEAD)" "$HEAD_SHA" --wait
+          node "$tool" evidence "$base" "$HEAD_SHA" --pull "$NUMBER" --wait

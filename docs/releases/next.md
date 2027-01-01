@@ -1,36 +1,38 @@
-# Two admins at once, a last look before publishing, fresher lists, and appointments without a signal
+# Faster pages, one meeting for one press, and a release that waits for its backup
 
 <!-- The next release, in the owner's language. Public: no security findings, no names of people. Every part is asked for in a significant release (docs/RELEASE-RUNBOOK.md). -->
 
 ## What changes for people
-- **Two admins at the same time**: a save in Edit games, Add dates, Select grades or Settings changes only what that admin changed. An umpire, date or ground someone else saved meanwhile stays. If both changed the same thing, the second admin is shown what it is now and chooses; going back keeps what they typed.
-- **Publish and Re-publish**: everyone's availability is looked at once more as it is published. If someone on the board has said no since, nothing is published and the admin sees who, which games and which days. They can go back to the board, or confirm they have checked with them and publish. The umpire's answer stays as it was.
-- **Match reports, join requests and pull-outs**: when an admin opens the page, or comes back to it, and the list was read 20 seconds ago or more, it is checked in the background and new ones appear. If that is not possible, a bar says how old the list is, with *Try again*.
-- **My appointments without a signal**: the app opens and shows the appointments saved at the last visit, with the time they were saved, also when the sign-in has run out meanwhile.
-- **Sending a match report**: if no answer comes back, the app looks whether it arrived before asking to send it again, and the reason stays beside the button.
+- **Match reports** opens about twice as fast with several seasons of reports. It reads the newest week first and an older week when it is opened. Every older week, the search, the filters, the totals and editing are as they were.
+- **My appointments** opens faster for someone in several associations. If one association does not answer, the page waits at most some seconds for it, shows the others, and says whose games may be missing, with *Try again*. Until now it stayed empty for over a minute, or left them out without a word.
+- **Call a meeting**: pressing twice, or losing the signal at that moment, makes one meeting. If no answer came back, the app looks whether it is there before asking to try again. Two meetings that are alike can still be called on purpose.
+- **Two admins at the same time**: the umpires each grade gets (Settings), a member's details and someone's availability now work as games and settings already do. Only what was changed is saved. If both changed the same thing, the second is shown what it is now and chooses.
+- **On a computer** the page no longer moves to the right while it opens: the place of the side menu is kept from the start.
+- **My appointments without a signal** also opens for a member whose association has no published round yet. It said that it could not load. Meetings seen yesterday are there today as well.
 
 ## What was asked, and how we know it works
-All asked for by the owner on 1 January 2027. Each fault was first repeated with a test that fails on the release before: two admins in both orders and overlapping, an umpire who says no after the board was filled, a report sent from another browser, and a start without a signal. The database has checks for every kind of person (FIX-2, AVL-5, ASC-8, ALC-4).
+Step 7, delivery 2, asked for by the owner on 1 January 2027: nine items of the backlog, the remaining saves by two people at once, and faster checks on GitHub. Each fault was first repeated with a test that fails on the release before. The journeys of staging now also run on a throwaway copy on GitHub, in three engines, before staging. A second new check tries the app on production now and this one, each with the database of both, in every order they can arrive in. It finds the meeting that could not be saved in 0078, which the comparison of names did not. Emailing the umpires of a played round has a test of its own, which sends nothing. The database has checks for every kind of person for the new function (ALC-2).
 
 ## Agreed rules that change, and what was assumed
-Publishing asks for a confirmation when someone on the board has said no (ALC-4). Who may publish is unchanged. No answer is not a no. A game a player umpire chose themselves is not asked about, as on the board. That a round was published after such a confirmation, when and for how many places, is kept on the round and in the change history. Without a signal and with a sign-in that has run out, only a person's own pages open, never an admin page.
+For people in the app: none. For releases, as agreed in the delivery: a sensitive release needs a backup of production made on the day, after the approval and before the first change, and Release evidence stays red until it is there. Significant and sensitive ones need the owner's comment for exactly the commit there as well. A small release still takes one approval.
 
 ## Privacy and customer data
-No new personal details are collected. What the phone keeps for use without a signal now includes the start-up answer: the person's associations, membership and name, without date of birth, phone or address. It goes at sign-out, as before.
+No new personal details are collected, shared or kept. The browser remembers whether the side menu was shown, nothing else.
 
 ## Speed and running cost
-Opening one of the three lists when it is due asks for one or two small answers (about 1 KB with five seasons of data), and nothing on a timer. A pull-out already dealt with is no longer saved again at each visit to Allocate, which made every page read everything again. No new service or cost.
+Counted with five seasons of made-up data (15,000 games, 10,726 reports), everything a page sends until it is quiet: Match reports 112 requests to 11, My appointments in three associations 41 to 20, My availability 22 to 13, Allocate 116 to 15, Members 113 to 12. An older week of reports asks 4 times when it is opened. Nothing is read on a timer. No new service or cost: GitHub's checks are free while the repository is public, and use more minutes side by side.
 
 ## Known limits and open risks
-- Two admins saving at the same moment: the second save is made again on the newer copy, up to five times. After that it says so, and nothing is lost.
-- The saved copy is as old as the last visit. A signal is needed to see a change.
+- This release changes the rules for releases themselves. Until it is on main, main's older copy of the check knows only part of them, so the pull request's own copy is asked as well, and both have to agree.
+- No machine can see whether Trusted tests said YES or LOOK, or whether the steps on production were done in order before the merge. Both rest on the owner.
+- The measurements are from one computer. They compare before and after, and say nothing about how many people the real servers can take.
 - An app still open from before the release saves the old way until it reloads.
 
 ## Try by hand
-On staging, with two browsers: one changes a ground in Edit games while the other allocates; both add a date; an umpire says no after the board is saved, then publish. On an iPhone and an Android phone with the app installed: open My appointments, close the app, turn on aeroplane mode, open it again.
+On staging: open Match reports, go back a few weeks, search and filter, open a report. Call a meeting with a double press, then cancel it. With two browsers, change the umpires per grade of two grades and then of the same one; the same with one member. Open My appointments on a phone with the app installed, then without a signal. On a computer, load a page again and watch that it does not move sideways.
 
 ## Settings to change by hand
-Migration 0081 is run on production before the merge. Nothing else.
+Migration 0082 is run on production before the merge. Nothing else.
 
 ## Way back
-Revert the app. Migration 0081 can stay: it only adds functions, and the app from before works with it (tried: its own browser tests pass on a database that has it). The new app needs 0081: without it pages open, but games, dates, rounds and settings are not saved, and it says so.
+Revert the app. Migration 0082 can stay: it only adds a function, and the app from before works with it (tried, every kind of save). The new app without 0082 saves everything but the umpires per grade, and says so; nothing is half saved. Going back with the app never takes the database back.

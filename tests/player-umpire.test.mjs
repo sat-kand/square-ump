@@ -22,7 +22,7 @@ function fakeStore({ picks = [], modes = { regular: true, player: true }, games 
     listAvailability: async () => structuredClone(db.avail),
     listUmpires: async () => structuredClone(db.umpires),
     getSettings: async () => structuredClone(db.settings),
-    saveSettings: async s => { db.settings = { ...db.settings, ...structuredClone(s) }; },
+    saveSettings: async s => { db.settings = { ...db.settings, ...structuredClone(typeof s === 'function' ? await s(structuredClone(db.settings || {})) : s) }; },
     listGames: async rid => structuredClone(db.games[rid] || []),
     saveGame: async (rid, g) => { db.games[rid] = db.games[rid].map(x => (x.id === g.id ? structuredClone(g) : x)); },
     saveRound: async r => { db.rounds[r.id] = { ...(db.rounds[r.id] || {}), ...r }; },

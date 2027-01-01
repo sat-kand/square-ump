@@ -50,6 +50,7 @@ without passwords and without a second step for admins.
 |---|---|---|---|
 | Database security, required | always reports | always reports | its files are the same: `supabase/` for the database part, every file for the unit tests and rule coverage |
 | Visual checks and accessibility | every push but documents | the same | the site's files, `e2e/` and the workflow are the same |
+| Local journeys: on a throwaway copy, in three engines; what each page asks for; old and new side by side | every push but documents | the same | the same files but documents. Old and new side by side: never, as `main` moves |
 | Backup test | when the backup or a migration changes | the same | those files are the same |
 | Staging end-to-end | – | every push but wording | never: it tests the real site and database |
 | Security scan | every push | every push | never: new holes are found in old versions |
@@ -61,7 +62,7 @@ without passwords and without a second step for admins.
 known: the check runs. A run by hand is always in full. `tests/ci.test.mjs` tries each of these.
 
 **Missing is not passed.** A release is NO-GO when the Release guard did not run, did not start or did not pass for exactly its commit, or when Trusted tests are
-needed (a test, workflow, permission or migration changed) and the owner has not run them for it. *Release evidence* says so on the pull request, and `release:approved` says it again.
+needed (a test, workflow, permission or migration changed) and the owner has not run them for it. The same goes for the owner's own words, and for the backup before a sensitive one (RELEASE-RUNBOOK.md, section 3). Something this account may not read is not called missing, and not passed either. *Release evidence* says so on the pull request, and `release:approved` says it again.
 Why it is written down: on pull requests 22 and 23 the guard ended in `startup_failure` and left no mark, and Trusted tests were not run for 23. Nobody was told.
 
 **By level** (SECURITY-CHECKLIST.md, section 1). GitHub works out what applies from the files, never from the level someone gave it:
@@ -79,6 +80,12 @@ touches the database, functions, tests, scripts, workflows or how the site is se
 **Staging tests side by side.** Three groups, each with a worker and data of its own: Parramatta, and two test associations
 (`e2e/playwright.config.ts`). The read-only tests from outside run in a job without passwords. A new test joins a group whose data it
 does not disturb; the test applicant's account stays in one group. No more groups without measuring how steady the runs stay.
+
+**Side by side, where nothing is shared.** The pictures are drawn in three parts, each on its own copy of the demo site; *visual* is green only when all three are. The local journeys run in three engines, each
+with a database of its own. The three engines on staging still run one after another: they sign in as the same people, and signing out in one ends the others' sign-in. The tests without a signal use a site of their own, never staging, so they run in the local journeys only.
+
+**Other people's code** in a workflow is named by its exact commit, with the version beside it (`tests/ci.test.mjs`). A new version is read first, then changed everywhere at once. Only one job may write to the repository: the one that
+saves new pictures, by hand, and it runs none of the tests' code.
 
 **Not cached, on purpose.** Installing the packages takes a second and the browser about three; a cache would save nothing and
 be one more thing to trust. Never cache or upload keys, sessions, customer data or private security records.

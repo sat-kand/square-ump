@@ -11,6 +11,7 @@
 import { fmtDay, gradeShort, summarise, compKeyOf, COMPS } from './logic.js';
 import { gamesFromSections, saveHandGames } from './own-fixtures.js';
 import { seasonGames } from './rounds.js';
+import { onto } from './safe-save.js';
 
 // The groups whose games player umpires may choose: the association's choice (org.playerUmpire.groups);
 // none until it has ticked some.
@@ -95,7 +96,7 @@ async function addPlayerUmpireGames(store, { season, availList, umpires, setting
   Object.assign(done, known);
   if (!place.length) {
     if (!Object.keys(known).length) return settings;
-    await store.saveSettings({ puGames: done });
+    await store.saveSettings(now => ({ puGames: { ...now.puGames, ...done } }));
     return { ...(settings || {}), puGames: done };
   }
   const sections = place.map(({ p, group }) => ({ group, grade: p.custom.grade, round: p.custom.round || '', twoDay: p.custom.days.length > 1,
@@ -107,7 +108,7 @@ async function addPlayerUmpireGames(store, { season, availList, umpires, setting
   await saveHandGames(store, games, sections, { season: { id: season.id, name: season.name, ...(season.playhqId ? { playhqId: season.playhqId } : {}), same: true }, today });
   const rounds = new Map((await seasonGames(store, season.id)).map(g => [g.id, g.roundId]));
   for (const g of games) if (rounds.get(g.id)) done[g.id] = rounds.get(g.id);
-  await store.saveSettings({ puGames: done });
+  await store.saveSettings(now => ({ puGames: { ...now.puGames, ...done } }));
   return { ...(settings || {}), puGames: done };
 }
 
@@ -229,7 +230,7 @@ export async function applyPlayerUmpires(store, { today, enabled = true }) {
   // of a board (a choice still waiting for its place, say) would make every page read everything from the database again.
   const same = (a, b) => JSON.stringify(Object.keys(a).sort().map(k => [k, [].concat(a[k]).sort()])) === JSON.stringify(Object.keys(b).sort().map(k => [k, [].concat(b[k]).sort()]));
   if (!same(nextApplied, (settings && settings.puApplied) || {}) || !same(appliedAt, (settings && settings.puAppliedAt) || {}))
-    await store.saveSettings({ puApplied: nextApplied, puAppliedAt: appliedAt });
+    await store.saveSettings(now => ({ puApplied: onto(now.puApplied, settings && settings.puApplied, nextApplied), puAppliedAt: onto(now.puAppliedAt, settings && settings.puAppliedAt, appliedAt) }));
   return { added, removed, blocked };
 }
 

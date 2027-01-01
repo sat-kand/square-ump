@@ -764,6 +764,7 @@
 0081 function save_games_seen(text,text,jsonb)|59ab7ceca8d7
 0069 function save_minutes(text,text,jsonb,boolean,integer)|9cb911751a1b
 0081 function save_season(text,text,jsonb,text,timestamp with time zone)|322ca4e62980
+0082 function save_settings(text,jsonb,jsonb)|42d1a15e716a
 0071 function send_feedback(text,text,text,text,text,text,text,uuid,jsonb,uuid)|f6ae83cdb7bf
 0026 function send_feedback_email(boolean)|3dda07341a4c
 0075 function snapshot_associations()|409e1ba1b0b9
@@ -1012,6 +1013,7 @@
 0081 rights function save_games_seen(aid text, rid text, items jsonb): invoker; for signed in
 0069 rights function save_minutes(aid text, mid text, items jsonb, publish boolean, seen integer): definer; for signed in
 0081 rights function save_season(aid text, sid text, content jsonb, seen_id text, seen_at timestamp with time zone): invoker; for signed in
+0082 rights function save_settings(aid text, changes jsonb, seen jsonb): invoker; for signed in
 0071 rights function send_feedback(kind text, message text, name text, aid text, page text, device text, version text, press uuid, diagnostics jsonb, visit uuid): definer; for signed in
 0026 rights function send_feedback_email(p_now boolean): definer; for the server only
 0071 rights function snapshot_associations(): definer; for the server only
@@ -1447,3 +1449,4 @@ touched 0078: 6, standing 6
 touched 0079: 2, standing 2
 touched 0080: 4, standing 4
 touched 0081: 12, standing 12
+touched 0082: 2, standing 2

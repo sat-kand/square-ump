@@ -96,7 +96,7 @@ const flows = Object.fromEntries(readdirSync(join(root, '.github/workflows')).ma
 const reuse = Object.entries(flows).flatMap(([f, s]) => [...s.matchAll(/run: scripts\/ci\/passed-before\.sh (\S+) '([^']+)' (.+)/g)].map(([, flow, step, files]) => ({ f, flow, step, files: files.trim().split(' ') })));
 
 test('a result is only looked up for a step of the same workflow, and never for one that looks at a real site or database', () => {
-  assert.equal(reuse.length, 4);
+  assert.equal(reuse.length, 6);
   for (const { f, flow, step } of reuse) { assert.equal(flow, f); assert.ok(flows[f].includes(`- name: ${step}\n`), `${f}: ${step}`); assert.doesNotMatch(flows[f], /secrets\./, f); }
   for (const f of ['staging-e2e.yml', 'production-checks.yml', 'backup.yml', 'security-scan.yml']) assert.doesNotMatch(flows[f], /passed-before/, f);
 });
@@ -125,10 +125,47 @@ test('Database security always runs: no path, wording or condition can leave the
   assert.match(s, /^    name: Database security/m);
 });
 
-test('no workflow of ours can write to the repository but the one that saves new pictures, and none deploys', () => {
+// Every job of every workflow, as text: from its name to the next one.
+const jobs = Object.entries(flows).flatMap(([f, s]) => s.slice(s.indexOf('\njobs:\n') + 7).split(/^(?=  [\w-]+:\n)/m).filter(x => /^  [\w-]+:/.test(x)).map(x => ({ f, name: x.match(/^  ([\w-]+):/)[1], s: x.replace(/^\s*#.*$/gm, '') })));
+
+test('no workflow of ours can write to the repository but the one job that saves new pictures, and none deploys', () => {
+  assert.deepEqual(jobs.filter(j => /\b\w+: write\b/.test(j.s)).map(j => `${j.f} ${j.name}: ${j.s.match(/\w+: write/g)}`).sort(), ['backup.yml production: actions: write', 'visual-checks.yml save: contents: write']);
+  const save = jobs.find(j => j.name === 'save').s; assert.match(save, /if: github\.event_name == 'workflow_dispatch' && inputs\.update && github\.ref_name != 'main'/); assert.doesNotMatch(save, /npm|npx|node |secrets\./, 'the job that may write runs none of the code it was given');
   for (const [f, s] of Object.entries(flows)) {
-    if (f !== 'visual-checks.yml') assert.doesNotMatch(s, /contents: write/, f);
+    assert.match(s, /^permissions:\n  contents: read\n(  [\w-]+: read\b.*\n)*\n/m, `${f}: says what its token may do, and that is reading`);
     assert.doesNotMatch(s, /wrangler|supabase (db push|functions deploy)|CLOUDFLARE_API|SERVICE_ROLE/i, f);
     if (f !== 'release-guard.yml') assert.doesNotMatch(s, /pull_request_target|workflow_run/, f);      // that one: tests/release.test.mjs
   }
+});
+
+test("other people's code comes by its exact contents, with the version beside it, and the same everywhere", () => {
+  const uses = Object.entries(flows).flatMap(([f, s]) => [...s.matchAll(/\buses: (.+)/g)].map(m => [f, m[1]])), by = new Map(); assert.ok(uses.length > 20);
+  for (const [f, u] of uses) { const m = u.match(/^([\w./-]+)@([0-9a-f]{40}) +# (v\d+\.\d+\.\d+)\b/); assert.ok(m, `${f}: ${u}`); by.set(m[1], new Set([...(by.get(m[1]) || []), `${m[2]} ${m[3]}`])); }
+  for (const [name, set] of by) assert.equal(set.size, 1, `${name}: ${[...set].join(', ')}`);
+  assert.deepEqual([...by.keys()].sort(), ['actions/checkout', 'actions/setup-node', 'actions/upload-artifact', 'gitleaks/gitleaks-action'], 'another one is looked at first');
+});
+
+test('a job with a key never runs for a pull request, and a job for a pull request has none', () => {
+  for (const j of jobs) { const on = flows[j.f].slice(flows[j.f].indexOf('\non:'), flows[j.f].indexOf('\njobs:')); if (/^  pull_request/m.test(on)) assert.doesNotMatch(j.s.replaceAll('secrets.GITHUB_TOKEN', ''), /secrets\.|environment:/, `${j.f} ${j.name}`); }
+  assert.deepEqual([...new Set(jobs.filter(j => /secrets\.(?!GITHUB_TOKEN)/.test(j.s)).map(j => j.f))].sort(), ['backup.yml', 'staging-e2e.yml']);
+});
+
+test('the pictures are drawn in parts that together are all of them, and "visual" is green only when every part is', () => {
+  const s = flows['visual-checks.yml'], draw = jobs.find(j => j.f === 'visual-checks.yml' && j.name === 'draw').s, gate = jobs.find(j => j.f === 'visual-checks.yml' && j.name === 'visual').s;
+  const parts = draw.match(/part: \[([\d, ]+)\]/)[1].split(',').map(Number), of = +draw.match(/--shard=\$\{\{ matrix\.part \}\}\/(\d+)/)[1]; assert.deepEqual(parts, Array.from({ length: of }, (_, i) => i + 1));
+  assert.match(gate, /needs: draw\n    if: always\(\)/); assert.match(gate, /run: test '\$\{\{ needs\.draw\.result \}\}' = success/); assert.doesNotMatch(s, /continue-on-error/);
+});
+
+test('the local journeys have no key, name no hosted service, and count as not passed when they could not run', () => {
+  const s = flows['local-journeys.yml'].replace(/^\s*#.*$/gm, ''); assert.doesNotMatch(s, /secrets\.|STAGING_URL|SITE_URL|squareump|supabase\.co|continue-on-error|\|\| true/);
+  for (const f of ['journeys.mjs', 'budget.mjs', 'fit.mjs', 'stack.mjs']) assert.doesNotMatch(read('e2e/local/' + f).replace(/^\s*\/\/.*$/gm, ''), /staging\.squareump|supabase\.co\b|pages\.dev/, f);
+  assert.match(read('e2e/local/journeys.mjs'), /NOT RUN: [\s\S]*code = 2/); assert.match(flows['local-journeys.yml'].slice(flows['local-journeys.yml'].indexOf('\n  fit:')), /fetch-depth: 0[\s\S]*set -o pipefail/); assert.doesNotMatch(flows['local-journeys.yml'].slice(flows['local-journeys.yml'].indexOf('\n  fit:')), /passed-before/, 'main moves on by itself');
+});
+
+test('the no-signal tests run on a build of their own, so the local journeys have them in every engine, and a release asks for those', () => {
+  const config = read('e2e/playwright.config.ts'), journeys = read('e2e/local/journeys.mjs'), spec = read('e2e/tests/browsers/offline.spec.ts'), flow = flows['local-journeys.yml'];
+  assert.match(config, /const OWN_SITE = \/browsers\\\/offline\\\.spec\\\.ts\/;/); assert.match(config, /name: 'own site', \.\.\.one, testMatch: OWN_SITE/); assert.match(spec, /new OwnSite\(/); assert.doesNotMatch(spec, /fixtures\/test|AppShell|storageState|STAGING/, 'nothing of staging in it');
+  const lists = journeys.match(/const PROJECTS = other \? (\[.*?\]) : (\[.*?\]);/); for (const l of lists.slice(1)) assert.ok(l.includes("'own site'"), l);
+  assert.match(flow, /browser: \[chromium, firefox, webkit\]/); for (const b of ['chromium', 'firefox', 'webkit']) assert.ok(read('scripts/release/evidence.mjs').includes(`'Journeys in ${b}'`), b);
+  assert.doesNotMatch(flows['staging-e2e.yml'], /own site/);
 });

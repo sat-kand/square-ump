@@ -15,7 +15,7 @@
   var main = /^(www|staging|dev)\.squareump\.com\.au$/.exec(location.hostname);
   if (main && location.pathname === '/signed-out') { signedOut(main[1] === 'www' ? '' : '-' + main[1]); return; }
   var site = /^(?!www\.|staging\.|dev\.)[a-z0-9-]+\.(squareump\.com\.au|localhost)$/.test(location.hostname);
-  var off = site || location.pathname !== '/', installed = false;
+  var off = site || location.pathname !== '/', installed = false, demoIn = false;
   try {
     var q = location.search + location.hash;
     if (/[?&#](code|access_token|error_description|source)=/.test(q)) off = true;          // a sign-in coming back, or opened as the app
@@ -24,9 +24,10 @@
     for (var i = 0; i < localStorage.length && !off; i++) if (/^sb-.+-auth-token$/.test(localStorage.key(i))) off = true;     // a saved session
     if (/(^|; )__Secure-su-login(-staging|-dev)?\.0=/.test(document.cookie)) off = true;             // signed in on an association's address
     var demo = localStorage.getItem('pdca-umpires-demo-v2');
-    if (demo && JSON.parse(demo).session) off = true;
+    if (demo && JSON.parse(demo).session) off = demoIn = true;
   } catch (e) { /* no storage: the app sorts it out once it starts */ }
   if (off) { document.documentElement.classList.add('lp-off'); document.title = 'Square Ump'; }
+  sideMenu();
   if (site && location.pathname === '/') {
     document.documentElement.classList.add('no-bar');           // its public page has no top bar (js/app.js, noBar)
     early('/img/banners/cricket-club-' + (matchMedia('(max-width: 640px)').matches ? 800 : 1400) + '.webp');      // its banner photo (.site-hero in css/ds.css)
@@ -39,6 +40,20 @@
   // The address search engines should use for this page (only the public ones have one).
   var pub = { '/': '/', '/terms': '/terms', '/privacy': '/privacy' }[location.pathname];
   if (pub) canonical((site && pub === '/' ? location.origin : 'https://www.squareump.com.au') + pub);
+
+  // Desktop, signed in: the side menu's place is kept from the first moment, blue as it will be, so the page does not move over when the
+  // menu itself is drawn (js/app.js, drawHeader). It was there last time, or this is the first time on this device. Signed out, installed,
+  // or without a menu last time: nothing is kept free. An association's own address has it for its admins only, so only when it did last time.
+  function sideMenu() {
+    try {
+      if (!off || installed || /^\/(signin|signed-out)(\/|$)/.test(location.pathname)) return;
+      var was = localStorage.getItem('su-side-on'), signedIn = demoIn || /(^|; )__Secure-su-login(-staging|-dev)?\.0=/.test(document.cookie);
+      for (var i = 0; i < localStorage.length && !signedIn; i++) if (/^sb-.+-auth-token$/.test(localStorage.key(i))) signedIn = true;
+      if (!signedIn || was === 'no' || (site && was !== 'yes')) return;
+      document.documentElement.classList.add('has-side', 'side-early');
+      if (localStorage.getItem('su-side') === 'collapsed') document.documentElement.classList.add('side-collapsed');
+    } catch (e) { /* no storage: the menu takes its place when it is drawn */ }
+  }
 
   function early(photo) { var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = photo; l.setAttribute('fetchpriority', 'high'); document.head.appendChild(l); }
 

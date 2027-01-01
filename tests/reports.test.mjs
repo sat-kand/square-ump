@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   QUESTION_BANK, DEFAULT_QUESTIONS, optionsFor, isTwoDay, dueText, reportForm, cleanQuestion, questionProblem, questionParts, missingParts, needsAttention,
-  answerLines, weekOf, weekLabel, appointedUmpires, reportWeeks, inWeek, reportGamesFor, detailColumns, csvOf, isOverdue, dueDate, reportOpen, nowIn, orgZone, isHidden, shownParts, askedAnswers, meansNoPlay,
+  answerLines, weekOf, weekLabel, appointedUmpires, inWeek, reportGamesFor, detailColumns, csvOf, isOverdue, dueDate, reportOpen, nowIn, orgZone, isHidden, shownParts, askedAnswers, meansNoPlay,
 } from '../js/reports.js';
 
 const two = { id: 'g1', grade: 'A Grade', home: { name: 'Riverbend' }, away: { name: 'Oakfield' },
@@ -86,8 +86,6 @@ test('weeks run Monday to Sunday, and a two-day game belongs to the week it fini
   const lines = appointedUmpires({ rounds, gamesByRound: games, allocOf: (r, g, d) => g.alloc[d] });
   assert.deepEqual(lines.map(l => [l.g.id, l.pid, l.dates.length, l.partners.join(), l.player]),
     [['g1', 'u1', 2, 'Liam', false], ['g1', 'u2', 2, 'Kiran', false], ['g2', 'u3', 1, '', true]]);
-  assert.deepEqual(reportWeeks(lines, '2026-12-08'), ['2026-11-30'], 'the two-day game is not finished yet');
-  assert.deepEqual(reportWeeks(lines, '2026-12-13'), ['2026-12-07', '2026-11-30']);
   assert.equal(inWeek(lines[0], '2026-12-07'), true);
   assert.deepEqual(reportGamesFor(lines, 'u1', '2026-12-08').length, 0);
   assert.deepEqual(reportGamesFor(lines, 'u3', '2026-12-08').map(l => l.g.id), ['g2']);

@@ -1,0 +1,92 @@
+# The staging journeys on a throwaway copy inside GitHub's machine: the real app and the real migrations on a blank Postgres, with made-up
+# people (e2e/README.md, "On a copy of your own"). So a broken journey shows on dev, before staging. It has no secrets and can reach no real
+# site or database: where something it needs is missing it says NOT RUN and fails, and never turns to a hosted service instead.
+# Not a substitute for staging, which has the real sign-in, file storage and network: "Staging end-to-end" stays as it is.
+#
+#   journeys       every journey in Chromium; the first pages, no signal, two tabs and blockers in Firefox and WebKit as well
+#   numbers        how much each page asks for with five seasons of data, and how far it moves while it opens: fails above its number
+#   side by side   main's app and this one, with main's database and this one, in every order they can arrive in. Each kind of save is made for real
+name: Local journeys
+
+on:
+  push:
+    branches: [dev, staging]
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read                       # only to see whether these same files already passed
+
+concurrency:
+  group: local-journeys-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  journeys:
+    name: Journeys in ${{ matrix.browser }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { browser: [chromium, firefox, webkit] }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
+        with: { fetch-depth: 30, persist-credentials: false }
+      - name: Have these files passed already?
+        id: before
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: scripts/ci/passed-before.sh local-journeys.yml 'Every journey, in ${{ matrix.browser }}' . ':(exclude)*.md'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020      # v4.4.0
+        if: steps.before.outputs.passed != 'yes'
+        with: { node-version: 22 }
+      - if: steps.before.outputs.passed != 'yes'
+        working-directory: e2e
+        run: npm ci --no-audit --no-fund && npx playwright install --with-deps ${{ matrix.browser == 'chromium' && '--only-shell chromium' || matrix.browser }}
+      - name: Every journey, in ${{ matrix.browser }}
+        if: steps.before.outputs.passed != 'yes'
+        env: { BROWSER: '${{ matrix.browser }}' }
+        run: npm run test:local
+      - name: What the page showed when it failed (all of it is made up)
+        if: failure()
+        run: find e2e/test-results -name error-context.md -exec cat {} + | head -400
+      - name: Keep the report of a failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9      # v7.0.2
+        with: { name: 'journeys-${{ matrix.browser }}', path: e2e/playwright-report, retention-days: 7, if-no-files-found: ignore }
+
+  numbers:
+    name: What each page asks for
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
+        with: { fetch-depth: 30, persist-credentials: false }
+      - name: Have these files passed already?
+        id: before
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: scripts/ci/passed-before.sh local-journeys.yml 'Every page is within its number' . ':(exclude)*.md'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020      # v4.4.0
+        if: steps.before.outputs.passed != 'yes'
+        with: { node-version: 22 }
+      - if: steps.before.outputs.passed != 'yes'
+        working-directory: e2e
+        run: npm ci --no-audit --no-fund && npx playwright install --with-deps --only-shell chromium
+      - name: Every page is within its number
+        if: steps.before.outputs.passed != 'yes'
+        run: npm run test:budget
+
+  # Never reused: it is about these files and main as it is now, and main moves on by itself.
+  fit:
+    name: Old and new side by side
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020      # v4.4.0
+        with: { node-version: 22 }
+      - working-directory: e2e
+        run: npm ci --no-audit --no-fund && npx playwright install --with-deps --only-shell chromium
+      - name: Every kind of save, in each order the parts can arrive
+        run: set -o pipefail; npm run -s test:fit | tee "$GITHUB_STEP_SUMMARY"

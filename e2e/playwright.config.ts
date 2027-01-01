@@ -10,6 +10,7 @@ import { COMING_ORG, PLAYED_ORG, type TestOrg } from './support/test-data';
 // test associations. Inside a group the tests run one at a time. The test applicant's account is used by one group only, as an
 // admin's rights and a request to join would show on each other's pages.
 const COMING = /tests\/(allocation|availability|meetings|settings)\/.*\.spec\.ts|membership-(types|year)\.spec\.ts/;
+const OWN_SITE = /browsers\/offline\.spec\.ts/;
 const one = { workers: 1, fullyParallel: false };
 export default defineConfig<{}, { org: TestOrg | null }>({
   testDir: './tests',
@@ -23,6 +24,8 @@ export default defineConfig<{}, { org: TestOrg | null }>({
   use: {
     baseURL: BASE_URL,
     browserName: (process.env.BROWSER as 'chromium' | 'firefox' | 'webkit') || 'chromium',
+    // Against a copy on this computer (e2e/local), the browser can reach nothing else: no test can quietly go to a hosted service.
+    ...(process.env.LOCAL_ONLY && !/firefox|webkit/.test(process.env.BROWSER || '') ? { launchOptions: { args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost'] } } : {}),
     screenshot: 'on',                 // a picture of how every test ended, passed or failed
     trace: 'retain-on-failure',
     video: 'retain-on-failure',
@@ -38,7 +41,9 @@ export default defineConfig<{}, { org: TestOrg | null }>({
     // The real association (Parramatta): needs only the sign-in.
     { name: 'smoke', ...one, testMatch: /smoke\/.*\.spec\.ts/, dependencies: ['sign in'] },
     // The app's own records and the installed app, in each engine: read-only (staging-e2e.yml, "browsers").
-    { name: 'browsers', ...one, testMatch: /browsers\/.*\.spec\.ts/, dependencies: ['sign in'] },
+    { name: 'browsers', ...one, testMatch: /browsers\/.*\.spec\.ts/, testIgnore: OWN_SITE, dependencies: ['sign in'] },
+    // A build of its own on this machine, never staging (support/own-site.ts): only in the local journeys, in every engine, as staging has no part in it.
+    { name: 'own site', ...one, testMatch: OWN_SITE },
     // Every other test runs in a test association: those listed in the second, all the rest (a new file too) in the first.
     { name: 'played rounds tests', ...one, testIgnore: [/smoke\//, /outside\//, /browsers\//, COMING], use: { org: PLAYED_ORG }, dependencies: ['played rounds'] },
     { name: 'coming rounds tests', ...one, testMatch: COMING, use: { org: COMING_ORG }, dependencies: ['coming rounds'] },

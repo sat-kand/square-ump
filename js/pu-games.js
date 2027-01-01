@@ -21,8 +21,7 @@ async function rewritePick(store, seasonId, email, gameId, fn) {
 
 // Map the added game to `target` (a game on the board of round `rid`): the choice moves to it and the copy is taken off.
 export async function mapAddedGame(store, { game, target, rid, seasonId }) {
-  const settings = (await store.getSettings()) || {};
-  await store.saveSettings({ puMap: { ...(settings.puMap || {}), [game.id]: { gameId: target.id, roundId: rid } } });
+  await store.saveSettings(now => ({ puMap: { ...now.puMap, [game.id]: { gameId: target.id, roundId: rid } } }));
   if (game.addedBy && game.addedBy.email) {
     await rewritePick(store, seasonId, game.addedBy.email, game.id, p => {
       const { custom, ...rest } = p;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { analyse } from '../scripts/release/changes.mjs';
-import { ACCEPTED, FINAL, approvalProblems, evidence, evidenceText, needed, results, trustedNeeded } from '../scripts/release/evidence.mjs';
+import { ACCEPTED, FINAL, approvalProblems, evidence, evidenceText, needed, order, record, results, trustedNeeded } from '../scripts/release/evidence.mjs';
 import { PARTS, code, decide, guard, notes, summary } from '../scripts/release/sheet.mjs';
 import { problems as siteProblems } from '../scripts/release/verify-site.mjs';
 import { FILES, migration, repo, sha256, swap } from './release-kit.mjs';
@@ -142,10 +142,10 @@ test('[SR-33] GO needs every check and every word; what is left for the owner ma
 });
 
 // ----- the Release guard and Trusted tests have to have run
-const H = 'c'.repeat(40), M0 = 'a'.repeat(40), changed = (...areas) => ({ head: H, base: M0, stop: [], areas: Object.fromEntries(areas.map(n => [n, [{}]])) }), SINCE = '2026-12-31T00:00:00Z';
+const H = 'c'.repeat(40), M0 = 'a'.repeat(40), changed = (...areas) => ({ head: H, base: M0, kind: 'standard', stop: [], areas: Object.fromEntries(areas.map(n => [n, [{}]])) }), SINCE = '2026-12-31T00:00:00Z';
 const guardRun = (conclusion = 'success', more = {}) => ({ head_sha: H, path: '.github/workflows/release-guard.yml', event: 'pull_request', status: 'completed', conclusion, created_at: '2026-12-31T01:00:00Z', html_url: 'https://x/guard', ...more });
 const trustedRun = (conclusion = 'success', more = {}) => ({ display_title: `Trusted tests of ${H}`, path: '.github/workflows/trusted-tests.yml', event: 'workflow_dispatch', head_branch: 'main', actor: { login: 'sat-kand' }, triggering_actor: { login: 'sat-kand' }, status: 'completed', conclusion, created_at: '2026-12-31T02:00:00Z', html_url: 'https://x/trusted', ...more });
-const missing = (a, more = {}) => evidence(a, { guard: [guardRun()], trusted: [trustedRun()], since: SINCE, ...more }).missing.join('\n');
+const missing = (a, more = {}) => { const e = evidence(a, { guard: [guardRun()], trusted: [trustedRun()], since: SINCE, ...more }); return [...e.missing, ...e.unread].join('\n'); };
 
 test('[SR-37] a guard that is missing, never started, failed or was left out is a NO-GO', () => {
   const small = changed(); assert.equal(missing(small), '');
@@ -154,7 +154,7 @@ test('[SR-37] a guard that is missing, never started, failed or was left out is 
   const refused = guardRun('startup_failure', { event: 'pull_request_target', created_at: '2026-12-31T05:00:00Z' });      // main's older copy, beside the new one
   assert.equal(missing(small, { guard: [refused, guardRun()] }), ''); assert.match(missing(small, { guard: [refused] }), /never started/); assert.match(missing(small, { guard: [refused, guardRun('failure')] }), /failure/);
   assert.match(missing({ ...small, stop: ['CODEOWNERS is gone'] }), /looked at again: CODEOWNERS is gone/, 'a guard that was made to say yes');
-  assert.match(evidenceText(small, evidence(small, { guard: [], trusted: [], since: SINCE })), /NO-GO[\s\S]*Do not approve or merge/); assert.match(evidenceText(small, evidence(small, { guard: [guardRun()], trusted: [], since: SINCE })), /all there[\s\S]*not needed/);
+  assert.match(evidenceText(small, evidence(small, { guard: [], trusted: [], since: SINCE })), /NO-GO[\s\S]*Do not merge/); assert.match(evidenceText(small, evidence(small, { guard: [guardRun()], trusted: [], since: SINCE })), /all there[\s\S]*not needed/);
 });
 
 test('[SR-37] Trusted tests are needed for tests, workflows, permissions and migrations, by the owner, for this commit, on this main', () => {
@@ -169,10 +169,79 @@ test('[SR-37] Trusted tests are needed for tests, workflows, permissions and mig
   }
 });
 
+// ----- the owner's words, and the backup before the change
+const at = (d, h) => `2027-01-${d}T${h}:00Z`, NOW = at('05', '05:00');      // 4 pm on 5 January in Sydney
+const big = (more = {}) => ({ ...changed(), kind: 'sensitive', migrations: { added: [] }, production: { at: at('01', '07:07'), last: at('01', '06:55'), unexpected: [], notRun: [], differs: [] }, ...more });
+const own = (text, when, more = {}) => ({ user: 'sat-kand', text, at: when, edited: false, ...more }), START = c => `Starting on production: ${c}`;
+const backup = (from, to, job = {}, more = {}) => ({ event: 'workflow_dispatch', branch: 'main', sha: M0, path: '.github/workflows/backup.yml', url: 'https://x/backup', job: { status: 'completed', conclusion: 'success', step: 'success', started: from, ended: to, ...job }, ...more });
+const ready = (more = {}) => ({ guard: [guardRun()], trusted: [], since: SINCE, now: NOW, byHand: true, rehearsals: [{ same: true, url: 'https://x/try', job: { conclusion: 'success', step: 'success' } }], backups: [backup(at('05', '03:00'), at('05', '03:03'))],
+  data: { reviews: [{ user: 'sat-kand', state: 'APPROVED', commit: H, at: at('05', '02:00') }], comments: [own(ACCEPTED(H), at('04', '01:00')), own(START(H), at('05', '04:00'))] }, ...more });
+const look = (more, a = big()) => evidence(a, ready(more)), lacks = (more, re, a) => { const e = look(more, a); assert.match(e.missing.join('\n'), re); assert.match(evidenceText(a || big(), e), /NO-GO/); return e; }, fine = (more, a) => { const e = look(more, a); assert.deepEqual([e.missing, e.unread], [[], []]); return e; };
+const spoken = (comments, reviews = ready().data.reviews) => ({ data: { reviews, comments } });
+
+test('[SR-38] every kind of release needs its own words, and the highest risk decides', () => {
+  assert.deepEqual(evidence(changed(), { guard: [guardRun()], trusted: [], since: SINCE, data: null }).missing, [], 'a small release takes the approval alone');
+  const middle = big({ kind: 'significant' }), e = fine({ backups: null, rehearsals: null }, middle); assert.match(e.there.join(), /accepted on staging for exactly this commit/);
+  for (const a of [middle, big()]) for (const [why, c] of Object.entries({ silence: [], thanks: [own('Great, accepted', at('04', '01:00'))], 'another commit': [own(ACCEPTED('d'.repeat(40)), at('04', '01:00'))], short: [own(ACCEPTED(H.slice(0, 7)), at('04', '01:00'))], edited: [own(ACCEPTED(H), at('04', '01:00'), { edited: true })], 'someone else': [own(ACCEPTED(H), at('04', '01:00'), { user: 'oxleytech-dev' })], 'before main moved': [own(ACCEPTED(H), '2026-12-30T23:00:00Z')] }))
+    assert.match(look(spoken(c), a).missing.join(), /own acceptance on staging/, `${a.kind}: ${why}`);
+  const final = big({ migrations: { added: [{ v: '0090', final: true }, { v: '0091', final: true }, { v: '0092', final: false }] } }), yes = ready().data.comments;
+  const one = lacks(spoken([...yes, own(FINAL('0090', H), at('04', '01:00'))]), /0091 cannot be undone/, final); assert.doesNotMatch(one.missing.join(), /0090|0092/); fine(spoken([...yes, own(FINAL('0090', H), at('04', '01:00')), own(FINAL('0091', H), at('04', '01:00'))]), final);
+});
+
+test('[SR-38] a sensitive release needs a finished backup of production of that day in Sydney, after the approval and before the first change', () => {
+  const e = fine({}); assert.match(e.there.join('\n'), /The backup before the change: stored[\s\S]*Production was started on/);
+  for (const [why, backups, re] of [['missing', [], /none was made/], ['failed', [backup(at('05', '03:00'), at('05', '03:03'), { conclusion: 'failure' })], /did not finish \(failure\)/], ['cancelled', [backup(at('05', '03:00'), at('05', '03:03'), { conclusion: 'cancelled' })], /did not finish \(cancelled\)/], ['running', [backup(at('05', '03:00'), null, { status: 'in_progress', conclusion: null, step: null })], /still running/],
+    ['the step was left out', [backup(at('05', '03:00'), at('05', '03:03'), { step: 'skipped' })], /left out/], ['a newer one failed', [backup(at('05', '03:00'), at('05', '03:03')), backup(at('05', '03:30'), at('05', '03:33'), { conclusion: 'failure' })], /did not finish/],
+    ['only staging was tried', [backup(null, null, {}, { job: { status: 'completed', conclusion: 'skipped', step: null } })], /none was made/], ['another workflow', [backup(at('05', '03:00'), at('05', '03:03'), {}, { path: '.github/workflows/x.yml' })], /none was made/], ['another branch', [backup(at('05', '03:00'), at('05', '03:03'), {}, { branch: 'staging' })], /none was made/], ['a push', [backup(at('05', '03:00'), at('05', '03:03'), {}, { event: 'push' })], /none was made/],
+    ['an older main', [backup(at('05', '03:00'), at('05', '03:03'), {}, { sha: 'd'.repeat(40) })], /not from main as it is now/], ['before the approval', [backup(at('05', '01:00'), at('05', '01:03'))], /before the owner's approval/], ['not finished at the start', [backup(at('05', '03:59'), at('05', '04:02'))], /was not finished when production was started on/],
+    ['only after the change', [backup(at('05', '04:30'), at('05', '04:33'))], /none was made/]]) { const x = lacks({ backups }, re); assert.equal(x.missing.length, 1, why); }
+  const later = backup(at('05', '15:23'), at('05', '15:26'), { conclusion: 'failure' }), first = ready().backups[0]; fine({ backups: [later, first], now: at('06', '05:00') }, undefined);
+  const no = look({ backups: null }); assert.deepEqual(no.missing, []); assert.match(no.unread.join(), /which backups ran/); assert.match(evidenceText(big(), no), /NO-GO, as not all of it could be read[\s\S]*neither a yes nor a no/);
+  lacks({}, /older than the last change recorded on production/, big({ production: { ...big().production, last: at('05', '03:30') } }));
+});
+
+test('[SR-38] the day is Sydney\'s, to the minute, in summer and in winter', () => {
+  const when = (begin, end, start, approved) => look({ since: '2026-01-01T00:00:00Z', guard: [guardRun()], backups: [backup(begin, end)], data: { reviews: [{ user: 'sat-kand', state: 'APPROVED', commit: H, at: approved }], comments: [own(ACCEPTED(H), approved), own(START(H), start)] } }, big({ production: { ...big().production, last: null } })).missing.join();
+  assert.equal(when('2027-01-04T13:00:00Z', '2027-01-04T13:03:00Z', '2027-01-05T12:59:00Z', '2027-01-04T12:00:00Z'), '', 'midnight and 23:59 of one summer day');
+  assert.match(when('2027-01-04T12:59:00Z', '2027-01-04T13:02:00Z', '2027-01-04T13:05:00Z', '2027-01-04T12:00:00Z'), /from 2027-01-04, and production was started on 2027-01-05/, 'begun a minute before midnight');
+  assert.equal(when('2027-07-04T14:00:00Z', '2027-07-04T14:03:00Z', '2027-07-05T13:59:00Z', '2027-07-04T12:00:00Z'), '', 'a winter day'); assert.match(when('2027-07-04T13:30:00Z', '2027-07-04T13:33:00Z', '2027-07-04T14:05:00Z', '2027-07-04T12:00:00Z'), /from 2027-07-04/, 'in winter the day turns an hour later');
+});
+
+test('[SR-38] approve, then back up, then say that it starts: no circle, no second backup, and a second start needs one of its own', () => {
+  const yes = ready().data, comments = [yes.comments[0]];
+  lacks(spoken(comments, []), /approval of exactly this commit[\s\S]*approve first, then make the backup/); lacks(spoken(comments, [{ ...yes.reviews[0], commit: 'd'.repeat(40) }]), /approval of exactly this commit/); lacks(spoken(yes.comments, [...yes.reviews, { user: 'sat-kand', state: 'DISMISSED', commit: H, at: at('05', '02:30') }]), /approval of exactly/); lacks(spoken(yes.comments, [{ ...yes.reviews[0], at: '2026-12-30T00:00:00Z' }]), /approval of exactly/);
+  const x = lacks(spoken(comments), /^The start on production\. Before the first step there/); assert.ok(x.missing[0].includes(START(H))); assert.match(x.there.join(), /The backup before the change: stored/, 'the backup itself is right already');
+  for (const c of [own(START(H), at('05', '04:00'), { edited: true }), own(START(H), at('05', '04:00'), { user: 'oxleytech-dev' }), own(START('d'.repeat(40)), at('05', '04:00'))]) lacks(spoken([...comments, c]), /The start on production/);
+  const merge = look({ ...spoken(comments), byHand: false }); assert.deepEqual(merge.missing, [], 'nothing by hand: the merge is the first change'); assert.match(merge.there.join(), /holds for 2027-01-05 in Sydney/); lacks({ ...spoken(comments), byHand: false, now: at('06', '05:00') }, /from 2027-01-05, and today is 2027-01-06/);
+  const again = spoken([...yes.comments, own(START(H), at('06', '04:00'))]); lacks({ ...again, now: at('06', '05:00') }, /start of 6 Jan 2027[\s\S]*from 2027-01-05/); fine({ ...again, now: at('06', '05:00'), backups: [backup(at('06', '03:00'), at('06', '03:03')), ...ready().backups] });
+  lacks({ rehearsals: [{ same: false }] }, /has not been rehearsed/); lacks({ rehearsals: [{ same: true, url: 'x', job: { conclusion: 'success', step: 'skipped' } }] }, /has not been rehearsed/); assert.match(look({ rehearsals: null }).unread.join(), /whether it was rehearsed/);
+});
+
+test('[SR-38] this release\'s own migrations are no difference on production; anything else is', t => {
+  const S = 'supabase/tests/state.txt', P = 'supabase/environments/production.json', read = (more, history = ['0001']) => JSON.stringify({ history, log: [{ version: '0001', event: 'applied', at: '2026-12-30T01:00Z' }], verified: { at: '2026-12-31T01:00Z', expected: '0002', things: 3, missing: [], changed: [], extra: [], exceptions_wrong: [], ...more } });
+  const go = (text, history) => after(t, { ...migration('0002', 'create table public.b (id int);'), [S]: `${FILES[S]}0002 table b|1\n0002 function greet(text,int)|1\n`, [P]: typeof text === 'string' ? text : read(text, history) }).production;
+  assert.deepEqual(go({ missing: ['table b', 'function greet(text,int)'] }), { at: '2026-12-31T01:00Z', last: '2026-12-30T01:00Z', unexpected: [], notRun: [], differs: [] });
+  assert.deepEqual(go({ missing: ['table people'] }).differs, ['table people']); assert.deepEqual(go({ missing: ['table b'] }, ['0001', '0002']).differs, ['table b'], 'it ran, and its table is not there'); assert.deepEqual(go({ extra: ['table odd'] }).differs, ['table odd']); assert.deepEqual(go({ exceptions_wrong: ['x'] }).differs, ['x']);
+  assert.deepEqual(go({}, ['0001', '0009']).unexpected, ['0009']); assert.deepEqual(go({}, []).notRun, ['0001']); assert.equal(go(FILES[P]), null);
+  const bad = big({ kind: 'significant', migrations: { added: [{ v: '0002' }] } }); lacks({}, /ran there that are not in the code: 0009/, { ...bad, production: { ...bad.production, unexpected: ['0009'] } }); lacks({}, /holds no reading/, { ...bad, production: null }); fine({}, bad);
+});
+
+test('[SR-38] what this account cannot read is never called missing, and never a pass', () => {
+  const a = { ...changed('Tests'), kind: 'significant' }, e = evidence(a, { guard: null, trusted: null, since: SINCE, data: null }); assert.deepEqual(e.missing, []); assert.equal(e.unread.length, 3); assert.match(evidenceText(a, e), /^## Release evidence: NO-GO, as not all/);
+  const data = { ...ready().data, pr: { merged: at('05', '04:30'), by: 'sat-kand', sha: M0, head: H } }, text = record(data, [], 'x', 'today', evidence(a, { guard: [guardRun()], trusted: null, since: SINCE, data }), { 'Trusted tests': 'https://x/12', 'Why each line under LOOK is fine': 'Renamed | only' });
+  assert.match(text, /\*\*could not be read from the account that wrote this\*\*, so not known here: Trusted tests/); assert.doesNotMatch(text, /\*\*missing\*\*/); assert.match(text, /As the owner gave it, not read by this tool\. Trusted tests: https:\/\/x\/12/); assert.match(text, /LOOK is fine: Renamed \/ only/); assert.match(text, /In the owner's words \| .*Starting on production/);
+  assert.match(evidenceText(a, evidence(a, { guard: [guardRun()], trusted: [trustedRun()], since: SINCE, data: ready().data })), /cannot be seen here: that the owner read each line under LOOK rests on the owner[\s\S]*Those rest on the owner/);
+});
+
+test('[SR-38] the record says whether it went in the agreed order', () => {
+  const a = big({ migrations: { added: [{ v: '0002' }] } }), data = { ...ready().data, pr: { merged: at('05', '04:30') } }, log = [{ version: '0002', event: 'started', at: '2027-01-05T04:10Z' }], say = more => order({ a, data, backups: ready().backups, log, ...more });
+  assert.match(say(), /^In the agreed order: approved .*backup stored .*started on production .*first SQL .*merged/); assert.match(say({ log: [{ ...log[0], at: '2027-01-05T02:50Z' }] }), /^\*\*Not in the agreed order/); assert.match(say({ backups: [] }), /backup stored not found/); assert.match(say({ a: { ...a, kind: 'significant' }, backups: [] }), /^In the agreed order: approved/);
+});
+
 test('[SR-37] the summary says what still has to run, and never GO without it', t => {
   const a = after(t, { 'tests/b.test.mjs': "test('one more', () => assert.equal(1, 1));\n" }), ok = needed(a).map(n => ({ ...n, state: 'passed', on: a.head })), d = decide(a, written(), ok);
   assert.equal(d.word, 'CONDITIONAL GO'); assert.match(d.first.join(), /Trusted tests, run by the owner for exactly this commit/);
-  const text = summary(a, written(), ok, { fingerprint: 'f', today: 'x' }); assert.match(text, /1\. See \*\*Release guard\*\* pass/); assert.match(text, /2\. Run \*\*Trusted tests\*\*/); assert.match(text, /See \*\*Release evidence\*\* green/); assert.ok(text.indexOf('Release evidence** green') < text.indexOf('. Merge'));
+  const text = summary(a, written(), ok, { fingerprint: 'f', today: 'x' }); assert.match(text, /1\. See \*\*Release guard\*\* pass/); assert.match(text, /2\. Run \*\*Trusted tests\*\*/); assert.match(text, /On \*\*Release evidence\*\* press \*Re-run jobs\*/); assert.ok(text.indexOf('**Release evidence** press') < text.indexOf('. Merge'));
 });
 
 test('[SR-37] no workflow starts in a way GitHub refuses in a public repository', () => {
@@ -181,9 +250,9 @@ test('[SR-37] no workflow starts in a way GitHub refuses in a public repository'
 
 test('[SR-37] the evidence check reads only, always reports, and pastes nothing of the pull request into its script', () => {
   const s = read('.github/workflows/release-evidence.yml').replace(/^\s*#.*$/gm, '');
-  assert.match(s, /^  pull_request:\n    branches: \[main\]$/m); assert.match(s, /^  pull_request_review:\n    types: \[submitted, dismissed\]$/m); assert.match(s, /^permissions:\n  contents: read\n  actions: read\n\n/m); assert.match(s, /^    name: Release evidence$/m);
+  assert.match(s, /^  pull_request:\n    branches: \[main\]$/m); assert.doesNotMatch(s, /pull_request_review|issue_comment/, 'a second run beside the first would leave the first one red'); assert.match(s, /^permissions:\n  contents: read\n  actions: read\n  pull-requests: read\n\n/m); assert.match(s, /^    name: Release evidence$/m);
   assert.doesNotMatch(s, /secrets\.|write|npm|npx|\bif:|continue-on-error|\|\| true|git (checkout|switch|merge|reset|worktree)|environment/); assert.equal((s.match(/uses:/g) || []).length, 1); assert.match(s, /ref: main, fetch-depth: 0, persist-credentials: false/); assert.equal(s.slice(s.indexOf('run: |')).includes('${{'), false);
-  assert.match(s, /node "\$tool" evidence "\$\(git rev-parse HEAD\)" "\$HEAD_SHA" --wait/);
+  assert.match(s, /base=\$\(git rev-parse HEAD\) tool=scripts\/release\/release\.mjs/); assert.match(s, /^ {10}node "\$tool" evidence "\$base" "\$HEAD_SHA" --pull "\$NUMBER" --wait$/m, 'main\'s own copy always decides, also while the pull request\'s is asked as well');
 });
 
 test('[SR-37] neither of the two can be made to look away quietly', t => {

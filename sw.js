@@ -8,6 +8,7 @@
 const BUILD = '__BUILD__';
 const APP = `tu-app-${BUILD}`, STATIC = 'tu-static-v1', DATA = 'tu-data-v2';
 const SUMS = __SUMS__;                                        // this build's code and styles, with the fingerprint of each
+/*__SAVED_ANSWER__*/                                           // js/saved-answer.js, put here by the build
 const CORE = ['/', '/index.html', '/manifest.webmanifest'];
 // Pictures and fonts never change under the same name, so they are saved once for each device, not again with every build.
 const LASTING = ['/img/brand/logo-horizontal-dark-v2-400.png', '/img/brand/logo-horizontal-v2-400.png', '/img/brand/app-icon-maskable-192.png', '/img/signin-umpires.webp', '/fonts/GoogleSans-Medium.woff', '/fonts/Inter-Variable-latin.woff2'];
@@ -81,7 +82,7 @@ const fresh = async (req, cacheName, key = req) => {
     return res;
   } catch (err) {
     tell(false);
-    const hit = await caches.match(key, { ignoreVary: true });
+    const hit = await caches.match(key, { ignoreVary: true }) || (cacheName === DATA && await coveringAnswer(await caches.open(DATA), key));
     if (hit) return hit;
     throw err;
   }

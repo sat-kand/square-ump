@@ -4,12 +4,13 @@
 // Loaded lazily from a CDN so demo mode needs no network at all.
 
 import { cleanReport } from './reports.js';
-import { dataError, nothingSaved, NO_ANSWER } from './errors.js';
+import { dataError, kindOf, nothingSaved, NO_ANSWER } from './errors.js';
 import { mergeFlags } from './flags.js';
 import { merge3 } from './merge.js';
-import { changeGames, BUSY } from './safe-save.js';
+import { changeGames, changeRecord, BUSY } from './safe-save.js';
 import { SUPABASE_SDK } from './config.js';
 import { captchaToken } from './captcha.js';
+import './saved-answer.js';
 import { sharedLogin } from './shared-login.js';
 import { fixtureList } from './rounds.js';
 import { LOGO_BUCKET } from './org-logo.js';
@@ -32,7 +33,9 @@ const meetingRow = (aid, m) => ({ association_id: aid, title: String(m.title).tr
   venue: m.mode === 'online' ? null : (String(m.venue || '').trim() || null), link: m.mode === 'in_person' ? null : (String(m.link || '').trim() || null),
   audience: m.audience === 'bearers' ? 'bearers' : 'all', agenda: String(m.agenda || '').trim() || null, ask_reply: !!m.askReply });
 const rowToAttendance = r => ({ meetingId: r.meeting_id, email: r.email, reply: r.reply || '', attended: r.attended || '', officerStatus: r.officer_status || '' });
-const yearAgo = () => { const d = new Date(); d.setDate(d.getDate() - 400); return d.toISOString().slice(0, 10); };// Usage counts (migration 0015): one small row per key action, sent in the background. It never waits, never throws and
+// From the first of a month, over a year back: the same question all month, so what the phone saved yesterday answers it today without a signal.
+const yearAgo = () => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth() - 13, 1)).toISOString().slice(0, 10); };
+// Usage counts (migration 0015): one small row per key action, sent in the background. It never waits, never throws and
 // never carries a name or an email: a missing table or a lost connection simply means one count is not kept.
 const deviceKind = () => (typeof matchMedia !== 'function' ? 'desktop' : matchMedia('(display-mode: standalone)').matches ? 'app' : matchMedia('(max-width: 640px)').matches ? 'phone' : 'desktop');
 
@@ -117,6 +120,23 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
   };
   const one = async q => (await ok(q.limit(1)))[0] || null;
 
+  // The same question about several associations, asked in the same moment (My appointments), goes as one request and is taken apart again by
+  // association. Row-level security decides on every row as before, and each asker gets only the rows of the association it asked about. When
+  // the one request fails, or has no answer after TOGETHER_MS, each is asked again alone, so that one in trouble never takes the others with it. ask(ids, args) gives the rows.
+  // several: this person reads other associations too. Theirs come some milliseconds apart (each unpacks its own copy of an answer), so they are waited for.
+  const waiting = new Map(), TOGETHER_MS = 4000; let several = false;
+  const together = (name, aid, arg, ask, idOf = r => r.association_id) => {
+    let w = waiting.get(name);
+    if (!w || w.of.has(aid)) {                                    // (asked twice about one association: that is a question of its own)
+      const mine = w = { of: new Map() };
+      waiting.set(name, mine);
+      mine.rows = new Promise(r => setTimeout(r, several ? 8 : 0)).then(() => { if (waiting.get(name) === mine) waiting.delete(name); const ids = [...mine.of.keys()].sort(), all = ask(ids, ids.map(x => mine.of.get(x))); if (ids.length < 2) return all;
+        let t; return Promise.race([all, new Promise((_, no) => { t = setTimeout(() => no(new Error('No answer yet')), TOGETHER_MS); })]).finally(() => clearTimeout(t)); });
+    }
+    w.of.set(aid, arg);
+    return w.rows.then(rows => rows.filter(r => idOf(r) === aid), e => { if (w.of.size < 2) throw e; return ask([aid], [arg]); });
+  };
+  const uniq = list => [...new Set(list)].sort();
   // Games with their days and appointments. Nothing reads every game of an association with everyone on them: that is
   // thousands of rows. Ask for a round's (or some rounds'), one person's, or only the games that have an umpire.
   const FIXTURE = '*, game_days(*)';
@@ -145,14 +165,18 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
   const gamesWithIds = async (aid, ids) => byRound(assemble(...await Promise.all([gameRows(aid, ids), apptsOf(aid, ids)])));
   // The games one person is appointed to (with everyone on them), and any others asked for by id.
   const gamesOfPerson = async (aid, pid, also = []) => {
-    const mine = await all(() => sb.from('appointments').select('game_id').eq('association_id', aid).eq('pid', pid));
-    return gamesWithIds(aid, [...new Set([...also, ...mine.map(a => a.game_id)])]);
+    const mine = (await together('person', aid, pid, (ids, pids) => all(() => { const q = sb.from('appointments'); return ids.length === 1 ? q.select('game_id, association_id, pid').eq('association_id', ids[0]).eq('pid', pids[0]).order('game_id')
+      : q.select('game_id, association_id, pid').in('association_id', ids).in('pid', uniq(pids.map(String))).order('association_id').order('game_id'); }))).filter(a => String(a.pid) === String(pid));
+    const want = [...new Set([...also, ...mine.map(a => a.game_id)])], only = new Set(want);
+    if (!want.length) return new Map();
+    // One game can be in two associations' fixtures, so an answer counts only for the one that asked for it.
+    const some = (name, key, table, cols) => together(name, aid, want, (ids, lists) => inBatches(uniq(lists.flat()), b => all(() => sb.from(table).select(cols).in('association_id', ids).in(key, b).order('association_id').order(key)))).then(rows => rows.filter(r => only.has(r[key])));
+    return byRound(assemble(...await Promise.all([some('games', 'id', 'games', GAME), some('appointments', 'game_id', 'appointments', '*')])));
   };
-  // Only the games with an umpire on them, with everyone on them: who is on what first, then those games. (Joining the two
-  // in one request makes the database go through every game, which took four times as long.)
-  const gamesAppointed = async aid => {
-    const appts = await all(() => sb.from('appointments').select('*').eq('association_id', aid).order('game_id').order('date').order('slot_index'));
-    return byRound(assemble(await gameRows(aid, [...new Set(appts.map(a => a.game_id))]), appts));
+  // The games with a day between two dates, with all their days and everyone on them (match reports, a week at a time).
+  const gamesBetween = async (aid, from, to) => {
+    const gs = await all(() => sb.from('games').select(`${GAME}, in_days:game_days!inner(game_id)`).eq('association_id', aid).gte('in_days.date', from).lte('in_days.date', to).order('id'));
+    return byRound(assemble(gs, await apptsOf(aid, gs.map(g => g.id))));
   };
   const byRound = games => {
     const by = new Map();
@@ -199,25 +223,38 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
     async saveUmpire(u) { await saveUmpire(id, u); },
     async getSeason() { return seasonOf(id); },
     async getOrg() { const o = rowToOrg(await ownOrg(id)); if (o) o.flags = await flagsOf(id); return o; },
-    async listRounds() { return roundsOr(id, await all(() => sb.from('rounds').select('*').eq('association_id', id).eq('published', true))); },
+    async listRounds() { return roundsOr(id, await together('rounds', id, null, ids => all(() => sb.from('rounds').select('*').in('association_id', ids).eq('published', true).order('association_id').order('id')))); },
     async listGames(rid) { return gamesOf(id, rid); },
     async gamesOfPerson(pid, also) { return gamesOfPerson(id, pid, also); },
-    async getAvailability(seasonId, email) { const r = await one(sb.from('availability').select('season_id, email, data').eq('association_id', id).eq('season_id', seasonId).eq('email', email)); return r ? rowToAvailability(r) : null; },
+    async getAvailability(seasonId, email) {
+      const rows = await together(`availability ${email}`, id, seasonId, (ids, seasons) => ok(ids.length === 1 ? sb.from('availability').select('association_id, season_id, email, data').eq('association_id', ids[0]).eq('season_id', seasons[0]).eq('email', email).limit(1)
+        : sb.from('availability').select('association_id, season_id, email, data').in('association_id', ids).in('season_id', uniq(seasons)).eq('email', email)));
+      const r = rows.find(x => x.season_id === seasonId); return r ? rowToAvailability(r) : null;
+    },
     // Answering from another association's card on My availability, without opening that association.
     async saveAvailability(a) { await ok(sb.from('availability').upsert({ association_id: id, season_id: a.seasonId, email: a.email, data: a, updated_at: new Date().toISOString() })); track('availability_saved', id); },
+    // Someone's answers and which copy they are (at); then a save that the database makes only while that is still the one stored: false if not.
+    async getAvailabilityToSave(seasonId, email) { const r = await one(sb.from('availability').select('season_id, email, data, updated_at').eq('association_id', id).eq('season_id', seasonId).eq('email', email)); return { row: r ? rowToAvailability(r) : null, at: r ? r.updated_at : null }; },
+    async saveAvailabilitySeen(a, at) {
+      const stamp = new Date(Math.max(Date.now(), at ? Date.parse(at) + 1 : 0)).toISOString(), row = { association_id: id, season_id: a.seasonId, email: a.email, data: a, updated_at: stamp };
+      const r = await (at ? sb.from('availability').update({ data: a, updated_at: stamp }, COUNT).eq('association_id', id).eq('season_id', a.seasonId).eq('email', a.email).eq('updated_at', at) : sb.from('availability').upsert(row, { ignoreDuplicates: true, ...COUNT }));
+      fail(r); if (typeof r.count !== 'number') throw dataError({ message: NO_ANSWER });
+      if (r.count) track('availability_saved', id);
+      return r.count > 0;
+    },
     async saveWithdrawal(w) { await ok(sb.from('withdrawals').insert(withdrawalToRow(id, w))); track('pulled_out', id); },
     async queueMail(m) { await ok(sb.from('mail_queue').insert({ association_id: id, to_email: m.to, message: m.message })); },
     // Their own match reports there, and sending one (the database checks it is theirs and they were on the game).
-    async listMyReports(email) { return (await ok(sb.from('match_reports').select('*').eq('association_id', id).eq('email', email))).map(rowToReport); },
+    async listMyReports(email) { return (await together(`reports ${email}`, id, null, ids => all(() => sb.from('match_reports').select('*').in('association_id', ids).eq('email', email).order('association_id').order('game_id')))).map(rowToReport); },
     async saveReport(r) { await ok(sb.from('match_reports').upsert(reportRow(id, r))); track('report_sent', id); },
     // Reports an admin has opened again for 24 hours (migration 0012).
-    async listMyReopens() { return (await ok(sb.from('report_reopens').select('*').eq('association_id', id))).map(rowToReopen); },
+    async listMyReopens() { return (await together('reopens', id, null, ids => all(() => sb.from('report_reopens').select('*').in('association_id', ids).order('association_id').order('game_id')))).map(rowToReopen); },
     // Meetings (migration 0018): the ones they are invited to (the last year's and those to come), their own lines,
     // replying or sending an apology, and checking in or joining online (the database checks the code and the time).
     async listMyMeetings(email) {
       const [ms, rows] = await Promise.all([
-        ok(sb.from('meetings').select(MEETING).eq('association_id', id).gte('meeting_date', yearAgo()).order('meeting_date')),
-        ok(sb.from('meeting_attendance').select('*').eq('association_id', id).eq('email', String(email).toLowerCase()))]);
+        together('meetings', id, null, ids => all(() => sb.from('meetings').select(MEETING).in('association_id', ids).gte('meeting_date', yearAgo()).order('meeting_date').order('id'))),
+        together(`attendance ${email}`, id, null, ids => all(() => sb.from('meeting_attendance').select('*').in('association_id', ids).eq('email', String(email).toLowerCase()).order('association_id').order('meeting_id')))]);
       return { meetings: ms.map(rowToMeeting), rows: rows.map(rowToAttendance) };
     },
     async getMeeting(mid) { return rowToMeeting(await one(sb.from('meetings').select(MEETING).eq('association_id', id).eq('id', mid))); },
@@ -230,17 +267,18 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
   const flagsOf = async id => {
     const [defs, own] = await Promise.all([
       ok(sb.from('feature_flags').select('key, enabled_by_default')),
-      ok(sb.from('association_flags').select('key, enabled').eq('association_id', id)),
+      together('flags', id, null, ids => ok(sb.from('association_flags').select('association_id, key, enabled').in('association_id', ids))),
     ]);
     return mergeFlags(defs || [], own || []);
   };
   // An association the person has a place in: whole for a member or an admin, otherwise only what their place needs (migration 0054).
   // Asked as a read (GET), as all reads are, so the service worker saves it: without it nothing opens when there is no signal.
   const asRead = (fn, args = {}) => { const q = sb.rpc(fn, args, { get: true }); return q.retry ? q.retry(false) : q; };      // makeTimedFetch tries it a second time: the library need not as well
-  const ownOrg = async id => (await ok(asRead('own_associations', { ids: [id] })) || [])[0] || null;
+  const ownOrg = async id => (await together('own', id, null, async ids => await ok(asRead('own_associations', { ids })) || [], r => r.id))[0] || null;
   // Someone no longer a current member reads no whole round: their own past ones come from the database, their names only.
-  const roundsOr = async (aid, rows) => (rows.length ? rows : (await ok(sb.rpc('former_rounds', { aid }))) || []).map(rowToRound);
-  const seasonOf = async id => { const r = await one(sb.from('seasons').select('data').eq('association_id', id).order('updated_at', { ascending: false })); return r ? r.data : null; };
+  const roundsOr = async (aid, rows) => (rows.length ? rows : (await ok(asRead('former_rounds', { aid }))) || []).map(rowToRound);
+  const seasonOf = async id => { const r = (await together('season', id, null, ids => ok(ids.length === 1 ? sb.from('seasons').select('association_id, data').eq('association_id', ids[0]).order('updated_at', { ascending: false }).limit(1)
+    : sb.from('seasons').select('association_id, data').in('association_id', ids).order('updated_at', { ascending: false }))))[0]; return r ? r.data : null; };
 
   async function saveUmpire(aid, u) {
     const email = u.email.toLowerCase();
@@ -268,12 +306,37 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
       if (!done.length) await ok(sb.from('memberships').insert(m));
       return;
     }
-    await ok(sb.from('memberships').upsert(m));
-    // What the association itself uploaded about someone invited: shown to its admins until they accept (migration 0035).
-    if (u.invitedInfo && Object.keys(u.invitedInfo).length) {
-      const { email: _e, updated_at: _at, ...data } = personRow({ ...u.invitedInfo, email });
-      await ok(sb.from('invite_details').upsert({ association_id: aid, email, data }));
-    }
+    // Added only when they are not on the list yet. If another admin added them a moment ago, that is changed, not written over.
+    const added = await sb.from('memberships').upsert(m, { ignoreDuplicates: true, ...COUNT }); fail(added);
+    if (added.count === 0) { const now = rowToUmpire(await one(sb.from('memberships').select(MEMBER).eq('association_id', aid).eq('email', email))); if (!now || !await saveUmpireSeen(aid, u, now)) throw new Error(BUSY); return; }
+    await saveInvited(aid, email, u.invitedInfo);
+  }
+  // What the association itself uploaded about someone invited: shown to its admins until they accept (migration 0035).
+  const saveInvited = async (aid, email, info) => {
+    if (!info || !Object.keys(info).length) return;
+    const { email: _e, updated_at: _at, ...data } = personRow({ ...info, email });
+    await ok(sb.from('invite_details').upsert({ association_id: aid, email, data }));
+  };
+  // Someone already on the list: only what is different from the copy it started from (seen) is sent, and the database changes it only while
+  // each of those still has the value seen. So what another admin changed beside it stays, and two changes of the same thing never pass
+  // unnoticed: false, and nothing of it was saved.
+  async function saveUmpireSeen(aid, u, seen) {
+    const email = u.email.toLowerCase(), same = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
+    const diff = (now, was, skip) => Object.fromEntries(Object.entries(now).filter(([k, v]) => !skip.includes(k) && !same(v, was[k])));
+    const put = async (table, q, change, was) => {
+      if (!Object.keys(change).length) return true;
+      let r = q(sb.from(table).update(change, COUNT));
+      for (const k of Object.keys(change)) if (k !== 'answers' && k !== 'invite' && k !== 'updated_at') r = was[k] == null || typeof was[k] === 'boolean' ? r.is(k, was[k] ?? null) : r.eq(k, was[k]);      // (answers are kept in a table of their own, 0043)
+      const a = await r; fail(a); if (typeof a.count !== 'number') throw dataError({ message: NO_ANSWER });
+      return a.count > 0;
+    };
+    const m = membershipRow(aid, { ...u, email }), mWas = membershipRow(aid, { ...seen, email }), change = diff(m, mWas, ['association_id', 'email', 'pid']);
+    if (u.sendInvite) change.invite = 'pending';
+    if (!await put('memberships', q => q.eq('association_id', aid).eq('email', email), change, mWas)) return false;
+    // A person's own details are theirs: only they can change them.
+    if (email === me) { const p = personRow({ ...u, email }), pWas = personRow({ ...seen, email }); if (!await put('people', q => q.eq('email', email), diff(p, pWas, ['email', 'updated_at']), pWas)) return false; }
+    await saveInvited(aid, email, u.invitedInfo);
+    return true;
   }
 
   return {
@@ -586,9 +649,11 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
     async isAdmin(email) { const d = live(email); if (d && org) return d.officers.some(o => o.association_id === org.id); return !!org && !!(await one(sb.from('officers').select('email').eq('association_id', org.id).eq('email', email))); },
 
     // ----- umpires -----
-    memberView: view,
+    memberView: id => { if (!org || org.id !== id) several = true; return view(id); },
     async getUmpire(email) { return view(A()).getUmpire(email); },
     async saveUmpire(u) { return saveUmpire(A(), u); },
+    async getUmpireToSave(email) { return rowToUmpire(await one(sb.from('memberships').select(MEMBER).eq('association_id', A()).eq('email', email))); },
+    async saveUmpireSeen(u, seen) { return saveUmpireSeen(A(), u, seen); },
     async deleteUmpire(email) { await reach(sb.from('memberships').delete(COUNT).eq('association_id', A()).eq('email', email), GONE); },
     async getUmpireByPid(pid) { return rowToUmpire(await one(sb.from('memberships').select(MEMBER).eq('association_id', A()).eq('pid', pid))); },
     // Past years' members lists (written by the database only): how many each year has, one year's list, one person's years.
@@ -622,7 +687,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
       return byRound(assemble(await all(() => sb.from('games').select(GAME).eq('association_id', aid).in('round_id', rounds).order('id')), []));
     },
     async gamesOfPerson(pid, also) { return gamesOfPerson(A(), pid, also); },
-    async gamesAppointed() { return gamesAppointed(A()); },
+    async gamesInDays(from, to) { return gamesBetween(A(), from, to); },
     async gamesWithIds(ids) { return gamesWithIds(A(), ids); },
     async saveGame(rid, g) { await saveItems(A(), rid, [g]); },
     async saveGames(rid, games, how) { return saveItems(A(), rid, games, how); },
@@ -660,6 +725,8 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
       await ok(sb.from('availability').upsert({ association_id: A(), season_id: a.seasonId, email: a.email, data: a, updated_at: new Date().toISOString() }));
       track('availability_saved', A());
     },
+    getAvailabilityToSave: (seasonId, email) => view(A()).getAvailabilityToSave(seasonId, email),
+    saveAvailabilitySeen: (a, at) => view(A()).saveAvailabilitySeen(a, at),
     async listAvailability(seasonId) { return (await all(() => sb.from('availability').select('season_id, email, data').eq('association_id', A()).eq('season_id', seasonId))).map(rowToAvailability); },
 
     // ----- withdrawals, mail, settings -----
@@ -677,6 +744,8 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
     async listReports(from, to) {
       return (await all(() => sb.from('match_reports').select('*').eq('association_id', A()).gte('game_date', from).lte('game_date', to).order('game_date'))).map(rowToReport);
     },
+    // The day of the newest report up to a date (null: none), for finding the weeks that have any.
+    async getLastReportDay(to) { const r = await one(sb.from('match_reports').select('game_date').eq('association_id', A()).lte('game_date', to).order('game_date', { ascending: false })); return r ? r.game_date : null; },
     listMyReports: email => view(A()).listMyReports(email),
     saveReport: r => view(A()).saveReport(r),
     async listReopens() { return (await all(() => sb.from('report_reopens').select('*').eq('association_id', A()))).map(rowToReopen); },
@@ -697,9 +766,15 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
     async saveMeeting(m) {
       const row = meetingRow(A(), m);
       if (m.id) { await reach(sb.from('meetings').update(row, COUNT).eq('association_id', A()).eq('id', m.id)); return m.id; }
-      const r = await ok(sb.from('meetings').insert({ ...row, created_by: me || null }).select('id').single());
-      track('meeting_called', A());
-      return r.id;
+      // One form calls one meeting: it has its id from the start (newId), so the same press heard twice, or pressed again after an answer that never
+      // came, finds the meeting there already. Two forms are two meetings, however alike.
+      const aid = A(), id = m.newId || crypto.randomUUID().replaceAll('-', ''), there = () => one(sb.from('meetings').select(MEETING).eq('association_id', aid).eq('id', id));
+      const r = await sb.from('meetings').insert({ ...row, id, created_by: me || null }, COUNT);
+      if (r.error && r.error.code === '23505') { const was = rowToMeeting(await there()); if (!was) fail(r); if (JSON.stringify(meetingRow(aid, was)) !== JSON.stringify(row)) await reach(sb.from('meetings').update(row, COUNT).eq('association_id', aid).eq('id', id)); }
+      else if (r.error && ['network', 'unknown'].includes(kindOf(dataError(r.error)))) { shared.forget(); if (!await there().catch(() => null)) fail(r); }
+      else fail(r);
+      track('meeting_called', aid);
+      return id;
     },
     async deleteMeeting(mid) { await reach(sb.from('meetings').delete(COUNT).eq('association_id', A()).eq('id', mid), GONE); },
     async setMeetingStatus(mid, email, status) {
@@ -715,9 +790,18 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
     checkInMeeting: (mid, token) => view(A()).checkInMeeting(mid, token),
     joinMeetingOnline: mid => view(A()).joinMeetingOnline(mid),
     async getSettings() { const r = await one(sb.from('association_settings').select('data').eq('association_id', A())); return (r && r.data) || {}; },
+    // s: the parts to change, or a function: what is stored now → the parts to change (null: nothing). Each part is saved only while it is still what
+    // that was worked out from (migration 0082), and the other parts are not touched.
     async saveSettings(s) {
-      const cur = await this.getSettings();
-      await ok(sb.from('association_settings').upsert({ association_id: A(), data: { ...cur, ...s } }));
+      const aid = A();
+      await changeRecord({ forgetShared: shared.forget }, { read: async () => { const r = await one(sb.from('association_settings').select('data').eq('association_id', aid)); return (r && r.data) || {}; },
+        build: async now => ({ next: typeof s === 'function' ? await s(structuredClone(now)) : s }),
+        save: async (next, now) => {
+          const parts = Object.keys(next), r = await ok(sb.rpc('save_settings', { aid, changes: next, seen: Object.fromEntries(parts.filter(k => k in now).map(k => [k, now[k]])) }));
+          if (r === 'none') throw nothingSaved('This was not saved. Your access may have changed. Reload the page and look.');
+          if (r !== 'saved' && r !== 'changed') throw dataError({ message: NO_ANSWER });
+          return r === 'saved';
+        } });
     },
 
     // Members read the fixtures straight from the games tables (appointments are held back until a round is published).
@@ -761,7 +845,7 @@ export function tagged(sb, id) {
 // Each caller gets its own copy of every row, so a page that edits what it was given cannot change what is kept.
 const LOOKS = /^(is[A-Z]|my[A-Z]|use|init|remember|complete|playhq|importTurn|fixtures|useOrg|signOut)/;
 const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
-  'listGames', 'gamesByRound', 'gamesOfPerson', 'gamesAppointed', 'gamesWithIds', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists', 'listReports', 'listMyReports', 'listReopens', 'listMyReopens',
+  'listGames', 'gamesByRound', 'gamesOfPerson', 'gamesInDays', 'gamesWithIds', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists', 'listReports', 'listMyReports', 'listReopens', 'listMyReopens',
   'listOfficers', 'listMeetings', 'membershipYearCounts', 'listMembershipYear', 'listYearsOf', 'myPastAssociations'];      // who came to a meeting is not kept: people check in while the page is open
 // A read answered from a list already in memory (one member, or one umpire's availability, from the whole list).
 const FROM_LIST = {
@@ -811,7 +895,7 @@ export function withReadCache(store, who = () => '', watch = null) {
     return r && typeof r.then === 'function' ? r.then(v => { end(); return v; }, e => { end(e); throw e; }) : r; };
   for (const name of Object.keys(store)) {
     const fn = store[name];
-    if (typeof fn !== 'function' || ['onAuth', 'storedSession', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback', 'telemetrySwitches', 'logUsage', 'supportReport', 'track', 'forOp', 'forgetShared'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
+    if (typeof fn !== 'function' || ['onAuth', 'storedSession', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback', 'telemetrySwitches', 'logUsage', 'supportReport', 'track', 'forOp', 'forgetShared', 'isAdmin'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
     if (CACHED.includes(name)) {
       raw[name] = fn;
       store[name] = (...args) => {
@@ -832,11 +916,28 @@ export function withReadCache(store, who = () => '', watch = null) {
       // (memberView hands back another association's reader) must keep doing so, not turn into a promise.
       writes[name] = store[name] = (...args) => {
         cache.clear(); store.dataVersion++;
-        const r = told(name, mine => (mine ? mine[name](...args) : fn.apply(store, args)));
+        const r = told(name.replace(/Seen$/, ''), mine => (mine ? mine[name](...args) : fn.apply(store, args)));
         return r && typeof r.then === 'function' ? r.finally(() => { cache.clear(); store.dataVersion++; }) : r;
       };
     }
   }
+
+  // Another association read as its member: its reads are kept and forgotten with the rest.
+  const handOut = store.memberView;
+  if (handOut) store.memberView = id => {
+    const v = handOut.call(store, id);
+    for (const name of Object.keys(v || {})) {
+      const fn = v[name]; if (typeof fn !== 'function') continue;
+      if (CACHED.includes(name)) v[name] = (...args) => {
+        const key = `${who()}|as a member of ${id}|${name}|${JSON.stringify(args)}`; let hit = cache.get(key);
+        if (netFirst > 0 && hit && hit.has) hit = null;
+        if (!hit) { hit = { at: Date.now(), p: Promise.resolve(fn.apply(v, args)) }; hit.p.then(x => { hit.value = x; hit.has = true; }, () => { if (cache.get(key) === hit) cache.delete(key); }); cache.set(key, hit); }
+        return hit.has ? Promise.resolve(fresh(hit.value)) : hit.p.then(fresh);
+      };
+      else if (!/^(get|list)/.test(name)) v[name] = (...args) => { cache.clear(); store.dataVersion++; const r = fn.apply(v, args); return r && typeof r.then === 'function' ? r.finally(() => { cache.clear(); store.dataVersion++; }) : r; };
+    }
+    return v;
+  };
 
   // One list read again behind the scenes. What is in memory keeps answering until the new one is here, and stays if it does not come.
   // Two asking at once share one request. An answer from before something was saved here, or older than what is in memory, is not kept.
@@ -869,15 +970,16 @@ export function withReadCache(store, who = () => '', watch = null) {
     saveAvailability: {
       kind: 'availability',
       base: ([a]) => bases.get(bkey('a', a.seasonId, a.email)),
-      latest: async ([a]) => (raw.getAvailability ? (await raw.getAvailability.call(store, a.seasonId, a.email)) : null) || { seasonId: a.seasonId, email: a.email, days: {} },
-      args: ([a], merged) => [merged],
+      read: async ([a]) => { const r = store.getAvailabilityToSave ? await store.getAvailabilityToSave(a.seasonId, a.email) : { row: await raw.getAvailability.call(store, a.seasonId, a.email) }; return { ...r, row: r.row || { seasonId: a.seasonId, email: a.email, days: {} } }; },
+      save: (merged, now) => (writes.saveAvailabilitySeen ? writes.saveAvailabilitySeen(merged, now.at) : writes.saveAvailability(merged).then(() => true)),
       key: ([a]) => bkey('a', a.seasonId, a.email),
     },
     saveUmpire: {
       kind: 'member',
       base: ([u]) => u && u.email && bases.get(bkey('u', u.email)),
-      latest: async ([u]) => (raw.getUmpire ? raw.getUmpire.call(store, u.email) : null),
-      args: ([u], merged) => [merged],
+      read: async ([u]) => { const row = store.getUmpireToSave ? await store.getUmpireToSave(u.email) : await raw.getUmpire.call(store, u.email);
+        if (!row) throw nothingSaved(`${u.name || u.email} was taken off the members list meanwhile, so nothing was saved. Reload the page.`); return { row }; },
+      save: (merged, now) => (writes.saveUmpireSeen ? writes.saveUmpireSeen(merged, now.row) : writes.saveUmpire(merged).then(() => true)),
       key: ([u]) => bkey('u', u.email),
     },
     saveGame: {
@@ -930,29 +1032,24 @@ export function withReadCache(store, who = () => '', watch = null) {
     keep(bkey('g', rid, g.id), merged);
     return { merged, theirs: others };
   };
+  // A member and someone's answers: what was changed here is put on the copy stored at the moment of saving, and the database makes the save only
+  // while it still is that copy. Somebody else's change beside it stays; the same thing changed by both is asked about, and nothing is saved until then.
+  const changeOne = async (gd, mine, base, { read, save, done }) => {
+    let theirs = false;
+    const merged = await changeRecord(store, { read, save,
+      build: async now => { const m = merge3(base, mine, now.row); theirs = m.theirs.length > 0; return { next: m.merged, lines: m.conflicts.map(c => describe(gd.kind, c, nameOfPid, {})) }; },
+      ask: async lines => { const go = store.onConflict ? await store.onConflict({ kind: gd.kind, lines, by: '' }) : true; if (!go) { cache.clear(); store.dataVersion++; } return go; } });
+    done(merged);
+    if (theirs && store.onMerged) setTimeout(() => store.onMerged({ kind: gd.kind }), 0);      // show their change too
+    return { merged, theirs };
+  };
   for (const [name, gd] of Object.entries(GUARDED)) {
     const write = writes[name];
     if (!write || name === 'saveGame') continue;
     store[name] = async (...args) => {
       const base = gd.base(args);
       if (!base || store.mergeOff) return write(...args);           // nothing read before (a new record): saved as it is
-      if (store.forgetShared) store.forgetShared();                 // the database itself, not an answer from seconds ago
-      const latest = await gd.latest(args).catch(() => null);
-      if (!latest) return write(...args);
-      const { merged, conflicts, theirs } = merge3(base, args[0], latest);
-      const uniq = [...new Set(conflicts.map(c => describe(gd.kind, c, nameOfPid, {})).filter(Boolean))];
-      if (uniq.length) {
-        const go = store.onConflict ? await store.onConflict({ kind: gd.kind, lines: uniq, by: '' }) : true;
-        if (!go) {
-          cache.clear(); store.dataVersion++;
-          const e = new Error(''); e.name = ''; e.quiet = true; e.reload = true;
-          throw e;
-        }
-      }
-      await write(...gd.args(args, merged));
-      keep(gd.key(args), merged);
-      if (theirs.length && store.onMerged) setTimeout(() => store.onMerged({ kind: gd.kind }), 0);   // show their change too
-      return { merged, theirs: theirs.length > 0 };
+      return changeOne(gd, args[0], base, { read: () => gd.read(args), save: gd.save, done: merged => keep(gd.key(args), merged) });
     };
   }
 
@@ -977,24 +1074,13 @@ export function withReadCache(store, who = () => '', watch = null) {
       const g = { ...v };
       g.getAvailability = async (sid, email) => { const r = await v.getAvailability(sid, email); seen.set(sid + '|' + email, structuredClone(r || { seasonId: sid, email, days: {} })); return r; };
       g.saveAvailability = async a => {
-        const k = a.seasonId + '|' + a.email, base = seen.get(k);
-        let toSave = a, theirs = false;
-        if (base && !store.mergeOff) {
-          if (store.forgetShared) store.forgetShared();
-          const latest = (await v.getAvailability(a.seasonId, a.email).catch(() => null)) || { seasonId: a.seasonId, email: a.email, days: {} };
-          const m = merge3(base, a, latest);
-          const lines = [...new Set(m.conflicts.map(c => describe('availability', c, () => '')).filter(Boolean))];
-          if (lines.length && store.onConflict && !(await store.onConflict({ kind: 'availability', lines }))) {
-            cache.clear(); store.dataVersion++;
-            const e = new Error(''); e.name = ''; e.quiet = true; e.reload = true; throw e;
-          }
-          toSave = m.merged; theirs = m.theirs.length > 0;
-        }
-        await told('saveAvailability', mine => (mine ? mine.memberView(id) : v).saveAvailability(toSave));
-        seen.set(k, structuredClone(toSave));
-        cache.clear(); store.dataVersion++;
-        if (theirs && store.onMerged) setTimeout(() => store.onMerged({ kind: 'availability' }), 0);
-        return { merged: toSave, theirs };
+        const k = a.seasonId + '|' + a.email, base = seen.get(k), go = mine => (mine ? mine.memberView(id) : v);
+        try {
+          if (!base || store.mergeOff || !v.getAvailabilityToSave) { await told('saveAvailability', mine => go(mine).saveAvailability(a)); seen.set(k, structuredClone(a)); return { merged: a, theirs: false }; }
+          return await changeOne(GUARDED.saveAvailability, a, base, { done: merged => seen.set(k, structuredClone(merged)),
+            read: async () => { const r = await v.getAvailabilityToSave(a.seasonId, a.email); return { ...r, row: r.row || { seasonId: a.seasonId, email: a.email, days: {} } }; },
+            save: (merged, now) => told('saveAvailability', mine => go(mine).saveAvailabilitySeen(merged, now.at)) });
+        } finally { cache.clear(); store.dataVersion++; }
       };
       // A report sent to another association: the pages kept from before it (Appointments, Statistics) are out of date.
       if (typeof v.saveReport === 'function') g.saveReport = async r => { try { return await told('saveReport', mine => (mine ? mine.memberView(id) : v).saveReport(r)); } finally { cache.clear(); store.dataVersion++; } };
@@ -1018,7 +1104,7 @@ export function withReadCache(store, who = () => '', watch = null) {
 export const savedFetch = (id, cacheStore = typeof caches !== 'undefined' ? caches : null) => async (input, init = {}) => {
   const url = new URL(typeof input === 'string' ? input : input.url), method = String(init.method || (typeof input === 'object' && input.method) || 'GET').toUpperCase();
   url.searchParams.set('su-person', id);
-  const hit = method === 'GET' && cacheStore && await cacheStore.match(url.href, { cacheName: 'tu-data-v2', ignoreVary: true });
+  const hit = method === 'GET' && cacheStore && (await cacheStore.match(url.href, { cacheName: 'tu-data-v2', ignoreVary: true }) || await globalThis.coveringAnswer(await cacheStore.open('tu-data-v2'), url.href));
   if (!hit) throw Object.assign(new TypeError('Failed to fetch'), { code: 'ABORT_ERR' });      // as without a signal: nothing was sent, and trying again is no use
   return hit;
 };

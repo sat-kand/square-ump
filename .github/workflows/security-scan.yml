@@ -13,14 +13,17 @@ on:
     - cron: '17 20 * * 0'        # Monday 7:17 am Sydney summer time
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
         with: { fetch-depth: 0 }          # the whole history: a key removed later is still in the old commits
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7      # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_CONFIG: .gitleaks.toml
@@ -32,8 +35,8 @@ jobs:
       run:
         working-directory: vendor
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020      # v4.4.0
         with: { node-version: 22 }
       - name: Bundled libraries have no known security holes
         run: npm audit --audit-level=moderate

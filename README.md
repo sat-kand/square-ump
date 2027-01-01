@@ -275,6 +275,8 @@ One Pages project per environment, each watching one branch: `square-ump-dev` (`
 
 ## Staging tests (real data, after every deploy)
 
+The same journeys also run on a throwaway copy, on your own computer or on GitHub before staging: `npm run test:local` (`e2e/README.md`, "On a copy of your own").
+
 Every push to `staging` runs `.github/workflows/staging-e2e.yml`: it waits until Cloudflare Pages is serving that commit
 (`/version.json` carries the commit), then signs in to the real staging site as three test accounts and checks it with real data. The tests are Playwright + TypeScript,
 in `e2e/` (see `e2e/README.md` for the folders and how to run them on your own computer): the officer and an umpire in Parramatta,

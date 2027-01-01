@@ -4,6 +4,8 @@ import { MatchReportsPage } from '../../pages/MatchReportsPage';
 import { StatisticsPage } from '../../pages/StatisticsPage';
 import { Given, When, Then, And } from '../../support/bdd';
 import { snap } from '../../support/snap';
+import { api } from '../../support/api';
+import { TEST_ORG } from '../../support/test-data';
 
 // Background: the test association setup has seeded three published, played rounds with games in each format, some with
 // two umpires, and four match reports from the test umpire.
@@ -38,6 +40,23 @@ test.describe('Feature: played rounds in the test association', () => {
     });
     await When('they close editing now', () => page.locator('.round-lock').getByRole('button', { name: 'Close editing now' }).click());
     await Then('it is locked again', () => expect(page.locator('.round-lock')).toContainText('Locked', { timeout: 30_000 }));
+  });
+
+  // NOT-3: emailing the umpires is for a round still to come. Nothing is pressed: no mail program opens, and nothing is sent or copied.
+  test('Scenario: a played round offers no umpire emails, and a round to come does, to a Full Admin only', async ({ testOfficerPage: page }) => {
+    const past = new PastAllocationsPage(page), copy = page.getByRole('button', { name: /^Copy umpire emails/ }), draft = page.getByRole('button', { name: 'Open email draft' }), pdf = page.getByRole('button', { name: 'Download PDF' });
+    const rounds = async (when: string) => (await api<{ id: string }[]>(page, 'GET', `rounds?select=id&association_id=eq.${TEST_ORG.id}&${when}&order=start_date`)).body.map(r => r.id);
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
+    const played = await Given('the three played rounds', async () => { await past.start(); return rounds(`end_date=lt.${today}`); }); expect(played).toHaveLength(3);
+    await Then('the report of each has its PDF, and neither way to email the umpires', async () => {
+      for (const id of played) { await past.goTo(`round/${id}/report`); await expect(pdf).toBeVisible(); await expect(copy, 'Copy umpire emails').toHaveCount(0); await expect(draft, 'Open email draft').toHaveCount(0); await expect(page.locator('.round-tabs')).not.toContainText('email'); }
+    });
+    const [next] = await rounds(`end_date=gt.${today}`);
+    await When('a round still to come is opened', () => past.goTo(`round/${next}/report`));
+    await Then('a Full Admin has both', async () => { await expect(copy).toBeVisible(); await expect(draft).toBeVisible(); await snap(page, 'the emails of a round to come'); });
+    await And('an admin with Allocate alone has neither', async () => {
+      await page.evaluate(() => { (window as any).__pdca.S.perms = ['allocate']; }); await past.goTo('allocate'); await past.goTo(`round/${next}/report`); await expect(pdf).toBeVisible(); await expect(copy).toHaveCount(0); await expect(draft).toHaveCount(0);
+    });
   });
 
   test('Scenario: Match reports shows the sent reports', async ({ testOfficerPage: page }) => {

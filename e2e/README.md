@@ -42,6 +42,21 @@ npx playwright show-report playwright-report
 
 `STAGING_URL` changes the site (default https://staging.squareump.com.au).
 
+## On a copy of your own
+
+The same journeys on a throwaway copy, without passwords and without staging: a blank Postgres with every migration, the real database server (PostgREST), the built app, and made-up people.
+It needs Docker, or `PG_BIN` naming a folder with Postgres 17's programs. Without them it says **NOT RUN** and fails; it never turns to staging instead, and its browser can reach nothing but this computer.
+
+```sh
+npm run test:local                          # every journey, about 7 minutes; add -- -g "words" for some, -- --look to open the copy yourself
+BROWSER=firefox npm run test:local          # the first pages, no signal, two tabs and blockers, in another engine (firefox or webkit)
+npm run test:budget                         # how much each page asks for with five seasons of data, how far it moves while it opens, older weeks
+npm run test:fit                            # main's app and this one, with main's database and this one, in every order; or name two commits
+```
+
+Only on staging: real sign-in, file storage, the network between, an association's own address, the headers over https, and the deployed fixture service. The command lists the tests it leaves out.
+They run on GitHub after every push to dev or staging that is not only documents (`.github/workflows/local-journeys.yml`).
+
 ## Tests
 
 | File | What it checks |
@@ -93,10 +108,10 @@ run sees exactly the same screens.
 | `visual/accessibility.spec.ts` | An axe scan of the same screens for WCAG 2.2 AA problems (contrast, names of buttons and links, labels, structure), on a computer and a phone |
 
 They run on GitHub after every push to dev or staging (`.github/workflows/visual-checks.yml`). When a picture differs, the
-report (artifact `visual-report`) shows the saved picture, the new one and the difference.
+report (artifact `visual-report-1`, `-2` or `-3`, for the part that failed) shows the saved picture, the new one and the difference.
 
 **After a change to the look that was meant:** run *Visual checks* by hand on dev (Actions → Visual checks → Run workflow)
-with *Update pictures* ticked. It makes new pictures and commits them to dev itself (never to main); pull them before pushing
+with *Update pictures* ticked. It makes new pictures in three parts and then commits them to dev itself (never to main); pull them before pushing
 again. The saved pictures are always made on GitHub, never on your own computer, because each computer draws fonts slightly
 differently.
 

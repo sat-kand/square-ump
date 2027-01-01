@@ -26,7 +26,7 @@ jobs:
     outputs:
       wording: ${{ steps.look.outputs.wording }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
         with: { fetch-depth: 50, persist-credentials: false }
       - id: look
         env: { BEFORE: '${{ github.event.before }}' }
@@ -43,9 +43,9 @@ jobs:
       run:
         working-directory: e2e
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020      # v4.4.0
         with: { node-version: 22 }
       - run: npm ci --no-audit --no-fund && npx playwright install --with-deps --only-shell chromium
       - name: Wait for the staging deploy of this commit
@@ -69,10 +69,10 @@ jobs:
       run:
         working-directory: e2e
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
         with: { persist-credentials: false }
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020      # v4.4.0
         with: { node-version: 22 }
 
       - name: Install the tests and the browser
@@ -98,7 +98,7 @@ jobs:
 
       - name: Keep the report (click playwright-report.html under the run's Artifacts to open it in the browser, any time in the next 30 days)
         if: ${{ always() && github.event.repository.private && hashFiles('e2e/playwright-report.html') != '' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9      # v7.0.2
         with:
           path: e2e/playwright-report.html
           archive: false
@@ -106,7 +106,7 @@ jobs:
 
       - name: Keep the full report, with traces and videos of failures (zip)
         if: ${{ always() && github.event.repository.private && hashFiles('e2e/playwright-report/index.html') != '' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9      # v7.0.2
         with:
           name: playwright-report-full
           path: |
@@ -134,9 +134,9 @@ jobs:
       run:
         working-directory: e2e
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020      # v4.4.0
         with: { node-version: 22 }
       - run: npm ci --no-audit --no-fund && npx playwright install --with-deps ${{ matrix.browser }}
       - name: Wait for the staging deploy of this commit
