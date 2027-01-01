@@ -48,7 +48,7 @@ export function toast(msg, kind = 'ok') {
     // Only over an open window does it need the top layer; elsewhere a plain fixed box (Safari on iPhone stretched it to the full height).
     try { if (!box.hasAttribute('popover')) box.setAttribute('popover', 'manual'); if (box.matches(':popover-open')) box.hidePopover(); box.showPopover(); } catch { /* an older browser: the fixed box is enough */ }
   } else if (box.hasAttribute('popover')) { try { box.hidePopover(); } catch { /* not shown */ } box.removeAttribute('popover'); }
-  setTimeout(() => { t.remove(); if (!box.children.length) try { box.hidePopover(); } catch { /* not shown */ } }, kind === 'err' ? 7000 : 3500);
+  setTimeout(() => { t.remove(); if (!box.children.length) try { box.hidePopover(); } catch { /* not shown */ } }, kind === 'err' || String(msg).length > 90 ? 8000 : 3500);
 }
 
 export async function copyText(text) {

@@ -696,6 +696,7 @@ table.members tr.m-row:hover .m-go { color: var(--green); }
 .install-sheet .btn { width: 100%; min-height: 2.75rem; margin-top: .4rem; }
 @media (min-width: 641px) { .install-sheet-back { align-items: center; } .install-sheet { border-radius: 16px; } }
 .offline-note { position: sticky; top: 0; z-index: 70; background: #3d3a2e; color: #fff; font-size: .85rem; text-align: center; padding: .4rem .8rem; }
+.offline-note .link { color: inherit; font-size: inherit; text-decoration: underline; padding: .3rem; margin: -.3rem 0; }
 /* Opened from the home screen (the installed app): the header stays put at the top like an app's, and fills the
    area behind the phone's notch. The website in a browser still scrolls its header away as before.
    --head-h is the header's height (kept up to date by app.js), so whatever else sticks to the top sits below it. */

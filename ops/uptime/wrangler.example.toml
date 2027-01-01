@@ -1,0 +1,17 @@
+# The settings of the availability check (docs/MONITORING.md). An example: nothing here is deployed by a push, and the real address to report to
+# (PING_URL) is a secret, set in Cloudflare and never written in this repository.
+name = "square-ump-uptime"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+APP = "https://www.squareump.com.au"
+SITE = "https://<association>.squareump.com.au"     # one association that stays, for example the first
+SITE_ID = "<its id>"
+API = "https://<project>.supabase.co"               # as in js/config.js
+API_KEY = "<the public key in js/config.js>"

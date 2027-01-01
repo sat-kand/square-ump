@@ -1605,3 +1605,113 @@ select as_user('op-own@x.test'); create temp table opsaw as select support_repor
 select expect('FBK-3 what a report''s saves changed: how many rows of what, by the sender, there', (select r -> 'changes' = jsonb_build_array(jsonb_build_object('op_id', ops(701), 'table', 'rounds', 'action', 'INSERT', 'rows', 1, 'at', r #> '{changes,0,at}'), jsonb_build_object('op_id', ops(701), 'table', 'rounds', 'action', 'UPDATE', 'rows', 1, 'at', r #> '{changes,1,at}')) from opsaw));
 select expect('FBK-3 never the values', (select r::text !~ 'Secret|Elsewhere|op-b' from opsaw));
 reset role; select as_user(''); update feature_flags set enabled_by_default = false where key = 'telemetry_diagnostics'; delete from feedback where email like 'op-%'; delete from platform_admins where email = 'op-own@x.test'; delete from associations where id in ('op', 'op2'); drop table opref, opsaw; drop function hdr(text), ops(int), logged_as(uuid); set role authenticated;
+
+-- ----- 0083: an email to the association when an umpire pulls out (NOT-2, ASC-4). Resend is a stand-in here: nothing leaves this computer. -----
+reset role; select as_user('');
+create table net.posted (id bigint generated always as identity (start with 1000), url text, body jsonb, headers jsonb);
+create or replace function net.http_post(url text, body jsonb default null, params jsonb default null, headers jsonb default null, timeout_milliseconds int default 0) returns bigint language sql as $$ insert into net.posted (url, body, headers) values (url, body, headers) returning id $$;
+insert into associations (id, name, plan, notify_email, config) values ('po', 'Pull <b>Out</b> CA', 'active', 'allocations@po.test', '{"timezone":"Australia/Sydney"}'), ('po2', 'Other CA', 'active', 'box@po2.test', '{}'), ('po3', 'No address CA', 'active', null, '{}');
+insert into officers (association_id, email, perms) values ('po', 'po-f@x.test', null), ('po', 'po-l@x.test', '{members,allocate}'), ('po2', 'po2-f@x.test', null);
+insert into people (email, name, phone) values ('po-u@x.test', 'Una <i>Umpire', '0400 111 222'), ('po-v@x.test', 'Vic Other', '0400 333 444');
+insert into memberships (association_id, email, pid, active, approved) select a, e, left(split_part(e, '@', 1), 4) || a, true, true from unnest('{po,po2,po3}'::text[]) a, unnest('{po-u@x.test,po-v@x.test}'::text[]) e;
+create function po_day(n int) returns text language sql stable security definer as $$ select (assoc_today('po') + n)::text $$;
+insert into platform_admins (email) values ('po-own@x.test'); select as_user('po-own@x.test');
+insert into rounds (association_id, id, published, start_date, end_date, data) select a, 'r', true, po_day(1)::date, po_day(20)::date,
+  jsonb_build_object('publishedAt', '2020-01-01T00:00:00.000Z', 'publishedAlloc', jsonb_build_object('g1', jsonb_build_object(po_day(1), jsonb_build_array(jsonb_build_object('p', 'po-u' || a, 'n', 'Una'), null), po_day(8), jsonb_build_array(jsonb_build_object('p', 'po-u' || a))),
+    'g2', jsonb_build_object(po_day(5), jsonb_build_array(jsonb_build_object('p', 'po-v' || a))), 'g3', jsonb_build_object(po_day(6), jsonb_build_array(jsonb_build_object('p', 'po-u' || a))))) from unnest('{po,po2,po3}'::text[]) a;
+insert into games (association_id, id, round_id, grade, home_name, away_name) select a, g, 'r', 'B Grade', 'Home ' || g, 'Away & Co' from unnest('{po,po2,po3}'::text[]) a, unnest('{g1,g2,g3}'::text[]) g;
+insert into game_days (association_id, game_id, day_no, date, start_time, ground) select a, g, n, po_day(d)::date, '13:00', 'The Oval' from unnest('{po,po2,po3}'::text[]) a, (values ('g1', 1, 1), ('g1', 2, 8), ('g2', 1, 5), ('g3', 1, 6)) v(g, n, d);
+-- One pull-out, as the app sends it: its own words about the games and the umpire beside the ids.
+create function pull(a text, w text, g text, d int, who text default 'po-u') returns void language plpgsql as $$ begin
+  insert into withdrawals (association_id, id, email, pid, data) values (a, w, who || '@x.test', who || a, jsonb_build_object('name', 'Someone Else', 'createdAt', now(), 'games', jsonb_build_array(jsonb_build_object('roundId', 'r', 'gameId', g, 'date', po_day(d), 'label', '<script>made up</script>')))); end $$;
+create function po_mail(w text) returns mail_queue language sql security definer as $$ select m from mail_queue m where m.withdrawal_id = w $$;
+create function po_count(a text) returns bigint language sql security definer as $$ select count(*) from mail_queue where association_id = a and withdrawal_id is not null $$;
+-- history: what is there already, and what an app from before puts there, is never sent
+insert into mail_queue (association_id, to_email, message) values ('po', 'allocations@po.test', '{"subject":"old one","text":"test"}');
+select expect('NOT-2 what was waiting before this is marked old', (select bool_and(state = 'old' and withdrawal_id is null) from mail_queue where association_id = 'po'));
+-- switched off, as it comes: a pull-out is saved and no email is even written
+set role authenticated; select as_user('po-u@x.test'); select pull('po', 'w-off', 'g3', 6);
+reset role; select as_user('po-own@x.test'); select expect('NOT-2 off by default: the pull-out is saved, and no email written', po_count('po') = 0 and exists (select 1 from withdrawals where id = 'w-off')); delete from withdrawals where association_id = 'po';
+select expect('NOT-2 it is off for everyone until the owner turns it on', not (select enabled_by_default from feature_flags where key = 'pull_out_email') and not exists (select 1 from vault.secrets where name = 'pull_out_email_live'));
+insert into association_flags (association_id, key, enabled) values ('po', 'pull_out_email', true), ('po3', 'pull_out_email', true);
+-- written for the right association only, with the games that are theirs, and nothing the app said
+set role authenticated; select as_user('po-u@x.test'); select pull('po', 'w1', 'g1', 1); select pull('po2', 'w1b', 'g1', 1); select pull('po3', 'w1c', 'g1', 1);
+reset role; select as_user('po-own@x.test'); select expect('NOT-2 one email, for that association, to its address', (select m.state = 'waiting' and m.to_email = 'allocations@po.test' and m.association_id = 'po' and m.sender = 'po-u@x.test' from po_mail('w1') m) and po_count('po') = 1);
+select expect('NOT-2 not where it is off, nor where there is no address', po_count('po2') = 0 and po_count('po3') = 0 and (select count(*) from withdrawals where id in ('w1b', 'w1c')) = 2);
+select expect('NOT-2 the queue holds no name, address or words of the app', (select m.message::text !~* 'una|x\.test|made up|someone' from po_mail('w1') m));
+set role authenticated; select as_user('po-u@x.test');
+select denied('NOT-2 the same pull-out sent twice is refused, so it is one email', $$select pull('po', 'w1', 'g1', 1)$$); select pull('po', 'w2', 'g1', 1); select pull('po', 'w3', 'g2', 5); select pull('po', 'w4', 'nope', 1); select pull('po', 'w5', 'g1', 2);
+reset role; select as_user('po-own@x.test'); select expect('NOT-2 no second email for the same game and day, none for a game or day that is not theirs, or no game at all; the pull-outs are saved', po_count('po') = 1 and (select count(*) from withdrawals where association_id = 'po') = 5);
+set role authenticated; select as_user('po-u@x.test'); select pull('po', 'w6', 'g1', 8);
+reset role; select as_user('po-own@x.test'); select expect('NOT-2 another day of it is another pull-out, and another email', po_count('po') = 2);
+-- given the game again in a later publication, then out again: that is new
+select as_user('po-own@x.test'); update rounds set data = data || jsonb_build_object('publishedAt', to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) where association_id = 'po'; select pg_sleep(0.01);
+set role authenticated; select as_user('po-u@x.test'); select pull('po', 'w7', 'g1', 1); select pull('po', 'w7b', 'g1', 1);
+reset role; select as_user('po-own@x.test'); select expect('NOT-2 given the game again and out again: told again, once', po_count('po') = 3 and (select m.id is not null from po_mail('w7') m) and not exists (select 1 from mail_queue where withdrawal_id = 'w7b')); delete from mail_queue where withdrawal_id = 'w7';
+-- a signed-in person can't put one there that would be sent, nor read or change any
+set role authenticated; select as_user('po-u@x.test');
+insert into mail_queue (association_id, to_email, message, withdrawal_id, state, next_at) select 'po', 'allocations@po.test', '{"games":[]}', 'w-made', 'waiting', now() where has_column_privilege('authenticated', 'mail_queue', 'state', 'insert');
+select expect('NOT-2 what an app adds by itself is old, whatever it says', po_count('po') = 2); select expect('NOT-2 nobody reads the queue', rows_visible('select 1 from mail_queue') = 0);
+select expect('NOT-2 nor changes it', rows_changed($$update mail_queue set state = 'waiting', to_email = 'me@x.test'$$) = 0);
+select denied('NOT-2 or sends it', 'select send_pull_out_emails()'); select denied('NOT-2 ...or reads what it says', 'select pull_out_email(1, $$x$$)');
+-- a fault in here never costs the pull-out
+reset role; select as_user('po-own@x.test'); alter table mail_queue add constraint po_broken check (to_email <> 'allocations@po.test') not valid;
+set client_min_messages = error; set role authenticated; select as_user('po-u@x.test'); select pull('po', 'w8', 'g3', 6); reset role; select as_user('po-own@x.test'); set client_min_messages = notice; alter table mail_queue drop constraint po_broken;
+select expect('NOT-2 when the email can''t be written, the pull-out still stands', exists (select 1 from withdrawals where id = 'w8') and not exists (select 1 from mail_queue where withdrawal_id = 'w8'));
+-- what it says
+create temp table po_says as select pull_out_email((select m.id from po_mail('w1') m), 'https://x.test') as m;
+select expect('NOT-2 it names the umpire, the game, the day, the time and the ground, and says it is soon', (select m ->> 'subject' like 'Soon: Una <i>Umpire has pulled out of a game on %' and m ->> 'html' like '%Una &lt;i&gt;Umpire%1:00pm · B Grade · Home g1 v Away &amp; Co · The Oval%https://x.test/allocate%' from po_says));
+select expect('NOT-2 and no email address, phone number, or anything the app said; names are only text', (select m::text !~ '0400|@|made up|Someone Else' and m ->> 'html' !~ '<i>|<b>Out|<script' from po_says)); drop table po_says;
+-- a try-out: sending is not switched on, so nothing leaves, and what was tried is never sent later
+select send_pull_out_emails(); select expect('NOT-2 without the owner''s word in the Vault nothing leaves, and both are put away', (select count(*) from net.posted) = 0 and (select bool_and(state = 'test') from mail_queue where association_id = 'po' and withdrawal_id is not null));
+select vault.create_secret('made-up-key', 'resend_api_key', ''); select vault.create_secret('Square Ump <a@po.test>', 'feedback_from', ''); select send_pull_out_emails(); select expect('NOT-2 the key alone is not that word', (select count(*) from net.posted) = 0);
+select vault.create_secret('yes', 'pull_out_email_live', ''); update mail_queue set next_at = now() - interval '1 day'; select send_pull_out_emails();
+select expect('NOT-2 switched on: nothing from before goes', (select count(*) from net.posted) = 0);
+-- on: asked once, with a key of its own, to the address set now
+delete from mail_queue where association_id = 'po' and withdrawal_id is not null; delete from withdrawals where association_id = 'po'; set role authenticated; select as_user('po-u@x.test'); select pull('po', 'x1', 'g1', 1);
+reset role; select as_user('po-own@x.test'); update associations set notify_email = 'new@po.test' where id = 'po'; select send_pull_out_emails(); select send_pull_out_emails();
+select expect('NOT-2 sent once, to the address set now, with a key that makes Resend take it once', (select count(*) = 1 and bool_and(url = 'https://api.resend.com/emails' and body -> 'to' = '["new@po.test"]' and headers ->> 'Idempotency-Key' like 'pull-out-%') from net.posted) and (select m.state = 'asked' and m.tries = 1 and m.sent_at is null from po_mail('x1') m));
+-- Resend's answers
+create function answer(code int, words text default null) returns text language sql as $$ insert into net._http_response (id, status_code, content) select m.request, code, words from po_mail('x1') m; select public.send_pull_out_emails() $$;
+create function due() returns text language sql as $$ update public.mail_queue set next_at = now() - interval '1 second' where withdrawal_id = 'x1' and state = 'waiting'; select public.send_pull_out_emails() $$;
+select answer(500); select expect('NOT-2 a passing fault: tried again in 5 minutes, not at once', (select m.state = 'waiting' and m.reason = 'Resend said 500' and m.next_at between now() + interval '4 minutes' and now() + interval '6 minutes' from po_mail('x1') m) and (select count(*) from net.posted) = 1);
+select due(); select expect('NOT-2 ...with the same key', (select count(*) = 2 and count(distinct headers ->> 'Idempotency-Key') = 1 from net.posted));
+update mail_queue set asked_at = now() - interval '16 minutes' where withdrawal_id = 'x1'; select send_pull_out_emails(); select expect('NOT-2 no answer at all: tried again too, 15 minutes on', (select m.state = 'waiting' and m.reason = 'no answer' and m.next_at > now() + interval '14 minutes' from po_mail('x1') m));
+select due(); select answer(429); select expect('NOT-2 too many: an hour at least', (select m.state = 'waiting' and m.next_at > now() + interval '59 minutes' from po_mail('x1') m));
+set role authenticated; select as_user('po-v@x.test'); select pull('po', 'x2', 'g2', 5, 'po-v'); reset role; select as_user('po-own@x.test'); select send_pull_out_emails();
+select expect('NOT-2 and nothing else goes for that hour either: sign-in codes come first', (select count(*) from net.posted) = 3 and (select m.state = 'waiting' and m.reason = 'Resend has too many' from po_mail('x2') m));
+update mail_queue set asked_at = now() - interval '61 minutes' where withdrawal_id = 'x1'; select due(); select answer(200, '{"id":"1"}');
+select expect('NOT-2 taken by Resend: accepted, never called delivered, and not sent again', (select m.state = 'accepted' and m.sent_at is not null and m.reason is null from po_mail('x1') m)); select due(); select expect('NOT-2 ...not again', (select count(*) from net.posted where body ->> 'subject' like '%Una%') = 4);
+select answer(409, 'x'); update mail_queue set state = 'asked', request = 4242, asked_at = now() where withdrawal_id = 'x1'; insert into net._http_response (id, status_code, content) values (4242, 409, 'same key, other words'); select send_pull_out_emails();
+select expect('NOT-2 "taken before" is taken', (select m.state = 'accepted' from po_mail('x1') m));
+-- given up, and the owner sees it
+update mail_queue set state = 'asked', request = 4343, asked_at = now(), tries = 1 where withdrawal_id = 'x2'; insert into net._http_response (id, status_code) values (4343, 422); select send_pull_out_emails();
+select expect('NOT-2 refused for good: given up at once, with why', (select m.state = 'failed' and m.reason = 'Resend said 422' from po_mail('x2') m));
+select expect('NOT-2 the owner is told among the reports, without anyone''s name', (select count(*) = 1 and bool_and(message like '%Resend said 422%' and message !~ 'Vic|Una|@' and association_id = 'po') from feedback where email = 'pull-out-emails')); select send_pull_out_emails();
+select expect('NOT-2 ...once a day', (select count(*) from feedback where email = 'pull-out-emails') = 1); select expect('NOT-2 and the pull-out itself is still there', exists (select 1 from withdrawals where id = 'x2' and not handled));
+update mail_queue set state = 'asked', request = 4444, tries = 6 where withdrawal_id = 'x2'; insert into net._http_response (id, status_code) values (4444, 503); select send_pull_out_emails(); select expect('NOT-2 no more than six tries', (select m.state = 'failed' and m.reason = 'Resend said 503' from po_mail('x2') m));
+update mail_queue set state = 'waiting', tries = 1, next_at = now(), created_at = now() - interval '25 hours' where withdrawal_id = 'x2'; select send_pull_out_emails(); select expect('NOT-2 nor after a day', (select m.state = 'failed' from po_mail('x2') m));
+-- limits: 15 a day for one association, 30 for all, 5 for one person
+update mail_queue set state = 'waiting', tries = 0, next_at = now(), created_at = now(), reason = null where withdrawal_id = 'x2'; create temp table had as select count(*) as n from net.posted;
+insert into mail_queue (association_id, to_email, message, withdrawal_id, state, asked_at) select 'po', 'x', '{}', 'many' || i, 'accepted', now() from generate_series(1, 14) i; select send_pull_out_emails();
+select expect('NOT-2 the fifteenth of the day is the association''s last', (select n from had) = (select count(*) from net.posted) and (select m.reason = 'the limit for today' and m.state = 'waiting' from po_mail('x2') m));
+update mail_queue set association_id = 'po3' where withdrawal_id like 'many%'; insert into mail_queue (association_id, to_email, message, withdrawal_id, state, asked_at) select 'po3', 'x', '{}', 'more' || i, 'accepted', now() from generate_series(1, 15) i; select send_pull_out_emails();
+select expect('NOT-2 and thirty for everyone together', (select n from had) = (select count(*) from net.posted)); delete from mail_queue where withdrawal_id like 'mo%'; select send_pull_out_emails(); select expect('NOT-2 below that it goes', (select n + 1 from had) = (select count(*) from net.posted)); drop table had; delete from mail_queue where withdrawal_id like 'many%';
+insert into mail_queue (association_id, to_email, message, withdrawal_id, state) select 'po', 'x', '{"pid":"po-upo"}', 'five' || i, 'accepted' from generate_series(1, 5) i; delete from withdrawals where association_id = 'po'; set role authenticated; select as_user('po-u@x.test'); select pull('po', 'x3', 'g3', 6);
+reset role; select as_user('po-own@x.test'); select expect('NOT-2 the sixth of one person in a day is not sent, and it says so', (select m.state = 'failed' and m.reason like 'too many%' from po_mail('x3') m) and exists (select 1 from withdrawals where id = 'x3')); delete from mail_queue where withdrawal_id like 'five%' or withdrawal_id = 'x3'; delete from withdrawals where association_id = 'po';
+-- switched off again, or the address taken out, or the game over: nothing more goes
+set role authenticated; select as_user('po-u@x.test'); select pull('po', 'y1', 'g3', 6); reset role; select as_user('po-own@x.test'); update association_flags set enabled = false where association_id = 'po' and key = 'pull_out_email'; create temp table had as select count(*) as n from net.posted; select send_pull_out_emails();
+select expect('NOT-2 switched off for the association: what was waiting does not go', (select n from had) = (select count(*) from net.posted) and (select m.state = 'failed' and m.reason = 'switched off' from po_mail('y1') m)); update association_flags set enabled = true where association_id = 'po';
+update mail_queue set state = 'waiting' where withdrawal_id = 'y1'; update associations set notify_email = '' where id = 'po'; select send_pull_out_emails(); select expect('NOT-2 no address any more: nor then', (select n from had) = (select count(*) from net.posted) and (select m.reason = 'no address' from po_mail('y1') m)); update associations set notify_email = 'new@po.test' where id = 'po';
+update mail_queue set state = 'waiting' where withdrawal_id = 'y1'; update games set removed = true where association_id = 'po' and id = 'g3'; select send_pull_out_emails(); select expect('NOT-2 the game is gone: nor then', (select n from had) = (select count(*) from net.posted) and (select m.reason like 'the game is%' from po_mail('y1') m)); drop table had;
+update mail_queue set created_at = now() - interval '31 days', asked_at = now() - interval '31 days'; select send_pull_out_emails(); select expect('NOT-2 what is done with goes after 30 days; what is old is the owner''s to remove', po_count('po') = 0 and exists (select 1 from mail_queue where association_id = 'po' and state = 'old'));
+-- ASC-4: whose address it is, and that it is one
+set role authenticated; select as_user('po-f@x.test'); update associations set notify_email = 'allocate.now@club.org.au' where id = 'po'; select expect('ASC-4 a Full Admin sets the address', (select notify_email from associations where id = 'po') = 'allocate.now@club.org.au');
+do $$ declare a text; begin foreach a in array array['x', 'a@b', 'a b@c.test', 'a@b.test,c@d.test', 'A <a@b.test>', 'a@b.test' || chr(10) || 'Bcc: c@d.test', '@b.test', repeat('a', 120) || '@b.test', 'a@-b.test', 'a@b..test'] loop perform denied('ASC-4 not an address: ' || left(a, 30), format('update associations set notify_email = %L where id = %L', a, 'po')); end loop; end $$;
+update associations set notify_email = '' where id = 'po'; select expect('ASC-4 and takes it out again', (select notify_email from associations where id = 'po') = '');
+select as_user('po-l@x.test'); select denied('ASC-4 an admin who is not a Full Admin does not', $$update associations set notify_email = 'mine@x.test' where id = 'po'$$); select as_user('po2-f@x.test'); select expect('ASC-4 nor one of another association', rows_changed($$update associations set notify_email = 'mine@x.test' where id = 'po'$$) = 0);
+reset role; select as_user('po-own@x.test'); alter table associations disable trigger check_notify_email; update associations set notify_email = 'odd one' where id = 'po'; alter table associations enable trigger check_notify_email;
+set role authenticated; select as_user('po-f@x.test'); update associations set name = 'Renamed' where id = 'po'; select expect('ASC-4 an odd address from before stops nothing else', (select name from associations where id = 'po') = 'Renamed');
+reset role; select as_user(''); delete from feedback where email = 'pull-out-emails'; delete from associations where id in ('po', 'po2', 'po3'); delete from people where email like 'po-%'; delete from platform_admins where email = 'po-own@x.test'; delete from vault.secrets where name in ('resend_api_key', 'feedback_from', 'pull_out_email_live'); delete from net._http_response;
+create or replace function net.http_post(url text, body jsonb default null, params jsonb default null, headers jsonb default null, timeout_milliseconds int default 0) returns bigint language sql as $$ select 1::bigint $$; drop table net.posted;
+drop function pull(text, text, text, int, text), po_mail(text), po_count(text), po_day(int), answer(int, text), due();

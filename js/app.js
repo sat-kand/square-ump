@@ -16,6 +16,7 @@ import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js'
 import { CONFIG, DEMO_ORG } from './config.js';
 import { logo } from './brand.js';
 import { orgTile, orgLabel } from './org-logo.js';
+import { serverThere } from './device.js';
 import { h, setChildren, spinner, toast, navigate, setSameGroup, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal, keepBannerPhoto, watchFields, hasUnsaved, leaveUnsaved } from './ui.js';
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
@@ -34,7 +35,7 @@ import { entered, hideFreshBar } from './fresh.js';
 import { viewReports, viewReportPreview, viewUmpireReport, warmReports } from './views-reports.js';
 import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview, viewSeasonAvailability, viewReport, viewUmpires } from './views-admin.js';
 
-const S = { store: null, user: null, org: null, isAdmin: false, umpire: null };
+const S = { store: null, user: null, org: null, isAdmin: false, umpire: null };      // unknown: why who they are here could not be read; until it is, no page says what they are not
 const ORG_KEY = 'pdca-org';            // the association this browser last used
 const PICK_KEY = 'pdca-org-picked';   // the one they chose themselves (an automatic choice is not remembered over an association they officiate)
 const VISIT_KEY = 'su-org-visit';     // the one open in this run of the app: it holds through a reload, not into the next launch (see startingOrg)
@@ -66,7 +67,8 @@ let renderId = 0;
 const go = (path, opts) => navigate(path, opts);
 
 async function loadUser(user) {
-  S.user = user; S.landing = undefined; S.isAdmin = false; S.umpire = null; S.org = null; S.myOrgs = []; S.officerIn = []; S.pending = 0; S.owner = null; S.siteId = ''; S.siteStanding = null;
+  S.user = user; S.landing = undefined; S.isAdmin = false; S.umpire = null; S.org = null; S.myOrgs = []; S.officerIn = []; S.pending = 0; S.owner = null; S.siteId = ''; S.siteStanding = null; S.unknown = null;
+  const lost = e => { S.unknown ||= e; };
   await S.store.useOrg(null);
   if (!user) { telemetry.person(''); return; }
   if (S.store.startContext) await S.store.startContext(user.email);          // everything about who they are, in one request (the store drops it again afterwards)
@@ -76,7 +78,7 @@ async function loadUser(user) {
     // Someone is only ever "in" an association they have asked to join (or are an officer of): a link or a
     // remembered choice for any other one means nothing until they have joined it.
     // The two reads that need only the email go out together, not one after the other.
-    const standingsP = (S.store.listStandings ? S.store.listStandings(user.email) : Promise.resolve(null)).catch(() => null);
+    const standingsP = (S.store.listStandings ? S.store.listStandings(user.email) : Promise.resolve(null)).catch(e => { lost(e); return null; });
     S.myOrgs = await S.store.listMyOrgs(user.email);             // every association they are an officer or member of (or waiting to join): the switcher
     const found = await standingsP, standings = found || [];
     if (found) S.myOrgs = S.myOrgs.filter(o => found.some(st => st.orgId === o.id));       // not one whose list they have dropped off
@@ -104,7 +106,7 @@ async function loadUser(user) {
     if (S.org && S.store.listStandings) S.store.listStandings(user.email).catch(() => {});      // kept for the first page (choosing the association emptied the memory): still from the start-up answer
     applyOrg(S.org);
     if (id && !S.org) localStorage.removeItem(ORG_KEY);
-  } catch (e) { console.warn('association load failed', e); }
+  } catch (e) { lost(e); console.warn('association load failed', e); }
   telemetry.place(S.org && S.org.id);
   if (!S.org) return;
   localStorage.setItem(ORG_KEY, S.org.id);
@@ -112,10 +114,11 @@ async function loadUser(user) {
   const [isAdmin, umpire, perms] = await Promise.all([
     // Not answered: go by the standings read above, so a dropped connection never turns an admin into an umpire. The database still decides what they may do.
     S.store.isAdmin(user.email).catch(e => { console.warn('admin check failed', e); return S.officerIn.includes(S.org.id); }),
-    S.store.getUmpire(user.email).catch(e => { console.warn('umpire load failed', e); return null; }),
+    S.store.getUmpire(user.email).catch(e => { lost(e); console.warn('umpire load failed', e); return null; }),
     S.store.getMyPerms ? S.store.getMyPerms(user.email).catch(e => { console.warn('permissions', e); return []; }) : []]);
   S.isAdmin = !!isAdmin && !savedOpen; S.umpire = hasLapsed(umpire) || (umpire && umpire.invite === 'declined') ? null : umpire;
   S.perms = S.isAdmin ? perms || null : null;           // what this admin may do: null is a Full Admin
+  if (S.isAdmin && S.store.permsUnread) lost(S.store.permsUnread);
   if (S.isAdmin) await refreshPending(true);
 }
 // People waiting to join the open association, for the officer's badge and banner.
@@ -234,25 +237,57 @@ registerServiceWorker();
 // The header's height, for the installed app where the header stays at the top (see style.css, display-mode: standalone).
 { const top = document.getElementById('top');
   if (top && 'ResizeObserver' in window) new ResizeObserver(() => document.documentElement.style.setProperty('--head-h', `${top.offsetHeight}px`)).observe(top); }
-// No signal: say so, since what is on screen is the last copy saved on this phone. The service worker reports when
-// a request could not reach the internet (phones at a ground often show signal but get no data).
-let swOffline = false, savedAt = 0, savedOpen = false;     // savedAt: when the oldest answer now shown was saved · savedOpen: opened from the saved copy alone
+// What is on screen is the copy saved on this phone: without a signal, or while the server is in trouble. Say so, with how old it is. The service
+// worker reports which of the two it is (phones at a ground often show signal but get no data).
+// savedAt: when the oldest answer now shown was saved · savedOpen: opened from the saved copy alone · waiting: the server is there again, but the
+// person is in the middle of something, so the page stays until they say.
+let swOffline = false, swTrouble = false, savedAt = 0, savedOpen = false, trying = false, waiting = false;
 const offlineNote = () => {
+  if (trying) return;
   let el = document.getElementById('offline-note');
-  if (navigator.onLine && !swOffline && !savedOpen) { if (el) el.remove(); return; }
-  const text = `You’re offline. Showing what was ${savedAt ? `saved on this device ${fmtWhen(savedAt)}` : 'last loaded'}; changes need a connection.`;
+  const offline = !navigator.onLine || swOffline || (savedOpen && !swTrouble);
+  if (!offline && !savedAt) { if (el) el.remove(); return; }
+  const what = savedAt ? `saved on this device ${fmtWhen(savedAt)}` : 'last loaded';
+  const text = offline ? `You’re offline. Showing what was ${what}. It may be out of date; changes need a connection.`
+    : waiting ? `Connected again. This page still shows what was ${what}.`
+      : `Square Ump isn’t answering right now. Showing what was ${what}. It may be out of date, and changes may not save.`;
   if (!el) { el = h('div', { id: 'offline-note', class: 'offline-note', role: 'status' }); document.body.prepend(el); }
-  if (el.textContent !== text) el.textContent = text;
+  if (el.dataset.text !== text) { el.dataset.text = text;
+    setChildren(el, text, !offline && ' ', !offline && h('button', { class: 'link', type: 'button', onclick: async () => { if (hasUnsaved() && !await leaveUnsaved()) return; typed = false; if (savedOpen) freshStart(); else backOnline(); } }, waiting ? 'Refresh' : 'Try again')); }
+  if (!offline && !savedOpen) tryLater();
 };
-// A signal again: what came from the saved copy is read anew and drawn again, unless they are in the middle of something.
-const backOnline = async () => {
-  if (!savedAt || savedOpen || !S.user || typed || hasUnsaved() || document.querySelector('dialog[open]')) return;
-  savedAt = 0; pages.clear(); S.store.refreshData();
-  await loadUser(S.user); render(true);
+// An answer again: what came from the saved copy is read anew and drawn again, unless they are in the middle of something.
+// Nothing else asks the server by itself: a few tries, each after a longer wait (TRY_MS), only while a saved copy is on screen and the page is looked
+// at. One small read first; the page is read again only when that is answered. Every phone waits a little differently, so they don't all ask at once.
+const TRY_MS = [15000, 30000, 60000, 120000, 300000];
+let inVain = 0, lastTry = 0, tryTimer = 0, lateTimer = 0, begun = false;      // begun: the first page is drawn
+// late: only what has come meanwhile is shown (sw.js has it); the server is given no time of its own for it.
+const backOnline = async late => {
+  if (!savedAt || savedOpen || !S.user || trying || !begun) return;
+  if (typed || hasUnsaved() || document.querySelector('dialog[open]')) { waiting = true; offlineNote(); return; }
+  trying = true; waiting = false; lastTry = Date.now(); savedAt = 0; if (late !== 'late') serverThere(); pages.clear(); S.store.refreshData();
+  try { await loadUser(S.user); await render(true); } finally { trying = false; }
+  inVain = savedAt ? inVain + 1 : 0; offlineNote();
+};
+const answers = async () => { const asked = Date.now(); serverThere(); return !!S.store.startContext && await S.store.startContext(S.user.email) && S.store.getSavedAnswer().last < asked; };
+const tryLater = () => {
+  if (tryTimer || document.hidden || waiting) return;
+  tryTimer = setTimeout(async () => {
+    tryTimer = 0; if (!savedAt || savedOpen || !S.user || document.hidden) return;
+    if (await answers()) return backOnline();
+    inVain++; tryLater();
+  }, TRY_MS[Math.min(inVain, TRY_MS.length - 1)] * (0.8 + Math.random() * 0.4));
 };
 addEventListener('online', () => { swOffline = false; offlineNote(); backOnline(); }); addEventListener('offline', offlineNote); offlineNote();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && savedAt && !savedOpen) { clearTimeout(tryTimer); tryTimer = 0; backOnline(); } });
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'network') { const was = swOffline; swOffline = !e.data.online; offlineNote(); if (was && !swOffline) backOnline(); } });
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (!e.data || e.data.type !== 'network') return;
+    swOffline = !e.data.online && !e.data.server; swTrouble = !!e.data.server; offlineNote();
+    const due = () => Date.now() - lastTry > TRY_MS[Math.min(inVain, TRY_MS.length - 1)];      // (one part in trouble and the rest not: not at every answer)
+    if (e.data.online && due()) backOnline();
+    if (e.data.late) { clearTimeout(lateTimer); lateTimer = setTimeout(() => { if (due()) backOnline('late'); }, 2500); }
+  });
   navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage('network?')).catch(() => {});
 }
 for (const ev of ['pointerover', 'touchstart']) document.addEventListener(ev, warm, { passive: true });
@@ -266,7 +301,13 @@ const signOut = async () => {
   await clearOfflineData();
   location.replace(next || location.origin + '/');
 };
-const ctx = { get store() { return S.store; }, S, go, signOut, again: () => { pages.clear(); return render(); }, refreshUser: () => loadUser(S.user), refreshPending: () => refreshPending(), chooseOrg, redrawHeader: () => drawHeader(),
+// Try again, on a page that could not be shown: who they are is read again first when that is what was missing (else a member would look like none).
+const tryAgain = () => busyWhile(async () => {
+  serverThere();
+  if (S.unknown) { await loadUser(S.user); if (S.store.endStart) S.store.endStart(); }
+  return renderPage();
+});
+const ctx = { get store() { return S.store; }, S, go, signOut, again: () => { pages.clear(); return tryAgain(); }, refreshUser: () => loadUser(S.user), refreshPending: () => refreshPending(), chooseOrg, redrawHeader: () => drawHeader(),
   newDatesChanged: () => checkNewDates(true), newDatesAll, answerNow, newDatesViewed,
   newDatesForNotice: async () => { await newDatesAll(); return S.newDatesAllList || []; } };   // the notice stays until answered or closed, seen or not
 
@@ -649,6 +690,7 @@ async function renderPage(quiet) {
     if (LEGAL_PATH.test(path)) view = viewLegal(path);                    // Terms of use and Privacy policy: open to everyone
     else if (siteHome) { const o = await siteOrg(); if (o) document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + o.name; view = viewSite(o, { signedIn: !!S.user }); }
     else if (lp) view = h('div');                                         // the landing page is on screen: nothing behind it
+    else if (S.user && S.unknown) throw S.unknown;
     else if (!S.user) view = viewLogin(ctx, SITE ? { org: await siteOrg(), joining: path === '/join' } : null);
     else if (SITE && path === '/join') view = await viewJoin(ctx, S.siteId);
     else if (joinId) view = await viewJoin(ctx, joinId);                 // the details that association asks for
@@ -673,9 +715,10 @@ async function renderPage(quiet) {
     }
   }); } catch (e) {
     console.error(e);
-    view = isNetworkError(e)
-      ? h('div', { class: 'notice err' }, h('strong', {}, 'Could not reach the server. '), 'Check your connection, then try again. ', h('button', { class: 'btn', type: 'button', onclick: () => render() }, 'Try again'))
-      : h('div', { class: 'notice err' }, h('strong', {}, 'This page could not be shown. '), plainError(e), ' ', h('button', { class: 'btn', type: 'button', onclick: () => render() }, 'Try again'));
+    // The sign-in ran out while the app was open, and can't be renewed just now: an umpire's own pages open from the saved copy (openSaved).
+    if (!S.isAdmin && !savedOpen && !hasUnsaved() && isNetworkError(e) && S.store.getKeptPerson && S.store.getKeptPerson() && savedFor()) { freshStart(); return; }
+    view = h('div', { class: 'notice err' }, h('strong', {}, isNetworkError(e) ? 'Could not reach the server. ' : 'This page could not be shown. '),
+      isNetworkError(e) ? 'Check your connection, then try again. ' : plainError(e), ' ', h('button', { class: 'btn', type: 'button', onclick: tryAgain }, 'Try again'));
   }
   if (id !== renderId) return; // a newer navigation superseded this one
   if (view === undefined) return;                     // it went somewhere else instead
@@ -817,7 +860,7 @@ async function boot() {
   }
   const entry = () => (history.state && history.state.idx) || 0;
   let at = entry();                                      // which history entry is on screen
-  window.addEventListener('route', () => { at = entry(); render(); });
+  window.addEventListener('route', () => { at = entry(); if (waiting) { typed = false; backOnline(); } else render(); });      // (waiting: what they were doing is left now)
   window.addEventListener('popstate', () => {
     const left = main.dataset.path, was = at;            // Back or Forward off a page with unsaved changes: put it back and ask
     at = entry();
@@ -867,18 +910,17 @@ async function boot() {
   const slow = setTimeout(() => {
     if (started) return;
     setChildren(main, h('div', { class: 'card narrow' }, h('h2', {}, 'This is taking longer than it should'),
-      h('p', { class: 'muted' }, 'Check your connection, then try again. If it keeps happening, sign out and sign in again.'),
-      h('p', {}, h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Try again'), ' ',
-        h('button', { class: 'btn', type: 'button', onclick: signOut }, 'Sign out'))));
+      h('p', { class: 'muted' }, 'Your signal may be weak, or Square Ump is not answering.'),
+      h('p', {}, h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Try again'))));
   }, 20000);
   let loading = null, authSeen = false, lastWho = null, opened = false, starting = false;
   // The sign-in is kept on this device but has run out, and can't be renewed without a signal: their own pages from the saved copy
   // (savedFetch), and nothing else. No server is asked, nothing can be changed, and no admin page opens. Renewed: the app starts afresh.
   const live = S.store;
-  const openSaved = async () => {
+  const openSaved = async why => {
     const kept = !savedOpen && !authSeen && !SITE && live.getKeptPerson && live.getKeptPerson();
     if (!kept || savedFor() !== kept.email) return false;
-    savedOpen = true; S.live = live;
+    savedOpen = true; swTrouble = why === 'server'; S.live = live;
     const { createSupabaseStore } = await import('./store-supabase.js');
     S.store = await createSupabaseStore(CONFIG.supabase, { saved: kept });
     S.store.onSaved = live.onSaved;
@@ -886,7 +928,7 @@ async function boot() {
     await begin({ email: kept.email }, Promise.resolve());
     return true;
   };
-  live.onNoSignal = () => { openSaved().catch(e => console.error(e)); };
+  live.onNoSignal = why => { openSaved(why).catch(e => console.error(e)); };
   if (!navigator.onLine) live.onNoSignal();
   live.onAuth(async user => {
     if (savedOpen) { if (user) freshStart(); else if (!live.storedSession()) { await clearOfflineData(); freshStart('/'); } return; }
@@ -904,7 +946,7 @@ async function boot() {
   async function begin(user, cleared) {
     const mine = loading = (async () => {
       await cleared;
-      const terms = user ? termsState(S.store, user.email) : 'ok';       // asked alongside; the device remembers an 'ok'
+      const terms = user ? termsState(S.store, user.email, s => { S.terms = s; render(); }) : 'ok';       // asked alongside; the device remembers an 'ok'
       try { await loadUser(user); } catch (e) { console.error('loading the account failed', e); }
       S.terms = await terms;
     })();
@@ -914,6 +956,7 @@ async function boot() {
     started = true; clearTimeout(slow);
     if (S.user && !opened) { opened = true; if (S.store.track && !telemetry.opened(Math.round(performance.now()))) S.store.track('app_open', S.org ? S.org.id : null); }      // one count per start
     await render();                                   // always draw a page, even if part of the account failed to load
+    begun = true;
     if (launching) {
       // Installed app: the logo goes once the first page is drawn; the other tabs are made ready behind it, and
       // a tab tapped before then simply loads. A short grace (never longer) lets the quick ones be ready.

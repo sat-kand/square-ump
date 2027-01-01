@@ -15,3 +15,6 @@ export function deviceInfo(ua, { app = false, width = 0, height = 0, touchMac = 
 export const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 /** This browser, now. An iPad says it is a Mac: only touch tells them apart. */
 export const thisDevice = () => deviceInfo(navigator.userAgent, { app: isInstalled(), width: innerWidth, height: innerHeight, touchMac: /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 });
+
+// Told to the service worker (sw.js) when the server is there again, or is to be given its full time.
+export const serverThere = () => { try { navigator.serviceWorker.controller.postMessage('try'); } catch { /* none */ } };

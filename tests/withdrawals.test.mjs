@@ -1,7 +1,8 @@
 import test from 'node:test';
 import './pdca-groups.mjs';
 import assert from 'node:assert/strict';
-import { applyWithdrawals, dismissWithdrawals } from '../js/withdrawals.js';
+import { readFileSync } from 'node:fs';
+import { applyWithdrawals, dismissWithdrawals, recordWithdrawal, TOLD } from '../js/withdrawals.js';
 
 const DATE = '2099-11-21';
 function store({ days = {}, picks = [], updatedAt = '2099-01-02T00:00:00Z', alloc = [{ p: 'p1', n: 'D Pascoe' }, null] } = {}) {
@@ -103,4 +104,19 @@ test('someone put on the game after this page last read it is still taken off it
   const save = s.saveWithdrawal; s.saveWithdrawal = async w => { saves++; return save.call(s, w); };
   assert.equal((await applyWithdrawals(s)).length, 1); assert.equal(s.db.games.r1[0].alloc[DATE][0], null); assert.equal(saves, 1);
   assert.equal((await applyWithdrawals(s)).length, 1); assert.equal(saves, 1);
+});
+
+test('[NOT-2 may] both ways of pulling out end in one saved pull-out, and the app writes no email itself', async () => {
+  const day = '2099-01-09', saved = [], umpire = { pid: 'p1', email: 'a@x.test', name: 'A' }, mine = { 'senior:2099-01-09': 'yes' }, gone = { 'senior:2099-01-09': 'no' };
+  const s = { org: { id: 'a', alerts: true, notifyEmail: 'x@x.test' }, listRounds: async () => [{ id: 'r', comp: 'senior', dates: [day], published: true, end: day, publishedAlloc: { g: { [day]: [{ p: 'p1' }] } } }],
+    listGames: async () => [{ id: 'g', grade: 'B', home: { name: 'H' }, away: { name: 'W' }, days: [{ date: day }], alloc: {} }], saveWithdrawal: async w => { saved.push(w); }, queueMail: () => { throw new Error('the app wrote an email'); } };
+  const sheet = await recordWithdrawal(s, { umpire, before: mine, after: gone }), button = await recordWithdrawal(s, { umpire, before: {}, after: gone, also: [{ comp: 'senior', date: day }] });      // the sheet; "I can't do this"
+  for (const w of [sheet, button]) { assert.ok(!w.untold); assert.deepEqual(w.games.map(g => [g.gameId, g.date]), [['g', day]]); } assert.equal(saved.length, 2);
+  assert.equal(await recordWithdrawal(s, { umpire, before: gone, after: gone }), null, 'nothing new: no pull-out'); assert.equal(saved.length, 2);
+});
+
+test('[NOT-2 may not] the umpire is never told that somebody has been told or emailed; a game within two days: speak to somebody too', () => {
+  const at = date => TOLD({ name: 'Made-up CA' }, { games: [{ date: '2099-02-01' }, { date }] }, '2099-01-09');
+  assert.equal(at('2099-01-12'), 'Made-up CA will see on its Allocate page that you pulled out.'); for (const d of ['2099-01-09', '2099-01-10', '2099-01-11']) assert.match(at(d), /contact your Appointments Officer yourself as well/);
+  const app = ['js/withdrawals.js', 'js/views-umpire.js'].map(f => readFileSync(new URL('../' + f, import.meta.url), 'utf8')).join('\n'); assert.doesNotMatch(app, /has been told|have been told|email(ed)? (has been |was )?sent|queueMail/);
 });

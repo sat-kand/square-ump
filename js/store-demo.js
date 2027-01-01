@@ -214,7 +214,6 @@ export function createDemoStore() {
         async getAvailability(seasonId, email) { return clone(x().availability[`${seasonId}__${email}`]) || null; },
         async saveAvailability(a) { x().availability[`${a.seasonId}__${a.email}`] = clone(a); save(); },
         async saveWithdrawal(w) { (x().withdrawals ||= {})[w.id] = clone(w); save(); },
-        async queueMail(m) { (x().mail ||= {})['m' + Date.now().toString(36)] = clone(m); save(); },
         async listMyReports(email) { return Object.values(clone(x().reports || {})).filter(r => r.email === email); },
         async listMyReopens() { return Object.values(clone(x().reopens || {})); },
         async saveReport(r) { const k = `${r.gameId}__${r.pid}`, had = (x().reports ||= {})[k]; x().reports[k] = { ...clone(r), submittedAt: (had && had.submittedAt) || r.submittedAt || new Date().toISOString(), updatedAt: new Date().toISOString() }; save(); },
@@ -297,7 +296,6 @@ export function createDemoStore() {
     // An umpire who pulls out after a round is published: the officer's app picks these up.
     async listWithdrawals() { return Object.values(clone(o().withdrawals || {})); },
     async saveWithdrawal(w) { (o().withdrawals ||= {})[w.id] = { ...(o().withdrawals[w.id] || {}), ...clone(w) }; save(); },
-    async queueMail(m) { (o().mail ||= {})[`m${Date.now()}${Math.random().toString(36).slice(2, 6)}`] = clone(m); save(); },
 
     // A plain list of each round's games, which every member can read (the games themselves carry allocations).
     async saveFixtureList(rid, list) { (o().fixtures ||= {})[rid] = clone(list); save(); },

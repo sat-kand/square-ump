@@ -62,7 +62,7 @@ Only an active member can be appointed, so the availability grid marks anyone el
 
 ## Membership and alerts (Settings)
 
-- **Send alerts to**: where to email when an umpire pulls out.
+- **Email when an umpire pulls out** (Settings, Association; Full Admins; only where the owner has switched it on): the one address it goes to. Empty: no emails.
 
 ### Turning down an appointment
 
@@ -70,9 +70,9 @@ A published appointment on the umpire's page carries an **I can't do this** butt
 
 ### When an umpire pulls out after a round is published
 
-If an umpire turns down an appointment, or changes an answer to *Not available* for a date they have already been given a game on, the app takes them off those games (the slots go back to empty and the game is flagged on the board), tells the umpire what happened, shows the officer a banner on the Allocate page until they dismiss it, and queues an email to the **Send alerts to** address.
+If an umpire turns down an appointment, or changes an answer to *Not available* for a date they have already been given a game on, the app takes them off those games (the slots go back to empty and the game is flagged on the board), tells the umpire what happened, and shows the officer a banner on the Allocate page until they dismiss it. The umpire is told where the association will see it, and, when the game is within two days, to contact their Appointments Officer as well.
 
-The email goes through the `mail_queue` table; sending it needs a mail sender wired to that queue, which is not built yet. Everything else works: the slot is freed and the banner appears.
+An email to the association can go with it. It is built and switched off: [docs/PULL-OUT-EMAIL.md](docs/PULL-OUT-EMAIL.md).
 
 ## Associations (accounts)
 
@@ -85,7 +85,7 @@ The app holds many associations, each completely separate: its own officers, ump
   This creates the association (or updates its name and PlayHQ ID if it exists) and makes that email its appointments officer. More officers: `select platform_add_officer('pdca', 'someone@example.com');` and to remove one, `select platform_remove_officer('pdca', 'someone@example.com');`. One email can be an officer of several associations. Nobody can create an association or change its PlayHQ ID from inside the app; the PlayHQ ID is never stored in the repo.
 - **Features (platform owner):** switch a feature on or off for one association with `select platform_set_flag('pdca', 'player_umpire', true);` (or `false`). The app reads the flags each time the association is opened.
 - **Who sees what:** someone who signs in with an officer's email sees the officer pages (Allocate, Availability, My Organisation); everyone else sees the umpire pages.
-- **My Organisation → Settings** (officers only): rename the association, set where alerts go, add or remove officers, set up groups, membership and (if switched on) player umpires, and copy the **link for umpires** (in Settings → Membership form) (Settings → Membership form). Umpires open that link, sign in, add their name and wait for approval.
+- **My Organisation → Settings** (officers only): rename the association, add or remove officers, set up groups, membership and (if switched on) player umpires, and copy the **link for umpires** (in Settings → Membership form) (Settings → Membership form). Umpires open that link, sign in, add their name and wait for approval.
 - **Switching:** anyone in more than one association (an officer of several, say) switches from the menu at any time: **My Organisation → Switch association** for officers, the account menu for umpires. **Your associations** lists them all too.
 - **Read-only:** an association can be set to `plan = 'suspended'` by hand, which makes it read-only. The tool is free and says nothing about plans or payment.
 

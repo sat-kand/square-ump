@@ -12,6 +12,7 @@ import { SUPABASE_SDK } from './config.js';
 import { captchaToken } from './captcha.js';
 import './saved-answer.js';
 import { sharedLogin } from './shared-login.js';
+import { serverThere } from './device.js';
 import { fixtureList } from './rounds.js';
 import { LOGO_BUCKET } from './org-logo.js';
 import {
@@ -73,11 +74,23 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
   const kept = { last: 0 };
   const noting = async (input, init) => {
     const url = typeof input === 'string' ? input : input.url;
-    let res;
-    try { res = await shared(input, init); } catch (e) { if (/\/auth\/v1\/token/.test(url) && store.onNoSignal) store.onNoSignal(); throw e; }
+    if (/\/auth\/v1\/token/.test(url)) return renewing(input, init);
+    // The sign-in has run out and can't be renewed just now: the library would ask as a visitor, and "nothing for you" would look like an answer.
+    if (me && !saved && /\/rest\/v1\//.test(url) && new Headers((init && init.headers) || {}).get('authorization') === `Bearer ${cfg.anonKey}` && store.storedSession()) throw new TypeError('Failed to fetch');
+    const res = await shared(input, init);
     const at = Number(res.headers && res.headers.get('x-su-saved'));
     if (at) { kept.last = Date.now(); if (store.onSaved) store.onSaved(at); }
+    else if (res.ok && kept.last && init && /^(POST|PATCH|DELETE)$/.test(init.method || '') && isChange(url)) serverThere();      // it takes changes: what is read next is asked of it, not of the saved copy
     return res;
+  };
+  // Renewing the sign-in. No signal, no answer after 5 seconds, or a server that can't for now: the saved copy opens meanwhile (onNoSignal), and the
+  // library goes on trying. What is no refusal is never handed on as one, or the library would sign the person out (540, 429).
+  const renewing = async (input, init) => {
+    const say = why => store.onNoSignal && store.onNoSignal(why), t = setTimeout(() => say('server'), 5000);
+    try {
+      const res = await shared(input, init); if (res.status < 500 && res.status !== 429) return res;
+      say('server'); return /refresh_token/.test(typeof input === 'string' ? input : input.url) ? new Response(await res.text(), { status: 503, headers: { 'content-type': 'application/json' } }) : res;
+    } catch (e) { say(/TimeoutError/.test(e && e.name) ? 'server' : 'offline'); throw e; } finally { clearTimeout(t); }
   };
   const login = typeof location === 'undefined' ? null : sharedLogin();          // one sign-in for the main address and the associations' own
   const client = createClient(cfg.url, cfg.anonKey, { auth: saved ? { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } : { ...(login ? { storage: login } : {}), flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock },
@@ -196,10 +209,12 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
 
   // A round's games with a mark of what each looks like, and a save that is made only while they still do (js/safe-save.js, migration 0081).
   // The marks are read before who is on the games: if that changes in between, the mark is the older one and the save is not made.
-  const gamesToSave = async (aid, rid) => {
+  // What is read to save on top of has to come from the server: a saved copy is only ever looked at.
+  const fromServer = async ask => { const asked = Date.now(), r = await ask(); if (kept.last >= asked) throw dataError({ message: 'Failed to fetch' }); return r; };
+  const gamesToSave = (aid, rid) => fromServer(async () => {
     const gs = await all(() => sb.from('games').select(`${GAME}, game_mark`).eq('association_id', aid).eq('round_id', rid).order('id'));
     return { games: assemble(gs, await apptsOf(aid, gs.map(g => g.id))), marks: new Map(gs.map(g => [g.id, g.game_mark])) };
-  };
+  });
   const saveSeen = async (aid, rid, games, marks) => {
     const r = await ok(sb.rpc('save_games_seen', { aid, rid, items: games.map(g => ({ ...gameToItem(g), seen: marks.get(g.id) || '' })) }));
     if (!r || r.changed) return false;
@@ -234,7 +249,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
     // Answering from another association's card on My availability, without opening that association.
     async saveAvailability(a) { await ok(sb.from('availability').upsert({ association_id: id, season_id: a.seasonId, email: a.email, data: a, updated_at: new Date().toISOString() })); track('availability_saved', id); },
     // Someone's answers and which copy they are (at); then a save that the database makes only while that is still the one stored: false if not.
-    async getAvailabilityToSave(seasonId, email) { const r = await one(sb.from('availability').select('season_id, email, data, updated_at').eq('association_id', id).eq('season_id', seasonId).eq('email', email)); return { row: r ? rowToAvailability(r) : null, at: r ? r.updated_at : null }; },
+    async getAvailabilityToSave(seasonId, email) { const r = await fromServer(() => one(sb.from('availability').select('season_id, email, data, updated_at').eq('association_id', id).eq('season_id', seasonId).eq('email', email))); return { row: r ? rowToAvailability(r) : null, at: r ? r.updated_at : null }; },
     async saveAvailabilitySeen(a, at) {
       const stamp = new Date(Math.max(Date.now(), at ? Date.parse(at) + 1 : 0)).toISOString(), row = { association_id: id, season_id: a.seasonId, email: a.email, data: a, updated_at: stamp };
       const r = await (at ? sb.from('availability').update({ data: a, updated_at: stamp }, COUNT).eq('association_id', id).eq('season_id', a.seasonId).eq('email', a.email).eq('updated_at', at) : sb.from('availability').upsert(row, { ignoreDuplicates: true, ...COUNT }));
@@ -243,7 +258,6 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
       return r.count > 0;
     },
     async saveWithdrawal(w) { await ok(sb.from('withdrawals').insert(withdrawalToRow(id, w))); track('pulled_out', id); },
-    async queueMail(m) { await ok(sb.from('mail_queue').insert({ association_id: id, to_email: m.to, message: m.message })); },
     // Their own match reports there, and sending one (the database checks it is theirs and they were on the game).
     async listMyReports(email) { return (await together(`reports ${email}`, id, null, ids => all(() => sb.from('match_reports').select('*').in('association_id', ids).eq('email', email).order('association_id').order('game_id')))).map(rowToReport); },
     async saveReport(r) { await ok(sb.from('match_reports').upsert(reportRow(id, r))); track('report_sent', id); },
@@ -595,7 +609,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
       const mine = savingOrg.then(async () => {
         for (let turn = 0; turn < 5; turn++) {
           shared.forget();
-          const seen = await ownOrg(aid), stored = rowToOrg(seen), was = org && org.id === aid ? org : null;
+          const seen = await fromServer(() => ownOrg(aid)), stored = rowToOrg(seen), was = org && org.id === aid ? org : null;
           if (!stored) throw new Error('The settings could not be read, so nothing was saved. Try again.');
           const now = { ...stored, flags: (was || {}).flags };
           const next = { ...now };
@@ -634,6 +648,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
       const d = live(email);
       if (d) { const o = d.officers.find(x => x.association_id === A()); return o ? o.perms || null : []; }
       const r = await sb.from('officers').select('perms').eq('association_id', A()).eq('email', email).maybeSingle();
+      store.permsUnread = r.error || null;
       return !r.error && r.data ? r.data.perms || null : [];        // null is a Full Admin, so what could not be read is no permission
     },
     async setAdminPerms(email, perms) {
@@ -652,7 +667,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
     memberView: id => { if (!org || org.id !== id) several = true; return view(id); },
     async getUmpire(email) { return view(A()).getUmpire(email); },
     async saveUmpire(u) { return saveUmpire(A(), u); },
-    async getUmpireToSave(email) { return rowToUmpire(await one(sb.from('memberships').select(MEMBER).eq('association_id', A()).eq('email', email))); },
+    async getUmpireToSave(email) { return rowToUmpire(await fromServer(() => one(sb.from('memberships').select(MEMBER).eq('association_id', A()).eq('email', email)))); },
     async saveUmpireSeen(u, seen) { return saveUmpireSeen(A(), u, seen); },
     async deleteUmpire(email) { await reach(sb.from('memberships').delete(COUNT).eq('association_id', A()).eq('email', email), GONE); },
     async getUmpireByPid(pid) { return rowToUmpire(await one(sb.from('memberships').select(MEMBER).eq('association_id', A()).eq('pid', pid))); },
@@ -714,7 +729,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
     },
     // The season in use and which copy of it this is; then a save that is made only while it still is (js/safe-save.js, migration 0081).
     async getSeasonToSave() {
-      const r = await one(sb.from('seasons').select('id, updated_at, data').eq('association_id', A()).order('updated_at', { ascending: false }));
+      const r = await fromServer(() => one(sb.from('seasons').select('id, updated_at, data').eq('association_id', A()).order('updated_at', { ascending: false })));
       return { season: r ? r.data : null, id: r ? r.id : null, at: r ? r.updated_at : null };
     },
     async saveSeasonSeen(s, seen) { return !!await ok(sb.rpc('save_season', { aid: A(), sid: String((s && s.id) || 'season'), content: s, seen_id: seen.id, seen_at: seen.at })); },
@@ -739,7 +754,6 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
       if (old) await reach(sb.from('withdrawals').update(row, COUNT).eq('association_id', A()).eq('id', w.id));
       else { await ok(sb.from('withdrawals').insert(row)); track('pulled_out', A()); }
     },
-    async queueMail(m) { await ok(sb.from('mail_queue').insert({ association_id: A(), to_email: m.to, message: m.message })); },
     // ----- match reports (migration 0011): every umpire's, for the games that finished between two dates -----
     async listReports(from, to) {
       return (await all(() => sb.from('match_reports').select('*').eq('association_id', A()).gte('game_date', from).lte('game_date', to).order('game_date'))).map(rowToReport);
@@ -1104,7 +1118,8 @@ export function withReadCache(store, who = () => '', watch = null) {
 export const savedFetch = (id, cacheStore = typeof caches !== 'undefined' ? caches : null) => async (input, init = {}) => {
   const url = new URL(typeof input === 'string' ? input : input.url), method = String(init.method || (typeof input === 'object' && input.method) || 'GET').toUpperCase();
   url.searchParams.set('su-person', id);
-  const hit = method === 'GET' && cacheStore && (await cacheStore.match(url.href, { cacheName: 'tu-data-v2', ignoreVary: true }) || await globalThis.coveringAnswer(await cacheStore.open('tu-data-v2'), url.href));
+  const own = method === 'GET' && cacheStore && await cacheStore.match(url.href, { cacheName: 'tu-data-v2', ignoreVary: true });
+  const hit = own && globalThis.stillGood(own) ? own : method === 'GET' && cacheStore && await globalThis.coveringAnswer(await cacheStore.open('tu-data-v2'), url.href);
   if (!hit) throw Object.assign(new TypeError('Failed to fetch'), { code: 'ABORT_ERR' });      // as without a signal: nothing was sent, and trying again is no use
   return hit;
 };

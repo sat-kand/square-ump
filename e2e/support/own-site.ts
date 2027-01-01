@@ -17,6 +17,8 @@ const org = (o: { id: string; name: string }) => ({ ...o, site: o.id, plan: 'act
 export const PEOPLE = {
   ann: { id: '11111111-1111-4111-8111-111111111111', email: 'ann@synthetic.test', name: 'Ann Synthetic', pid: 'syn-ann', orgs: ['syn', 'syn2'], home: 'Lorikeets', away: 'Wombats', ground: 'Synthetic Oval One' },
   bob: { id: '22222222-2222-4222-8222-222222222222', email: 'bob@synthetic.test', name: 'Bob Synthetic', pid: 'syn-bob', orgs: ['syn'], home: 'Bilbies', away: 'Quolls', ground: 'Synthetic Oval Two' },
+  /** A Full Admin of the first association, and a member of both. */
+  ada: { id: '33333333-3333-4333-8333-333333333333', email: 'ada@synthetic.test', name: 'Ada Synthetic', pid: 'syn-ada', orgs: ['syn', 'syn2'], home: 'Currawongs', away: 'Echidnas', ground: 'Synthetic Oval Three' },
 };
 export type Person = typeof PEOPLE.ann;
 export const dayShown = () => new Date(`${SAT()}T12:00:00Z`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -33,6 +35,7 @@ function tables() {
       game_days: [{ association_id: o, game_id: game, day_no: 1, date: SAT(), start_time: '13:00', ground, address: '1 Made Up St', lat: null, lng: null }] });
     t.appointments.push({ association_id: o, game_id: game, date: SAT(), slot_index: 0, pid: p.pid, name: p.name, player_umpire: false, status: 'published' });
   }
+  t.officers.push({ association_id: 'syn', email: PEOPLE.ada.email, perms: null, added_at: '2026-01-01T00:00:00Z' });
   return t;
 }
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -47,6 +50,10 @@ export class OwnSite {
   tables = tables(); asked: { method: string; path: string; person: string }[] = [];
   /** An association whose rows do not come (its id): what is asked about them waits until this is '' again. */
   silent = '';
+  /** The server in trouble while the phone has a signal: every database read ('rest'), sign-in ('auth') or both answers with this, or never ('silent'). */
+  trouble: { status: number | 'silent'; where: 'rest' | 'auth' | 'all'; body?: unknown; only?: RegExp } | null = null;
+  /** How long every database read takes, in ms. */
+  slow = 0;
   private servers: Server[] = []; private sockets = new Set<import('node:net').Socket>(); private readonly dist: string;
   constructor(readonly port: number) {
     const repo = resolve(__dirname, '../..'), root = mkdtempSync(join(tmpdir(), 'square-ump-own-')), from = process.env.OWN_SITE_FROM || repo;
@@ -61,7 +68,7 @@ export class OwnSite {
     this.dist = join(root, 'dist');
   }
   /** The made-up database as it was. */
-  reset() { this.tables = tables(); this.asked = []; this.silent = ''; }
+  reset() { this.tables = tables(); this.asked = []; this.silent = ''; this.trouble = null; this.slow = 0; }
   get url() { return `http://localhost:${this.port}`; }
 
   async open() {
@@ -80,8 +87,14 @@ export class OwnSite {
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*, authorization, apikey, content-type, prefer, x-client-info, x-su-op, accept-profile, content-profile, range, x-supabase-api-version, x-retry-count', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
     const say = (s: number, o: unknown) => { r.writeHead(s, { ...cors, 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
     if (q.method === 'OPTIONS') { r.writeHead(204, { ...cors, 'access-control-max-age': '600' }); return r.end(); }
+    const t = this.trouble, here = u.pathname.startsWith('/auth/') ? 'auth' : 'rest';
+    if (t && (t.where === 'all' || t.where === here) && (!t.only || t.only.test(u.pathname))) {
+      if (t.status === 'silent') { while (this.trouble === t && !r.destroyed) await new Promise(r2 => setTimeout(r2, 100)); return r.destroy(); }
+      this.asked.push({ method: q.method!, path: u.pathname, person: 'refused' }); return say(t.status, t.body ?? { code: 'PGRST002', message: 'Could not query the database for the schema cache. Retrying.' });
+    }
     if (u.pathname === '/auth/v1/token') { const p = Object.values(PEOPLE).find(x => x.id === JSON.parse(body || '{}').refresh_token); return p ? say(200, session(p)) : say(400, { error: 'invalid_grant' }); }
     if (u.pathname.startsWith('/auth/')) { r.writeHead(204, cors); return r.end(); }
+    if (this.slow) await new Promise(r2 => setTimeout(r2, this.slow));
     while (this.silent && !u.pathname.includes('/rpc/') && u.search.includes(this.silent)) await new Promise(r2 => setTimeout(r2, 100));
     const email = (() => { try { return JSON.parse(Buffer.from((q.headers.authorization || '').split('.')[1], 'base64url').toString()).email as string; } catch { return ''; } })(), me = Object.values(PEOPLE).find(p => p.email === email);
     this.asked.push({ method: q.method!, path: u.pathname, person: me ? me.pid : '' });
@@ -89,7 +102,7 @@ export class OwnSite {
     if (fn) {
       const ids = u.searchParams.get('ids')?.replace(/[{}"]/g, '').split(',') ?? (JSON.parse(body || '{}').ids as string[] | undefined), some = mine.filter(o => !ids || ids.includes(o.id));
       const rows = (t: string) => this.tables[t].filter(x => x.email === email);
-      return say(200, fn === 'start_context' ? { memberships: rows('memberships'), officers: [], associations: mine, defaults: [], flags: [], owner: null } : fn === 'my_terms' ? 'ok' : /^(own_associations|association_cards)$/.test(fn) ? some : fn === 'log_usage' ? { errors: false, usage: false } : []);
+      return say(200, fn === 'start_context' ? { memberships: rows('memberships'), officers: rows('officers'), associations: mine, defaults: [], flags: [], owner: null } : fn === 'my_terms' ? 'ok' : /^(own_associations|association_cards)$/.test(fn) ? some : fn === 'log_usage' ? { errors: false, usage: false } : []);
     }
     if (q.method !== 'GET') return say(201, null);
     // As the database's rules would have it: a person's own rows, and what their associations have published.
