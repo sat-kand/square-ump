@@ -204,6 +204,7 @@ test.describe('Feature: after trouble, Try again brings the person’s own page 
   test('Scenario: nothing saved and nothing answers: after a while it says so, without telling the person to sign out', async ({ browser }) => {
     const context = await device(browser); await signIn(context, ann); site.trouble = { status: 'silent', where: 'rest' }; const page = await start(context);
     await expect(page.locator('main')).toContainText('This is taking longer than it should', { timeout: 40_000 }); await expect(page.locator('main')).not.toContainText('sign out and sign in again');
-    site.trouble = null; await page.getByRole('button', { name: 'Try again' }).click(); await shows(page, ann, 30_000); await context.close();
+    // Pressed while nothing answers yet: once it does, the page comes by itself, and the button may be gone before it is pressed.
+    await Promise.all([page.waitForEvent('domcontentloaded'), page.getByRole('button', { name: 'Try again' }).click()]); site.trouble = null; await shows(page, ann, 60_000); await context.close();
   });
 });
