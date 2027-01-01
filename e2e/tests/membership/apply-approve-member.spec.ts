@@ -89,7 +89,7 @@ test('Scenario: a new person asks to join, the officer approves them, and they b
       expect(await my.bodyText()).not.toContain('has to approve');
       const card = my.orgCard(TEST_ORG.name);
       await expect(card).toHaveCount(1);
-      expect(await card.locator('.comp-section').count(), 'the availability form has groups to answer').toBeGreaterThan(0);
+      expect(await card.locator('.comp-section').count(), `the availability form has groups to answer. The card says: ${(await card.innerText()).replace(/\s+/g, ' ')}`).toBeGreaterThan(0);
       expect((await my.bodyText()).toLowerCase()).not.toContain('officer');
       await snap(page, 'the new member\'s availability form');
     });
