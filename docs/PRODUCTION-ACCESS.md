@@ -284,3 +284,6 @@ Each result is written down with its date. `main` gets the rules only after all 
 
 **A limit seen in use:** GitHub shows an account that may push the page *Secrets and variables*. It never shows what a secret holds, but such an account can replace one. This is the limit of section 8;
 the fingerprint and the monitor answer for it.
+
+**1 January 2027.** The row *Release guard and Release evidence required on `main`* is closed: the owner added both to ruleset B, and the owner's `check-github.mjs` said ok on all 15 lines, the three old variables among them.
+The release of that day (`d53bd23`) went through the repaired gates, with evidence turning green on GitHub after the owner's Trusted tests ([record](releases/2026-12-31-d53bd23.md)). The nightly backup of that morning succeeded.
