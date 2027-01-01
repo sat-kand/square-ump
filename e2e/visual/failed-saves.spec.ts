@@ -5,8 +5,8 @@ import { ADMIN, DESKTOP, PHONE, open, steady } from './demo';
 test.use({ storageState: ADMIN });
 
 const answer = (page: Page, how: 'lost' | 'fine') => page.evaluate(h => {
-  const s = (window as any).__pdca.S.store; s.wasSaveRound ||= s.saveRound;
-  s.saveRound = h === 'fine' ? s.wasSaveRound : async () => { throw Object.assign(new Error('x'), { kind: 'unknown' }); };
+  const s = (window as any).__pdca.S.store; s.wasPublishRound ||= s.publishRound;
+  s.publishRound = h === 'fine' ? s.wasPublishRound : async () => { throw Object.assign(new Error('x'), { kind: 'unknown' }); };
 }, how);
 
 for (const [where, size] of [['desktop', DESKTOP], ['phone', PHONE]] as const) {

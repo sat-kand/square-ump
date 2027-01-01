@@ -65,6 +65,15 @@ export class RoundPage extends AppShell {
     await expect(this.mainButton).toHaveText(/^(Publish|Re-publish)\b/);
   }
 
+  /** Edit games: the board with a box for each game's teams and ground. */
+  async editGames(): Promise<void> { await this.page.getByRole('button', { name: /Edit games/ }).click(); await this.page.locator('.eg-bar').waitFor(); }
+  groundBox(label: string): Locator { return this.slotPicker(label).locator('xpath=ancestor::tr').locator('.eg-ground input'); }
+  /** Save changes, and what the app then says. */
+  async saveEdits(): Promise<void> { await this.page.locator('.eg-bar-top').getByRole('button', { name: 'Save changes' }).click(); }
+
+  /** Someone on the board has said no since: who, and the way on or back. */
+  readonly notAvailable = this.page.locator('dialog.pub-check[open]');
+
   /** Press Publish or Re-publish and wait for what the app says (it must match `said`, so an earlier message is never mistaken for it);
    *  the button then reads "Published <when>". */
   async publish(said: RegExp): Promise<void> {

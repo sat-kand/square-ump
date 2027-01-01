@@ -21,6 +21,23 @@ export class MatchReportsPage extends AppShell {
     await this.page.waitForTimeout(2500);
   }
 
+  /** Waits until this list was last read 20 seconds ago or more, which is when opening it asks again (js/fresh.js). */
+  async whenDue(): Promise<void> {
+    await this.page.waitForFunction(() => { const at = (window as any).__pdca.S.store.fetchedAt('listReopens'); return at && Date.now() - at >= 20_000; }, null, { timeout: 40_000 });
+  }
+
+  /** Open it from the menu as a person does, and say how long it took for something to be there, in milliseconds. */
+  async openWith(how: 'mouse' | 'keyboard' | 'touch', shows: Locator): Promise<number> {
+    if (this.path() === '/reports') await this.goTo('members');
+    const link = this.page.locator('#side a[href="/reports"]');
+    if (how === 'mouse') { await link.hover(); await this.page.waitForTimeout(400); }
+    if (how === 'touch') await link.dispatchEvent('touchstart');
+    const t = Date.now();
+    if (how === 'keyboard') { await link.focus(); await this.page.keyboard.press('Enter'); } else await link.click();
+    await shows.first().waitFor();
+    return Date.now() - t;
+  }
+
   /** The row of an umpire's game, by their name and the status chip it shows (such as Overdue, Not submitted, Needs attention). */
   row(name: string, status: string): Locator {
     return this.rows.filter({ hasText: name }).filter({ hasText: status });

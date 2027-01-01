@@ -51,7 +51,7 @@ async function standIn(context: BrowserContext) {
     if (end === 'memberships') return answer(lines.filter(m => !only || m.association_id === only));
     if (end === 'officers') return answer(offices.filter(o => !only || o.association_id === only));
     if (end === 'own_associations' || end === 'association_cards') {
-      const { ids } = (route.request().postDataJSON() || {}) as { ids?: string[] };
+      const ids = url.searchParams.get('ids')?.replace(/[{}"]/g, '').split(',');                  // asked as a read: in the address
       return answer(ORGS.filter(o => (!ids || ids.includes(o.id)) && (end === 'association_cards' || [...lines, ...offices].some(x => x.association_id === o.id))));
     }
     if (end === 'people' && req.method() === 'GET') return answer(who === 'nobody' ? [] : [{ email, first_name: 'Sam', last_name: 'Rivers', name: 'Sam Rivers' }]);
