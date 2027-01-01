@@ -96,7 +96,7 @@ export function analyse(dir, base, head) {
   for (const [p, t] of Object.entries(text)) if (p.startsWith('.github/workflows/')) {
     for (const [re, words] of [[/pull_request_target|workflow_run/, 'starts with more rights than the code it is started by'], [/environment:\s*['"]?production/, 'can use production\'s environment'], [/:\s*write\b/, 'may write to GitHub'], [/self-hosted/, 'runs on a computer of our own']])
       if (count(t.now, new RegExp(re, 'g')) > count(t.was, new RegExp(re, 'g'))) look(`${p} ${words}, in a place where it did not before`);
-    for (const l of lines(t.now)) if (/\buses:/.test(l) && !lines(t.was).includes(l) && !/@[0-9a-f]{40}\b|uses: \.\//.test(l) && !/uses: actions\//.test(l)) look(`${p} uses someone else's code by a name that can move: ${l}`);
+    for (const l of lines(t.now)) if (/\buses:/.test(l) && !lines(t.was).includes(l) && !/@[0-9a-f]{40}\b|uses: \.\//.test(l)) look(`${p} uses someone else's code by a name that can move: ${l}`);
   }
 
   // ----- migrations
@@ -119,6 +119,12 @@ export function analyse(dir, base, head) {
     }
   }
   for (const f of before.keys()) if (!after.has(f)) stop(`The migration ${f} is gone`);
+  // What production was last read to be, set against main. What only this release's own migrations make is not there yet, and is no difference.
+  const made = c => new Map([...(at(c, 'supabase/tests/state.txt') || '').matchAll(/^(\d{4}) (.+)\|[^|]*$/gm)].map(m => [m[2], m[1]])), makes = made(head), had = made(base), seen = known.verified;
+  const ofThisRelease = k => makes.has(k) && !known.history.includes(makes.get(k));
+  out.production = known.history && seen ? { at: seen.at, last: (known.log || []).map(x => x.at).sort().at(-1) || null,
+    unexpected: known.history.filter(v => ![...after.keys()].some(f => f.startsWith(v))), notRun: [...before.keys()].map(f => f.slice(0, 4)).filter(v => !known.history.includes(v)),
+    differs: [...seen.missing, ...seen.changed].filter(k => !ofThisRelease(k)).concat(seen.extra.filter(k => !had.has(k) || seen.expected <= known.history.at(-1)), seen.exceptions_wrong) } : null;
 
   // ----- Edge Functions
   const parts = c => { const by = {}; for (const [p, x] of c) { const m = p.match(/^supabase\/functions\/([^/]+)\/(.+)$/); if (m && !/\.md$/.test(p)) (by[m[1]] ||= []).push([m[2], x.blob]); } return by; }, fw = parts(was), fn = parts(now);

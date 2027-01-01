@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { needed } from '../scripts/release/evidence.mjs';
 import { PARTS } from '../scripts/release/sheet.mjs';
 import { problems as siteProblems } from '../scripts/release/verify-site.mjs';
-import { FILES, GIT, folder, migration, repo, sha256, swap } from './release-kit.mjs';
+import { FILES, GIT, READ, folder, migration, repo, sha256, swap } from './release-kit.mjs';
 
 const R = 'repos/sat-kand/square-ump', at = p => fileURLToPath(new URL('../' + p, import.meta.url)), notes = `# A made-up release\n${PARTS.map(([p]) => `\n## ${p}\nNone.\n`).join('')}`;
 /** gh, answering from { path: JSON }. With --jq it answers as gh does. */
@@ -25,8 +25,8 @@ const checks = (names, more = {}) => ({ check_runs: names.map(name => ({ name, a
 
 
 test('[SR-33] a release from staging to production, with everything that should stop it on the way', async t => {
-  const r = repo(t), origin = folder(t, 'origin-'); r.git('clone', '-q', '--bare', r.dir, origin); r.git('remote', 'add', 'origin', origin);
-  const hub = gh(t, { [`${R}/commits/`]: { check_runs: [] } }), run = (...a) => { const p = spawnSync('node', [at('scripts/release/release.mjs'), ...a], { cwd: r.dir, encoding: 'utf8', env: { ...process.env, ...GIT, PATH: `${hub.dir}:${process.env.PATH}` } }); return { ok: p.status === 0, out: p.stdout + p.stderr }; };
+  const r = repo(t, { ...FILES, ...READ }), origin = folder(t, 'origin-'); r.git('clone', '-q', '--bare', r.dir, origin); r.git('remote', 'add', 'origin', origin);
+  const hub = gh(t, { [`${R}/commits/`]: { check_runs: [] } }), run = (...a) => { if (a[0] === 'evidence') a.push('--pull', '21'); const p = spawnSync('node', [at('scripts/release/release.mjs'), ...a], { cwd: r.dir, encoding: 'utf8', env: { ...process.env, ...GIT, PATH: `${hub.dir}:${process.env.PATH}` } }); return { ok: p.status === 0, out: p.stdout + p.stderr }; };
   r.git('switch', '-qc', 'staging');
   let head = r.commit({ ...migration('0002', 'drop table public.a;'), 'js/a.js': FILES['js/a.js'] + '// new\n' }); r.git('push', '-q', 'origin', 'staging');
   const names = needed({ files: [{ path: 'js/a.js' }, { path: 'supabase/migrations/x' }] }).map(n => n.name), branches = () => r.git('branch', '--list', 'release/*');
@@ -42,7 +42,7 @@ test('[SR-33] a release from staging to production, with everything that should 
 
   // The owner looks.
   const pull = (h, more = {}) => ({ state: 'open', draft: false, base: { ref: 'main', sha: r.base }, head: { sha: h }, user: { login: 'oxleytech-dev' }, merged_at: null, merged_by: null, merge_commit_sha: null, ...more });
-  const who = login => ({ user: { login }, created_at: 'x', updated_at: 'x' }), review = (c, state = 'APPROVED') => ({ user: { login: 'sat-kand' }, state, commit_id: c, submitted_at: '2026-12-29T03:00:00Z' });
+  const noon = new Date(Date.now() + 864e5).setUTCHours(1, 0, 0, 0), ahead = m => new Date(noon + m * 6e4).toISOString(), who = (login, when = ahead(1)) => ({ user: { login }, created_at: when, updated_at: when }), review = (c, state = 'APPROVED') => ({ user: { login: 'sat-kand' }, state, commit_id: c, submitted_at: ahead(2) });
   hub.set({ [`${R}/pulls/21`]: pull(head), [`${R}/git/ref/heads/main`]: { object: { sha: r.base } }, [`${R}/compare/`]: { behind_by: 0 }, [`${R}/pulls/21/reviews`]: [review(head)], [`${R}/issues/21/comments`]: [{ ...who('sat-kand'), body: 'Great work, happy with it' }] });
   said = run('approved', '21', head); assert.equal(said.ok, false); assert.match(said.out, /acceptance on staging/); assert.match(said.out, /0002 cannot be undone/);
   const words = [{ ...who('sat-kand'), body: `Accepted on staging: ${head}` }, { ...who('sat-kand'), body: `Yes, this cannot be undone: 0002 in ${head}` }];
@@ -54,7 +54,18 @@ test('[SR-33] a release from staging to production, with everything that should 
   const both = () => [run('approved', '21', head), run('evidence', r.base, head)], refused = re => { for (const x of both()) { assert.equal(x.ok, false); assert.match(x.out, /NO-GO/); assert.match(x.out, re); } };
   refused(/did not say whether it ran/); hub.set({ [G]: guard('startup_failure'), [TT]: { workflow_runs: [] } }); refused(/never started[\s\S]*has not run them for this commit/);
   hub.set({ [G]: guard('success') }); refused(/has not run them/); hub.set({ [TT]: trusted(r.base) }); refused(/has not run them/); hub.set({ [TT]: trusted(head, 'failure') }); refused(/Trusted tests: failure/);
-  hub.set({ [TT]: trusted(head) }); for (const x of both()) assert.ok(x.ok, x.out);
+  hub.set({ [TT]: trusted(head) });
+
+  // It cannot be undone, so it is a sensitive release: a rehearsed recovery, then a backup of production after the approval, then the start, and only then production.
+  const B = `${R}/actions/workflows/backup.yml/runs`, BT = `${R}/actions/workflows/backup-test.yml/runs`, job = (id, name, step, from, to, conclusion = 'success') => ({ [`${R}/actions/runs/${id}/jobs`]: { jobs: [{ name, status: 'completed', conclusion, started_at: from, completed_at: to, steps: [{ name: step, conclusion }] }] } });
+  const flow = (id, path, sha, event = 'workflow_dispatch') => ({ workflow_runs: [{ id, path: `.github/workflows/${path}`, head_sha: sha, head_branch: 'main', event, html_url: `https://x/${id}` }] }), stored = (id, from, to, conclusion) => ({ [B]: flow(id, 'backup.yml', r.base), ...job(id, 'production', 'Back up, check and store', from, to, conclusion) });
+  hub.set({ [B]: { workflow_runs: [] }, [BT]: { workflow_runs: [] } }); refused(/has not been rehearsed[\s\S]*none was made/);
+  hub.set({ [BT]: flow(70, 'backup-test.yml', r.base, 'push'), ...job(70, 'test', 'Back up, lose data and get it back', 'x', 'x') }); refused(/has not been rehearsed/);      // with main's migrations, not with these
+  hub.set({ [BT]: flow(71, 'backup-test.yml', head, 'push'), ...job(71, 'test', 'Back up, lose data and get it back', 'x', 'x') }); for (const x of both()) assert.doesNotMatch(x.out, /rehearsed with/);
+  hub.set(stored(80, ahead(3), ahead(4), 'failure')); hub.set({ [`${R}/issues/21/comments`]: [...words, { ...who('sat-kand', ahead(5)), body: `Starting on production: ${head}` }] }); refused(/did not finish \(failure\)/);
+  hub.set(stored(81, ahead(6), ahead(7))); refused(/none was made/);                                   // made after the start: it holds the change already
+  hub.set(stored(82, ahead(3), ahead(4)));
+  for (const x of both()) assert.ok(x.ok, x.out); assert.match(run('evidence', r.base, head).out, /all there[\s\S]*A later backup is not needed/);
 
   // A commit after the approval, and main moving on: void.
   const late = r.commit({ 'js/a.js': '// slipped in\n' }); r.git('push', '-q', 'origin', 'staging'); hub.set({ [`${R}/pulls/21`]: pull(late) });

@@ -17,6 +17,8 @@ export const FILES = {
   'supabase/migrations/0001_first.sql': M1, 'supabase/migrations.json': JSON.stringify({ '0001': { file: '0001_first.sql', sha256: sha256(M1) } }), 'supabase/environments/production.json': '{"reported":{"0001":"reported 2026-12-01"}}',
   'docs/security/PERMISSION-MATRIX.md': '| MEM-1 | reads their own | yes |\n| MEM-2 | reads others | no |\n', 'docs/releases/next.md': '# A first try\n\n## What changes for people\nNothing they see.\n', 'package.json': '{"dependencies":{"x":"1.0.0"}}',
 };
+/** Production read and found as main says, for a release that has to be compared with it. */
+export const READ = { 'supabase/environments/production.json': JSON.stringify({ history: ['0001'], log: [], verified: { at: '2026-12-01T00:00Z', expected: '0001', things: 3, missing: [], changed: [], extra: [], exceptions_wrong: [] } }) };
 export const migration = (n, sql, more = {}) => { const f = `${n}_new.sql`, s = `-- What it does, for the tests, any time.\n${sql}\n`; return { [`supabase/migrations/${f}`]: s, 'supabase/migrations.json': JSON.stringify({ ...JSON.parse(FILES['supabase/migrations.json']), [n]: { file: f, sha256: sha256(s) }, ...more }) }; };
 export function repo(t, files = FILES) {
   const dir = folder(t), git = (...a) => execFileSync('git', a, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...GIT } }).trim();

@@ -12,9 +12,11 @@ Nothing described here deploys by itself. Releases stay manual: the owner runs t
 | 3 | Owner | Reads the summary and the **Release guard**'s list on the pull request. If it lists tests, workflows, permissions or migrations: starts **Trusted tests** with the full commit, and reads each line under LOOK. Claude asks for it in words when the release needs it |
 | 4 | Owner | Tries it on staging. Then one comment: `Accepted on staging: <full commit>` *(not for a small release)* |
 | 5 | Owner | For each step that cannot be undone, a comment of its own: `Yes, this cannot be undone: 0077 in <full commit>` |
-| 6 | Owner | Approves on GitHub. **Release evidence** then looks again and has to be green (or press *Re-run jobs* on it). `npm run release:approved -- <number> <commit>` says whether all of it holds for exactly that commit |
-| 7 | Owner | In this order: fresh backup (sensitive ones), SQL, Edge Function, settings, **then** merge |
-| 8 | Both | Section 5. Then `npm run release:record -- <number>` writes `docs/releases/<date>-<commit>.md`, on `dev` |
+| 6 | Owner | Approves on GitHub |
+| 7 | Owner | *Sensitive ones, after the approval and on the day of the release:* Actions, **Backup**, Run workflow (`main`, `production`), until it is green. Then, if anything is done on production by hand, a comment before the first step: `Starting on production: <full commit>` |
+| 8 | Owner | On **Release evidence**, *Re-run jobs*. It has to be green. `npm run release:approved -- <number> <commit>` asks the same |
+| 9 | Owner | In this order: SQL, Edge Function, settings, **then** merge, the same day |
+| 10 | Both | Section 5. Then `npm run release:record -- <number>` writes `docs/releases/<date>-<commit>.md`, on `dev`. It also says whether the steps above went in this order |
 
 **What voids an approval:** a new commit; `main` moving on; a changed migration, setting, function or agreed behaviour (all of them are in the commit, and
 settings made by hand are written in `next.md`, so a change of one is a new commit). Thanks, "looks good", silence, or approval of staging are not approval of production. An edited comment does not count.
@@ -27,17 +29,26 @@ The tool takes the highest that applies, and any migration is at least *signific
 |---|---|---|---|
 | Owner's yes | one: approve | accept on staging, then approve | both, and one for each step that cannot be undone |
 | `next.md` | what changes for people | every part | every part, and the plan when something breaks or cannot go back |
-| Recovery | Rollback in Cloudflare | and how each migration is put right | a backup made that day, and a rehearsal on staging |
+| Recovery | Rollback in Cloudflare | and how each migration is put right | a backup of production made that day in Sydney, after the approval and before the first change there; and *Backup test* passed with the same backup and migration files |
 
 ## 3. What the summary answers
 
 GO: nothing is left. CONDITIONAL GO: only if the listed things are done. NO-GO: a check failed, is missing or still runs; a test or gate was silenced; an old migration changed; `main` is not contained; or something is not written down.
-**On the pull request**, *Release evidence* adds what can only be known there: NO-GO when the Release guard is missing, never started or failed for this commit, or when Trusted tests are needed and
-the owner has not run them for it since `main` last moved. It cannot see whether Trusted tests said YES or LOOK, only that they did not say NO: reading them is the owner's. From Claude's session
-`release:approved` cannot read the Trusted tests repository and says NO-GO; the owner's own `gh`, or the check on the pull request, can.
+**On the pull request**, *Release evidence* adds what can only be known there. It is red until all of this is so, for exactly this commit on exactly this `main`:
+
+| Every release | `significant` and `sensitive` | `sensitive` |
+|---|---|---|
+| the Release guard passed; Trusted tests ran, where they are needed, since `main` last moved | the owner's own comment `Accepted on staging: …`, not edited; one `Yes, this cannot be undone: …` for each such migration; production's record holds nothing but what `main` says (what this release adds does not count as a difference) | approved; a backup that began after the approval, from today's `main`, and was stored before the start; a rehearsal of getting one back |
+
+- **To look again**, press *Re-run jobs* on the check. Never a new commit: that voids everything above. It does not start by itself at a review or comment, as a second run would leave the first one red and GitHub then refuses the merge.
+- **The backup is the way back to before the release.** One made after the start never counts and is never asked for. A start on another day is said again, and needs a backup of that day.
+- **Missing or not read.** *Missing*: looked for, and not there. *Could not be read from here*: GitHub did not tell this account, which is neither a yes nor a no. Both keep it red. Claude's account cannot see the Trusted tests repository, so from there `release:approved` always says the second; the check on the pull request, and the owner's own `gh`, can.
+- **What rests on the owner:** that the owner read each line under LOOK (a machine sees only that Trusted tests did not say NO), that the steps on production were done in order, and whether the change is right.
+- **In the record**, what the owner said about Trusted tests goes in with `npm run release:record -- <number> --trusted <link> --look "<why each line is fine>"`. It is written down as the owner's words, never as something the tool saw.
+
 An earlier failure on the same commit is always named, though it passed later. It also says what changed in agreed rules (the permission matrix), the size of the app, new nightly jobs and services, and minutes of GitHub's checks. There are no fixed limits for those: a jump needs a reason in `next.md`. Load testing is Step 7.
 
-**Arriving in parts.** The database comes first, the function second, the app last. The summary compares names and shapes both ways: the app people still have open (and the installed one, until it is opened again) with the new database and function; and the new app with the old ones.
+**Arriving in parts.** The database comes first, the function second, the app last. *Old and new side by side* (Local journeys) tries it for real, in every order: each kind of save in the real app, looked for in the database. That is the proof. The summary beside it only compares names and shapes both ways (on its own it saw nothing wrong with an app that could not save a meeting until 0079 and 0080 had run): the app people still have open (and the installed one, until it is opened again) with the new database and function; and the new app with the old ones.
 Prefer changes that fit both: add first, remove in a later release. If something cannot fit, `next.md` needs *Plan for what cannot go back or side by side*: when nobody works, who is told, what is run, how to get back.
 People signed in stay signed in; the app takes a new version the next time it is opened, and never mixes old and new files.
 
