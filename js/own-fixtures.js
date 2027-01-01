@@ -2,6 +2,7 @@
 // report uploaded on Allocate, and games added manually. Both are saved exactly as a PlayHQ sync saves them
 // (saveSeasonAndRounds), so rounds, the umpires' dates, notices and allocations behave the same way.
 
+import { changeSeason } from './safe-save.js';
 import { changeNotes } from './fixtures.js';
 import { saveSeasonAndRounds, seasonGames } from './rounds.js';
 import { COMPS } from './logic.js';
@@ -125,10 +126,9 @@ export async function saveUpload(store, plan, { season, compGroups, newGroups, t
   await saveSeasonAndRounds(store, { season: { id: season.id, name: season.name, ...(season.playhqId ? { playhqId: season.playhqId } : {}) },
     games: plan.games, groupGames: plan.groupGames, today, source: { type: 'upload' } });
   if (store.getSeason && store.saveSeason) {
-    const s = await store.getSeason();
     // When the fixtures were last uploaded, and by whom ("Fixtures uploaded 6 min ago by …" on Allocate); and, as Settings does for a
     // new group, a notice so members see it's open.
-    if (s) await store.saveSeason({ ...s, uploaded: { at, by }, ...(opened.length ? { notices: [...(s.notices || []), { id: 'n' + Date.now().toString(36), at, groups: opened, newGroups: opened }].slice(-20) } : {}) });
+    await changeSeason(store, s => s && { ...s, uploaded: { at, by }, ...(opened.length ? { notices: [...(s.notices || []), { id: 'n' + Date.now().toString(36), at, groups: opened, newGroups: opened }].slice(-20) } : {}) });
   }
   return at;
 }

@@ -3,6 +3,9 @@
 
 import { telemetry } from './telemetry.js';
 import { isFullAdmin, can } from './perms.js';
+import { keepFresh, freshOnEntry } from './fresh.js';
+import { kindOf, plainError } from './errors.js';
+import { flatten } from './merge.js';
 import { h, setChildren, toast, busy, noteList, ask, todayLocal, nowLocal, popup, markFields, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead, emptyState } from './ui.js';
 import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName, gamesOfMember, appointedGames } from './logic.js';
 import {
@@ -36,8 +39,6 @@ const chip = s => h('span', { class: `chip rep-st ${STATUS[s][0]}` }, STATUS[s][
 // The reads the page makes first. Run ahead of time (see app.js), they are in memory by the click; run by the page
 // itself, the reopens read goes alongside the others and not after them. Reports are read for the latest week only
 // (what opens first), and not when reports are off (the page then reads the weeks that have one).
-let warmedAt = 0;                                       // when the reports were last read ahead of time
-const WARM_FRESH_MS = 20000;                            // ahead of the click for longer than this: checked again behind the scenes
 async function firstReads(store) {
   const [{ rounds, byRound }, umpires, reopens] = await Promise.all([appointedGames(store), store.listUmpires(), store.listReopens().catch(() => [])]);
   return { rounds, byRound, umpires, reopens };
@@ -49,7 +50,6 @@ export async function warmReports(store) {
   const weekStart = Number.isInteger(org && org.weekStart) ? org.weekStart : 1;
   const wk = reportWeeks(appointedUmpires({ rounds, gamesByRound: byRound, allocOf: publishedAllocFor }), nowIn(orgZone(org)).date, weekStart)[0];
   if (wk) await store.listReports(wk, addDays(wk, 6)).catch(() => {});
-  warmedAt = Date.now();
 }
 
 export async function viewReports(ctx) {
@@ -64,8 +64,10 @@ export async function viewReports(ctx) {
     h('p', { class: 'muted small' }, 'Umpires are not being asked for new reports. The reports already sent are below.')),
     h('a', { class: 'btn su-btn su-btn-outline', href: '/settings/match-reports' }, 'Open settings'));
 
-  const { rounds, byRound, umpires, reopens: firstReopens } = await firstReads(store);
-  const lines = appointedUmpires({ rounds, gamesByRound: byRound, allocOf: publishedAllocFor });
+  const first = await firstReads(store), { umpires, reopens: firstReopens } = first;
+  const linesOf = ({ rounds, byRound }) => appointedUmpires({ rounds, gamesByRound: byRound, allocOf: publishedAllocFor });
+  let lines = linesOf(first), check = null;
+  const asked = new Set();                               // reports whose game was looked for and is still not here
   let weeks = reportWeeks(lines, today, weekStart);
   if (off && weeks.length) {                              // only the weeks that have a report in them
     let sent = [];
@@ -125,7 +127,7 @@ export async function viewReports(ctx) {
     const shown = inComp.filter(inStatuses);
     const damaged = week.filter(x => x.rep && x.rep.damaged).length;
     keepUi();
-    const redraw = () => { keepUi(); root.classList.add('busy'); return draw().catch(e => toast(e, 'err')).finally(() => root.classList.remove('busy')); };
+    const redraw = () => { keepUi(); root.classList.add('busy'); return draw().then(() => { check.enter(); }).catch(e => toast(e, 'err')).finally(() => root.classList.remove('busy')); };
 
     const i = weeks.indexOf(ui.week);
     const hint = h('span', { class: 'muted small rep-week-hint' }, i === 0 ? 'Latest week' : 'Week');
@@ -182,19 +184,25 @@ export async function viewReports(ctx) {
     setChildren(cardEl, body);
   }
   await draw();
-  // Read ahead of the click a while ago: the page is shown at once, then checked against the database, and drawn again only if someone's report changed.
-  if (warmedAt && Date.now() - warmedAt > WARM_FRESH_MS && store.fromNetwork) {
-    const sig = () => JSON.stringify([(cache.get(ui.week) || {}).list, reopens]), was = sig();
-    store.fromNetwork(async () => { cache.clear(); await loadReopens(); await reportsOf(ui.week); })
-      .then(() => { if (root.isConnected && sig() !== was) return draw(); }).catch(() => { /* the page stays as shown */ });
-  }
-  warmedAt = 0;                                        // each read ahead of time is used (and checked) once
-  return root;
+  // Shown at once from memory, and checked each time the page is opened or come back to (js/fresh.js).
+  check = keepFresh({ root, store, reads: () => [['listReports', ui.week, addDays(ui.week, 6)], ['listReopens']], sign: a => JSON.stringify(a),
+    seen: () => JSON.stringify([cache.has(ui.week) ? cache.get(ui.week).list : [], reopens]),
+    update: async ([list, open]) => {
+      cache.set(ui.week, { list, missing: false }); reopens = open;
+      // A report for a game this page does not know (a round published since): who is on what is read again too.
+      if (list.some(r => !lines.some(l => reportKey(l.g.id, l.pid) === reportKey(r.gameId, r.pid)) && !asked.has(reportKey(r.gameId, r.pid)))) {
+        list.forEach(r => asked.add(reportKey(r.gameId, r.pid)));
+        await Promise.all([store.refetch('listRounds'), store.refetch('gamesAppointed')]);
+        lines = linesOf(await firstReads(store));
+      }
+      await draw();
+    } });
+  return freshOnEntry(root, check);
 }
 
 function summaryList(ctx, rows, form, today) {
   return h('ul', { class: 'plain rep-list' }, rows.map(x => h('li', {},
-    h('button', { type: 'button', class: 'rep-row', onclick: () => showReport(ctx, x, form, today) },
+    h('button', { type: 'button', class: 'rep-row', 'data-k': reportKey(x.g.id, x.pid), onclick: () => showReport(ctx, x, form, today) },
       h('span', { class: 'rep-who' }, h('strong', {}, x.name),
         h('span', { class: 'muted small' }, [`${gradeShort(x.g.grade)} · ${gameTitle(x.g)}`, compLabel(x.comp), x.rnd, x.player && 'Player umpire'].filter(Boolean).join(' · '))),
       h('span', { class: 'rep-state' }, chip(x.status))))));
@@ -464,6 +472,14 @@ async function gamesOf(sv, pid) {
   return { rounds, by: new Map(rounds.map(r => [r.id, all.get(r.id) || []])) };
 }
 
+// Did a report whose sending got no answer arrive after all? Yes only when the one stored has these very answers.
+export async function arrived(sv, report, kind) {
+  if (kind !== 'unknown' && kind !== 'network') return false;
+  const flat = a => JSON.stringify(Object.entries(flatten(a)).sort(([x], [y]) => (x < y ? -1 : 1)));
+  try { const now = (await sv.listMyReports(report.email)).find(r => r.gameId === report.gameId && String(r.pid) === String(report.pid)); return !!now && flat(now.answers) === flat(report.answers); }
+  catch { return false; }
+}
+
 // My Appointments: the reports that want attention (not sent yet and still open, opened again by an admin, or sent in the last
 // few days) as cards at the top. Every other game is on the Matches tab of Statistics, with its report status.
 // started: an optional Set, filled with "association|game" for every game of theirs whose report has opened (sent or not), so the
@@ -664,6 +680,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
   }
   list.addEventListener('input', () => { if (!err.hidden) showMissing(false); });
   drawQs();
+  const failed = h('p', { class: 'notice err rep-failed', role: 'alert', hidden: true });
   const clear = h('button', { class: 'btn wide', type: 'button' }, 'Clear all');
   clear.onclick = async () => {
     if (!await ask('This removes every answer on this form. Your sent report is not changed until you save.', { ok: 'Clear all', danger: true, title: 'Clear all answers?' })) return;
@@ -675,12 +692,21 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
   else send.onclick = busy(send, async () => {
     if (showMissing(true)) return;
     const clean = Object.fromEntries(Object.entries(askedAnswers(qs, g, answers)).filter(([, v]) => v !== undefined && v !== ''));
-    try { await x.sv.saveReport({
+    const report = {
       gameId: g.id, roundId: round.id, pid: x.pid, email: S.user.email, name: (S.umpire && S.umpire.name) || '',
       date: lastDayOf(g), answers: clean, questions: qs.map(cleanQuestion),
       game: { round: roundOf(g, round), comp: compKeyOf(g), grade: g.grade, home: g.home && g.home.name, away: g.away && g.away.name, ground: g.ground || '', days: (g.days || []).map(d => d.date) },
       submittedAt: had ? had.submittedAt : new Date().toISOString(),
-    }); } catch (e) { throw e.code === '42501' ? new Error('This report has closed. Ask your admin to open it again.') : e; }
+    };
+    failed.hidden = true;
+    try { await x.sv.saveReport(report); } catch (e) {
+      // No answer: it may have arrived all the same. Looked up before they are asked to send it again.
+      if (!await arrived(x.sv, report, kindOf(e))) {
+        const said = e.code === '42501' ? new Error('This report has closed. Ask your admin to open it again.') : e;
+        setChildren(failed, h('strong', {}, 'Not sent yet. '), plainError(said)); failed.hidden = false;      // stays by the button: the message at the top goes after a few seconds
+        throw said;
+      }
+    }
     try { localStorage.removeItem(DRAFT); } catch { /* fine */ }
     toast(had ? 'Report updated' : 'Report sent. Thank you!', 'ok');
     // The button shows it is done (it stays off) until the page changes, so it never looks as if the tap did nothing.
@@ -690,6 +716,6 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
     if (history.state && history.state.from === '/appointments') history.back(); else ctx.go('/appointments', { replace: true });
   });
   return h('div', { class: 'narrow-page rep-fill su-redesign' }, ...titleBar({ title: 'Match report', center: true }), head, list, err,
-    h('div', { class: 'savebar rep-send' }, send, clear, preview ? h('p', { class: 'muted small' }, 'Preview: nothing is saved or sent.') : null));
+    failed, h('div', { class: 'savebar rep-send' }, send, clear, preview ? h('p', { class: 'muted small' }, 'Preview: nothing is saved or sent.') : null));
 }
 

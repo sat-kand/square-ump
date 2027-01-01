@@ -9,7 +9,7 @@ const LEGAL_PAGES = {
   '/privacy': ['Privacy policy | Square Ump', 'What Square Ump collects about you, who can see it and how to ask for a copy or have it deleted.'],
 };
 const ABOUT = document.querySelector('meta[name=description]')?.content;
-import { registerServiceWorker, newVersionComing, installDrawerItem, clearOfflineData, canInstall, install as installApp, keepOfflineFor } from './install.js';
+import { registerServiceWorker, newVersionComing, installDrawerItem, clearOfflineData, canInstall, install as installApp, keepOfflineFor, savedFor } from './install.js';
 import { applyOrg } from './org-setup.js';
 import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle, isTopPage, rememberTab, parentOf, isUp, viewMore, accountList, navDrawer, ICONS, isInstalled, BANNER_PATH } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
@@ -28,8 +28,9 @@ import { viewAssociations, viewJoin } from './views-join.js';
 import { SITE, mainOrigin, siteOrigin } from './sites.js';
 import { viewSite } from './views-site.js';
 import { viewAssociation, viewPastMeeting } from './views-association.js';
-import { membershipOf, hasLapsed, startingOrg } from './logic.js';
+import { membershipOf, hasLapsed, startingOrg, fmtWhen } from './logic.js';
 import { newDatesAcross, totalOf, unviewed, markViewed } from './notify.js';
+import { entered, hideFreshBar } from './fresh.js';
 import { viewReports, viewReportPreview, viewUmpireReport, warmReports } from './views-reports.js';
 import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview, viewSeasonAvailability, viewReport, viewUmpires } from './views-admin.js';
 
@@ -112,7 +113,7 @@ async function loadUser(user) {
     S.store.isAdmin(user.email).catch(e => { console.warn('admin check failed', e); return S.officerIn.includes(S.org.id); }),
     S.store.getUmpire(user.email).catch(e => { console.warn('umpire load failed', e); return null; }),
     S.store.getMyPerms ? S.store.getMyPerms(user.email).catch(e => { console.warn('permissions', e); return []; }) : []]);
-  S.isAdmin = !!isAdmin; S.umpire = hasLapsed(umpire) || (umpire && umpire.invite === 'declined') ? null : umpire;
+  S.isAdmin = !!isAdmin && !savedOpen; S.umpire = hasLapsed(umpire) || (umpire && umpire.invite === 'declined') ? null : umpire;
   S.perms = S.isAdmin ? perms || null : null;           // what this admin may do: null is a Full Admin
   if (S.isAdmin) await refreshPending(true);
 }
@@ -234,15 +235,23 @@ registerServiceWorker();
   if (top && 'ResizeObserver' in window) new ResizeObserver(() => document.documentElement.style.setProperty('--head-h', `${top.offsetHeight}px`)).observe(top); }
 // No signal: say so, since what is on screen is the last copy saved on this phone. The service worker reports when
 // a request could not reach the internet (phones at a ground often show signal but get no data).
-let swOffline = false;
+let swOffline = false, savedAt = 0, savedOpen = false;     // savedAt: when the oldest answer now shown was saved · savedOpen: opened from the saved copy alone
 const offlineNote = () => {
   let el = document.getElementById('offline-note');
-  if (navigator.onLine && !swOffline) { if (el) el.remove(); return; }
-  if (!el) { el = h('div', { id: 'offline-note', class: 'offline-note', role: 'status' }, 'You’re offline. Showing what was last loaded; changes need a connection.'); document.body.prepend(el); }
+  if (navigator.onLine && !swOffline && !savedOpen) { if (el) el.remove(); return; }
+  const text = `You’re offline. Showing what was ${savedAt ? `saved on this device ${fmtWhen(savedAt)}` : 'last loaded'}; changes need a connection.`;
+  if (!el) { el = h('div', { id: 'offline-note', class: 'offline-note', role: 'status' }); document.body.prepend(el); }
+  if (el.textContent !== text) el.textContent = text;
 };
-addEventListener('online', () => { swOffline = false; offlineNote(); }); addEventListener('offline', offlineNote); offlineNote();
+// A signal again: what came from the saved copy is read anew and drawn again, unless they are in the middle of something.
+const backOnline = async () => {
+  if (!savedAt || savedOpen || !S.user || typed || hasUnsaved() || document.querySelector('dialog[open]')) return;
+  savedAt = 0; pages.clear(); S.store.refreshData();
+  await loadUser(S.user); render(true);
+};
+addEventListener('online', () => { swOffline = false; offlineNote(); backOnline(); }); addEventListener('offline', offlineNote); offlineNote();
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'network') { swOffline = !e.data.online; offlineNote(); } });
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'network') { const was = swOffline; swOffline = !e.data.online; offlineNote(); if (was && !swOffline) backOnline(); } });
   navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage('network?')).catch(() => {});
 }
 for (const ev of ['pointerover', 'touchstart']) document.addEventListener(ev, warm, { passive: true });
@@ -252,7 +261,7 @@ const signOut = async () => {
   telemetry.flush(); telemetry.person('');
   let next = '';
   await clearOfflineData();
-  try { next = await S.store.signOut(); } catch { /* signed out locally anyway */ }
+  try { next = await (S.live || S.store).signOut(); } catch { /* signed out locally anyway */ }
   await clearOfflineData();
   location.replace(next || location.origin + '/');
 };
@@ -484,22 +493,6 @@ function drawHeader() {
 }
 
 
-// "New changes" bar: shown when a check made behind the scenes finds the page on screen is out of date.
-let refreshBar = null;
-function removeRefreshBar() { if (refreshBar) { refreshBar.remove(); refreshBar = null; } }
-function offerRefresh(path, view) {
-  removeRefreshBar();
-  refreshBar = h('div', { class: 'refresh-bar', role: 'status' },
-    h('span', {}, 'This page has changed.'),
-    h('button', { type: 'button', class: 'refresh-go', onclick: () => {
-      removeRefreshBar();
-      if (routePath() !== path) return;
-      const y = scrollY; setChildren(main, view); afterRender(main, header, isLanding(routePath())); scrollTo(0, y);
-    } }, 'Refresh'),
-    h('button', { type: 'button', class: 'refresh-x', 'aria-label': 'Dismiss', onclick: removeRefreshBar }, '\u00d7'));
-  document.body.append(refreshBar);
-}
-
 // The installed app's top bar (back arrow, logo or title) and the page change in the same moment, never the bar first.
 const paintBar = () => { if (isAppMode()) drawHeader(); afterRender(main, header, isLanding(routePath())); };
 let typed = false;                                   // see busyHere in boot
@@ -586,7 +579,7 @@ async function renderPage(quiet) {
   const bg = quiet === 'bg' || quiet === 'launch' || quiet === 'auto';   // built behind the scenes: nothing on screen is touched until it is ready
   if (!bg) typed = false;
   const id = bg ? renderId : ++renderId, asked = Date.now();
-  if (!bg) removeRefreshBar();
+  if (!bg) hideFreshBar();
   if (!bg && (!isAppMode() || !header.firstChild)) drawHeader();       // the installed app's bar changes together with the page (paintBar), not before it
   const path = routePath();
   const siteHome = SITE && path === '/' && !S.isAdmin;
@@ -640,7 +633,8 @@ async function renderPage(quiet) {
     if (isAppMode()) rememberTab(routePath(), S.isAdmin);
     paintBar(); restoreScroll(path);
     checkNewDates();
-    return;                                           // shown as it was; it is checked against the database only when something is saved
+    entered(kept.view);
+    return;                                           // shown as it was; a list others add to is checked if it was read a while ago (js/fresh.js)
   }
   // The page on screen stays until the next one is ready (dimmed if that takes a moment); only an empty screen gets the ring.
   if (quiet !== true && !background) { if (main.querySelector('.loading') || !main.firstElementChild) setChildren(main, spinner()); else main.classList.add('busy'); }
@@ -718,6 +712,7 @@ async function renderPage(quiet) {
   checkNewDates();
   if (isAppMode() && !launching) setTimeout(prewarmTabs, 400);       // the other tabs, made ready while the person looks at this one
   warmReportsSoon();
+  entered(view);
 }
 // Match Reports reads the most (every game, then the week's reports), so an officer's first visit waited the longest. Once the page
 // on screen is drawn, those reads are made quietly (once for each sign-in and association), so the tab opens at once. The list of
@@ -808,6 +803,7 @@ async function boot() {
     if (isAppMode()) startLaunch(); else document.getElementById('launch')?.remove();       // (boot.js draws it only where this says yes)
     S.store.onConflict = askConflict;
     S.store.onMerged = showMerged;
+    S.store.onSaved = at => { savedAt = Math.min(savedAt || at, at); offlineNote(); };
     await S.store.init();
   } catch (e) {
     console.error(e);
@@ -849,14 +845,15 @@ async function boot() {
   main.addEventListener('input', e => { if (e.target.matches('textarea, input:not([type=checkbox]):not([type=radio]), input[type=file]')) typed = true; }, true);
   main.addEventListener('change', e => { if (e.target.matches('input[type=file]')) typed = true; }, true);
   const busyHere = () => typed || hasUnsaved() || !!document.querySelector('dialog[open]');
-  // Nothing is read again on its own, on the website or in the app (a save checks the latest first). The one
-  // exception: an umpire coming back to the app after 15 minutes or more gets My Appointments brought up to date by
+  // Nothing is read again on its own, on the website or in the app (a save checks the latest first). Two exceptions, both on coming
+  // back: match reports, join requests and pull-outs when they were read a while ago; and an umpire coming back to the app after 15 minutes or more gets My Appointments brought up to date by
   // itself, so a new or changed appointment shows. (My Availability is theirs to change: never re-read.)
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { hiddenAt = Date.now(); return; }
     if (!S.user || !S.org || busyHere()) return;
-    if (!isAppMode()) return;                          // the website too: nothing read again until something is saved
+    entered(main.firstElementChild);                   // a list others add to, if it was read a while ago (js/fresh.js)
+    if (!isAppMode()) return;
     if (!S.isAdmin && hiddenAt && Date.now() - hiddenAt >= 15 * 60000) umpireCatchUp();
   });
   try { await S.store.completeLink(async () => prompt('To finish signing in, please type the email address the link was sent to:')); }
@@ -871,7 +868,25 @@ async function boot() {
         h('button', { class: 'btn', type: 'button', onclick: signOut }, 'Sign out'))));
   }, 20000);
   let loading = null, authSeen = false, lastWho = null, opened = false;
-  S.store.onAuth(async user => {
+  // The sign-in is kept on this device but has run out, and can't be renewed without a signal: their own pages from the saved copy
+  // (savedFetch), and nothing else. No server is asked, nothing can be changed, and no admin page opens. Renewed: the app starts afresh.
+  const live = S.store;
+  const openSaved = async () => {
+    const kept = !savedOpen && !authSeen && !SITE && live.getKeptPerson && live.getKeptPerson();
+    if (!kept || savedFor() !== kept.email) return false;
+    savedOpen = true; S.live = live;
+    const { createSupabaseStore } = await import('./store-supabase.js');
+    S.store = await createSupabaseStore(CONFIG.supabase, { saved: kept });
+    S.store.onSaved = live.onSaved;
+    offlineNote();
+    await begin({ email: kept.email }, Promise.resolve());
+    return true;
+  };
+  live.onNoSignal = () => { openSaved().catch(e => console.error(e)); };
+  if (!navigator.onLine) live.onNoSignal();
+  live.onAuth(async user => {
+    if (savedOpen) { if (user) freshStart(); else if (!live.storedSession()) { await clearOfflineData(); freshStart('/'); } return; }
+    if (!user && live.storedSession && live.storedSession() && await openSaved()) return;
     // The auth library re-announces the same person when the tab regains focus: reloading then would blank the association mid-draw.
     if (user && S.user && S.user.email === user.email && (S.org || S.isAdmin || S.umpire)) return;
     // Someone signed in, or out, after the app had started: start afresh. (The same person announced again is not a change.)
@@ -879,6 +894,9 @@ async function boot() {
     const cleared = keepOfflineFor(user, !user && !!(S.store.storedSession && S.store.storedSession()));
     if (authSeen && who !== lastWho) { await cleared; freshStart(user ? undefined : '/'); return; }
     authSeen = true; lastWho = who;
+    await begin(user, cleared);
+  });
+  async function begin(user, cleared) {
     const mine = loading = (async () => {
       await cleared;
       const terms = user ? termsState(S.store, user.email) : 'ok';       // asked alongside; the device remembers an 'ok'
@@ -901,7 +919,7 @@ async function boot() {
       endLaunch();
       setTimeout(prewarmTabs, 400);                   // anything a save during the launch left out
     }
-  });
+  }
 }
 
 watchFields();

@@ -629,6 +629,7 @@
 0061 function audit_part(jsonb,jsonb)|bb2590759095
 0043 function board_is_published(text,text)|2309b2171279
 0054 function can_give_availability(text)|f0eab9bbf858
+0081 function change_round(text,text,jsonb,text[])|01bb00d3952b
 0045 function check_association()|1cea02e82881
 0026 function check_feedback_email()|b2c78edc61fe
 0059 function check_lists()|63c1999fe9e3
@@ -645,6 +646,7 @@
 0025 function feedback_today()|52774c316a61
 0033 function fixture_rounds(text,date)|2d8155f0ddfa
 0043 function former_rounds(text)|8d3c0a8a166a
+0081 function game_mark(games)|0a9a007fcc7a
 0002 function game_round_published(text,text)|ae4d01469a3b
 0029 function guard_assoc()|57da3430d1b5
 0054 function guard_assoc_perms()|2d08e88c1de9
@@ -734,6 +736,7 @@
 0021 function playhq_link_get(text)|a30585cb9851
 0021 function playhq_link_remove(text)|15228645b788
 0021 function playhq_link_save(text,text,text,text)|a675517b959c
+0081 function publish_round(text,text,jsonb,jsonb,text)|f25b3e618af2
 0054 function pull_out_ahead(text,jsonb)|1a0f9b2d8032
 0034 function pull_out_ok(jsonb)|e5574c8b02d0
 0044 function put_away_answers()|0d3ee27ec595
@@ -756,8 +759,11 @@
 0002 function round_published(text,text)|1c89ed60239a
 0051 function round_shut(text,text)|41d90f89d764
 0045 function safe_zone(text)|3cc0b9bd1a37
+0081 function save_association(text,jsonb,jsonb)|884d69b8fbed
 0061 function save_games(text,text,jsonb)|a3926b79fe3f
+0081 function save_games_seen(text,text,jsonb)|59ab7ceca8d7
 0069 function save_minutes(text,text,jsonb,boolean,integer)|9cb911751a1b
+0081 function save_season(text,text,jsonb,text,timestamp with time zone)|322ca4e62980
 0071 function send_feedback(text,text,text,text,text,text,text,uuid,jsonb,uuid)|f6ae83cdb7bf
 0026 function send_feedback_email(boolean)|3dda07341a4c
 0075 function snapshot_associations()|409e1ba1b0b9
@@ -910,6 +916,7 @@
 0061 rights function audit_part(mine jsonb, theirs jsonb): invoker; for the server only
 0041 rights function board_is_published(aid text, gid text): definer; for signed in
 0017 rights function can_give_availability(aid text): definer; for signed in
+0081 rights function change_round(aid text, rid text, changes jsonb, gone text[]): invoker; for signed in
 0026 rights function check_feedback_email(): definer; for the server only
 0071 rights function clean_diagnostics(d jsonb): invoker; for the server only
 0028 rights function drop_lapsed_members(): definer; for the server only
@@ -920,6 +927,7 @@
 0025 rights function feedback_today(): definer; for signed in
 0033 rights function fixture_rounds(aid text, since date): definer; for signed in
 0043 rights function former_rounds(aid text): definer; for signed in
+0081 rights function game_mark(g public.games): invoker; for signed in
 0043 rights function game_round_published(aid text, gid text): definer; for the server only
 0026 rights function html_text(t text): invoker; for the server only
 0061 rights function import_turn(aid text, kind text, token text, done boolean, how text): definer; for signed in
@@ -979,6 +987,7 @@
 0021 rights function playhq_link_get(p_aid text): definer; for the server only
 0021 rights function playhq_link_remove(p_aid text): definer; for the server only
 0021 rights function playhq_link_save(p_aid text, p_org text, p_key text, p_by text): definer; for the server only
+0081 rights function publish_round(aid text, rid text, shown jsonb, checks jsonb, agreed text): invoker; for signed in
 0054 rights function pull_out_ahead(aid text, d jsonb): invoker; for signed in
 0034 rights function pull_out_ok(d jsonb): invoker; for signed in
 0033 rights function reader_assocs(): definer; for signed in
@@ -998,8 +1007,11 @@
 0043 rights function round_published(aid text, rid text): definer; for the server only
 0051 rights function round_shut(aid text, rid text): definer; for signed in
 0045 rights function safe_zone(z text): invoker; for the server only
+0081 rights function save_association(aid text, changes jsonb, seen jsonb): invoker; for signed in
 0004 rights function save_games(aid text, rid text, items jsonb): invoker; for signed in
+0081 rights function save_games_seen(aid text, rid text, items jsonb): invoker; for signed in
 0069 rights function save_minutes(aid text, mid text, items jsonb, publish boolean, seen integer): definer; for signed in
+0081 rights function save_season(aid text, sid text, content jsonb, seen_id text, seen_at timestamp with time zone): invoker; for signed in
 0071 rights function send_feedback(kind text, message text, name text, aid text, page text, device text, version text, press uuid, diagnostics jsonb, visit uuid): definer; for signed in
 0026 rights function send_feedback_email(p_now boolean): definer; for the server only
 0071 rights function snapshot_associations(): definer; for the server only
@@ -1434,3 +1446,4 @@ touched 0077: 12, standing 9, the rest replaced by 0078
 touched 0078: 6, standing 6
 touched 0079: 2, standing 2
 touched 0080: 4, standing 4
+touched 0081: 12, standing 12

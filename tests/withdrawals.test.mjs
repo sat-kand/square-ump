@@ -96,3 +96,11 @@ test('[WDR-1 may not] a pull-out cannot name someone else or say for itself that
   assert.match(real.db.games.r1[0].changeNote, /^D Pascoe/);
 });
 
+
+test('someone put on the game after this page last read it is still taken off it, and looking again writes nothing', async () => {
+  const s = store({ days: { [`senior:${DATE}`]: 'no' } }), now = s.listGames, old = (await now.call(s, 'r1')).map(g => ({ ...structuredClone(g), alloc: {} })); let saves = 0;
+  s.listGames = async () => structuredClone(old); s.refetch = async (name, rid) => { assert.equal(name, 'listGames'); return now.call(s, rid); };      // memory, and the database
+  const save = s.saveWithdrawal; s.saveWithdrawal = async w => { saves++; return save.call(s, w); };
+  assert.equal((await applyWithdrawals(s)).length, 1); assert.equal(s.db.games.r1[0].alloc[DATE][0], null); assert.equal(saves, 1);
+  assert.equal((await applyWithdrawals(s)).length, 1); assert.equal(saves, 1);
+});

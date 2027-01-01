@@ -7,6 +7,7 @@ import { ReportFormPage } from '../../pages/ReportFormPage';
 import { ReportSettingsPage } from '../../pages/ReportSettingsPage';
 import { StatisticsPage } from '../../pages/StatisticsPage';
 import { Given, When, Then, And, But } from '../../support/bdd';
+import { watchSend } from '../../support/send-watch';
 import { closeAllReopens, removeReport, reopenReport, rememberConfig } from '../../support/seed';
 import { api } from '../../support/api';
 import { snap } from '../../support/snap';
@@ -249,12 +250,13 @@ test.describe('Feature: match reports', () => {
         await snap(umpire, 'the form filled in');
       });
       await And('they send it', async () => {
+        // Every time of it is written down, with what is stored in the end, so a send that stalls says how (support/send-watch.ts). Never sent twice here.
+        const watch = await watchSend(umpire, '/rest/v1/match_reports');
         await form.send.click();
-        // Say what the page shows if it does not come: a question left over from another test looks the same as a save that stalled.
-        await umpire.locator('.appts-page').waitFor({ timeout: 30_000 }).catch(async e => {
-          const text = (sel: string) => umpire.locator(sel).allInnerTexts().then(t => t.join(' | ').slice(0, 300)).catch(() => '?');
-          throw new Error(`Still on ${new URL(umpire.url()).pathname}. Buttons: ${await text('.rep-send button')}. Notices: ${await text('.notice:visible')}. Toasts: ${await text('.toast')}. ${e.message}`);
-        });
+        const shown = await umpire.locator('.appts-page').waitFor({ timeout: 30_000 }).then(() => watch.at(), () => null);
+        const stored = await api<unknown[]>(umpire, 'GET', `match_reports?select=game_id&association_id=eq.${TEST_ORG.id}&game_id=eq.${GAME}&pid=eq.${UMP1.pid}`).then(r => (r.status === 200 ? r.body.length > 0 : null), () => null);
+        const story = await watch.tell(stored, shown);
+        expect(shown, `the page moved on. ${story}`).not.toBeNull();
       });
       await Then('the card leaves My appointments', () => expect(ofTestAssociation(umpire)).toHaveCount(0));
       await And('the Matches tab on Statistics shows it as Submitted', async () => {
@@ -278,9 +280,10 @@ test.describe('Feature: match reports', () => {
       });
 
       await Then('the officer sees no progress bar and no CSV button on Match reports', async () => {
-        // Loaded afresh: the app reads this list ahead, and shows a copy from up to 20 seconds before without asking again.
-        await reports.start();
-        await reports.open();
+        // Not loaded again: the officer has had the app open since before the report was sent. Opened as a person does, pointing at it first,
+        // 20 seconds or more after the list was last read, it shows the report within 3 seconds.
+        await reports.whenDue();
+        expect(await reports.openWith('mouse', reports.rows.filter({ hasText: 'Needs attention' })), 'from opening the page to seeing the report').toBeLessThan(3000);
         await expect(reports.card).toBeVisible();
         await expect(officer.locator('.rep-progress, .pbar')).toHaveCount(0);
         await expect(officer.getByRole('button', { name: 'Download CSV' })).toHaveCount(0);
@@ -380,7 +383,7 @@ test.describe('Feature: match reports', () => {
       await When('the officer turns match reports off in Settings', async () => {
         await settings.open();
         // Wait for the setting to be saved (a fixed pause was sometimes too short on staging).
-        const saved = officer.waitForResponse(r => /\/rest\/v1\/associations/.test(r.url()) && r.request().method() === 'PATCH' && r.ok(), { timeout: 30_000 });
+        const saved = officer.waitForResponse(r => /\/rest\/v1\/rpc\/save_association/.test(r.url()) && r.ok(), { timeout: 30_000 });
         await settings.switch.uncheck();
         await saved;
       });

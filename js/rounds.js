@@ -2,6 +2,7 @@
 // automatically from the PlayHQ fixtures, and the season dates umpires answer for are
 // rebuilt from the same fetch.
 
+import { changeSeason } from './safe-save.js';
 import { fixtureApi, fetchSeasons, fetchCompetitions, loadFixtures, mergeFixtures, syncsFromPlayhq } from './fixtures.js';
 import { buildCalendar, mergeAdded, restamp, stampDates, compKeyOf, summarise, changedStamp, COMPS, groupOrder, suggestGroups, firstGroup } from './logic.js';
 import { applyOrg } from './org-setup.js';
@@ -283,16 +284,23 @@ export async function saveSeasonAndRounds(store, { season, games, groupGames = g
   await ensureGroups(store, groupGames, comps, stored && stored.added);
   const rec = seasonRecord(stored, season);
   const at = new Date().toISOString();
+  const checked = now => { if (!now) return null; const cal = mergeAdded(now.calendar, now.added); return { ...now, calendar: cal, firstSeen: restamp(now, cal), schema: SCHEMA, updatedAt: at }; };
   if (!rec) {
     // The officer's new season is not in PlayHQ yet: keep it (only its check time moves on) and leave the old season's games alone.
-    const cal = mergeAdded(stored.calendar, stored.added);
-    await store.saveSeason({ ...stored, calendar: cal, firstSeen: restamp(stored, cal), schema: SCHEMA, updatedAt: at });
+    await changeSeason(store, now => checked(now));
     return [];
   }
-  const cal = mergeAdded(buildCalendar(games), rec.added);
+  const calendar = buildCalendar(games);
   // Dates new since the last fetch are stamped now; a season seen for the first time has all its dates stamped as old.
   const same = stored && rec.id === stored.id;
-  const saveSeason = updatedAt => store.saveSeason({ ...rec, ...(same ? { notices: stored.notices } : {}), calendar: cal, firstSeen: same ? restamp(stored, cal) : stampDates(cal), schema: SCHEMA, updatedAt });
+  // Always onto the season as it is then: an admin may have added dates meanwhile, or started another season.
+  const fetched = season;
+  const saveSeason = updatedAt => changeSeason(store, now => {
+    const next = seasonRecord(now, fetched);
+    if (!next) return checked(now);
+    const same = now && next.id === now.id, cal = mergeAdded(calendar, next.added);
+    return { ...next, ...(same ? { notices: now.notices } : {}), calendar: cal, firstSeen: same ? restamp(now, cal) : stampDates(cal), schema: SCHEMA, updatedAt };
+  });
   season = { id: rec.id, name: rec.name, ...(rec.playhqId ? { playhqId: rec.playhqId } : {}) };
   const [settings, existing] = await Promise.all([store.getSettings(), store.listRounds()]);
   // What is stored, in one read: a round the fixtures have not changed in is not written, nor read again. Everything is written when
@@ -356,8 +364,7 @@ export async function saveSeasonAndRounds(store, { season, games, groupGames = g
   await saveSeason(UNFINISHED);
   await runLimited(jobs, 8);
   await runLimited(after, 8);
-  const now = store.getSeason ? await store.getSeason() : null;       // read again: an admin may have added dates meanwhile
-  if (now && now.id === rec.id) await store.saveSeason({ ...now, updatedAt: at }); else await saveSeason(at);
+  await changeSeason(store, now => (now ? { ...now, updatedAt: at } : null));       // an admin may have added dates, or started another season, meanwhile
   return made;
 }
 

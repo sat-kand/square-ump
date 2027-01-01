@@ -11,7 +11,7 @@ Every key, cache and cookie, whose it is and when it goes. `tests/browser-storag
 
 | Key | Where | Purpose | Used by | Data | Whose | Kept | Goes |
 |---|---|---|---|---|---|---|---|
-| `tu-data-v2` | cache | Database reads, for use with no signal | sw.js, js/install.js | Personal | The person who asked (`su-person` in the address) | Until read again | Sign-out, or someone else signing in |
+| `tu-data-v2` | cache | Database reads, for use with no signal, each with the time it was saved. Of the start-up answer: the associations, membership and name, no date of birth, phone or address | sw.js, js/install.js | Personal | The person who asked (`su-person` in the address) | Until read again | Sign-out, or someone else signing in |
 | `tu-app-*` | cache | This build's code and styles | sw.js, js/boot.js | None | Everyone | Until the next build | The next build replaces it |
 | `tu-static-v1` | cache | Pictures, fonts, association logos | sw.js | None | Everyone | Until the browser clears it | Never needs to: public files |
 | `sb-*-auth-token` | local | The sign-in, main address only. Set by the sign-in library | js/shared-login.js, js/pre.js, js/store-supabase.js | Sign-in | The person | While signed in | Sign-out |

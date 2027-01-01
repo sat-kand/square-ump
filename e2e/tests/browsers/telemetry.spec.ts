@@ -91,12 +91,14 @@ test.describe('Feature: what the app records of its own use, in this browser', (
     const { page } = await start(context); await putAway(page); await expect.poll(() => sent.length).toBe(1); expect(sent[0]?.visit.mode).toBe('installed'); await context.close();
   });
 
+  // What exactly shows, with a made-up appointment: offline.spec.ts. Here: the deployed site, with what this account really has.
   test('Scenario: saved on the phone, it opens without signal', async ({ browser, browserName }) => {
     test.skip(browserName !== 'chromium', 'Playwright’s “offline” stops Firefox before its service worker is asked, and ends WebKit with an internal error: not shown there, on a real iPhone neither');
     const { context } = await open(browser, 'umpire', { workers: true }); const { page } = await start(context);
     const ready = await page.evaluate(() => ('serviceWorker' in navigator ? Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise<boolean>(r => setTimeout(() => r(false), 40_000))]) : false));
-    test.skip(!ready, 'this build of the browser runs no service worker'); await page.reload(); await drawn(page);
-    await context.setOffline(true); await page.reload(); await drawn(page); expect((await page.locator('main').innerText()).length, 'opened from the phone').toBeGreaterThan(20); await context.close();
+    test.skip(!ready, 'this build of the browser runs no service worker'); const app = new AppShell(page); await page.goto('/appointments'); await drawn(page); await page.waitForTimeout(3000); const list = page.locator('.appts-page'), before = await list.innerText();
+    await context.setOffline(true); await page.goto('/appointments'); await drawn(page); await expect(page.locator('main')).not.toContainText('Could not'); await expect(page.locator('#offline-note')).toContainText('saved on this device');
+    expect(app.path()).toBe('/appointments'); expect(await list.innerText(), 'the same as with a signal').toBe(before); await context.close();
   });
 
   for (const who of ['officer', 'umpire'] as const) test(`Scenario: left alone, the ${who}'s first page loads everything, twice, and nothing goes wrong`, async ({ browser }) => {

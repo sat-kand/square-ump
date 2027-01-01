@@ -1187,6 +1187,11 @@ dialog.ns-pop { width: min(46rem, calc(100vw - 2rem)); height: min(44rem, calc(1
 @media (max-width: 560px) { .pu-add .two-col { grid-template-columns: 1fr; } }
 /* Every pop-up fits inside what a phone really shows (100dvh leaves out the browser's own bars), and the buttons at the
    bottom of the player umpire's and the officer's game forms stay in view while the boxes above them scroll. */
+/* Publishing someone who has said no: who, and their games. */
+.pub-no { margin: var(--su-space-3) 0; display: grid; gap: var(--su-space-3); }
+.pub-no li { display: grid; gap: 2px; }
+label.inline.pub-tick { display: flex; align-items: flex-start; gap: var(--su-space-2); margin: 0 0 var(--su-space-2); }
+.pub-tick input { flex: none; margin-top: .2em; }
 dialog.rep-pop { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); }
 .pu-add > .row-end, .map-added > .row-end { position: sticky; bottom: calc(-1 * var(--su-space-6)); background: var(--su-surface);
   margin: 0 calc(-1 * var(--su-space-6)) calc(-1 * var(--su-space-6)); padding: var(--su-space-3) var(--su-space-6) var(--su-space-6); border-top: var(--su-border); }

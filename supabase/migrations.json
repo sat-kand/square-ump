@@ -78,5 +78,6 @@
  "0077": { "file": "0077_register_and_agree.sql", "sha256": "06d58ae46ed722549f6d62c23491c8f925d109cdede7660eaf97bc5097d14e10" },
  "0078": { "file": "0078_parent_consent.sql", "sha256": "ac37b714a5815d2fb1c7ec260533b8adfe2c411eeefa4ac0e2bf28885eea0f5e" },
  "0079": { "file": "0079_allocate_covers_availability.sql", "sha256": "19d7f03637700da3cac2a8be34b58131378dbed07ae5f866bbb36c8caeced43e" },
- "0080": { "file": "0080_meetings_start_only.sql", "sha256": "43b809b265f23b4e7988af4e71059fc896cae2427127ec2c1dc88b6662fe0c8d" }
+ "0080": { "file": "0080_meetings_start_only.sql", "sha256": "43b809b265f23b4e7988af4e71059fc896cae2427127ec2c1dc88b6662fe0c8d" },
+ "0081": { "file": "0081_save_what_changed.sql", "sha256": "b941b8d158f78bacb1d607ac1d85147e91c24542679743cac8d8c4bd1933b88f" }
 }

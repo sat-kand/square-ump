@@ -26,7 +26,7 @@ function fake(tables = {}) {
     calls,
     auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), getSession: async () => ({ data: { session: { user: { email: 'Off@X.test' } } } }) },
     from: t => ({ select: () => builder(t), upsert: (p, o) => builder(t, 'upsert', p, o), insert: (p, o) => builder(t, 'insert', p, o), update: (p, o) => builder(t, 'update', p, o), delete: o => builder(t, 'delete', undefined, o) }),
-    rpc: (fn, args) => { calls.push({ rpc: fn, args }); return Promise.resolve({ data: fn === 'own_associations' ? tables.associations || [] : fn === 'save_games' ? args.items.length : 1, error: null }); },
+    rpc: (fn, args) => { calls.push({ rpc: fn, args }); return Promise.resolve({ data: fn === 'own_associations' ? tables.associations || [] : fn === 'save_games' ? args.items.length : fn === 'save_association' ? 'saved' : 1, error: null }); },
   };
   return client;
 }
@@ -69,7 +69,8 @@ test('saving the association never sends the plan, the flags or the PlayHQ organ
   const { c, s } = await mk({ associations: [{ id: 'pdca', name: 'P', plan: 'trial', config: {} }] });
   await s.useOrg('pdca');
   await s.saveOrg({ name: 'New name', plan: 'active', playhqOrgId: 'abc' });
-  const u = c.calls.find(x => x.op === 'update');
+  const u = { payload: c.calls.find(x => x.rpc === 'save_association').args.changes };
+  assert.equal(u.payload.name, 'New name');
   assert.equal(u.payload.plan, undefined);
   assert.equal(u.payload.playhq_org_id, undefined);
   assert.equal((u.payload.config || {}).flags, undefined);
@@ -244,11 +245,12 @@ test('joining again after dropping off the list asks on the same record, and it 
 });
 
 test('two settings changed quickly are both kept, and another admin’s change meanwhile is not undone', async () => {
-  const db = { id: 'a', name: 'A', plan: 'active', config: { groups: [{ key: 'k' }], reportForm: { dueDays: 2 } } }; let slow = 40, fail = false;
+  const db = { id: 'a', name: 'A', plan: 'active', config: { groups: [{ key: 'k' }], reportForm: { dueDays: 2 } } }; let slow = 40, fail = false, between = null;
   const late = ms => new Promise(r => setTimeout(r, ms));
-  const client = fake(); client.rpc = async (fn, { ids } = {}) => ({ data: fn === 'own_associations' && ids[0] === 'a' ? [structuredClone(db)] : fn === 'own_associations' ? [{ id: ids[0], name: 'B', plan: 'active', config: {} }] : [], error: null });
-  const from = client.from; client.from = t => (t !== 'associations' ? from(t) : { update: row => ({ eq: (_, id) => ({ then: (ok, no) => (async () => {
-    const wait = slow; slow = 0; await late(wait); if (fail) { fail = false; return { data: null, error: { message: 'Failed to fetch' } }; } assert.equal(id, 'a'); Object.assign(db, structuredClone(row)); return { data: null, error: null, count: 1 }; })().then(ok, no) }) }) });
+  const client = fake(); client.rpc = async (fn, { ids, aid, changes, seen } = {}) => (fn === 'save_association' ? save(aid, changes, seen) : { data: fn === 'own_associations' && ids[0] === 'a' ? [structuredClone(db)] : fn === 'own_associations' ? [{ id: ids[0], name: 'B', plan: 'active', config: {} }] : [], error: null });
+  const save = async (id, row, seen) => {                         // as the database does it: only onto what was read
+    const wait = slow; slow = 0; await late(wait); if (fail) { fail = false; return { data: null, error: { message: 'Failed to fetch' } }; } assert.equal(id, 'a'); if (between) { between(); between = null; }
+    if (JSON.stringify(seen.config) !== JSON.stringify(db.config) || seen.name !== db.name) return { data: 'changed', error: null }; Object.assign(db, structuredClone(row)); return { data: 'saved', error: null }; };
   const s = await createSupabaseStore({ url: 'u', anonKey: 'k' }, { createClient: () => client }); await s.useOrg('a');
   const first = s.saveOrg({ reportForm: { dueDays: 2, questions: ['new'] } });                 // the slower one, sent first
   await Promise.all([first, s.saveOrg({ reportForm: { dueDays: null, questions: ['new'] } }), s.saveOrg({ joining: { x: 1 } })]);
@@ -256,6 +258,8 @@ test('two settings changed quickly are both kept, and another admin’s change m
   db.config = { ...db.config, membership: { by: 'another admin' } };                            // saved on another device since
   await s.saveOrg({ groups: [] }); assert.deepEqual(db.config.membership, { by: 'another admin' }); assert.deepEqual(s.org.membership, { by: 'another admin' }); assert.ok(s.org.flags);
   fail = true; await assert.rejects(s.saveOrg({ name: 'Lost' })); await s.saveOrg({ name: 'Kept' }); assert.equal(db.name, 'Kept', 'one that fails does not hold up the next');
+  // Saved by another admin between reading and saving: made again on theirs, so both are kept.
+  between = () => { db.config = { ...db.config, groups: [{ key: 'theirs' }] }; }; await s.saveOrg(now => ({ groups: [...now.groups, { key: 'mine' }] })); assert.deepEqual(db.config.groups, [{ key: 'theirs' }, { key: 'mine' }]);
   // [U12] A window opened earlier still holds the old values: saving one of them does not write the others back.
   const loaded = { about: 'Old', contact: { name: 'Ann', email: 'a@x.test' }, bearers: [] };
   db.config = { ...db.config, about: 'Changed elsewhere', contact: { name: 'Ann', email: 'new@x.test' }, bearers: [] };

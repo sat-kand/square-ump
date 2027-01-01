@@ -1,6 +1,7 @@
 // Where an association's fixtures come from (Settings › Fixtures), and the two ways to bring them in by hand from
 // Allocate: Upload fixtures (PlayHQ's fixture report) and Add games.
 
+import { changeSeason } from './safe-save.js';
 import { h, toast, setChildren, busy, popup, ask, todayLocal, markFields } from './ui.js';
 import { plainError } from './errors.js';
 import { gamesFromReport, fixtureSource } from './fixtures.js';
@@ -56,8 +57,7 @@ export async function fixturesSection(ctx, { redraw }) {
   };
   // After connecting, the next visit to Allocate fetches everything from PlayHQ at once.
   const fetchSoon = async () => {
-    const season = store.getSeason ? await store.getSeason().catch(() => null) : null;
-    if (season) await store.saveSeason({ ...season, updatedAt: UNFINISHED });
+    await changeSeason(store, now => now && { ...now, updatedAt: UNFINISHED });
   };
 
   function option(key, title, text) {

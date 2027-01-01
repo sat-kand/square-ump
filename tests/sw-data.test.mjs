@@ -19,19 +19,21 @@ function worker() {
     delete: async n => stores.delete(n),
   };
   const net = { online: true, body: '' };
-  const fetch = async () => { if (!net.online) throw new TypeError('offline'); const body = net.body; return { ok: true, body, clone() { return this; } }; };
+  const fetch = async () => { if (!net.online) throw new TypeError('offline'); return new Response(net.body, { headers: { 'content-type': 'application/json' } }); };
   const self = { addEventListener: (t, f) => { handlers[t] = f; }, clients: { matchAll: async () => [], claim: async () => {} }, skipWaiting() {}, location: { origin: 'https://www.squareump.com.au' } };
   const src = readFileSync(new URL('../sw.js', import.meta.url), 'utf8').replace('__BUILD__', 't').replace('__SUMS__', '{}');
-  vm.runInNewContext(src, { self, caches, fetch, URL, atob, crypto: globalThis.crypto, setTimeout, location: self.location, addEventListener: self.addEventListener });
-  const read = async sub => {
+  vm.runInNewContext(src, { self, Response, Headers, JSON, caches, fetch, URL, atob, crypto: globalThis.crypto, setTimeout, location: self.location, addEventListener: self.addEventListener });
+  const answer = async (sub, url = URL_) => {
     let out;
-    handlers.fetch({ request: { method: 'GET', url: URL_, mode: 'cors', headers: { get: h => (h === 'authorization' ? `Bearer ${tokenFor(sub)}` : null) } }, respondWith: p => { out = p; } });
-    return (await out).body;
+    handlers.fetch({ request: { method: 'GET', url, mode: 'cors', headers: { get: h => (h === 'authorization' ? `Bearer ${tokenFor(sub)}` : null) } }, respondWith: p => { out = p; } });
+    const res = (await out).clone(); await new Promise(r => setTimeout(r, 5));        // the page does not wait for the copy to be saved; the test does
+    return res;
   };
+  const read = async (sub, url) => (await answer(sub, url)).text();
   const activate = async () => { let p; handlers.activate({ waitUntil: x => { p = x; } }); await p; };
   const clear = async () => { let p; handlers.message({ data: 'clear-data', waitUntil: x => { p = x; } }); await p; };
-  const logo = async mode => { let out; handlers.fetch({ request: { method: 'GET', url: 'https://abc.supabase.co/storage/v1/object/public/association-logos/a/1.webp', mode, headers: { get: () => null } }, respondWith: p => { out = p; } }); return (await out).body; };
-  return { net, read, stores, activate, clear, logo };
+  const logo = async mode => { let out; handlers.fetch({ request: { method: 'GET', url: 'https://abc.supabase.co/storage/v1/object/public/association-logos/a/1.webp', mode, headers: { get: () => null } }, respondWith: p => { out = p; } }); const res = await out; return typeof res.body === 'string' ? res.body : res.clone().text(); };
+  return { net, read, answer, stores, activate, clear, logo };
 }
 
 test('[SR-1] offline, each person gets back only their own saved copy', async () => {
@@ -79,4 +81,17 @@ test('a logo saved in a form the page may not read is asked for again, not hande
   w.stores.set('tu-static-v1', new Map([[url, { type: 'opaque', body: 'unreadable' }]])); w.net.body = 'the picture';
   assert.equal(await w.logo('no-cors'), 'unreadable'); assert.equal(await w.logo('cors'), 'the picture');
   w.net.online = false; assert.equal(await w.logo('cors'), 'the picture', 'and from then on from the phone');
+});
+
+test('a saved copy says when it was saved; an answer from the network does not', async () => {
+  const w = worker(), t = Date.now(); w.net.body = 'A'; assert.equal((await w.answer('user-a')).headers.get('x-su-saved'), null);
+  w.net.online = false; const at = Number((await w.answer('user-a')).headers.get('x-su-saved')); assert.ok(at >= t && at <= Date.now());
+});
+
+test('[SR-1] of a person, only their name is kept from the start-up answer; the page itself gets all of it', async () => {
+  const w = worker(), START = 'https://abc.supabase.co/rest/v1/rpc/start_context', people = { email: 'a@x.test', name: 'Ann B', first_name: 'Ann', last_name: 'B', dob: '1990-01-01', phone: '0400', address: '1 Oak St' };
+  w.net.body = JSON.stringify({ memberships: [{ pid: 'p1', people }, { pid: 'p2', people: null }], officers: [{ association_id: 'x' }] });
+  assert.equal(JSON.parse(await w.read('user-a', START)).memberships[0].people.dob, '1990-01-01');
+  w.net.online = false; const kept = await w.read('user-a', START); assert.deepEqual(JSON.parse(kept).memberships[0], { pid: 'p1', people: { email: 'a@x.test', name: 'Ann B', first_name: 'Ann', last_name: 'B' } });
+  assert.doesNotMatch(kept, /1990|0400|Oak/); assert.deepEqual(JSON.parse(kept).officers, [{ association_id: 'x' }]); await assert.rejects(w.read('user-b', START), /offline/);
 });

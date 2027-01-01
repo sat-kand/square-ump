@@ -57,12 +57,27 @@ const person = req => {
 const dataKey = req => { const u = new URL(req.url); u.searchParams.set('su-person', person(req)); return u.href; };
 // Raised by each sign-out: an answer to a read sent before it is not saved, or the cleared store would come back.
 let clears = 0;
+// As it is saved: with the time, so the page can say how old it is. And of a person only their name from the start-up answer, which is asked at
+// every start: the rest (date of birth, phone, address) is not needed without a signal.
+const toKeep = async (req, res) => {
+  const headers = new Headers(res.headers); headers.set('x-su-saved', String(Date.now())); headers.delete('content-encoding'); headers.delete('content-length');
+  let body = res.body;
+  if (new URL(req.url).pathname.endsWith('/rpc/start_context')) {
+    const d = await res.json(), names = ['email', 'name', 'first_name', 'last_name'];
+    for (const m of (d && d.memberships) || []) if (m.people) m.people = Object.fromEntries(names.filter(k => k in m.people).map(k => [k, m.people[k]]));
+    body = JSON.stringify(d);
+  }
+  return new Response(body, { status: res.status, statusText: res.statusText, headers });
+};
 const fresh = async (req, cacheName, key = req) => {
   const at = clears;
   try {
     const res = await fetch(req);
     tell(true);
-    if (res && res.ok && (cacheName !== DATA || at === clears)) { const copy = res.clone(), c = await caches.open(cacheName); if (cacheName !== DATA || at === clears) c.put(key, copy); }
+    if (res && res.ok && (cacheName !== DATA || at === clears)) {
+      const copy = res.clone(), save = async () => { const kept = cacheName === DATA ? await toKeep(req, copy) : copy, c = await caches.open(cacheName); if (cacheName !== DATA || at === clears) await c.put(key, kept); };
+      save().catch(() => {});                          // the page does not wait for it
+    }
     return res;
   } catch (err) {
     tell(false);

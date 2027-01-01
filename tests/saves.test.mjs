@@ -16,7 +16,7 @@ async function mk({ count = 1, rows = [], saved } = {}) {
   const table = t => { const q = (op, o) => { const p = new Proxy({}, { get: (_, k) => (k === 'then' ? (a, b) => { asked.push([t, op]); return Promise.resolve(op === 'select' ? { data: rows, error: null } : { data: null, error: null, count: o && o.count ? count : null }).then(a, b); } : () => p) }); return p; };
     return { select: () => q('select'), insert: (_, o) => q('insert', o), upsert: (_, o) => q('upsert', o), update: (_, o) => q('update', o), delete: o => q('delete', o) }; };
   const client = { from: table, auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
-    rpc: async (fn, a) => ({ data: fn === 'save_games' ? (saved ?? a.items.length) : fn === 'own_associations' ? [{ id: 'au', name: 'A', plan: 'active', config: {} }] : null, error: null }) };
+    rpc: async (fn, a) => { if (fn === 'save_association') { asked.push([fn, 'rpc']); return { data: count === null ? null : count ? 'saved' : 'none', error: null }; } return { data: fn === 'save_games' ? (saved ?? a.items.length) : fn === 'own_associations' ? [{ id: 'au', name: 'A', plan: 'active', config: {} }] : null, error: null }; } };
   const s = await createSupabaseStore({ url: 'u', anonKey: 'k' }, { createClient: () => client });
   await s.useOrg('au'); asked.length = 0;
   return { s, asked };
@@ -38,7 +38,7 @@ for (const [what, go] of Object.entries(CHANGES)) test(`${what}: refused in plai
 test('no update or delete goes out without asking how many rows it changed, so a new one cannot bring this back', () => {
   const bare = [...src.matchAll(/\.(update|delete)\(([^;\n]*)/g)].filter(m => /sb\.from\('[a-z_]+'\)$/.test(src.slice(0, m.index).split(/\s/).pop())).filter(m => !/COUNT\)|\.select\('pid'\)/.test(m[2]));
   assert.deepEqual(bare.map(m => m[0].slice(0, 90)), []);
-  assert.ok([...src.matchAll(/COUNT\)/g)].length >= 13);
+  assert.ok([...src.matchAll(/COUNT\)/g)].length >= 12);      // the settings are saved by save_association, which answers the same question (migration 0081)
 });
 
 test('a request taken back twice is fine; one an admin has answered meanwhile is not called cancelled', async () => {
@@ -74,8 +74,8 @@ test('a change that got no answer is "may or may not have been saved"; a read, o
 });
 
 test('every database function the app asks is known to read or to change', () => {
-  const asked = new Set([...src.matchAll(/\.rpc\('([a-z_]+)'/g)].map(m => m[1]));
-  const changes = ['accept_terms', 'answer_invitation', 'ask_playhq', 'import_turn', 'leave_association', 'meeting_check_in', 'meeting_join_online', 'officer_add_person', 'record_export', 'register', 'remove_report', 'save_games', 'save_minutes', 'send_feedback', 'support_report'];
+  const asked = new Set([...src.matchAll(/(?:\.rpc|asRead)\('([a-z_]+)'/g)].map(m => m[1]));
+  const changes = ['accept_terms', 'answer_invitation', 'ask_playhq', 'change_round', 'publish_round', 'save_association', 'save_games_seen', 'save_season', 'import_turn', 'leave_association', 'meeting_check_in', 'meeting_join_online', 'officer_add_person', 'record_export', 'register', 'remove_report', 'save_games', 'save_minutes', 'send_feedback', 'support_report'];
   assert.deepEqual([...asked].sort(), [...changes, ...READS, 'log_usage'].sort());      // log_usage: the telemetry's own, neither (quietFetch)
   for (const c of changes) assert.equal(isChange(`https://x/rest/v1/rpc/${c}`), true); for (const r of READS) assert.equal(isChange(`https://x/rest/v1/rpc/${r}`), false);
 });

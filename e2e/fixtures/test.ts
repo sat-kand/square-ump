@@ -13,6 +13,8 @@ type Pages = {
   testOfficerPage: Page; testUmpirePage: Page;
   /** The officer's account on a phone, as the umpire they also are in the test association. */
   testOfficerAsUmpirePage: Page;
+  /** The officer again, in a browser of its own: a second admin at work at the same time. */
+  secondOfficerPage: Page;
 };
 
 /** A page signed in as one test account, in its own browser (so one test can have several people). Officers are on a desktop,
@@ -57,6 +59,7 @@ export const test = base.extend<Pages, { org: TestOrg | null; inOrg: void }>({
   testOfficerPage: person('officer', true),
   testUmpirePage: person('umpire', true),
   testOfficerAsUmpirePage: person('officer', true, PHONE),
+  secondOfficerPage: person('officer', true),
 });
 
 export { expect };

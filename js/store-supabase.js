@@ -7,6 +7,7 @@ import { cleanReport } from './reports.js';
 import { dataError, nothingSaved, NO_ANSWER } from './errors.js';
 import { mergeFlags } from './flags.js';
 import { merge3 } from './merge.js';
+import { changeGames, BUSY } from './safe-save.js';
 import { SUPABASE_SDK } from './config.js';
 import { captchaToken } from './captcha.js';
 import { sharedLogin } from './shared-login.js';
@@ -56,23 +57,34 @@ function changedOnly(stored, mine, loaded) {
   return out;
 }
 
-export async function createSupabaseStore(cfg, { createClient, watch = null } = {}) {
+// saved: { id, email }: this person's saved copy only, without a signal (savedFetch).
+export async function createSupabaseStore(cfg, { createClient, watch = null, saved = null } = {}) {
   createClient ||= (await import(SUPABASE_SDK)).createClient;
   // The auth library's default lock is shared by every tab (navigator.locks). On phones a tab that is closed or asleep
   // mid-refresh can hold it for good, and every later call in every tab then waits forever ("Starting..." never ends).
   // A lock within this tab only is enough: it still stops two calls in this tab refreshing the session at once.
   let chain = Promise.resolve();
   const tabLock = (_name, _timeout, fn) => { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; };
-  const shared = makeSharedFetch(makeTimedFetch()), disk = makeDiskFetch({ net: shared });
+  const shared = makeSharedFetch(saved ? savedFetch(saved.id) : makeTimedFetch());
+  // Answers that came from the saved copy say when it was saved: how old what is on screen can be, and that it is not a fresh read.
+  const kept = { last: 0 };
+  const noting = async (input, init) => {
+    const url = typeof input === 'string' ? input : input.url;
+    let res;
+    try { res = await shared(input, init); } catch (e) { if (/\/auth\/v1\/token/.test(url) && store.onNoSignal) store.onNoSignal(); throw e; }
+    const at = Number(res.headers && res.headers.get('x-su-saved'));
+    if (at) { kept.last = Date.now(); if (store.onSaved) store.onSaved(at); }
+    return res;
+  };
   const login = typeof location === 'undefined' ? null : sharedLogin();          // one sign-in for the main address and the associations' own
-  const client = createClient(cfg.url, cfg.anonKey, { auth: { ...(login ? { storage: login } : {}), flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock },
-    global: { fetch: (i, init) => (/\/rpc\/log_usage$/.test(typeof i === 'string' ? i : i.url) ? quietFetch(i, init) : disk.fetch(i, init)) } });
+  const client = createClient(cfg.url, cfg.anonKey, { auth: saved ? { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } : { ...(login ? { storage: login } : {}), flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock },
+    global: { fetch: (i, init) => (/\/rpc\/log_usage$/.test(typeof i === 'string' ? i : i.url) ? quietFetch(i, init) : noting(i, init)) } });
   let org = null;                                               // the association in use
-  let me = '';
+  let me = saved ? saved.email : '';
   let savingOrg = Promise.resolve();                            // the settings saves under way (saveOrg)
   let boot = null;                                              // the start-up answer (startContext)
   let permsReady;                                               // false: a database without permissions (migration 0013)
-  client.auth.onAuthStateChange((_e, s) => { me = ((s && s.user && s.user.email) || '').toLowerCase(); });
+  if (!saved) client.auth.onAuthStateChange((_e, s) => { me = ((s && s.user && s.user.email) || '').toLowerCase(); });
 
   // Everything that asks the database, for one client: the plain one, or one that puts a save's own number on each of its changes (forOp).
   // Each save has its own, so two at once can never take each other's number. What is above is shared by all of them.
@@ -153,15 +165,29 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
   const saveItems = async (aid, rid, games, { keep = null, some = false } = {}) => {
     let n = 0;
     for (let i = 0; i < games.length; i += 100) n += await ok(sb.rpc('save_games', { aid, rid, items: games.slice(i, i + 100).map(g => gameToItem(g, !!keep && keep.has(g.id))) }));
-    if (n < games.length && !some) throw nothingSaved(games.length === 1 ? 'This game was not saved. It is in a locked round now. Reload the page.'
-      : `${games.length - n} of ${games.length} games were not saved. They are in a locked round now. Reload the page.`, n);
+    if (n < games.length && !some) throw nothingSaved(leftOut(games.length, n), n);
     return n;
+  };
+  const leftOut = (of, n) => (of === 1 ? 'This game was not saved. It is in a locked round now. Reload the page.' : `${of - n} of ${of} games were not saved. They are in a locked round now. Reload the page.`);
+
+  // A round's games with a mark of what each looks like, and a save that is made only while they still do (js/safe-save.js, migration 0081).
+  // The marks are read before who is on the games: if that changes in between, the mark is the older one and the save is not made.
+  const gamesToSave = async (aid, rid) => {
+    const gs = await all(() => sb.from('games').select(`${GAME}, game_mark`).eq('association_id', aid).eq('round_id', rid).order('id'));
+    return { games: assemble(gs, await apptsOf(aid, gs.map(g => g.id))), marks: new Map(gs.map(g => [g.id, g.game_mark])) };
+  };
+  const saveSeen = async (aid, rid, games, marks) => {
+    const r = await ok(sb.rpc('save_games_seen', { aid, rid, items: games.map(g => ({ ...gameToItem(g), seen: marks.get(g.id) || '' })) }));
+    if (!r || r.changed) return false;
+    if (r.saved < games.length) throw nothingSaved(leftOut(games.length, r.saved), r.saved);
+    return true;
   };
 
   // Start-up in one request (migration 0014): the memberships, officer roles, associations and features of the person signing in,
   // kept for the few seconds start-up takes and then dropped, so every later read goes to the database as before. If the
   // function is not there yet (or fails) start-up simply asks the old way.
-  const live = email => (boot && boot.email === email && Date.now() - boot.at < 15000 ? boot.d : null);
+  // From the saved copy (no signal), it stays: nothing newer can be asked.
+  const live = email => (boot && boot.email === email && (boot.saved || Date.now() - boot.at < 15000) ? boot.d : null);
   const flagsFrom = (d, aid) => mergeFlags(d.defaults, d.flags.filter(f => f.association_id === aid));
 
   const view = id => ({                                         // a member's own view of one association
@@ -209,7 +235,9 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
     return mergeFlags(defs || [], own || []);
   };
   // An association the person has a place in: whole for a member or an admin, otherwise only what their place needs (migration 0054).
-  const ownOrg = async id => (await ok(sb.rpc('own_associations', { ids: [id] })) || [])[0] || null;
+  // Asked as a read (GET), as all reads are, so the service worker saves it: without it nothing opens when there is no signal.
+  const asRead = (fn, args = {}) => { const q = sb.rpc(fn, args, { get: true }); return q.retry ? q.retry(false) : q; };      // makeTimedFetch tries it a second time: the library need not as well
+  const ownOrg = async id => (await ok(asRead('own_associations', { ids: [id] })) || [])[0] || null;
   // Someone no longer a current member reads no whole round: their own past ones come from the database, their names only.
   const roundsOr = async (aid, rows) => (rows.length ? rows : (await ok(sb.rpc('former_rounds', { aid }))) || []).map(rowToRound);
   const seasonOf = async id => { const r = await one(sb.from('seasons').select('data').eq('association_id', id).order('updated_at', { ascending: false })); return r ? r.data : null; };
@@ -322,6 +350,13 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
       const key = `sb-${new URL(cfg.url).hostname.split('.')[0]}-auth-token`;
       try { return !!(login || localStorage).getItem(key); } catch { return false; }
     },
+    // Who that kept sign-in is for, when it has run out and has to be renewed first: { id, email }. It names whose saved copy to show, no more.
+    getKeptPerson() {
+      try {
+        const s = JSON.parse((login || localStorage).getItem(`sb-${new URL(cfg.url).hostname.split('.')[0]}-auth-token`));
+        return s.expires_at * 1000 < Date.now() + 100000 && s.user && s.user.id && s.user.email ? { id: s.user.id, email: s.user.email.toLowerCase() } : null;      // (the library renews it 90 seconds early)
+      } catch { return null; }
+    },
     async signOut() {
       // Ending the session must work even when the auth library cannot reach the server. A phone just woken from sleep often
       // cannot: the library then fails to refresh its old token, refuses to sign out, and leaves the session stored, so the
@@ -340,10 +375,13 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
     // ----- associations -----
     get org() { return org; },
     async startContext(email) {
-      try { const r = await sb.rpc('start_context'); fail(r); boot = { email, at: Date.now(), d: r.data }; return true; }
+      const asked = Date.now();
+      try { const r = await asRead('start_context'); fail(r); boot = { email, at: Date.now(), d: r.data, saved: kept.last >= asked }; return true; }
       catch { boot = null; return false; }
     },
-    endStart() { boot = null; },
+    endStart() { if (boot && !boot.saved) boot = null; },
+    // When an answer last came from the copy saved on this device (0: none did).
+    getSavedAnswer() { return { ...kept }; },
     // The platform owner, and how many new reports wait for them (null for everyone else): from the start-up answer.
     getOwner() { return (boot && boot.d.owner) || null; },
     // ----- bug reports and suggestions (migration 0025): anyone sends, only the platform owner reads -----
@@ -352,7 +390,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
     // One report's technical details, once why is written down (migration 0071).
     async supportReport(ref, reason) { return ok(sb.rpc('support_report', { p_ref: ref, p_reason: reason })); },
     // Which parts of the telemetry are on, from the start-up answer; and where its records go. Not a save of anyone's: it empties no memory and shares no request.
-    telemetrySwitches() { const is = k => !!(boot && (boot.d.defaults || []).find(f => f.key === 'telemetry_' + k)?.enabled_by_default); 
+    telemetrySwitches() { const is = k => !!(boot && !boot.saved && (boot.d.defaults || []).find(f => f.key === 'telemetry_' + k)?.enabled_by_default); 
       // Under 18, by the date of birth they gave: what they do is not recorded, and not sent to be left out (the database holds to it too).
       const born = boot && (boot.d.memberships || []).map(m => m.people && m.people.dob).find(Boolean), out = !!born && Date.parse(born) > new Date().setFullYear(new Date().getFullYear() - 18);
       return { errors: is('errors'), usage: is('usage'), diagnostics: is('diagnostics'), ...(is('usage') && out && { out }) }; },
@@ -381,7 +419,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
     async listMyOrgs(email) {
       const d = live(email);
       if (d) return d.associations.map(rowToOrg);
-      return (await ok(sb.rpc('own_associations'))).map(rowToOrg);
+      return (await ok(asRead('own_associations'))).map(rowToOrg);
     },
     // ----- joining: the associations on Square Ump, and a person's place in each -----
     // Every association that is open to the platform (not suspended). Each decides for itself whether it is listed for new umpires.
@@ -486,20 +524,29 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
       return rowToOrg(row);
     },
     // All the settings are one value in the database. So saves go one after the other, in the order they were made, and each changes only
-    // its own part of what is stored at that moment: another admin's change, or the one just before, is never put back.
-    // loaded: the same parts as the window first showed them (changedOnly).
+    // its own part of what is stored at that moment: another admin's change, or the one just before, is never put back. The database makes
+    // the change only if that is still what is stored (migration 0081); if not, it is made again on the newer copy.
+    // loaded: the same parts as the window first showed them (changedOnly). patch can be a function: what is stored now → the parts to change.
     saveOrg(patch, loaded = {}) {
       const aid = A();
       const mine = savingOrg.then(async () => {
-        const stored = rowToOrg(await ownOrg(aid)), was = org && org.id === aid ? org : null;
-        if (!stored && !was) throw new Error('The settings could not be read, so nothing was saved. Try again.');
-        const now = stored ? { ...stored, flags: (was || {}).flags } : was;
-        const next = { ...now };
-        for (const [k, v] of Object.entries(patch)) next[k] = changedOnly(now[k], v, loaded[k]);
-        const { id, site, createdBy, plan, flags, playhqOrgId, playhqLinked, ...rest } = next;   // the address, plan, flags and PlayHQ link are not the admins' to write here
-        const row = orgToRow(rest); delete row.created_by;
-        await reach(sb.from('associations').update(row, COUNT).eq('id', aid), 'The settings were not saved. The association may be read-only now, or your access has changed. Reload the page.');
-        if (org && org.id === aid) org = next;
+        for (let turn = 0; turn < 5; turn++) {
+          shared.forget();
+          const seen = await ownOrg(aid), stored = rowToOrg(seen), was = org && org.id === aid ? org : null;
+          if (!stored) throw new Error('The settings could not be read, so nothing was saved. Try again.');
+          const now = { ...stored, flags: (was || {}).flags };
+          const next = { ...now };
+          for (const [k, v] of Object.entries(typeof patch === 'function' ? patch(structuredClone(now)) : patch)) next[k] = changedOnly(now[k], v, loaded[k]);
+          const { id, site, createdBy, plan, flags, playhqOrgId, playhqLinked, ...rest } = next;   // the address, plan, flags and PlayHQ link are not the admins' to write here
+          const row = orgToRow(rest); delete row.created_by;
+          const r = await ok(sb.rpc('save_association', { aid, changes: row, seen: { config: seen.config, name: seen.name, notify_email: seen.notify_email, week_start: seen.week_start } }));
+          if (r === 'changed') continue;
+          if (r === 'none') throw nothingSaved('The settings were not saved. The association may be read-only now, or your access has changed. Reload the page.');
+          if (r !== 'saved') throw dataError({ message: NO_ANSWER });
+          if (org && org.id === aid) org = next;
+          return;
+        }
+        throw new Error(BUSY);
       });
       savingOrg = mine.catch(() => {});
       return mine;
@@ -553,10 +600,18 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
     // ----- rounds & games -----
     async listRounds() { return roundsOr(A(), await all(() => sb.from('rounds').select('*').eq('association_id', A()).order('start_date', { ascending: false }))); },
     async getRound(id) { return rowToRound(await one(sb.from('rounds').select('*').eq('association_id', A()).eq('id', id))); },
+    // Only what is sent changes: the rest of the round stays as it is stored at that moment (migration 0081). A new round is put in.
     async saveRound(r) {
-      const old = await this.getRound(r.id);
-      await ok(sb.from('rounds').upsert(roundToRow(A(), { ...(old || {}), ...r })));
-      if (r.published && !(old && old.published)) track('round_published', A());
+      const { association_id, id, data, ...cols } = roundToRow(A(), r);
+      const gone = Object.keys(data).filter(k => data[k] === undefined), changes = { ...Object.fromEntries(Object.entries(cols).filter(([k]) => (k === 'start_date' ? 'start' in r : k === 'end_date' ? 'end' in r : true))), data };
+      if (!await ok(sb.rpc('change_round', { aid: association_id, rid: id, changes, gone }))) await ok(sb.from('rounds').upsert(roundToRow(A(), r)));
+    },
+    // Publishing, with a last look at everyone's answer in the same step (migration 0081): { published } | { changed } | { unavailable, mark }.
+    async publishRound(rid, shown, checks, agreed = null) {
+      const r = await ok(sb.rpc('publish_round', { aid: A(), rid, shown, checks, agreed }));
+      if (!r || !(r.published || r.changed || r.unavailable)) throw dataError({ message: NO_ANSWER });
+      if (r.published) track('round_published', A());
+      return r;
     },
     listGames(rid) { return gamesOf(A(), rid); },
     // Some rounds' games in two queries (not two per round), each round's list by its id.
@@ -571,6 +626,8 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
     async gamesWithIds(ids) { return gamesWithIds(A(), ids); },
     async saveGame(rid, g) { await saveItems(A(), rid, [g]); },
     async saveGames(rid, games, how) { return saveItems(A(), rid, games, how); },
+    async getGamesToSave(rid) { return gamesToSave(A(), rid); },
+    async saveGamesSeen(rid, games, marks) { return saveSeen(A(), rid, games, marks); },
 
     // ----- PlayHQ fixtures: asked of the `playhq` Edge Function, which holds the key -----
     async playhq(action, params = {}) {
@@ -590,6 +647,12 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
       const id = String((s && s.id) || 'season');
       await ok(sb.from('seasons').upsert({ association_id: A(), id, name: s.name || null, data: s, updated_at: new Date().toISOString() }));
     },
+    // The season in use and which copy of it this is; then a save that is made only while it still is (js/safe-save.js, migration 0081).
+    async getSeasonToSave() {
+      const r = await one(sb.from('seasons').select('id, updated_at, data').eq('association_id', A()).order('updated_at', { ascending: false }));
+      return { season: r ? r.data : null, id: r ? r.id : null, at: r ? r.updated_at : null };
+    },
+    async saveSeasonSeen(s, seen) { return !!await ok(sb.rpc('save_season', { aid: A(), sid: String((s && s.id) || 'season'), content: s, seen_id: seen.id, seen_at: seen.at })); },
 
     // ----- availability: one row per umpire per season -----
     getAvailability: (seasonId, email) => view(A()).getAvailability(seasonId, email),
@@ -677,10 +740,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null } = 
   };
   const store = build(client);
   store.forOp = id => build(tagged(client, id), id);
-  // Opening the installed app: reads come from the copy kept on the phone (what the service worker saved last time),
-  // so the first page is drawn at once; the app then reads everything again from the network.
   store.forgetShared = shared.forget;
-  store.setDiskFirst = on => { disk.on = !!on; if (!on && store.clearMemory) store.clearMemory(); };
   return withReadCache(store, () => me, watch);
 }
 
@@ -697,7 +757,7 @@ export function tagged(sb, id) {
 
 // Reads that are asked for again within a few seconds (moving between pages and tabs) are answered from memory,
 // and identical reads in flight at the same moment share one request. Any write, sign-in or association switch
-// empties it, so the person's own changes always show straight away; other people's changes appear within TTL.
+// empties it, so the person's own changes always show straight away; other people's on a save, a refresh, or by js/fresh.js.
 // Each caller gets its own copy of every row, so a page that edits what it was given cannot change what is kept.
 const LOOKS = /^(is[A-Z]|my[A-Z]|use|init|remember|complete|playhq|importTurn|fixtures|useOrg|signOut)/;
 const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
@@ -711,7 +771,7 @@ const FROM_LIST = {
   getAvailability: { list: 'listAvailability', args: ([seasonId]) => [seasonId], pick: (all, [, email]) => all.find(a => a.email === email) || null },
 };
 export function withReadCache(store, who = () => '', watch = null) {
-  // Every read is answered from memory once it has been read: nothing is read again behind the scenes. The memory is
+  // Every read is answered from memory once it has been read: nothing is read again by itself (but for the lists js/fresh.js checks when they are opened). The memory is
   // emptied by a save (so a person always sees their own change), by pull to refresh and by opening the app again.
   // Saves of availability, member details and allocations first read the latest copy and merge it field by field
   // (see merge.js); when someone else changed the same thing, the person is asked (store.onConflict).
@@ -735,9 +795,11 @@ export function withReadCache(store, who = () => '', watch = null) {
   };
   const raw = {};
   let netFirst = 0;
+  const readAt = new Map();                    // when each read that worked was last asked, for this person and association (js/fresh.js): a save does not make it forget
+  const fromSaved = since => !!store.getSavedAnswer && store.getSavedAnswer().last >= since;      // no signal: an old answer is not a read that worked
   const load = (name, args, key) => {
     const hit = { at: Date.now(), p: Promise.resolve(raw[name].apply(store, args)) };
-    hit.p.then(v => { hit.value = v; hit.has = true; remember(name, args, v); }, () => { if (cache.get(key) === hit) cache.delete(key); });
+    hit.p.then(v => { hit.value = v; hit.has = true; if (!fromSaved(hit.at)) readAt.set(key, Math.max(hit.at, readAt.get(key) || 0)); remember(name, args, v); }, () => { if (cache.get(key) === hit) cache.delete(key); });
     cache.set(key, hit);
     return hit;
   };
@@ -749,7 +811,7 @@ export function withReadCache(store, who = () => '', watch = null) {
     return r && typeof r.then === 'function' ? r.then(v => { end(); return v; }, e => { end(e); throw e; }) : r; };
   for (const name of Object.keys(store)) {
     const fn = store[name];
-    if (typeof fn !== 'function' || ['onAuth', 'storedSession', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback', 'telemetrySwitches', 'logUsage', 'supportReport', 'track', 'forOp', 'forgetShared'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
+    if (typeof fn !== 'function' || ['onAuth', 'storedSession', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback', 'telemetrySwitches', 'logUsage', 'supportReport', 'track', 'forOp', 'forgetShared'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
     if (CACHED.includes(name)) {
       raw[name] = fn;
       store[name] = (...args) => {
@@ -776,6 +838,27 @@ export function withReadCache(store, who = () => '', watch = null) {
     }
   }
 
+  // One list read again behind the scenes. What is in memory keeps answering until the new one is here, and stays if it does not come.
+  // Two asking at once share one request. An answer from before something was saved here, or older than what is in memory, is not kept.
+  const again = new Map();
+  store.refetch = (name, ...args) => {
+    const key = keyOf(name, args);
+    if (again.has(key)) return again.get(key).then(fresh);
+    const old = cache.get(key);
+    if (old && !old.has) return old.p.then(fresh);              // it is being read for the first time at this moment
+    if (store.forgetShared) store.forgetShared();
+    const at = Date.now(), ver = store.dataVersion;
+    const p = Promise.resolve(raw[name].apply(store, args)).then(v => {
+      if (fromSaved(at)) throw Object.assign(new Error('no signal'), { kind: 'network' });
+      if (ver !== store.dataVersion || at < (readAt.get(key) || 0)) return store[name](...args);
+      readAt.set(key, at); cache.set(key, { at, p, value: v, has: true }); remember(name, args, v);
+      return v;
+    }).finally(() => again.delete(key));
+    again.set(key, p);
+    return p.then(fresh);
+  };
+  store.fetchedAt = (name, ...args) => readAt.get(keyOf(name, args)) || 0;
+
   // ----- saving over someone else's change -----
   const nameOfPid = pid => { for (const [k, u] of bases) if (k.startsWith(org() + '|u|') && String(u.pid) === String(pid)) return u.name || [u.firstName, u.lastName].filter(Boolean).join(' '); return 'Someone'; };
   const emailOfPid = pid => { for (const [k, u] of bases) if (k.startsWith(org() + '|u|') && String(u.pid) === String(pid)) return u.email; return ''; };
@@ -800,13 +883,6 @@ export function withReadCache(store, who = () => '', watch = null) {
     saveGame: {
       kind: 'game',
       base: ([rid, g]) => g && bases.get(bkey('g', rid, g.id)),
-      latest: async ([rid, g]) => {
-        const all = raw.listGames ? await raw.listGames.call(store, rid) : [];
-        (all || []).forEach(x => x && keep(bkey('g', rid, x.id) + '|latest', x));
-        return (all || []).find(x => x.id === g.id) || null;
-      },
-      args: ([rid], merged) => [rid, merged],
-      key: ([rid, g]) => bkey('g', rid, g.id),
       // Allocating someone new: are they still free that day, and still available?
       extra: async ([rid, g], base, merged) => {
         const out = [];
@@ -835,21 +911,38 @@ export function withReadCache(store, who = () => '', watch = null) {
       },
     },
   };
+  // One game: the same merge, on the copy the database has at the moment it is saved (js/safe-save.js).
+  if (writes.saveGame) store.saveGame = async (rid, g) => {
+    const gd = GUARDED.saveGame, base = gd.base([rid, g]);
+    if (!base || store.mergeOff) return writes.saveGame(rid, g);
+    let merged = null, others = false;
+    await changeGames(store.getGamesToSave ? store : { listGames: id => raw.listGames.call(store, id), saveGames: (id, [x]) => writes.saveGame(id, x) }, rid, [g.id], async (latest, all) => {
+      if (!latest || (latest.removed && !base.removed && !g.removed)) throw Object.assign(new Error(`${latest ? byOf(latest) : 'Someone else'} took this game off the board meanwhile, so your change to it was not saved.`), { reload: true });
+      all.forEach(x => keep(bkey('g', rid, x.id) + '|latest', x));
+      const m = merge3(base, g, latest);
+      merged = m.merged; others = m.theirs.length > 0;
+      return { game: merged, by: byOf(latest), lines: [...m.conflicts.map(c => describe('game', c, nameOfPid, { by: byOf(latest), fixture: gameName(latest) })), ...await gd.extra([rid, g], base, merged)] };
+    }, async (lines, by) => {
+      const go = store.onConflict ? await store.onConflict({ kind: 'game', lines, by }) : true;
+      if (!go) { cache.clear(); store.dataVersion++; }
+      return go;
+    });
+    keep(bkey('g', rid, g.id), merged);
+    return { merged, theirs: others };
+  };
   for (const [name, gd] of Object.entries(GUARDED)) {
     const write = writes[name];
-    if (!write) continue;
+    if (!write || name === 'saveGame') continue;
     store[name] = async (...args) => {
       const base = gd.base(args);
       if (!base || store.mergeOff) return write(...args);           // nothing read before (a new record): saved as it is
       if (store.forgetShared) store.forgetShared();                 // the database itself, not an answer from seconds ago
       const latest = await gd.latest(args).catch(() => null);
       if (!latest) return write(...args);
-      const mine = name === 'saveGame' ? args[1] : args[0];
-      const { merged, conflicts, theirs } = merge3(base, mine, latest);
-      const lines = [...conflicts.map(c => describe(gd.kind, c, nameOfPid, gd.kind === 'game' ? { by: byOf(latest), fixture: gameName(latest) } : {})), ...(gd.extra ? await gd.extra(args, base, merged) : [])];
-      const uniq = [...new Set(lines.filter(Boolean))];
+      const { merged, conflicts, theirs } = merge3(base, args[0], latest);
+      const uniq = [...new Set(conflicts.map(c => describe(gd.kind, c, nameOfPid, {})).filter(Boolean))];
       if (uniq.length) {
-        const go = store.onConflict ? await store.onConflict({ kind: gd.kind, lines: uniq, by: gd.kind === 'game' ? byOf(latest) : '' }) : true;
+        const go = store.onConflict ? await store.onConflict({ kind: gd.kind, lines: uniq, by: '' }) : true;
         if (!go) {
           cache.clear(); store.dataVersion++;
           const e = new Error(''); e.name = ''; e.quiet = true; e.reload = true;
@@ -858,7 +951,7 @@ export function withReadCache(store, who = () => '', watch = null) {
       }
       await write(...gd.args(args, merged));
       keep(gd.key(args), merged);
-      if (theirs.length && gd.kind !== 'game' && store.onMerged) setTimeout(() => store.onMerged({ kind: gd.kind }), 0);   // show their change too
+      if (theirs.length && store.onMerged) setTimeout(() => store.onMerged({ kind: gd.kind }), 0);   // show their change too
       return { merged, theirs: theirs.length > 0 };
     };
   }
@@ -920,29 +1013,15 @@ export function withReadCache(store, who = () => '', watch = null) {
   return store;
 }
 
-// A fetch that, while `on`, answers database reads from the copy the service worker saved last time (and still asks
-// the network, so that copy is brought up to date for next time). Writes, and reads with no saved copy, go to the
-// network as usual. A saved answer is only used when it is the same shape as the one asked for (one row or a list).
-export function makeDiskFetch({ cacheStore = (typeof caches !== 'undefined' ? caches : null), net = (...a) => fetch(...a), cacheName = 'tu-data-v1' } = {}) {
-  const d = { on: false };
-  d.fetch = async (input, init = {}) => {
-    const url = typeof input === 'string' ? input : input.url;
-    const method = String(init.method || (typeof input === 'object' && input.method) || 'GET').toUpperCase();
-    if (d.on && cacheStore && method === 'GET' && /\/rest\/v1\//.test(url)) {
-      try {
-        const hdrs = new Headers(init.headers || (typeof input === 'object' ? input.headers : undefined));
-        const wantOne = /vnd\.pgrst\.object/.test(hdrs.get('accept') || '');
-        const hit = await (await cacheStore.open(cacheName)).match(url, { ignoreVary: true });
-        if (hit && /vnd\.pgrst\.object/.test(hit.headers.get('content-type') || '') === wantOne) {
-          net(input, init).catch(() => {});                 // brings the saved copy up to date for next time
-          return hit;
-        }
-      } catch { /* no saved copy: ask the network */ }
-    }
-    return net(input, init);
-  };
-  return d;
-}
+// The saved copy of this person's reads, and nothing else (sw.js keeps it, each answer under who asked). For when their sign-in is kept but
+// can't be renewed without a signal: it asks no server, so it needs no sign-in and gives no access to anything but what this device already has.
+export const savedFetch = (id, cacheStore = typeof caches !== 'undefined' ? caches : null) => async (input, init = {}) => {
+  const url = new URL(typeof input === 'string' ? input : input.url), method = String(init.method || (typeof input === 'object' && input.method) || 'GET').toUpperCase();
+  url.searchParams.set('su-person', id);
+  const hit = method === 'GET' && cacheStore && await cacheStore.match(url.href, { cacheName: 'tu-data-v2', ignoreVary: true });
+  if (!hit) throw Object.assign(new TypeError('Failed to fetch'), { code: 'ABORT_ERR' });      // as without a signal: nothing was sent, and trying again is no use
+  return hit;
+};
 
 // The same database read asked for twice within a few seconds (start-up asks for another association's details from several
 // places at once) goes out once and every asker gets a copy of the answer. Any save empties it, so nobody reads around
@@ -961,7 +1040,7 @@ export function makeSharedFetch(base, { ttlMs = 3000, now = () => Date.now() } =
     const p = Promise.resolve(base(input, init));
     const entry = { at: now(), p };
     seen.set(key, entry);
-    p.then(r => { if (!r || !r.ok) seen.delete(key); }, () => seen.delete(key));
+    p.then(r => { if (!r || !r.ok || (r.headers && r.headers.get('x-su-saved'))) seen.delete(key); }, () => seen.delete(key));      // a saved copy is not handed on: there may be a signal by then
     return p.then(r => r.clone());
   };
   ask.forget = () => seen.clear();
