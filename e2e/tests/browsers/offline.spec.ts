@@ -28,6 +28,8 @@ async function visit(context: BrowserContext, p: Person) {
   test.skip(!ready, 'this build of the browser runs no service worker');
   page = await open(context); await shows(page, p); await page.waitForTimeout(1500); return page;
 }
+/** What was pressed has ended, its own second tries included (the mark in the top bar is gone). */
+const done = (page: Page) => page.waitForFunction(() => !document.documentElement.classList.contains('working') && !document.querySelector('main.busy'), null, { timeout: 60_000 });
 const card = (page: Page, p: Person) => page.locator('.appts-page').locator('li, article, section, .card').filter({ hasText: `${p.home} v ${p.away}` }).last();
 async function shows(page: Page, p: Person, within = 30_000) {
   const main = page.locator('.appts-page'); await expect(main).toContainText(p.home, { timeout: within }); await expect(page.locator('main')).not.toContainText('Could not');
@@ -177,7 +179,7 @@ test.describe('Feature: after trouble, Try again brings the person’s own page 
     test(`Scenario: ${path}, nothing saved on this phone: it says the server could not be reached, and Try again shows the page`, async ({ browser }) => {
       const context = await device(browser); await signIn(context, ann); site.trouble = { status: 503, where: 'rest' };
       const page = await open(context, undefined, path); await expect(page.locator('main')).not.toContainText('Join an association'); const again = page.getByRole('button', { name: 'Try again' }); await expect(again).toBeVisible();
-      await again.click(); await settled(page); await expect(again).toBeVisible(); await expect(page.locator('main')).not.toContainText('Join an association');
+      await again.click(); await page.waitForTimeout(300); await done(page); await expect(again).toBeVisible(); await expect(page.locator('main')).not.toContainText('Join an association');
       site.trouble = null; await page.waitForTimeout(300); await again.click(); await expect(page.locator('main')).toContainText(new RegExp(sees, 'i'), { timeout: 30_000 }); await expect(page.locator('main')).not.toContainText('Join an association'); await expect(again).toHaveCount(0);
       expect(await page.evaluate(() => { const s = (window as any).__pdca.S; return [s.org && s.org.id, !!s.umpire, s.myOrgs.length]; })).toEqual([expect.any(String), true, 2]); await context.close();
     });
