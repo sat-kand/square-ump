@@ -65,10 +65,14 @@ test.describe('Feature: the saved appointment opens without a signal', () => {
     await site.close(); const page = await open(context); await shows(page, bob); await expect(page.locator('main')).not.toContainText(ann.home); await context.close();
   });
 
-  test('Scenario: signed out: the saved copy is gone, and without a signal there is nothing to see', async ({ browser }) => {
+  test('Scenario: signed out: the saved copy is gone, and without a signal there is nothing to see', async ({ browser, browserName }) => {
     const context = await device(browser); const page = await visit(context, ann); await page.evaluate(() => { (window as any).__pdca.go('/profile'); }); await settled(page); await page.getByRole('button', { name: 'Sign out' }).last().click();
     await page.locator('.ask-ok').click(); await page.waitForURL('**/', { timeout: 20_000 }); await page.waitForLoadState();
     await expect.poll(() => page.evaluate(async k => [localStorage.getItem(k), (await caches.keys()).filter(x => x.startsWith('tu-data-')).length], KEY).catch(() => null)).toEqual([null, 0]);
-    await site.close(); const after = await open(context); await expect(after.locator('body')).not.toContainText(ann.home); await expect(after.locator('.appts-page')).toHaveCount(0); await context.close();
+    await site.close(); for (const p of context.pages()) await p.close(); const after = await context.newPage();
+    // Firefox was once seen to show its own "can't connect" page here, where the others open the app: written down, and nothing of hers is on it either.
+    const opened = await after.goto('/appointments').then(() => true, e => { if (browserName === 'firefox' && /CONNECTION_REFUSED/.test(String(e))) return false; throw e; });
+    test.info().annotations.push({ type: 'signed out, no signal', description: opened ? 'the app opened' : 'the browser’s own page' });
+    if (opened) await settled(after); await expect(after.locator('body')).not.toContainText(ann.home); await expect(after.locator('.appts-page')).toHaveCount(0); await context.close();
   });
 });
