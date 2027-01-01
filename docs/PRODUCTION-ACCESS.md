@@ -267,7 +267,7 @@ Each result is written down with its date. `main` gets the rules only after all 
 |---|---|---|
 | Claude works as `oxleytech-dev`, without admin rights | Verified | GitHub's answer for this account: push yes, admin and maintain no. Its pushes and pull requests carry that name |
 | Rulesets A, B and C on `main`, C on `staging` | Verified | GitHub's rules for the branches, read 31 December. Who may pass A by is only shown to the owner |
-| Release guard and Release evidence required on `main` | **Open** | the owner adds them to ruleset B |
+| Release guard and Release evidence required on `main` | Owner | both are in ruleset B, *Main: reviewed release*: confirmed by the owner, 1 January 2027 |
 | Release guard and Release evidence run, and stop what they should | Verified after the repair | trial pull request 24, closed without merging. A `dev` without main's last merge: stopped. The same with it: guard passed, evidence NO-GO, as nobody had run Trusted tests ([run](https://github.com/sat-kand/square-ump/actions/runs/52910953943)). A test marked "only" and the required check switched off: both stopped it ([run](https://github.com/sat-kand/square-ump/actions/runs/52911212797)). Not tried on GitHub yet: evidence turning green, which needs the owner's Trusted tests |
 | Trusted tests, a repository only the owner writes to | Verified | its three files are the ones in this repository; two runs by the owner |
 | Claude's Supabase account reaches staging only | Verified | its list of organizations has one, with one project |
