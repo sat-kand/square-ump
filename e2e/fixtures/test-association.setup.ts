@@ -16,7 +16,9 @@ setup.describe.configure({ mode: 'serial' });
 setup('Background: the coming rounds have made-up fixtures synced and their grades chosen, like a real association\'s', async ({ testOfficerPage: page }) => {
   setup.setTimeout(300_000);
   const allocate = new AllocatePage(page);
-  await allocate.start();
+  // From a page of the site without the app: opening the app starts a fixtures sync of its own, and what that saves while this clears would be half gone.
+  // Allocate is then opened once: loaded a second time, it cuts that sync off, whose turn keeps the next one waiting.
+  await page.goto('/version.json');
   await Given('what earlier runs left is cleared', () => wipeTestAssociation(page));
 
   await When('the app syncs the made-up fixtures', async () => {
@@ -26,6 +28,8 @@ setup('Background: the coming rounds have made-up fixtures synced and their grad
     const want = UPCOMING_ROUNDS * TEST_GRADES.length * GAMES_PER_GRADE_PER_ROUND + TEST_GRADES.length;     // and a Two Day game a grade
     await expect.poll(async () => (await api<unknown[]>(page, 'GET', `games?select=id&association_id=eq.${TEST_ORG.id}`)).body?.length,
       { message: `all ${want} games saved (the rounds are saved a few at a time)`, timeout: 60_000 }).toBe(want);
+    await expect.poll(async () => ((await api<{ data: { calendar?: unknown[] } }[]>(page, 'GET', `seasons?select=data&association_id=eq.${TEST_ORG.id}`)).body || []).some(s => (s.data?.calendar || []).length > 0),
+      { message: 'the dates umpires answer are there as well', timeout: 60_000 }).toBe(true);
   });
 
   await And('the officer chooses every grade on each round', async () => {
