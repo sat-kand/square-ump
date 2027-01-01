@@ -1,6 +1,7 @@
 // Screens about associations: choosing one, creating one, and its settings.
 // Every association has its own umpires, officers, fixtures and allocations.
 
+import { changeSeason } from './safe-save.js';
 import { h, toast, busy, setChildren, todayLocal, ask, popup, checkFields, pageHead, titleBar, sectionHead, emptyState, navigate, hasUnsaved } from './ui.js';
 import { openNewSeason, seasonIsOver } from './added-dates.js';
 import { syncFixtures, UNFINISHED } from './rounds.js';
@@ -300,11 +301,7 @@ export async function viewOrgSettings(ctx, section) {
     const after = async (saveBtn) => {
       applyOrg(store.org);
       // Rebuild the weeks and members' availability dates now, with games in their new groups.
-      let season = await store.getSeason();
-      if (season && opened.length) {
-        season = { ...season, notices: [...(season.notices || []), { id: 'n' + Date.now().toString(36), at: new Date().toISOString(), groups: opened, newGroups: opened }].slice(-20) };
-        await store.saveSeason(season);
-      }
+      if (opened.length) await changeSeason(store, now => now && { ...now, notices: [...(now.notices || []), { id: 'n' + Date.now().toString(36), at: new Date().toISOString(), groups: opened, newGroups: opened }].slice(-20) });
       if (bgSync) await bgSync.catch(() => {});                 // let the background update finish first
       if (mayFetch(S) && store.mode !== 'demo') {     // the demo's made-up fixtures are rebuilt when Allocate opens
         // A status line that stays until the update finishes, so it never looks done while it is still working.
@@ -317,8 +314,7 @@ export async function viewOrgSettings(ctx, section) {
           toast('Availability dates and Allocate are up to date.', 'ok');
         } catch (err) {
           console.error(err);
-          const now = await store.getSeason();                      // as it is now: whoever is updating may have saved it since
-          if (now) await store.saveSeason({ ...now, updatedAt: UNFINISHED });
+          await changeSeason(store, now => now && { ...now, updatedAt: UNFINISHED });
           toast('Saved, but the dates could not be updated now. They will be next time Allocate opens.', 'warn');
         } finally { status.remove(); }
       } else if (store.playhq && store.mode !== 'demo') {         // fixtures uploaded or added manually: regrouped from what is stored
@@ -326,7 +322,7 @@ export async function viewOrgSettings(ctx, section) {
         try { await regroupStored(store, todayLocal()); toast('Availability dates and Allocate are up to date.', 'ok'); }
         catch (err) { console.error(err); toast('Saved, but Allocate could not be regrouped just now. Save again to retry.', 'warn'); }
       } else {
-        if (season) await store.saveSeason({ ...season, updatedAt: UNFINISHED });
+        await changeSeason(store, now => now && { ...now, updatedAt: UNFINISHED });
         toast('Saved. Allocate will regroup the fixtures next time it opens.', 'ok');
       }
     };

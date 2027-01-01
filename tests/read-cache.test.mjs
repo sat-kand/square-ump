@@ -96,28 +96,15 @@ test('the data version goes up on every save, so a kept page knows it is out of 
   assert.ok(store.dataVersion > v0);
 });
 
-import { makeDiskFetch } from '../js/store-supabase.js';
-const fakeCaches = saved => ({ open: async () => ({ match: async url => saved[url] || null }) });
-const res = (body, type = 'application/json') => new Response(body, { headers: { 'content-type': type } });
-
-test('opening the app: database reads come from the copy on the phone, and the network is still asked', async () => {
-  const asked = [];
-  const d = makeDiskFetch({ cacheStore: fakeCaches({ 'https://x.supabase.co/rest/v1/games?a=1': res('[1]') }), net: async u => { asked.push(u); return res('[2]'); } });
-  d.on = true;
-  assert.equal(await (await d.fetch('https://x.supabase.co/rest/v1/games?a=1')).text(), '[1]');
-  assert.equal(asked.length, 1, 'the network is asked too, to update the copy');
-  assert.equal(await (await d.fetch('https://x.supabase.co/rest/v1/other')).text(), '[2]', 'no copy: the network answers');
-  d.on = false;
-  assert.equal(await (await d.fetch('https://x.supabase.co/rest/v1/games?a=1')).text(), '[2]', 'once open, always the network');
-});
-
-test('the copy on the phone is used only for reads of the same shape', async () => {
-  const d = makeDiskFetch({ cacheStore: fakeCaches({ 'https://x.supabase.co/rest/v1/orgs?id=eq.1': res('[{"id":1}]') }), net: async () => res('{"id":1}', 'application/vnd.pgrst.object+json') });
-  d.on = true;
-  const one = await d.fetch('https://x.supabase.co/rest/v1/orgs?id=eq.1', { headers: { Accept: 'application/vnd.pgrst.object+json' } });
-  assert.equal(await one.text(), '{"id":1}', 'a list saved for a one-row read: asks the network');
-  const w = await d.fetch('https://x.supabase.co/rest/v1/orgs?id=eq.1', { method: 'POST' });
-  assert.equal(await w.text(), '{"id":1}', 'writes always go to the network');
+import { savedFetch } from '../js/store-supabase.js';
+test('[SR-1] the saved copy alone: only this person’s, only reads, and never the network', async () => {
+  const u = 'https://x.supabase.co/rest/v1/games?a=1', had = new Map([[u + '&su-person=ann', 'Ann’s']]), net = globalThis.fetch; globalThis.fetch = () => { throw new Error('asked the network'); };
+  const store = { match: async (k, o) => { assert.equal(o.cacheName, 'tu-data-v2'); return had.get(k); } };
+  try {
+    assert.equal(await savedFetch('ann', store)(u), 'Ann’s');
+    for (const [who, url, init] of [['bob', u], ['ann', u + '&b=2'], ['ann', u, { method: 'POST' }], ['ann', u, { method: 'DELETE' }]]) await assert.rejects(savedFetch(who, store)(url, init), /Failed to fetch/);
+    await assert.rejects(savedFetch('ann', null)(u), /Failed to fetch/);
+  } finally { globalThis.fetch = net; }
 });
 
 test('a check for other people\'s changes reads the database, and keeps what it found', async () => {

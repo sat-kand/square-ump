@@ -175,7 +175,7 @@ export function createDemoStore() {
       index(email, org.id); save();
       return clone(db.orgs[org.id].org);
     },
-    async saveOrg(patch) { Object.assign(o().org, clone(patch)); save(); },
+    async saveOrg(patch) { Object.assign(o().org, clone(typeof patch === 'function' ? patch(clone(o().org)) : patch)); save(); },
     async uploadLogo(blob) { return blobToDataUrl(blob); },         // no file storage in the demo: the picture itself is kept
     async removeLogo() {},
     async sendFeedback({ press, diagnostics, visit, ...f }) { fresh(); const had = (db.feedback ||= []).find(x => x.press === press && press); if (had) return had.ref;
@@ -265,6 +265,18 @@ export function createDemoStore() {
     async listRounds() { return Object.values(clone(o().rounds)).sort((a, b) => (b.start || '').localeCompare(a.start || '')); },
     async getRound(id) { return clone(o().rounds[id]) || null; },
     async saveRound(r) { o().rounds[r.id] = { ...(o().rounds[r.id] || {}), ...clone(r) }; save(); },
+    // As the database does it (publish_round, migration 0081): anyone who has said no since stops it, unless that is what was agreed to.
+    async publishRound(rid, shown, checks, agreed = null) {
+      const db1 = o(), season = (db1.rounds[rid].season || {}).id || 'manual', games = db1.games[rid] || {};
+      const on = c => ((games[c.game] && games[c.game].alloc[c.day]) || []).find(a => a && a.p === c.p);
+      if (checks.some(c => !on(c))) return { changed: true };
+      const no = checks.filter(c => { const u = Object.values(db1.umpires).find(x => x.pid === c.p), a = u && db1.availability[`${season}__${u.email}`]; return !on(c).pu && a && (a.days || {})[c.key] === 'no'; }).map(({ game, day, p }) => ({ game, day, p }));
+      const mark = JSON.stringify(no);
+      if (no.length && agreed !== mark) return { unavailable: no, mark };
+      const { publishChecked, ...r } = db1.rounds[rid], at = new Date().toISOString();
+      db1.rounds[rid] = { ...r, published: true, publishedAt: at, publishedAlloc: clone(shown), ...(no.length ? { publishChecked: { at, places: no.length } } : {}) }; save();
+      return { published: true };
+    },
     async listGames(rid) { return Object.values(clone(o().games[rid] || {})); },
     // Every round's games at once, each round's list by its id.
     async gamesByRound() { return new Map(Object.entries(clone(o().games)).map(([rid, gs]) => [rid, Object.values(gs)])); },

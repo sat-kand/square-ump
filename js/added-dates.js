@@ -8,6 +8,7 @@ import { COMPS, fmtDay, mergeAdded, playhqEntries, firstGroup, groupKeyOf, resta
 import { applyOrg } from './org-setup.js';
 import { SCHEMA, UNFINISHED } from './rounds.js';
 import { syncsFromPlayhq } from './fixtures.js';
+import { changeSeason } from './safe-save.js';
 
 const iso = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 const monthName = (y, m) => new Date(Date.UTC(y, m, 1)).toLocaleDateString('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -56,6 +57,24 @@ function calendar(ui, { have = new Set(), sel, today, toggle, redraw }) {
     h('button', { type: 'button', class: 'btn cal-nav', 'aria-label': 'Earlier month', onclick: () => move(-1) }, '‹'),
     shown.map(([y, m]) => month(y, m)),
     h('button', { type: 'button', class: 'btn cal-nav', 'aria-label': 'Later month', onclick: () => move(1) }, '›'));
+}
+
+// A season with dates added and taken off: changes is [{ key, on: [dates], off: [dates] }], one for each group. Everything else in it stays.
+// Members are told about the dates that are new now: a pop-up, a notice on their home page and a count, until they answer.
+export function withDates(season, changes, { today, newGroups = [] }) {
+  const had = season.added || {}, added = { ...had };
+  for (const { key, on, off } of changes) {
+    const days = new Set(had[key] || []);
+    on.forEach(d => days.add(d)); off.forEach(d => days.delete(d));
+    if (days.size) added[key] = [...days].sort(); else delete added[key];
+  }
+  const next = { ...season, added, calendar: mergeAdded(season.calendar, added) };
+  next.firstSeen = restamp(season, next.calendar);
+  // A notice about dates that are no longer there goes too: nothing is left to tell members about.
+  next.notices = (season.notices || []).filter(n => (n.groups || []).some(g => (added[g] || []).some(d => d >= today)));
+  const fresh = Object.keys(added).filter(k => added[k].some(d => d >= today && !(had[k] || []).includes(d)));
+  if (fresh.length) next.notices = [...next.notices, { id: 'n' + Date.now().toString(36), at: new Date().toISOString(), groups: fresh, newGroups: newGroups.filter(k => fresh.includes(k)) }].slice(-20);
+  return next;
 }
 
 // The Add dates pop-up for a season under way: the officer's own dates, per group, beside PlayHQ's.
@@ -121,32 +140,30 @@ export function openAddDates({ store, season, comp = null, onSaved }) {
   const p = popup('add-dates-pop', 'Add dates', box,
     h('div', { class: 'add-dates-foot' }, summary, h('span', { class: 'savebar-btns' }, h('button', { type: 'button', class: 'btn', onclick: () => p.close() }, 'Cancel'), saveBtn)));
   saveBtn.onclick = busy(saveBtn, async () => {
-    const added = {};
-    for (const g of groups) if (work[g.key].size) added[g.key] = [...work[g.key]].sort();
-    // Dates of groups no longer in the list stay as they were.
-    for (const [k, v] of Object.entries((season && season.added) || {})) if (!(k in work)) added[k] = v;
-    const next = { ...season, added, calendar: mergeAdded(season.calendar, added) };
-    next.firstSeen = restamp(season, next.calendar);
-    // A notice about dates that are no longer there goes too: nothing is left to tell members about.
-    const stillThere = n => (n.groups || []).some(g => (added[g] || []).some(d => d >= today));
-    next.notices = (season.notices || []).filter(stillThere);
-    // New groups join the association's groups (kept by PlayHQ syncs while PlayHQ has no grades for them).
-    const newGroups = made.filter(g => work[g.key].size);
+    // New groups join the association's groups as they are now (kept by PlayHQ syncs while PlayHQ has no grades for them). One someone
+    // else has made meanwhile with the same name is that group.
+    const newGroups = made.filter(g => work[g.key].size), keyOf = new Map(groups.map(g => [g.key, g.key]));
     if (newGroups.length && store.saveOrg) {
       const at = new Date().toISOString();
-      const list = [...((store.org && store.org.groups) || COMPS.map(c => ({ key: c.key, name: c.label })))];
-      for (const g of newGroups) list.push({ key: g.key, name: g.label, addedAt: at, own: true });
-      await store.saveOrg({ groups: list, updatedAt: at });
+      await store.saveOrg(org => {
+        const list = [...(org.groups || COMPS.map(c => ({ key: c.key, name: c.label })))];
+        for (const g of newGroups) {
+          const same = list.find(x => (x.name || '').toLowerCase() === g.label.toLowerCase());
+          let key = same ? same.key : g.key, n = 2;
+          while (!same && list.some(x => x.key === key)) key = `${groupKeyOf(g.label)}-${n++}`;
+          keyOf.set(g.key, key);
+          if (!same) list.push({ key, name: g.label, addedAt: at, own: true });
+        }
+        return { groups: list, updatedAt: at };
+      });
       applyOrg(store.org);
     }
-    // Members are told about the dates added now: a pop-up, a notice on their home page and a count, until they answer.
-    const was = JSON.parse(before);
-    const fresh = Object.keys(added).filter(k => (added[k] || []).some(d => d >= today && !(was[k] || []).includes(d)));
-    if (fresh.length) {
-      const note = { id: 'n' + Date.now().toString(36), at: new Date().toISOString(), groups: fresh, newGroups: newGroups.map(g => g.key) };
-      next.notices = [...((next.notices || [])), note].slice(-20);
-    }
-    await store.saveSeason(next);
+    // The dates ticked and unticked here, put on the season as it is now: what someone else has added meanwhile stays.
+    const was = JSON.parse(before), changes = groups.map(g => ({ key: keyOf.get(g.key), on: [...work[g.key]].filter(d => !(was[g.key] || []).includes(d)), off: (was[g.key] || []).filter(d => !work[g.key].has(d)) }));
+    const next = await changeSeason(store, now => {
+      if (!now || now.id !== season.id) throw new Error('Someone else has started another season meanwhile, so these dates were not saved. Close this and open Add dates again.');
+      return withDates(now, changes, { today, newGroups: newGroups.map(g => keyOf.get(g.key)) });
+    });
     const { add } = counts();
     p.close();
     toast(add ? `${add} date${add === 1 ? '' : 's'} added. Members are notified.` : 'Dates saved');
@@ -276,7 +293,10 @@ export function openNewSeason({ store, season, onSaved }) {
     next.firstSeen = stampDates(next.calendar);
     const open = chosen.filter(c => c.row.open);
     if (open.length) next.notices = [{ id: 'n' + Date.now().toString(36), at, groups: open.map(c => c.group.key), newGroups: open.filter(c => c.isNew).map(c => c.group.key) }];
-    await store.saveSeason(next);
+    await changeSeason(store, now => {
+      if ((now && now.id) !== (season && season.id)) throw new Error(`Someone else has started ${(now && now.name) || 'another season'} meanwhile, so this one was not saved. Close this and look at it first.`);
+      return next;
+    });
     p.close();
     const n = total();
     toast(`${name} saved. ${n} date${n === 1 ? '' : 's'} added.${open.length ? ' Members are notified.' : ''}`, 'ok');
@@ -324,8 +344,7 @@ export function openGroupChoice({ store, choice, onSaved }) {
     const groupChoices = (org.groupChoices || []).filter(x => x.comp !== choice.comp);
     await store.saveOrg({ groups, gradeGroups, groupChoices, updatedAt: new Date().toISOString() });
     applyOrg(store.org);
-    const season = await store.getSeason();
-    if (season) await store.saveSeason({ ...season, updatedAt: UNFINISHED });   // its games move with it on the next fetch
+    await changeSeason(store, now => now && { ...now, updatedAt: UNFINISHED });   // its games move with it on the next fetch
     p.close();
     toast(`${choice.comp} is in ${key === pick ? label(key) : choice.comp}`);
     if (onSaved) await onSaved();

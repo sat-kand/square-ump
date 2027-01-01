@@ -9,7 +9,7 @@ import {
   bearerTitle, unlinkedBearers, slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
   joinFieldsFor, joinSettings,
   roundPastWindow, roundLocked, roundLockedFrom, fmtWhen,
-  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, firstGroup, membershipOf, standingOf, renewalPending, suspendedBefore, isNewMember, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, barred, 
+  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, publishChecks, changedStamp, roundShort, firstGroup, membershipOf, standingOf, renewalPending, suspendedBefore, isNewMember, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, barred, 
 } from './logic.js';
 import { membershipYear, yearName, yearRange, membersCsv } from './membership-year.js';
 import { saveReportPdf } from './report-pdf.js';
@@ -19,7 +19,9 @@ import { can, isFullAdmin } from './perms.js';
 import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
 import { applyPlayerUmpires, claimsFrom, playerUmpireAllowed } from './player-umpire.js';
 import { mapAddedGame, followGameEdits, matchScore } from './pu-games.js';
-import { saveGameEdits } from './game-edits.js';
+import { saveGameEdits, onGame } from './game-edits.js';
+import { changeGames } from './safe-save.js';
+import { keepFresh, freshOnEntry } from './fresh.js';
 const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.playerUmpire && store.org.playerUmpire.enabled);
 const profileLink = (u, text) => h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, title: 'Open profile' }, text === undefined ? u.name : text);
 import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey, answerPrint, calendarFor, choiceDates, roundOptions, AVAIL_FIELDS, ANSWER_CHOICES } from './import-availability.js';
@@ -85,20 +87,15 @@ async function openGradesModal({ store, round, chosenGames = new Set(), onDone }
   const setAll = on => { rows.forEach(r => { r.cb.checked = on; want[r.gr] = on; }); showTotal(); };
   const done = h('button', { class: 'btn primary', type: 'button' }, 'Done');
   done.onclick = busy(done, async () => {
-    const changed = [];
-    for (const g of games) {
+    const wanted = g => {                                    // how many umpires a game gets, and whether it is there only for its player umpire
       const mine = !g.removed && (g.grade in want) && compKeyOf(g) === (round.comp || firstGroup());
-      if (!mine) continue;
-      if (want[g.grade]) {                                   // the grade is selected: every game, and none is "player umpire only" any more
-        const n = perGame(g);
-        if (n !== (g.slots || 0) || g.puOnly) { g.slots = n; g.puOnly = false; changed.push({ ...g }); }
-      } else if (isPuGame(g)) {
-        // A game a player umpire chose stays on by itself when its grade is unticked.
-        if (!g.puOnly || !g.slots) { g.slots = g.slots || 1; g.puOnly = true; changed.push({ ...g }); }
-      } else if (g.slots) { g.slots = 0; changed.push({ ...g }); }
-    }
-    if (changed.length) await store.saveGames(round.id, changed);
-    const patch = { ...summarise(games), changedAt: changedStamp(round, games) };
+      if (!mine) return null;
+      if (want[g.grade]) return { slots: perGame(g), puOnly: false };                      // the grade is selected: every game
+      if (isPuGame(g)) return { slots: g.slots || 1, puOnly: true };                       // a game a player umpire chose stays on by itself when its grade is unticked
+      return { slots: 0, puOnly: !!g.puOnly };
+    };
+    const now = await needUmpires(store, round.id, games, wanted);
+    const patch = { ...summarise(now), changedAt: changedStamp(round, now) };
     await store.saveRound({ id: round.id, ...patch });
     Object.assign(round, patch);
     const slotsByGrade = { ...(settings.slotsByGrade || {}) };
@@ -120,6 +117,33 @@ async function openGradesModal({ store, round, chosenGames = new Set(), onDone }
   dlg.showModal();
 }
 
+// Before publishing someone who has said they are not available (ALC-4). The tick says what is being confirmed; without it there is only the way back.
+function confirmNo(people) {
+  return new Promise(resolve => {
+    const one = people.length === 1, tick = h('input', { type: 'checkbox' }), go = h('button', { type: 'button', class: 'btn primary', disabled: true }, 'Publish anyway');
+    const back = h('button', { type: 'button', class: 'btn', onclick: () => p.close() }, 'Back to the board');
+    let yes = false;
+    tick.onchange = () => { go.disabled = !tick.checked; };
+    go.onclick = () => { yes = true; p.close(); };
+    const p = popup('pub-check', 'Not available any more',
+      h('p', {}, `${one ? 'This umpire has' : 'These umpires have'} said they are not available, so this was not published.`),
+      h('ul', { class: 'plain pub-no' }, people.map(x => h('li', {}, h('strong', {}, x.name), x.games.map(t => h('span', { class: 'muted small' }, t))))),
+      h('label', { class: 'inline pub-tick' }, tick, ` I have checked with ${one ? people[0].name : 'each of them'} and they will umpire`),
+      h('p', { class: 'muted small' }, 'Their availability stays as they answered it.'),
+      h('div', { class: 'modal-actions' }, back, go));
+    p.dlg.addEventListener('close', () => resolve(yes));
+    back.focus();
+  });
+}
+
+// How many umpires games get, set on each game as it is stored now: who is on it, and anything else changed meanwhile, stays.
+// wanted(game) gives { slots, puOnly }, or null to leave it. Returns every game of the round as it is now.
+async function needUmpires(store, rid, games, wanted) {
+  const differs = g => { const w = wanted(g); return w && (w.slots !== (g.slots || 0) || w.puOnly !== !!g.puOnly) ? w : null; };
+  const ids = games.filter(differs).map(g => g.id);
+  return ids.length ? changeGames(store, rid, ids, g => { const w = g && differs(g); return w ? { game: { ...g, ...w } } : null; }) : games;
+}
+
 const homeWeeks = { more: 0 };             // kept for this page load only
 
 export async function viewAdminHome(ctx) {
@@ -129,11 +153,12 @@ export async function viewAdminHome(ctx) {
   // Weeks loaded with "Load next week" stay loaded until the page is refreshed or the browser closed.
   const state = { rounds: [], season: null, avail: [], syncing: false, error: '', more: homeWeeks.more, dropouts: [] };
 
+  const pullouts = all => JSON.stringify(all.map(w => [w.id, !!w.handled, !!w.dismissed, w.freed || 0]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
   async function load() {
     // Umpires who pulled out of a published round, until the officer says 'Got it'.
     try { state.dropouts = await applyWithdrawals(store); } catch (e) { console.error('pull-outs', e); }
     try { state.pu = await applyPlayerUmpires(store, { today, enabled: puEnabled(store) }); } catch (e) { console.error('player umpires', e); }
-    [state.rounds, state.season] = await Promise.all([store.listRounds(), store.getSeason()]);
+    [state.rounds, state.season, state.pullouts] = await Promise.all([store.listRounds(), store.getSeason(), store.listWithdrawals().then(pullouts, () => '')]);
     state.avail = state.season ? await store.listAvailability(state.season.id) : [];
   }
 
@@ -286,7 +311,8 @@ export async function viewAdminHome(ctx) {
   // A pull to refresh on this page (set by the app, see app.js) also fetches, unless that was done a moment ago.
   const pulled = !!S.pulledAt && Date.now() - S.pulledAt < 10000; S.pulledAt = 0;
   if (mayFetch(S) && (needsSync(state.season, state.rounds, today, Date.now(), store.org) || (pulled && pullNeedsSync(state.season)))) sync();
-  return wrap;
+  // Who has pulled out, checked each time the page is opened or come back to (js/fresh.js). Only then are their places freed and the page read again.
+  return freshOnEntry(wrap, keepFresh({ root: wrap, store, reads: () => [['listWithdrawals']], sign: ([all]) => pullouts(all), seen: () => state.pullouts, update: async () => { await load(); draw(); } }));
 }
 
 // Add games and (when fixtures don't come from PlayHQ) Upload fixtures, beside the season on Allocate.
@@ -554,6 +580,33 @@ export async function viewBoard(ctx, rid) {
   // What the round says of itself (saved, published) shows on the board only once the database has it: a save that fails leaves the
   // board as it was, never "Published" when umpires see nothing.
   const saveRoundState = async patch => { await store.saveRound({ id: rid, ...patch }); Object.assign(B.round, patch); };
+  // Publishing: the database looks at everyone's answer once more, in the same step (ALC-4). Someone who has said no since stops it, until the
+  // admin says they have checked with them. Who or where different by then: shown again. Cancel leaves the board, and what umpires see, as they were.
+  async function publishNow() {
+    for (let turn = 0, agreed = null; turn < 8; turn++) {
+      const shown = publishedSnapshot(B.games);
+      const r = await store.publishRound(rid, shown, publishChecks(B.games), agreed);
+      if (r.published) { const now = await store.getRound(rid); if (now) B.round = now; return true; }
+      if (r.changed) {                            // someone else has changed who is on a game in this very moment
+        agreed = null;
+        if (!await confirmOthersChanges()) return false;
+        await reloadFromCloud(); continue;
+      }
+      if (!await confirmUnavailable(r.unavailable)) { await reloadFromCloud(); return false; }
+      agreed = r.mark;
+    }
+    throw new Error('This board keeps changing, so it was not published. Reload the page and try again.');
+  }
+  // Each umpire who has said no, with their games and days: [{ name, games: ['U14: A v B, Sat 9 Jan'] }]. Back to the board is the answer given by doing nothing.
+  const confirmUnavailable = list => {
+    const by = new Map();
+    for (const { game, day, p } of [...list].sort((a, b) => a.day.localeCompare(b.day))) {
+      const g = B.games.find(x => x.id === game), a = g && allocFor(g, day).find(x => x && x.p === p);
+      if (!by.has(p)) by.set(p, { name: (a && a.n) || 'An umpire', games: [] });
+      if (g) by.get(p).games.push(`${gradeShort(g.grade)}: ${g.home.name} v ${g.away.name}, ${fmtDay(day)}`);
+    }
+    return confirmNo([...by.values()]);
+  };
   let statsDue = false;                       // games were saved, the round's counts not yet: the next save finishes it
   // Save: send this device's changes to the cloud, checking each game against what others have saved since it was read.
   // Only a field both people changed asks anything. Returns how many games were saved.
@@ -567,7 +620,7 @@ export async function viewBoard(ctx, rid) {
       if (DROPOUT.test(g.changeNote || '')) g.changeNote = '';
       try { res = await store.saveGame(rid, { ...g }); }
       catch (e) {
-        if (e && e.reload) { delete drafts.games[id]; delete drafts.bases[id]; persistDraft(); }     // they chose the other person's version
+        if (e && e.reload) { delete drafts.games[id]; delete drafts.bases[id]; persistDraft(); if (!e.quiet) await reloadFromCloud().then(draw).catch(() => {}); }     // they chose the other person's version, or the game is gone
         throw e;
       }
       if (res && res.theirs) Object.assign(g, res.merged);
@@ -745,15 +798,9 @@ export async function viewBoard(ctx, rid) {
     const grades = new Set(games.filter(g => ids.has(g.id) && !g.removed && compKeyOf(g) === comp).map(g => g.grade));
     if (!grades.size) return;
     const per = gr => (settings && settings.slotsByGrade && settings.slotsByGrade[gr]) || 1;
-    const changed = [];
-    for (const g of games) {
-      if (g.removed || !grades.has(g.grade) || compKeyOf(g) !== comp) continue;
-      const n = g.slots || per(g.grade);
-      if (n !== (g.slots || 0) || g.puOnly) { g.slots = n; g.puOnly = false; changed.push({ ...g }); }
-    }
-    if (!changed.length) return;
-    await store.saveGames(rid, changed);
-    await store.saveRound({ id: rid, ...summarise(games), changedAt: changedStamp(B.round, games) });
+    const now = await needUmpires(store, rid, games, g => (g.removed || !grades.has(g.grade) || compKeyOf(g) !== comp ? null : { slots: g.slots || per(g.grade), puOnly: false }));
+    if (now === games) return;
+    await store.saveRound({ id: rid, ...summarise(now), changedAt: changedStamp(B.round, now) });
     const slotsByGrade = { ...((settings && settings.slotsByGrade) || {}) };
     for (const gr of grades) slotsByGrade[gr] = slotsByGrade[gr] || 1;          // remembered for the next round, as Select grades does
     await store.saveSettings({ slotsByGrade });
@@ -763,11 +810,12 @@ export async function viewBoard(ctx, rid) {
   // ---- Edit games: the board itself turns into edit mode (no pop-up) ----
   // Each game's teams and ground become boxes (its date and start stay as they are); a bin removes a game, Undo brings it back. The umpire boxes are
   // greyed until Save changes or Cancel, so editing and allocating never mix. Umpires stay on an edited game.
-  const onIt = g => [...new Set(Object.values(g.alloc || {}).flatMap(arr => (arr || []).filter(Boolean).map(a => a.n || 'Someone')))];
+  const onIt = g => onGame(g).map(a => a.n);
   const origOf = g => ({ home: g.home.name, away: g.away.name, ground: g.ground || '' });
+  const editedHere = id => { const { was, now } = B.edit, w = was[id], n = now.get(id); return ['home', 'away', 'ground'].some(k => w[k] !== n[k]); };
   const editCounts = () => {
     const E = B.edit; let edited = 0;
-    for (const g of B.games) if (E.now.has(g.id) && !E.gone.has(g.id) && JSON.stringify(E.now.get(g.id)) !== JSON.stringify(origOf(g))) edited++;
+    for (const g of B.games) if (E.now.has(g.id) && !E.gone.has(g.id) && editedHere(g.id)) edited++;
     return { edited, removed: E.gone.size };
   };
   // Leaving the board with edits not saved asks first (a link inside the app), or the browser asks (refresh, closing the tab).
@@ -782,7 +830,8 @@ export async function viewBoard(ctx, rid) {
   function startEdit() {
     const list = visible().filter(g => g.days && g.days.length);
     if (!list.length) { toast('No games on this board to edit', 'err'); return; }
-    B.edit = { now: new Map(list.map(g => [g.id, origOf(g)])), gone: new Set(), ui: {} };
+    // was: what this page showed when editing began, to tell what someone else changes meanwhile.
+    B.edit = { now: new Map(list.map(g => [g.id, origOf(g)])), was: Object.fromEntries(list.map(g => [g.id, { ...origOf(g), on: onGame(g).map(a => a.p) }])), gone: new Set(), ui: {} };
     window.addEventListener('beforeunload', onUnload);
     document.addEventListener('click', onLink, true);
     draw();
@@ -819,14 +868,17 @@ export async function viewBoard(ctx, rid) {
     for (const g of list) {
       if (E.gone.has(g.id)) continue;
       const c = E.now.get(g.id);
-      if (JSON.stringify(c) === JSON.stringify(origOf(g))) continue;
+      if (!editedHere(g.id)) continue;
       edits[g.id] = { home: c.home.trim(), away: c.away.trim(), ground: c.ground.trim() };
     }
     const { edited, removed } = editCounts();
     await saveDraft();
-    await saveGameEdits(store, { rid, edits, removals: [...E.gone] });
+    // Changed by someone else meanwhile: what is there now is shown first. Going back keeps the board in edit mode, with everything entered.
+    const overTheirs = (lines, by) => ask([`${by || 'Someone else'} changed ${lines.length === 1 ? 'this' : 'these'} after you started editing.`, ...lines].join('\n\n'), { ok: 'Save mine', cancel: 'Go back', title: 'Changed by someone else' });
+    const lost = await saveGameEdits(store, { rid, edits, removals: [...E.gone], was: E.was, ask: overTheirs });
     await followGameEdits(store, { season: { id: (B.round.season && B.round.season.id) || 'manual' }, edits });     // a player umpire's choice shows the new details
-    toast([edited && `${edited} game${edited === 1 ? '' : 's'} saved`, removed && `${removed} removed`].filter(Boolean).join(', '), 'ok');
+    const n = edited - lost.length;
+    toast([n && `${n} game${n === 1 ? '' : 's'} saved`, removed && `${removed} removed`, lost.length && `${lost.join(', ')}: taken off the board by someone else, so not changed`].filter(Boolean).join(', '), lost.length ? 'warn' : 'ok');
     stopEdit(false);
     await reloadFromCloud(); draw();
   }
@@ -996,8 +1048,7 @@ export async function viewBoard(ctx, rid) {
       await saveDraft();                         // this device's changes are checked against others' and saved first
       await reloadFromCloud();                   // ...and what others changed comes in, so it is in what gets published
       // Umpires see this copy until the next publish; the officer can keep working on the board meanwhile.
-      const patch = { published: true, publishedAt: new Date().toISOString(), publishedAlloc: publishedSnapshot(B.games) };
-      await saveRoundState(patch);
+      if (!await publishNow()) { publishBtn.textContent = pub.key === 'stale' ? 'Re-publish' : 'Publish'; draw(); return; }
       const left = recount(B.games).needed - recount(B.games).filled;
       toast((pub.key === 'stale' ? 'Re-published: umpires can see the changes' : 'Published: umpires can see their allocations')
         + (left > 0 ? ` (${left} place${left === 1 ? '' : 's'} still empty)` : ''), 'ok');
@@ -1765,6 +1816,11 @@ export async function viewUmpires(ctx) {
     else localStorage.removeItem(FKEY);
   } catch { /* private mode */ } };
   const reload = async () => { members = await store.listUmpires(); draw(); };
+  // Who is asking to join, checked each time the page is opened or come back to (js/fresh.js): that short list, and everyone only if it changed.
+  const asking = list => JSON.stringify(list.filter(u => membershipOf(u) === 'applied').map(u => [u.pid, u.name || '', u.createdAt || '']).sort((a, b) => a[0].localeCompare(b[0])));
+  const check = keepFresh({ root: wrap, store, reads: () => [['listJoinRequests']], sign: ([list]) => asking(list), seen: () => asking(members),
+    age: () => Math.max(store.fetchedAt('listJoinRequests'), store.fetchedAt('listUmpires')),
+    update: async () => { members = await store.refetch('listUmpires'); draw(); if (ctx.refreshPending) ctx.refreshPending(); } });
 
   // An email draft to a group: their addresses in BCC, so no one sees anyone else's.
   const emailBtn = (label, list) => h('button', { class: 'btn', type: 'button', disabled: !list.length, onclick: async () => {
@@ -2231,5 +2287,5 @@ export async function viewUmpires(ctx) {
         membershipImport()));
   };
   draw();
-  return wrap;
+  return freshOnEntry(wrap, check);
 }

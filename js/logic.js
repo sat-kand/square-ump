@@ -435,6 +435,12 @@ export function publishedSnapshot(games) {
   }
   return out;
 }
+// For each umpire in what is about to be published, on each day of each game: which of their answers to look at, [{ game, day, p, key }].
+export function publishChecks(games) {
+  const shown = publishedSnapshot(games), out = [];
+  for (const g of games) for (const [day, places] of Object.entries(shown[g.id] || {})) for (const a of places) if (a) out.push({ game: g.id, day, p: a.p, key: availKey(compKeyOf(g), day) });
+  return out;
+}
 // The "changed" time of a round: what umpires can see only goes out of date when who is on which game changes (someone put on,
 // taken off or swapped), not for anything else done to the round (grades added or removed, fixtures refreshed, notes).
 export function changedStamp(round, games) {

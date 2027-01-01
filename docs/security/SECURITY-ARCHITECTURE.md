@@ -218,14 +218,15 @@ Each section has the same parts. **Enforced by** names the layer that decides. *
 
 | Where | Holds | Goes |
 |---|---|---|
-| `tu-data-` cache (`sw.js`) | database reads, under the person who asked | at sign-out, or when someone else signs in |
+| `tu-data-` cache (`sw.js`) | database reads, under the person who asked, with the time. From the start-up answer, of a person only their name | at sign-out, or when someone else signs in |
 | memory (`withReadCache`) | this visit's reads (`CACHED`) | on any save, pull to refresh, reopening, another association |
 | `localStorage`, `sessionStorage` | choices, unsent drafts, last email address | filters at sign-out; the rest stays, as the Privacy Policy says |
 
-- **Reuse.** `clearOfflineData`, `keepOfflineFor`, `CACHED`, `withReadCache`, `makeDiskFetch`.
+- **Reuse.** `clearOfflineData`, `keepOfflineFor`, `CACHED`, `withReadCache`, `savedFetch` (one person's saved copy, no server).
 - **Enforced by.** The service worker and the app. The database still decides every save.
-- **Pattern.** A new read needs nothing: the service worker saves it under its reader. A read that pages share is added to `CACHED`. A new storage key starts with `su-`, holds no private detail, is wrapped in `try`, and is either cleared in `clearOfflineData` or covered by the Privacy Policy. It gets a row in [BROWSER-STORAGE.md](BROWSER-STORAGE.md).
-- **Tests.** `tests/browser-storage.test.mjs`, `tests/sw-data.test.mjs`, `tests/offline-copy.test.mjs`, `tests/read-cache.test.mjs`.
+- **No signal.** The sign-in still good: the service worker answers from that copy. Run out, so it can't be renewed: the app opens the person's own pages through `savedFetch`, which reads that copy and nothing else. No server is asked, the sign-in is not made to last longer, no change is possible and no admin page opens. `getKeptPerson` only names whose copy it is, and only when `tu-person` agrees. With a signal again everything is read anew.
+- **Pattern.** A new read needs nothing: the service worker saves it under its reader. A database function that only reads and is needed without a signal is asked with `asRead` (a GET). A read that pages share is added to `CACHED`. A new storage key starts with `su-`, holds no private detail, is wrapped in `try`, and is either cleared in `clearOfflineData` or covered by the Privacy Policy. It gets a row in [BROWSER-STORAGE.md](BROWSER-STORAGE.md).
+- **Tests.** `tests/browser-storage.test.mjs`, `tests/sw-data.test.mjs`, `tests/offline-copy.test.mjs`, `tests/read-cache.test.mjs`, `e2e/tests/browsers/offline.spec.ts` (the real build, in three engines).
 - **Avoid.** A second cache of database answers. Weakening `SUMS` or `_headers`.
 - **Known limits.** Inline styles are allowed (backlog 9).
 
@@ -381,6 +382,9 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 | One at a time, in one association | `oneAtATime`, `staysIn` | `js/turns.js` | work that takes a while: an import, an update | App, then DB | `playhq-sync.test` | Reusable |
 | Asking another service | `ask_playhq` as the model, `respond`, `makePhq` | 0060, `supabase/functions/playhq/phq.js` | an integration | DB, then the function | `playhq*.test`, `PHQ-*` | Reusable as a model |
 | Clash with another's change | `merge3`, `GUARDED` | `js/merge.js`, `js/store-supabase.js` | records two people edit | App | `merge.test`, `read-cache.test` | Reusable |
+| Saving onto what is stored now | `changeGames`, `changeSeason`; a function as `saveOrg`'s patch; `save_games_seen`, `save_season`, `save_association`, `change_round` | `js/safe-save.js`; database (0081) | games, dates, settings and rounds: never write back a copy a page read earlier. The app says what it started from, the database saves only if that is still stored | App, then DB (the saving person's own rights) | `safe-save.test`, `FIX-2`, `AVL-5`, `two-admins.spec` | Reusable |
+| A last look before publishing | `publish_round`, `publishChecks` | database (0081); `js/logic.js` | publishing a round | DB | `ALC-4`, `publish-check.spec` | Partly: publishing only |
+| Lists other people add to | `keepFresh`, `freshOnEntry`, `entered`; `store.refetch`, `store.fetchedAt` | `js/fresh.js`, `js/store-supabase.js` | a list that must show others' additions while the app is open | App | `fresh-lists.test`, `fresh-lists.spec` | Reusable |
 | Shared reads | `CACHED` | `js/store-supabase.js` | a read several pages share | App | `read-cache.test` | Reusable |
 | Offline copy | `sw.js`, `clearOfflineData` | `sw.js`, `js/install.js` | automatic for reads | App | `sw-data.test` | Reusable |
 | Browser storage | a key in the file that uses it, and its row in the inventory | [BROWSER-STORAGE.md](BROWSER-STORAGE.md) | choices and drafts | App | `browser-storage.test` | Reusable |

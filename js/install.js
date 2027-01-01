@@ -79,6 +79,7 @@ export async function clearOfflineData() {
 // A session can end without the Sign out button (it expired, or the person signed out on another device or address), and
 // the copy saved here must not outlive it. Run at start-up and whenever who is signed in changes. `stillStored`: the
 // sign-in is kept but could not be renewed (no signal at a ground), so the offline copy stays.
+export const savedFor = () => { try { return localStorage.getItem('tu-person') || ''; } catch { return ''; } };      // whose saved copy this is
 export async function keepOfflineFor(user, stillStored = false) {
   const who = user ? user.email : '';
   if (!who && stillStored) return;

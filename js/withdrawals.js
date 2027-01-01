@@ -109,6 +109,7 @@ export async function applyWithdrawals(store) {
     for (const ref of w.games) { delete ref.freed; delete ref.refilled; delete ref.restored; }
   }
   for (const w of open) {
+    const was = JSON.stringify([w.handled, w.freed, w.games]);
     let failed = false;                        // a round that could not be changed (locked, say) is tried again next time
     const byRound = new Map();
     for (const ref of w.games) {
@@ -116,7 +117,8 @@ export async function applyWithdrawals(store) {
       byRound.get(ref.roundId).push(ref);
     }
     for (const [roundId, refs] of byRound) try {
-      const games = await store.listGames(roundId);
+      // As it is now, not as this page read it a while ago: someone put on a game since would be missed, and the pull-out put away for good.
+      const games = await (store.refetch ? store.refetch('listGames', roundId) : store.listGames(roundId));
       let touched = false, freedNow = false;
       for (const ref of refs) {
         if (ref.restored || ref.refilled) continue;
@@ -157,6 +159,7 @@ export async function applyWithdrawals(store) {
     }
     if (!w.handled && !failed) { w.handled = true; w.handledAt = new Date().toISOString(); }
     w.freed = w.games.filter(g => g.freed && !g.restored && !g.refilled).length;
+    if (JSON.stringify([w.handled, w.freed, w.games]) === was) continue;      // looked at again, and nothing to write down: a save would make every page read everything again
     try { await store.saveWithdrawal(w); } catch (e) { console.error('could not save the pull-out', e); }
   }
   return active(all);

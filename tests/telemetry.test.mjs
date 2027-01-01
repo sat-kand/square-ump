@@ -153,7 +153,7 @@ test('the store tells how each save ends, under its own name, and passes the ans
 // A client that writes down each change with its header, answers as slowly as it is told, and fails when it is told.
 async function traced({ recording = true, slow = () => 0, fail = () => null } = {}) {
   const sent = [], ends = [];
-  const q = (what, row) => { let head = null; const run = async () => { const n = sent.push([what, head, row]); await new Promise(r => setTimeout(r, slow(what, n))); const error = fail(what, n); return error ? { data: null, error } : { data: what.startsWith('select') ? [{ id: 'r1', data: {} }] : what === 'rpc save_games' ? row.items.length : what === 'rpc own_associations' ? [{ id: 'au', name: 'A', plan: 'active', config: {} }] : null, error: null, count: 1 }; };
+  const q = (what, row) => { let head = null; const run = async () => { const n = sent.push([what, head, row]); await new Promise(r => setTimeout(r, slow(what, n))); const error = fail(what, n); return error ? { data: null, error } : { data: what.startsWith('select') ? [{ id: 'r1', data: {} }] : what === 'rpc save_games' ? row.items.length : what === 'rpc change_round' ? true : what === 'rpc publish_round' ? { published: true } : what === 'rpc own_associations' ? [{ id: 'au', name: 'A', plan: 'active', config: {} }] : null, error: null, count: 1 }; };
     const p = new Proxy({}, { get: (_, k) => (k === 'then' ? (a, b) => run().then(a, b) : k === 'setHeader' ? (name, v) => { assert.equal(name, 'x-su-op'); head = v; return p; } : () => p) }); return p; };
   const client = { auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) }, rpc: (fn, a) => q('rpc ' + fn, a), from: t => Object.fromEntries(['select', 'insert', 'upsert', 'update', 'delete'].map(o => [o, row => q(`${o} ${t}`, row)])) };
   const watch = { recording: () => recording, step: (name, x) => { ends.push(['step', name, x.opId]); return true; }, fault() {}, save: (op, id) => e => ends.push([op, id, resultOf(e)]) };
@@ -163,11 +163,11 @@ async function traced({ recording = true, slow = () => 0, fail = () => null } = 
 const idOf = h => h && h.slice(0, 36);
 
 test('every change of one save carries its number, counted; reads carry none; another save has another', async () => {
-  const { s, sent, ends } = await traced(); await s.saveGames('r1', Array.from({ length: 250 }, (_, i) => ({ id: 'g' + i, days: [], alloc: {} }))); await s.saveRound({ id: 'r1', published: true });
+  const { s, sent, ends } = await traced(); await s.saveGames('r1', Array.from({ length: 250 }, (_, i) => ({ id: 'g' + i, days: [], alloc: {} }))); await s.listRounds(); await s.publishRound('r1', {}, []); await s.saveRound({ id: 'r1', title: 'T' });
   const heads = sent.filter(x => /^rpc save_games/.test(x[0])).map(x => x[1]); assert.deepEqual(heads.map(x => x.slice(37)), ['1', '2', '3']); assert.equal(new Set(heads.map(idOf)).size, 1);
   assert.ok(sent.some(x => x[0] === 'select rounds')); for (const x of sent) if (/^select|own_associations/.test(x[0])) assert.equal(x[1], null, 'a read is not a change');
-  const round = sent.find(x => x[0] === 'upsert rounds')[1]; assert.notEqual(idOf(round), idOf(heads[0]));
-  assert.deepEqual(ends.filter(x => x[0] !== 'step'), [['saveGames', idOf(heads[0]), 'ok'], ['saveRound', idOf(round), 'ok']]); assert.deepEqual(ends.find(x => x[0] === 'step'), ['step', 'round_published', idOf(round)], 'and what is recorded as done has the same number');
+  const round = sent.find(x => x[0] === 'rpc publish_round')[1], later = sent.find(x => x[0] === 'rpc change_round')[1]; assert.notEqual(idOf(later), idOf(round)); assert.notEqual(idOf(round), idOf(heads[0]));
+  assert.deepEqual(ends.filter(x => x[0] !== 'step'), [['saveGames', idOf(heads[0]), 'ok'], ['publishRound', idOf(round), 'ok'], ['saveRound', idOf(later), 'ok']]); assert.deepEqual(ends.find(x => x[0] === 'step'), ['step', 'round_published', idOf(round)], 'and what is recorded as done has the same number');
 });
 
 test('saves at the same moment never take each other’s number, however slowly each is answered', async () => {
