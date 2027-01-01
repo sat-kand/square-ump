@@ -47,7 +47,10 @@ jobs:
         if: steps.before.outputs.passed != 'yes'
         env: { BROWSER: '${{ matrix.browser }}' }
         run: npm run test:local
-      - name: Keep the report of a failure (all of it is made up)
+      - name: What the page showed when it failed (all of it is made up)
+        if: failure()
+        run: find e2e/test-results -name error-context.md -exec cat {} + | head -400
+      - name: Keep the report of a failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9      # v7.0.2
         with: { name: 'journeys-${{ matrix.browser }}', path: e2e/playwright-report, retention-days: 7, if-no-files-found: ignore }

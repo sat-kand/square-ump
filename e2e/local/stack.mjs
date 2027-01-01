@@ -86,7 +86,7 @@ function serveSite(first) {
 /** In the place of Supabase's own address: sign-in that lets the made-up accounts in, file storage whose rules are the database's, and PostgREST for the rest.
  *  log: every request. rules: made-up faults, [{ m, re, times, before, status, drop, loseAnswer, after }], and delay for all. */
 function standIn({ rest, secret, sql, site }) {
-  const state = { log: [], rules: [], delay: 0, hold: null }, files = new Map(), agent = new http.Agent({ keepAlive: true, maxSockets: 200 });
+  const state = { log: [], rules: [], delay: 0, hold: null }, files = new Map(), agent = new http.Agent({ keepAlive: false, maxSockets: 200 });      // a connection of its own each time: a kept one may be closed at the very moment it is used again
   const session = email => { const now = Math.floor(Date.now() / 1000), head = `${b64('{"alg":"HS256","typ":"JWT"}')}.${b64(JSON.stringify({ sub: uidOf(email), email, role: 'authenticated', aud: 'authenticated', iat: now, exp: now + 3600 }))}`;
     return { access_token: `${head}.${createHmac('sha256', secret).update(head).digest('base64url')}`, token_type: 'bearer', expires_in: 3600, expires_at: now + 3600, refresh_token: b64(email), user: { id: uidOf(email), email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } }; };
   const whoOf = q => { const t = (q.headers.authorization || '').replace(/^Bearer /, ''), [a, b, c] = t.split('.'); if (!c || createHmac('sha256', secret).update(`${a}.${b}`).digest('base64url') !== c) return ''; return JSON.parse(Buffer.from(b, 'base64url')).email; };
@@ -136,6 +136,8 @@ function standIn({ rest, secret, sql, site }) {
   });
   return { server, state, session };
 }
+/** Connections stay open as long as the copy lives. Node closes an idle one after 5 seconds, and a request that arrives at that moment is lost, which the app takes for no signal. */
+const stayOpen = s => Object.assign(s, { keepAliveTimeout: 36e5, headersTimeout: 36e5 + 1000, requestTimeout: 0 });
 
 /** Everything, up. fill: more SQL once the made-up people are there. */
 export async function startStack() {
@@ -159,7 +161,7 @@ export async function startStack() {
       sql('-c', "do $$ begin create role authenticator login noinherit; exception when duplicate_object then null; end $$; grant anon, authenticated, service_role to authenticator; alter role authenticated set statement_timeout = '8s'; alter role anon set statement_timeout = '3s'", 'postgres');
       const p = spawn(bin, { stdio: 'ignore', env: { PGRST_DB_URI: `postgres://authenticator@127.0.0.1:${pgPort}/${db}`, PGRST_DB_SCHEMAS: 'public', PGRST_DB_ANON_ROLE: 'anon', PGRST_JWT_SECRET: secret, PGRST_SERVER_HOST: '127.0.0.1', PGRST_SERVER_PORT: String(rest), PGRST_DB_MAX_ROWS: '1000', PGRST_DB_POOL: String(pool), PGRST_LOG_LEVEL: 'crit' } });
       const s = standIn({ rest, secret, sql: q }), web = serveSite(dist), close = async () => { p.kill(); for (const x of [s.server, web]) { x.closeAllConnections(); x.close(); } };
-      stops.push(close); await new Promise(r => s.server.listen(api, '127.0.0.1', r)); await new Promise(r => web.listen(page, '127.0.0.1', r));
+      stops.push(close); await new Promise(r => stayOpen(s.server).listen(api, '127.0.0.1', r)); await new Promise(r => stayOpen(web).listen(page, '127.0.0.1', r));
       for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://127.0.0.1:${rest}/`, { headers: { authorization: `Bearer ${s.session('x@x.test').access_token}` } })).ok) break; } catch { /* not yet */ } await sleep(100); if (i === 99) throw new NotRun('PostgREST did not start'); }
       /** Another version of the app at the same address. */
       const use = (folder, sha) => web.use(buildSite(folder, join(dir, `site-${api}-${randomBytes(3).toString('hex')}`), `http://localhost:${api}`, sha));
