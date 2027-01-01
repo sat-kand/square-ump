@@ -169,6 +169,7 @@ function save_games_seen(aid text, rid text, items jsonb): invoker; for signed i
 function save_games(aid text, rid text, items jsonb): invoker; for signed in
 function save_minutes(aid text, mid text, items jsonb, publish boolean, seen integer): definer; for signed in
 function save_season(aid text, sid text, content jsonb, seen_id text, seen_at timestamp with time zone): invoker; for signed in
+function save_settings(aid text, changes jsonb, seen jsonb): invoker; for signed in
 function send_feedback_email(p_now boolean): definer; for the server only
 function send_feedback(kind text, message text, name text, aid text, page text, device text, version text, press uuid, diagnostics jsonb, visit uuid): definer; for signed in
 function snapshot_associations(): definer; for the server only

@@ -68,10 +68,15 @@ body { font-family: var(--su-font); font-feature-settings: 'cv11', 'ss01'; -webk
 /* Open: logo and fold button, the association, the pages. Folded: a strip of icons, with the expand arrow at the top. */
 #side { display: none; }
 @media (min-width: 1024px) {
-  html.has-side body { padding-left: var(--su-side-w); background: var(--su-bg); transition: padding-left var(--su-med) var(--su-ease); }
+  html.has-side body { padding-left: var(--su-side-w); background: var(--su-bg); }
+  html.side-moving body { transition: padding-left var(--su-med) var(--su-ease); }
+  /* The menu's place while the app starts (js/pre.js), in the same blue, and the top bar's height. */
+  html.side-early body::before { content: ''; position: fixed; inset: 0 auto 0 0; width: var(--su-side-w); background: var(--su-blue); }
+  html.side-early.side-collapsed body::before { width: var(--su-side-w-collapsed); }
+  html.side-early #top { min-height: var(--su-top-h); }
   html.has-side.side-collapsed body { padding-left: var(--su-side-w-collapsed); }
-  #side { display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0; z-index: 50; width: var(--su-side-w); background: var(--su-blue); color: #fff;
-    transition: width var(--su-med) var(--su-ease); }
+  #side { display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0; z-index: 50; width: var(--su-side-w); background: var(--su-blue); color: #fff; }
+  html.side-moving #side { transition: width var(--su-med) var(--su-ease); }
   html.side-collapsed #side { width: var(--su-side-w-collapsed); }
 }
 .side-brand { display: flex; align-items: center; min-height: var(--su-top-h); padding: 0 var(--su-space-5); flex: none; }

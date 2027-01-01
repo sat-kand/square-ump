@@ -21,7 +21,7 @@ function fakeStore() {
     async listGames(rid) { return Object.values(db.games[rid] || {}); },
     async saveGames(rid, list) { const m = (db.games[rid] ||= {}); for (const g of list) m[g.id] = structuredClone(g); },
     async getSettings() { return db.settings; },
-    async saveSettings(s) { db.settings = { ...db.settings, ...s }; },
+    async saveSettings(s) { db.settings = { ...db.settings, ...(typeof s === 'function' ? await s(db.settings || {}) : s) }; },
     async getSeason() { return db.season; },
     async saveSeason(s) { db.season = s; },
   };

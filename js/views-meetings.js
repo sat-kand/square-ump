@@ -65,7 +65,7 @@ export async function viewMeetings(ctx) {
 function meetingForm(ctx, old) {
   if (!old) telemetry.begin('meeting_started', undefined, { again: true });
   const { store, S, go } = ctx;
-  const m = old ? { ...old } : { title: '', date: '', start: '19:30', mode: 'in_person', venue: '', link: '', audience: 'all', agenda: '', askReply: false };
+  const m = old ? { ...old } : { title: '', date: '', start: '19:30', mode: 'in_person', venue: '', link: '', audience: 'all', agenda: '', askReply: false, newId: crypto.randomUUID().replaceAll('-', '') };
   const els = {};
   const input = (k, attrs = {}) => (els[k] = h('input', { value: m[k] || '', oninput: e => { m[k] = e.target.value; }, ...attrs }));
   const venue = field('Where', input('venue', { maxlength: 200 }));
@@ -244,14 +244,15 @@ export async function memberMeetingsCard(ctx, u) {
 
 // My Appointments: the meetings to come in every association they are in, each with
 // Send apology (or In person / Online / Apology when asked) and, while it is on, Join online meeting.
-// readers: the person's associations (views-reports.js). Returns null when there are none.
-export async function myMeetingsSection(ctx, readers) {
+// every(do): does it for each of the person's associations (readers, views-reports.js); read: how long each may take (patience). Returns null when there are none.
+export async function myMeetingsSection(ctx, every, read) {
   const { S } = ctx;
   const email = String(S.user.email).toLowerCase();
   const items = [];
-  await Promise.all(readers.filter(x => x.sv.listMyMeetings).map(async x => {
+  await every(async x => {
+    if (!x.sv.listMyMeetings) return;
     try {
-      const { meetings, rows } = await x.sv.listMyMeetings(email);
+      const { meetings, rows } = await read(x.id, x.sv.listMyMeetings(email));
       const now = nowOf(x.org);
       for (const m of meetings) {
         const ph = phase(m, now);
@@ -259,7 +260,7 @@ export async function myMeetingsSection(ctx, readers) {
         if (ph !== 'over' && isInvited(m, x.org, x.pid)) items.push({ x, m, ph, row: rows.find(r => r.meetingId === m.id) || null });
       }
     } catch (e) { console.warn('meetings', x.id, e); }
-  }));
+  });
   if (!items.length) return null;
   items.sort((a, b) => (a.m.date + a.m.start).localeCompare(b.m.date + b.m.start));
   return h('section', { class: 'mt-mine' }, sectionHead('Meetings'), h('div', { class: 'mt-mine-list' }, items.map(i => meetingCard(ctx, i, email))));

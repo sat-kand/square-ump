@@ -30,7 +30,8 @@ if (process.env.CF_PAGES_COMMIT_SHA) writeFileSync('dist/js/telemetry.js', stamp
 const files = readdirSync('dist/js').filter(f => f.endsWith('.js')).map(f => `/js/${f}`);
 // With each file's fingerprint, so a phone never saves an old file with the new ones (just after a deploy both can be handed out).
 const sums = Object.fromEntries([...files, '/css/style.css', '/css/ds.css'].map(f => [f, createHash('sha256').update(readFileSync('dist' + f)).digest('hex')]));
-writeFileSync('dist/sw.js', readFileSync('sw.js', 'utf8').replace('__BUILD__', build).replace('__SUMS__', JSON.stringify(sums)));
+const worker = readFileSync('sw.js', 'utf8'), spot = '/*__SAVED_ANSWER__*/'; if (!worker.includes(spot)) throw new Error('build: could not find where js/saved-answer.js goes in sw.js');
+writeFileSync('dist/sw.js', worker.replace(spot, () => readFileSync('js/saved-answer.js', 'utf8')).replace('__BUILD__', build).replace('__SUMS__', JSON.stringify(sums)));
 // The installed app tells Chrome on Android which app it is, so a page can know it is already on the phone (js/install.js).
 const ORIGIN = { main: 'https://www.squareump.com.au', staging: 'https://staging.squareump.com.au', dev: 'https://dev.squareump.com.au' }[process.env.CF_PAGES_BRANCH];
 if (ORIGIN) { const m = JSON.parse(readFileSync('dist/manifest.webmanifest', 'utf8')); m.related_applications = [{ platform: 'webapp', url: `${ORIGIN}/manifest.webmanifest` }]; writeFileSync('dist/manifest.webmanifest', JSON.stringify(m, null, 2) + '\n'); }

@@ -1,6 +1,6 @@
 // Screens for umpires: sign-in, profile, availability, my appointments.
 
-import { reportsDueSection, readers } from './views-reports.js';
+import { missedNote, patience, reportsDueSection, readers } from './views-reports.js';
 import { myMeetingsSection } from './views-meetings.js';
 import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
@@ -229,6 +229,8 @@ export async function viewMy(ctx, mode = 'availability') {
     await placeOtherOrgs(ctx, page, page.lastChild, S.user.email, store.org && store.org.id, null);
     return page;
   }
+  // The other associations are read alongside this one, not after it.
+  const others = readOthers(ctx, u.email || S.user.email, mode === 'appointments'); others.catch(() => {});
   const [season, rounds] = await Promise.all([store.getSeason(), store.listRounds()]);
   const root = h('div', { class: 'narrow-page avail-page' });
   // Everyone who is (or is asking to be) a member gives availability; that is what makes them an
@@ -236,27 +238,27 @@ export async function viewMy(ctx, mode = 'availability') {
   const status = membershipOf(u);
   if (status === 'invited') {
     // Not a member until they accept: nothing to answer for this association yet.
-    if (mode === 'appointments') return appointmentsPage(ctx, apptHost());
+    if (mode === 'appointments') return appointmentsPage(ctx, apptHost(), others);
     const page = h('div', { class: 'narrow-page avail-page' }, availTitle(), h('section', { class: 'card avail-card' },
       h('div', { class: 'avail-head head-status' }, h('h2', {}, orgLabel(store.org, 40)), invitedBtn(store.org))));
-    await placeOtherOrgs(ctx, page, page.lastChild, S.user.email, store.org && store.org.id, null);
+    await placeOtherOrgs(ctx, page, page.lastChild, S.user.email, store.org && store.org.id, null, others);
     return page;
   }
   if (status === 'suspended' || status === 'rejected') {
     root.append(h('section', { class: 'card' }, h('h2', {}, orgLabel(store.org, 40)),
       h('p', {}, status === 'suspended' ? 'Your membership is suspended at the moment. Contact the association if that is not right.' : 'Your application was not approved. Contact the association if you have questions.')));
-    if (mode === 'appointments') return appointmentsPage(ctx, apptHost());
+    if (mode === 'appointments') return appointmentsPage(ctx, apptHost(), others);
     const here = root.lastChild;
-    await placeOtherOrgs(ctx, root, here, u.email, undefined, null);
+    await placeOtherOrgs(ctx, root, here, u.email, undefined, null, others);
     return root;
   }
   // Asked to join and not approved yet: nothing to answer until an officer approves, unless the association
   // says membership is not needed to umpire (then the form is open straight away).
   if (status === 'applied' && joinSettings(store.org).membershipRequired) {
-    if (mode === 'appointments') return appointmentsPage(ctx, apptHost());
+    if (mode === 'appointments') return appointmentsPage(ctx, apptHost(), others);
     const card = pendingCard(ctx, u);
     root.append(...availTitle(), card);
-    await placeOtherOrgs(ctx, root, card, u.email, undefined, null);
+    await placeOtherOrgs(ctx, root, card, u.email, undefined, null, others);
     return root;
   }
   // ---- what the umpire has already answered (needed by the appointments below as well)
@@ -558,9 +560,9 @@ export async function viewMy(ctx, mode = 'availability') {
 
   // My Appointments shows only the appointments (everything above is set up, so "I can't do this" works the same).
   if (mode === 'appointments') {
-    const page = await appointmentsPage(ctx, host);
+    const wait = patience(), page = await appointmentsPage(ctx, host, others, wait);
     // New dates they have not answered: a notice at the top until they do.
-    const note = newDatesBanner(ctx.newDatesForNotice ? await ctx.newDatesForNotice() : [], ctx.answerNow || (() => {}), { email: S.user && S.user.email });
+    const note = newDatesBanner(ctx.newDatesForNotice ? await wait.read('', ctx.newDatesForNotice()).catch(() => []) : [], ctx.answerNow || (() => {}), { email: S.user && S.user.email });
     const top = page && page.querySelector && page.querySelector(':scope > .page-head');
     if (note && top) top.after(note);
     return page;
@@ -576,7 +578,7 @@ export async function viewMy(ctx, mode = 'availability') {
       h('div', { class: 'avail-head' }, h('h2', {}, orgLabel(store.org, 40))),
       h('p', { class: 'muted' }, 'No dates to answer yet.'));
     root.append(...availTitle(), card);
-    await placeOtherOrgs(ctx, root, card, u.email, undefined, null);
+    await placeOtherOrgs(ctx, root, card, u.email, undefined, null, others);
     return root;
   }
   // newDates: dates added since this group was answered, not answered yet.
@@ -769,7 +771,7 @@ export async function viewMy(ctx, mode = 'availability') {
     h('div', { class: 'avail-head head-status' }, h('h2', {}, orgLabel(store.org, 40)), standingChip({ officer: !!(ctx.S && ctx.S.isAdmin), u: ctx.S && ctx.S.umpire }, store.org)),
     groupCards.length ? h('ul', { class: 'plain group-list' }, groupCards.map(g => g.el), playerCard) : h('p', { class: 'muted' }, COMPS.some(c => c.closed) ? 'No availabilities are open yet. Your association will open them when the dates are ready.' : 'No dates to answer yet.'));
   root.append(...availTitle(), mineCard);
-  await placeOtherOrgs(ctx, root, mineCard, u.email, undefined, null);
+  await placeOtherOrgs(ctx, root, mineCard, u.email, undefined, null, others);
   if (openNew) setTimeout(() => { const g = root.querySelector('.comp-section.from-answer'); if (!g || !g.scrollIntoView) return;
     const tag = [...g.querySelectorAll('.date-new')].find(t => !t.hidden);      // the first date waiting for an answer
     (tag ? tag.closest('.drow') : g).scrollIntoView({ behavior: 'smooth', block: tag ? 'center' : 'start' }); }, 250);
@@ -799,15 +801,16 @@ function summaryRow(label, sent, yes, no, fresh) {
 // The member's other associations, each a compact card like this one, in the same order as the menu.
 // Tapping a group line switches to that association (staying on this page) with that group open.
 // Waits for every card, so the page appears once, complete and in its final order, instead of cards arriving and pushing each other down.
-async function placeOtherOrgs(ctx, root, current, email, skipId, host = apptHost()) {
+async function placeOtherOrgs(ctx, root, current, email, skipId, host = apptHost(), others) {
   const order = ((ctx.S && ctx.S.myOrgs) || []).map(o => o.id);
   const here = ctx.store.org && ctx.store.org.id;
   const warn = e => { console.warn('other associations', e); return null; };
-  const [cards, joinCard] = await Promise.all([otherOrgCards(ctx, email, todayLocal(), host).catch(e => warn(e) || []), otherAssociationsCard(ctx, skipId).catch(warn)]);
+  const wait = patience(), [cards, joinCard] = await Promise.all([otherOrgCards(ctx, email, todayLocal(), host, others, wait).catch(e => warn(e) || []), otherAssociationsCard(ctx, skipId).catch(warn)]);
   if (host && host.extra.length) { host.place(root); host.render(); }
   for (const { orgId, el } of cards) {
     if (order.indexOf(orgId) > -1 && order.indexOf(orgId) < order.indexOf(here)) current.before(el); else root.append(el);
   }
+  const note = missedNote(ctx, wait.missed); if (note) root.append(note);
   if (joinCard) root.append(joinCard);                 // last: associations they have not joined (with a Join button)
 }
 
@@ -816,26 +819,27 @@ async function publishedGamesOf(sv, pid) {
   const rounds = (await sv.listRounds()).filter(r => r.published);
   return { rounds, byRound: rounds.length ? await gamesOfMember(sv, pid, rounds) : new Map() };
 }
-async function otherOrgCards(ctx, email, today, host) {
+/** What the page needs of every other association they are in, asked for at the same time: [{ orgId, u, st, read }], read: that one's answers. */
+async function readOthers(ctx, email, withGames) {
   const { store } = ctx;
   if (!store.listStandings || !store.memberView) return [];
   // Members, and people who have asked to join an association that does not need to approve them first.
   const ms = (await store.listStandings(email)).filter(st => st.orgId !== (store.org && store.org.id) && st.u
     && ['member', 'applied'].includes(membershipOf(st.u))).map(st => ({ orgId: st.orgId, u: st.u, st }));
-  const cards = [];
-  // Every association is read at the same time; the cards are then drawn in order.
-  const reads = ms.map(async m => {
+  return ms.map(m => { const read = (async () => {
     const view = store.memberView(m.orgId);
     const [org, season] = await Promise.all([view.getOrg(), view.getSeason()]);
     const waiting = !!org && membershipOf(m.u) === 'applied' && joinSettings(org).membershipRequired;
     if (!org || waiting || !season) return { view, org, season, waiting };
-    const [avail, games] = await Promise.all([view.getAvailability(season.id, m.u.email || email), host ? publishedGamesOf(view, m.u.pid) : null]);
+    const [avail, games] = await Promise.all([view.getAvailability(season.id, m.u.email || email), withGames ? publishedGamesOf(view, m.u.pid) : null]);
     return { view, org, season, avail, games };
-  });
-  reads.forEach(p => p.catch(() => {}));                       // handled below, one association at a time
-  for (const [i, m] of ms.entries()) {
+  })(); read.catch(() => {}); return { ...m, read }; });                       // (a failure is handled where the card is drawn, one association at a time)
+}
+async function otherOrgCards(ctx, email, today, host, others = readOthers(ctx, email, !!host), wait = patience()) {
+  const { store } = ctx, cards = [];
+  for (const m of await wait.read('', others)) {
     try {
-      const { view, org, season, waiting, avail, games } = await reads[i];
+      const { view, org, season, waiting, avail, games } = await wait.read(m.orgId, m.read);
       if (!org) continue;
       if (waiting) {            // still waiting: its own card, with where they stand
         cards.push({ orgId: m.orgId, el: h('section', { class: 'card avail-card other-org waiting-org', 'data-org': m.orgId },
@@ -1027,7 +1031,7 @@ async function addOrgAppointments({ games, host, sv, org, groups, umpire, today,
 // they are marked Not available that day and the officer is told), showing only the appointments.
 export const viewAppointments = ctx => viewMy(ctx, 'appointments');
 
-async function appointmentsPage(ctx, host) {
+async function appointmentsPage(ctx, host, others, wait = patience()) {
   const { store, S } = ctx;
   ctxOrgId = () => (store.org && store.org.id) || '';
   // No games: say why, and what to do. Not in an association yet (or only waiting or not approved): join one first.
@@ -1041,15 +1045,12 @@ async function appointmentsPage(ctx, host) {
     : emptyState('No upcoming appointments', 'You are not a member of an association yet. Once one approves you, the games they give you show here.',
       h('a', { class: 'btn su-btn su-btn-primary', href: '/my' }, 'See associations'));
   host.after = n => { empty.hidden = n > 0; };
-  try { await otherOrgCards(ctx, S.user.email, todayLocal(), host); } catch (e) { console.warn('appointments in other associations', e); }   // their games there too; the cards stay on My Availability
-  host.render();
   // Games played that want a match report from them (and the ones sent in the last few days), above the games to come. Older ones are on the Matches tab of Statistics.
-  // A game whose report has opened is only there, not also under Upcoming Appointments.
-  let reports = null;
-  const started = new Set();
-  let meetings = null;
-  try { [reports, meetings] = await Promise.all([reportsDueSection(ctx, started), myMeetingsSection(ctx, await readers(ctx))]); } catch (e) { console.warn('match reports or meetings', e); }
+  // A game whose report has opened is only there, not also under Upcoming Appointments. Asked for alongside the others' games, not after them.
+  const started = new Set(), late = (what, p) => p.catch(e => { console.warn(what, e); return null; });
+  const [reports, meetings] = await Promise.all([late('match reports', reportsDueSection(ctx, started, wait)), late('meetings', myMeetingsSection(ctx, each => readers(ctx, wait, each), wait.read)),
+    late('appointments in other associations', otherOrgCards(ctx, S.user.email, todayLocal(), host, others, wait))]);      // their games there too; the cards stay on My Availability
   host.hidden = started; host.render();
-  return h('div', { class: 'narrow-page appts-page su-redesign' }, h('div', { class: 'su-bluebar', 'aria-hidden': 'true' }), await shareNotices(ctx, { invites: true }).catch(e => { console.warn('share details', e); return null; }), installBanner(), reports, sectionHead('Upcoming appointments'), host.list, empty,
+  return h('div', { class: 'narrow-page appts-page su-redesign' }, h('div', { class: 'su-bluebar', 'aria-hidden': 'true' }), await shareNotices(ctx, { invites: true }).catch(e => { console.warn('share details', e); return null; }), installBanner(), missedNote(ctx, wait.missed), reports, sectionHead('Upcoming appointments'), host.list, empty,
     meetings);                                                   // meetings come after the games
 }

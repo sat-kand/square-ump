@@ -312,6 +312,7 @@ select may('ALC-1','...or that there is one','LA LP AP LV F',$$select 1 from rou
 select may('ALC-2','allocates an umpire','LA AP LV F',$$insert into appointments (association_id, game_id, date, slot_index, pid) values ('pm', 'g-up2', current_date + 5, 0, 'pm_free')$$);
 select may('ALC-2','changes one','LA AP LV F',$$update appointments set pid = 'pm_free' where association_id = 'pm' and game_id = 'g-up' and pid = 'pm_m'$$);
 select may('ALC-2','takes one off','LA AP LV F',$$delete from appointments where association_id = 'pm' and game_id = 'g-up' and pid = 'pm_m'$$);
+select may('ALC-2','...and remembers how many umpires a grade gets','LA AP LV F',$$select 1 where save_settings('pm', '{"slotsByGrade":{"pmGrade":3}}', '{}') = 'saved'$$, seen => $$select data #>> '{slotsByGrade,pmGrade}' = '3' from association_settings where association_id = 'pm'$$);
 select may('ALC-2','not someone of another association','',$$insert into appointments (association_id, game_id, date, slot_index, pid) values ('pm', 'g-up2', current_date + 5, 0, 'px_both')$$, proof => $$select 1 from memberships where pid = 'px_both'$$);
 select may('ALC-4','publishes','AP F',$$update rounds set published = true, data = data || '{"publishedAlloc":{},"publishedAt":"x"}' where association_id = 'pm' and id = 'dr'$$);
 select may('ALC-4','publishes again','AP F',$$update rounds set data = data || '{"publishedAlloc":{},"publishedAt":"y"}' where association_id = 'pm' and id = 'up'$$);

@@ -20,7 +20,7 @@ import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
 import { applyPlayerUmpires, claimsFrom, playerUmpireAllowed } from './player-umpire.js';
 import { mapAddedGame, followGameEdits, matchScore } from './pu-games.js';
 import { saveGameEdits, onGame } from './game-edits.js';
-import { changeGames } from './safe-save.js';
+import { changeGames, rememberGrades } from './safe-save.js';
 import { keepFresh, freshOnEntry } from './fresh.js';
 const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.playerUmpire && store.org.playerUmpire.enabled);
 const profileLink = (u, text) => h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, title: 'Open profile' }, text === undefined ? u.name : text);
@@ -98,9 +98,7 @@ async function openGradesModal({ store, round, chosenGames = new Set(), onDone }
     const patch = { ...summarise(now), changedAt: changedStamp(round, now) };
     await store.saveRound({ id: round.id, ...patch });
     Object.assign(round, patch);
-    const slotsByGrade = { ...(settings.slotsByGrade || {}) };
-    for (const gr of grades) slotsByGrade[gr] = want[gr] ? Math.max(...live.filter(g => g.grade === gr).map(perGame)) : 0;   // remembered for the next round
-    await store.saveSettings({ slotsByGrade });
+    await rememberGrades(store, settings.slotsByGrade, Object.fromEntries(grades.map(gr => [gr, want[gr] ? Math.max(...live.filter(g => g.grade === gr).map(perGame)) : 0])));   // for the next round
     dlg.close(); dlg.remove();
     if (onDone) await onDone();
   });
@@ -801,9 +799,7 @@ export async function viewBoard(ctx, rid) {
     const now = await needUmpires(store, rid, games, g => (g.removed || !grades.has(g.grade) || compKeyOf(g) !== comp ? null : { slots: g.slots || per(g.grade), puOnly: false }));
     if (now === games) return;
     await store.saveRound({ id: rid, ...summarise(now), changedAt: changedStamp(B.round, now) });
-    const slotsByGrade = { ...((settings && settings.slotsByGrade) || {}) };
-    for (const gr of grades) slotsByGrade[gr] = slotsByGrade[gr] || 1;          // remembered for the next round, as Select grades does
-    await store.saveSettings({ slotsByGrade });
+    await store.saveSettings(now => { const by = now.slotsByGrade || {}; return { slotsByGrade: { ...by, ...Object.fromEntries([...grades].map(gr => [gr, by[gr] || 1])) } }; });          // remembered for the next round, as Select grades does
   }
 
   // ---- Edit games: change or remove the games on this board, all in one list ----

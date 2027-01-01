@@ -281,7 +281,7 @@ export function createDemoStore() {
     // Every round's games at once, each round's list by its id.
     async gamesByRound() { return new Map(Object.entries(clone(o().games)).map(([rid, gs]) => [rid, Object.values(gs)])); },
     async gamesOfPerson() { return this.gamesByRound(); },
-    async gamesAppointed() { return this.gamesByRound(); },
+    async gamesInDays(from, to) { return new Map([...await this.gamesByRound()].map(([rid, gs]) => [rid, gs.filter(g => (g.days || []).some(d => d.date >= from && d.date <= to))])); },
     async gamesWithIds() { return this.gamesByRound(); },
     async getUmpireByPid(pid) { return clone(Object.values(o().umpires).find(u => u.pid === pid)) || null; },
     async saveGame(rid, g) { (o().games[rid] ||= {})[g.id] = clone(g); save(); },
@@ -320,6 +320,7 @@ export function createDemoStore() {
 
     // Match reports: one per umpire per game, kept by game and member id.
     async listReports(from, to) { return Object.values(clone(o().reports || {})).filter(r => (!from || r.date >= from) && (!to || r.date <= to)); },
+    async getLastReportDay(to) { return Object.values(o().reports || {}).map(r => r.date).filter(d => d && d <= to).sort().pop() || null; },
     async listMyReports(email) { return this.memberView(cur).listMyReports(email); },
     async saveReport(r) { return this.memberView(cur).saveReport(r); },
     async listReopens() { return Object.values(clone(o().reopens || {})); },
@@ -346,8 +347,8 @@ export function createDemoStore() {
     async listMeetingAttendance(mid) { return Object.values(clone(o().attendance || {})).filter(r => !mid || r.meetingId === mid); },
     async listAttendanceOf(email) { return Object.values(clone(o().attendance || {})).filter(r => r.email === email); },
     async saveMeeting(m) {
-      const id = m.id || 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      (o().meetings ||= {})[id] = { ...clone(m), id, venue: m.mode === 'online' ? '' : m.venue || '', link: m.mode === 'in_person' ? '' : m.link || '' };
+      const { newId, ...rest } = m, id = m.id || newId || 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      (o().meetings ||= {})[id] = { ...clone(rest), id, venue: m.mode === 'online' ? '' : m.venue || '', link: m.mode === 'in_person' ? '' : m.link || '' };
       if (!(o().meetingKeys ||= {})[id]) o().meetingKeys[id] = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
       save(); return id;
     },
@@ -366,7 +367,7 @@ export function createDemoStore() {
     async joinMeetingOnline(mid) { return this.memberView(cur).joinMeetingOnline(mid); },
 
     async getSettings() { return clone(o().settings); },
-    async saveSettings(s) { o().settings = { ...o().settings, ...clone(s) }; save(); },
+    async saveSettings(s) { o().settings = { ...o().settings, ...clone((typeof s === 'function' ? await s(clone(o().settings || {})) : s) || {}) }; save(); },
 
     // demo-only helpers
     demoReset() { localStorage.removeItem(KEY); cur = null; load(); emit(); },

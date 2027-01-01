@@ -101,6 +101,7 @@ async function loadUser(user) {
     const st = standings.find(x => x.orgId === id);
     if (id && memberOf.length && !memberOf.includes(id) && !(st && st.officer)) id = S.myOrgs.map(o => o.id).find(x => memberOf.includes(x)) || id;
     S.org = id ? await S.store.useOrg(id) : null;
+    if (S.org && S.store.listStandings) S.store.listStandings(user.email).catch(() => {});      // kept for the first page (choosing the association emptied the memory): still from the start-up answer
     applyOrg(S.org);
     if (id && !S.org) localStorage.removeItem(ORG_KEY);
   } catch (e) { console.warn('association load failed', e); }
@@ -265,7 +266,7 @@ const signOut = async () => {
   await clearOfflineData();
   location.replace(next || location.origin + '/');
 };
-const ctx = { get store() { return S.store; }, S, go, signOut, refreshUser: () => loadUser(S.user), refreshPending: () => refreshPending(), chooseOrg, redrawHeader: () => drawHeader(),
+const ctx = { get store() { return S.store; }, S, go, signOut, again: () => { pages.clear(); return render(); }, refreshUser: () => loadUser(S.user), refreshPending: () => refreshPending(), chooseOrg, redrawHeader: () => drawHeader(),
   newDatesChanged: () => checkNewDates(true), newDatesAll, answerNow, newDatesViewed,
   newDatesForNotice: async () => { await newDatesAll(); return S.newDatesAllList || []; } };   // the notice stays until answered or closed, seen or not
 
@@ -382,6 +383,7 @@ function drawerGroups() {
 const SIDE_KEY = 'su-side';
 try { if (localStorage.getItem(SIDE_KEY) === 'collapsed') document.documentElement.classList.add('side-collapsed'); } catch { /* private mode */ }
 function toggleSide() {
+  document.documentElement.classList.add('side-moving'); setTimeout(() => document.documentElement.classList.remove('side-moving'), 400);      // only folding it moves the page
   const folded = document.documentElement.classList.toggle('side-collapsed');
   try { localStorage.setItem(SIDE_KEY, folded ? 'collapsed' : 'open'); } catch { /* private mode */ }
   drawSide(true);
@@ -433,10 +435,12 @@ function orgSwitch(folded) {
 const noBar = on => document.documentElement.classList.toggle('no-bar', on && !isAppMode());
 function drawHeader() {
   // Signed in but not yet known to have agreed: no bar, menu or account, not even for a moment (renderPage shows the rest).
+  document.documentElement.classList.remove('side-early');                // the place js/pre.js kept for the side menu is now its own, or nobody's
   if (S.user && S.terms !== 'ok') { document.documentElement.classList.remove('has-side'); drawSide(false); setChildren(header); return; }
   const demo = S.store.mode === 'demo';
   const sideOn = !!S.user && !!(S.isAdmin || S.org) && !isAppMode();
   document.documentElement.classList.toggle('has-side', sideOn);
+  if (S.user && !isAppMode()) try { localStorage.setItem('su-side-on', sideOn ? 'yes' : 'no'); } catch { /* private mode */ }
   drawSide(sideOn);
   const link = (href, label) => canOpen(S, href) ? h('a', { href, class: 'nav-link' }, label) : null;      // only the pages this admin may use
   setChildren(header,
@@ -867,7 +871,7 @@ async function boot() {
       h('p', {}, h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Try again'), ' ',
         h('button', { class: 'btn', type: 'button', onclick: signOut }, 'Sign out'))));
   }, 20000);
-  let loading = null, authSeen = false, lastWho = null, opened = false;
+  let loading = null, authSeen = false, lastWho = null, opened = false, starting = false;
   // The sign-in is kept on this device but has run out, and can't be renewed without a signal: their own pages from the saved copy
   // (savedFetch), and nothing else. No server is asked, nothing can be changed, and no admin page opens. Renewed: the app starts afresh.
   const live = S.store;
@@ -893,8 +897,9 @@ async function boot() {
     const who = user ? user.email : null;
     const cleared = keepOfflineFor(user, !user && !!(S.store.storedSession && S.store.storedSession()));
     if (authSeen && who !== lastWho) { await cleared; freshStart(user ? undefined : '/'); return; }
-    authSeen = true; lastWho = who;
-    await begin(user, cleared);
+    if (authSeen && starting) return;                 // the library says it twice as the app opens: it is being loaded already
+    authSeen = true; lastWho = who; starting = true;
+    try { await begin(user, cleared); } finally { starting = false; }
   });
   async function begin(user, cleared) {
     const mine = loading = (async () => {

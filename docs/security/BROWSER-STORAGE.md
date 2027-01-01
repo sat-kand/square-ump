@@ -29,7 +29,8 @@ Every key, cache and cookie, whose it is and when it goes. `tests/browser-storag
 | `pdca-join-next` | local | A join link opened before signing in | js/app.js | Choice | The browser | Until signed in | Used once |
 | `su-checkin-next` | local | A meeting check-in opened before signing in | js/app.js | Personal | The browser | Until signed in | Used once |
 | `su-terms-ok` | local | Who has agreed to the current version of the Terms, so it is not asked again | js/legal.js | Personal | The browser | Until sign-out or a new version | Sign-out: clearOfflineData |
-| `su-side` | local | Side menu folded or open | js/app.js | Choice | The browser | Until changed | Stays: nothing about anyone |
+| `su-side` | local | Side menu folded or open | js/app.js, js/pre.js | Choice | The browser | Until changed | Stays: nothing about anyone |
+| `su-side-on` | local | Whether the side menu showed last time (`yes` or `no`), so its place is kept free while the app opens | js/app.js, js/pre.js | Choice | The browser | Until changed | Stays: nothing about anyone |
 | `su-app-on-phone` | local | The app is installed here | js/install.js | None | The browser | Until removed | Stays: nothing about anyone |
 | `tu-install-hidden-until` | local | When to offer installing again | js/install.js | None | The browser | 30 days | Ignored after its date |
 | `demo-codes` | local | Shows the code screen in tests | js/store-demo.js | Made up | The browser | Until removed | Demo only |

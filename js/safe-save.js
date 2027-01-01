@@ -65,3 +65,35 @@ export async function changeSeason(store, change) {
   }
   throw stop(BUSY);
 }
+
+/** mine, put on what is stored now: only what it changed from was (the copy it was made from) is set or taken off. For a list kept by key. */
+export function onto(now, was, mine) {
+  const out = { ...(now || {}) }, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  for (const k of new Set([...Object.keys(was || {}), ...Object.keys(mine || {})])) if (!same((was || {})[k], (mine || {})[k])) { if (mine && k in mine) out[k] = mine[k]; else delete out[k]; }
+  return out;
+}
+/** How many umpires a game of each grade gets, remembered for the next round. was: what the page read; mine: the grades set now. Other grades stay as they
+ *  are stored; one that somebody else has set meanwhile is asked about, and kept as theirs if so chosen. */
+export async function rememberGrades(store, was, mine) {
+  const of = (x, gr) => (x || {})[gr] ?? 0; let keep = null, asked = '';
+  await store.saveSettings(async now => {
+    const cur = now.slotsByGrade || {}, clash = Object.keys(mine).filter(gr => of(cur, gr) !== of(was, gr) && of(cur, gr) !== mine[gr]), key = JSON.stringify(clash.map(gr => [gr, cur[gr]]));
+    if (clash.length && key !== asked) { asked = key; keep = store.onConflict && !await store.onConflict({ kind: 'grades', by: '', lines: clash.map(gr => `${gr}: someone else set ${of(cur, gr)} ${of(cur, gr) === 1 ? 'umpire' : 'umpires'} a game for the next rounds; you have ${mine[gr]}.`) }) ? new Set(clash) : null; }
+    return { slotsByGrade: { ...cur, ...Object.fromEntries(Object.entries(mine).filter(([gr]) => !(keep && keep.has(gr)))) } };
+  });
+}
+
+/**
+ * One record with many fields (a member, someone's answers, the settings). read(): what is stored now and which copy it is. build(now): { next, lines },
+ * what to save on top of it and what someone else changed meanwhile that this would undo; next null: nothing to save. save(next, now): false when
+ * it is not that copy any more, and then it starts again from the newer one. Returns what was saved.
+ */
+export async function changeRecord(store, { read, build, save, ask = null }) {
+  const said = new Set();
+  for (let turn = 0; turn < TURNS; turn++) {
+    const now = await sure(store, read), { next, lines = [] } = await build(now);
+    await agree(lines, said, ask, '');
+    if (!next || await save(next, now)) return next;
+  }
+  throw stop(BUSY);
+}

@@ -7,10 +7,10 @@ import { keepFresh, freshOnEntry } from './fresh.js';
 import { kindOf, plainError } from './errors.js';
 import { flatten } from './merge.js';
 import { h, setChildren, toast, busy, noteList, ask, todayLocal, nowLocal, popup, markFields, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead, emptyState } from './ui.js';
-import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName, gamesOfMember, appointedGames } from './logic.js';
+import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName, gamesOfMember } from './logic.js';
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
-  missingParts, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, weekOf, inWeek, reportGamesFor, reportOpen, startOfLastDay, isClosed, reopenUntil, deviceZone, SENT_TILE_DAYS, REOPEN_HOURS, nowIn, orgZone,
+  missingParts, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, weeksToLook, weekWalk, weekOf, inWeek, reportGamesFor, reportOpen, startOfLastDay, isClosed, reopenUntil, deviceZone, SENT_TILE_DAYS, REOPEN_HOURS, nowIn, orgZone,
   detailColumns, lastDayOf, firstDayOf, dueDate, isOverdue, dueText, gameTitle, reportKey, DEFAULT_QUESTIONS, GAME_FORMATS, optionsFor, isTwoDay,
 } from './reports.js';
 
@@ -37,26 +37,31 @@ const chip = s => h('span', { class: `chip rep-st ${STATUS[s][0]}` }, STATUS[s][
 
 // ======================= the admin's Reports page =======================
 // The reads the page makes first. Run ahead of time (see app.js), they are in memory by the click; run by the page
-// itself, the reopens read goes alongside the others and not after them. Reports are read for the latest week only
-// (what opens first), and not when reports are off (the page then reads the weeks that have one).
-async function firstReads(store) {
-  const [{ rounds, byRound }, umpires, reopens] = await Promise.all([appointedGames(store), store.listUmpires(), store.listReopens().catch(() => [])]);
-  return { rounds, byRound, umpires, reopens };
+// itself, the reopens read goes alongside the others and not after them. Games and reports are read for the week on screen only: which weeks there
+// are to look through comes from the rounds, and an older week is read when it is asked for.
+const weekStartOf = org => (Number.isInteger(org && org.weekStart) ? org.weekStart : 1);
+const firstReads = async store => {
+  const [rounds, umpires, reopens] = await Promise.all([store.listRounds(), store.listUmpires(), store.listReopens().catch(() => [])]);
+  return { rounds, umpires, reopens };
+};
+/** Who was on what in one week: every game with a day in it, and of those the ones that ended in it. moved: the weeks the others ended in. */
+async function weekLines(store, rounds, wk, today, weekStart) {
+  const all = appointedUmpires({ rounds, gamesByRound: await store.gamesInDays(wk, addDays(wk, 6)), allocOf: publishedAllocFor });
+  const lines = all.filter(l => inWeek(l, wk, weekStart));
+  return { lines, over: lines.some(l => lastDayOf(l.g) <= today), moved: [...new Set(all.map(l => lastDayOf(l.g)).filter(d => d <= today).map(d => weekOf(d, weekStart)))].filter(w => w !== wk) };
 }
 export async function warmReports(store) {
-  const org = store.org, form = reportForm(org);
-  const { rounds, byRound } = await firstReads(store);
-  if (!form.enabled) return;
-  const weekStart = Number.isInteger(org && org.weekStart) ? org.weekStart : 1;
-  const wk = reportWeeks(appointedUmpires({ rounds, gamesByRound: byRound, allocOf: publishedAllocFor }), nowIn(orgZone(org)).date, weekStart)[0];
-  if (wk) await store.listReports(wk, addDays(wk, 6)).catch(() => {});
+  const org = store.org, { rounds } = await firstReads(store);
+  if (!reportForm(org).enabled) return;
+  const weekStart = weekStartOf(org), today = nowIn(orgZone(org)).date, wk = weeksToLook(rounds, today, weekStart)[0];
+  if (wk) await Promise.all([weekLines(store, rounds, wk, today, weekStart), store.listReports(wk, addDays(wk, 6)).catch(() => {})]);
 }
 
 export async function viewReports(ctx) {
   const { store, S } = ctx;
   const form = reportForm(store.org);
   const today = nowIn(orgZone(store.org)).date;
-  const weekStart = Number.isInteger(store.org && store.org.weekStart) ? store.org.weekStart : 1;
+  const weekStart = weekStartOf(store.org);
   const off = !form.enabled;                              // off: no new reports are asked for, but the ones sent stay here
   // The photo banner is the page's header. Report Settings opens the questions in Settings (Full Admins, and admins who may handle reports); when reports are off the note below has its own button.
   const mayEdit = !off && can(S, 'reports');
@@ -64,22 +69,35 @@ export async function viewReports(ctx) {
     h('p', { class: 'muted small' }, 'Umpires are not being asked for new reports. The reports already sent are below.')),
     h('a', { class: 'btn su-btn su-btn-outline', href: '/settings/match-reports' }, 'Open settings'));
 
-  const first = await firstReads(store), { umpires, reopens: firstReopens } = first;
-  const linesOf = ({ rounds, byRound }) => appointedUmpires({ rounds, gamesByRound: byRound, allocOf: publishedAllocFor });
-  let lines = linesOf(first), check = null;
+  const { umpires, reopens: firstReopens, rounds: firstRounds } = await firstReads(store);
+  let rounds = firstRounds, check = null;
   const asked = new Set();                               // reports whose game was looked for and is still not here
-  let weeks = reportWeeks(lines, today, weekStart);
-  if (off && weeks.length) {                              // only the weeks that have a report in them
-    let sent = [];
-    try { sent = await store.listReports(weeks[weeks.length - 1], addDays(weeks[0], 6)); } catch { /* none */ }
-    const has = new Set(sent.map(r => weekOf(r.date, weekStart)));
-    weeks = weeks.filter(w => has.has(w));
-  }
-  if (!weeks.length) {
+  const cache = new Map();                              // each week's reports, read once while the page is open
+  const reportsOf = async wk => {
+    if (!cache.has(wk)) {
+      try { cache.set(wk, { list: await store.listReports(wk, addDays(wk, 6)), missing: false }); }
+      catch (e) { if (/match_reports|does not exist|schema cache/i.test(String(e.detail || e.message))) cache.set(wk, { list: [], missing: true }); else throw e; }
+    }
+    return cache.get(wk);
+  };
+  const linesIn = new Map();                             // who was on what, week by week, as they are opened
+  const look = async wk => {
+    if (!linesIn.has(wk)) { const got = await weekLines(store, rounds, wk, today, weekStart); linesIn.set(wk, got); got.moved.forEach(w => walk.add(w)); }
+    return linesIn.get(wk);
+  };
+  const walk = weekWalk(weeksToLook(rounds, today, weekStart), {
+    // Reports off: only the weeks that have a report in them.
+    has: async wk => { const { lines, over } = await look(wk); if (!over || !off) return over;
+      const sent = new Set((await reportsOf(wk)).list.map(r => reportKey(r.gameId, r.pid))); return lines.some(l => sent.has(reportKey(l.g.id, l.pid))); },
+    // The newest may then be long ago, so the database is asked where to look instead of reading every week in between.
+    jump: off && (async wk => { const d = await store.getLastReportDay(addDays(wk, 6)).catch(() => null); return d && weekOf(d, weekStart); }),
+  });
+  if (!await walk.at(ui.week)) ui.week = await walk.newest();
+  if (!ui.week) {
+    ui.week = '';
     return h('div', { class: 'reports-page su-redesign' }, pageBanner({ title: 'Match reports', photo: 'match-reports', focus: REP_FOCUS }), offNote, emptyState(off ? 'No reports yet' : 'No finished games yet',
       off ? 'Reports that umpires sent will show here, a week at a time.' : 'Reports show here, a week at a time, once a published round has been played.'));
   }
-  if (!weeks.includes(ui.week)) ui.week = weeks[0];
   const uBy = new Map(umpires.map(u => [String(u.pid), u]));
   const root = h('div', { class: 'reports-page su-redesign' });
   // The page's controls sit along the banner's foot (as Allocate's tabs do). The week picker joins them on wide screens
@@ -91,21 +109,13 @@ export async function viewReports(ctx) {
   const placeWeek = () => { if (!weekNav) return; const [to, from] = WEEK_IN_BANNER.matches ? [weekSlot, weekRow] : [weekRow, weekSlot]; setChildren(from); setChildren(to, weekNav); };
   WEEK_IN_BANNER = WEEK_IN_BANNER || matchMedia('(min-width: 1200px)');
   WEEK_IN_BANNER.onchange = placeWeek;
-  const cache = new Map();                              // each week's reports, read once while the page is open
-  const reportsOf = async wk => {
-    if (!cache.has(wk)) {
-      try { cache.set(wk, { list: await store.listReports(wk, addDays(wk, 6)), missing: false }); }
-      catch (e) { if (/match_reports|does not exist|schema cache/i.test(String(e.detail || e.message))) cache.set(wk, { list: [], missing: true }); else throw e; }
-    }
-    return cache.get(wk);
-  };
   let reopens = firstReopens;
   const loadReopens = async () => { try { reopens = await store.listReopens(); } catch { reopens = []; } };
   ctx.reportsReload = async () => { cache.clear(); await loadReopens(); return draw(); };
   async function draw() {
-    const { list: reports, missing: tableMissing } = await reportsOf(ui.week);
+    const [{ list: reports, missing: tableMissing }, { lines }] = await Promise.all([reportsOf(ui.week), look(ui.week)]);
     const repOf = new Map(reports.map(r => [reportKey(r.gameId, r.pid), r]));
-    const week = lines.filter(l => inWeek(l, ui.week, weekStart)).map(l => {
+    const week = lines.map(l => {
       const u = uBy.get(l.pid) || null;
       const rep = repOf.get(reportKey(l.g.id, l.pid)) || null;
       const comp = compKeyOf(l.g);
@@ -129,20 +139,22 @@ export async function viewReports(ctx) {
     keepUi();
     const redraw = () => { keepUi(); root.classList.add('busy'); return draw().then(() => { check.enter(); }).catch(e => toast(e, 'err')).finally(() => root.classList.remove('busy')); };
 
-    const i = weeks.indexOf(ui.week);
+    const weeks = walk.weeks, i = weeks.indexOf(ui.week);
     const hint = h('span', { class: 'muted small rep-week-hint' }, i === 0 ? 'Latest week' : 'Week');
     const arrow = (label, glyph, to, none) => {
       const b = h('button', { type: 'button', class: 'btn su-btn su-btn-outline rep-arrow' + (to == null ? ' is-off' : ''), 'aria-label': label, 'aria-disabled': to == null ? 'true' : null, title: to == null ? null : label,
-        onclick: () => {
-          if (to == null) return;                          // nothing there: no response
-          ui.week = to; redraw();
+        onclick: async () => {
+          if (to == null || root.classList.contains('busy')) return;                          // nothing there: no response
+          root.classList.add('busy');
+          try { const wk = await walk.step(ui.week, to); if (wk) ui.week = wk; } catch (e) { toast(e, 'err'); } finally { root.classList.remove('busy'); }
+          redraw();                                          // none after all: the arrow goes off
         } }, glyph);
       return b;
     };
     const nav = weekNav = h('div', { class: 'rep-week' },
-      arrow('Earlier week', '\u2039', i < weeks.length - 1 ? weeks[i + 1] : null, 'No earlier weeks with games'),
+      arrow('Earlier week', '\u2039', i < weeks.length - 1 ? 1 : null, 'No earlier weeks with games'),
       h('div', { class: 'rep-week-label' }, hint, h('strong', {}, weekLabel(ui.week))),
-      arrow('Later week', '\u203a', i > 0 ? weeks[i - 1] : null, 'No later weeks with games'));
+      arrow('Later week', '\u203a', i > 0 ? -1 : null, 'No later weeks with games'));
     const detailed = ui.mode === 'detail';
     const toggle = h('label', { class: 'rep-dv' },
       h('input', { type: 'checkbox', role: 'switch', checked: detailed, onchange: e => { ui.mode = e.target.checked ? 'detail' : 'summary'; redraw(); } }),
@@ -190,10 +202,11 @@ export async function viewReports(ctx) {
     update: async ([list, open]) => {
       cache.set(ui.week, { list, missing: false }); reopens = open;
       // A report for a game this page does not know (a round published since): who is on what is read again too.
+      const { lines } = await look(ui.week);
       if (list.some(r => !lines.some(l => reportKey(l.g.id, l.pid) === reportKey(r.gameId, r.pid)) && !asked.has(reportKey(r.gameId, r.pid)))) {
         list.forEach(r => asked.add(reportKey(r.gameId, r.pid)));
-        await Promise.all([store.refetch('listRounds'), store.refetch('gamesAppointed')]);
-        lines = linesOf(await firstReads(store));
+        await Promise.all([store.refetch('listRounds'), store.refetch('gamesInDays', ui.week, addDays(ui.week, 6))]);
+        rounds = await store.listRounds(); linesIn.clear(); weeksToLook(rounds, today, weekStart).forEach(w => walk.add(w));
       }
       await draw();
     } });
@@ -449,20 +462,29 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
 }
 
 // ======================= the umpire's side =======================
+/** All the associations of one page get the same few seconds: one that is slow, or does not answer, does not keep the others from showing. missed: the
+ *  ids of those left out, for the page to say so (missedNote). An answer that comes later is kept in memory, so trying again shows it at once. */
+export function patience(ms = 8000) {
+  const missed = new Set(), over = new Promise(r => { const t = setTimeout(r, ms); if (t && t.unref) t.unref(); });
+  return { missed, read: (id, p) => Promise.race([p, over.then(() => { throw Object.assign(new Error('No answer yet'), { kind: 'network' }); })]).catch(e => { missed.add(id); throw e; }) };
+}
+export const missedNote = (ctx, missed) => missed.size > 0 && h('p', { class: 'notice warn missed-orgs', role: 'alert' },
+  `Could not load everything from ${((ctx.S && ctx.S.myOrgs) || []).filter(o => missed.has(o.id)).map(o => o.name).join(' and ') || 'your associations'}. Something may be missing here. `, h('button', { class: 'link', type: 'button', onclick: () => ctx.again() }, 'Try again'));
 // Every association this person umpires in, read as them: the open one, then any others they are a member of.
-export async function readers(ctx) {
+// each: what to do with one as soon as it is there, so that none waits for another.
+export async function readers(ctx, wait = patience(), each = null) {
   const { store, S } = ctx;
-  const out = [];
-  if (S.umpire && store.org && membershipOf(S.umpire) === 'member') out.push({ id: store.org.id, sv: store, org: store.org, pid: S.umpire.pid });
+  const out = [], doing = [], add = x => { out.push(x); if (each) doing.push(each(x)); return x; };
+  if (S.umpire && store.org && membershipOf(S.umpire) === 'member') add({ id: store.org.id, sv: store, org: store.org, pid: S.umpire.pid });
   try {
     const others = (store.listStandings && store.memberView ? await store.listStandings(S.user.email) : [])
       .filter(st => st.u && membershipOf(st.u) === 'member' && !out.some(x => x.id === st.orgId));
-    const found = await Promise.all(others.map(async st => {
+    await Promise.all(others.map(async st => {
       const sv = store.memberView(st.orgId);
-      return { id: st.orgId, sv, org: sv.getOrg ? await sv.getOrg() : null, pid: st.u.pid };
+      try { const o = sv.getOrg ? await wait.read(st.orgId, sv.getOrg()) : null; if (o) add({ id: st.orgId, sv, org: o, pid: st.u.pid }); } catch (e) { console.warn('association', st.orgId, e); }
     }));
-    out.push(...found.filter(x => x.org));
   } catch (e) { console.warn('reports: other associations', e); }
+  await Promise.all(doing);
   return out;
 }
 async function gamesOf(sv, pid) {
@@ -484,15 +506,15 @@ export async function arrived(sv, report, kind) {
 // few days) as cards at the top. Every other game is on the Matches tab of Statistics, with its report status.
 // started: an optional Set, filled with "association|game" for every game of theirs whose report has opened (sent or not), so the
 // list of games to come can leave those out: a game is in one place or the other.
-export async function reportsDueSection(ctx, started) {
+export async function reportsDueSection(ctx, started, wait = patience()) {
   const { S } = ctx;
   const cards = [];
-  await Promise.all((await readers(ctx)).map(async x => {          // each association at the same time
+  await readers(ctx, wait, async x => {                                  // each association at the same time
     try {
       const { date: today, time: now } = nowIn(orgZone(x.org));         // each association's own clock
       const form = reportForm(x.org);
       if (!form.enabled || !x.sv.listMyReports) return;
-      const [{ rounds, by }, mySent] = await Promise.all([gamesOf(x.sv, x.pid), x.sv.listMyReports(S.user.email)]);
+      const [{ rounds, by }, mySent] = await wait.read(x.id, Promise.all([gamesOf(x.sv, x.pid), x.sv.listMyReports(S.user.email)]));
       const mine = reportGamesFor(appointedUmpires({ rounds, gamesByRound: by, allocOf: publishedAllocFor }), x.pid, today, { now });
       if (started) for (const l of mine) started.add(`${x.id}|${l.g.id}`);
       if (!mine.length) return;
@@ -514,7 +536,7 @@ export async function reportsDueSection(ctx, started) {
             rep ? (closed ? 'View my report' : 'Edit my report') : 'Submit match report')));
       }
     } catch (e) { console.warn('reports due', x.id, e); }
-  }));
+  });
   if (!cards.length) return null;
   cards.sort((a, b) => (a.classList.contains('sent') - b.classList.contains('sent')) || b.dataset.sort.localeCompare(a.dataset.sort));
   return h('section', { class: 'rep-due-sec' }, sectionHead('Match reports'), h('ul', { class: 'plain rep-due-list' }, cards));

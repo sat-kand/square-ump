@@ -99,7 +99,7 @@ test('the data version goes up on every save, so a kept page knows it is out of 
 import { savedFetch } from '../js/store-supabase.js';
 test('[SR-1] the saved copy alone: only this person’s, only reads, and never the network', async () => {
   const u = 'https://x.supabase.co/rest/v1/games?a=1', had = new Map([[u + '&su-person=ann', 'Ann’s']]), net = globalThis.fetch; globalThis.fetch = () => { throw new Error('asked the network'); };
-  const store = { match: async (k, o) => { assert.equal(o.cacheName, 'tu-data-v2'); return had.get(k); } };
+  const store = { match: async (k, o) => { assert.equal(o.cacheName, 'tu-data-v2'); return had.get(k); }, open: async () => ({ keys: async () => [...had.keys()].map(url => ({ url })), match: async r => had.get(r.url) }) };
   try {
     assert.equal(await savedFetch('ann', store)(u), 'Ann’s');
     for (const [who, url, init] of [['bob', u], ['ann', u + '&b=2'], ['ann', u, { method: 'POST' }], ['ann', u, { method: 'DELETE' }]]) await assert.rejects(savedFetch(who, store)(url, init), /Failed to fetch/);

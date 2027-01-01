@@ -79,7 +79,7 @@ test('saving the association never sends the plan, the flags or the PlayHQ organ
 test('useOrg reads the association\'s feature flags: defaults first, then its own', async () => {
   const { s } = await mk({ associations: [{ id: 'pdca', name: 'P', plan: 'trial', config: {} }],
     feature_flags: [{ key: 'player_umpire', enabled_by_default: false }, { key: 'playhq', enabled_by_default: true }],
-    association_flags: [{ key: 'player_umpire', enabled: true }] });
+    association_flags: [{ association_id: 'pdca', key: 'player_umpire', enabled: true }, { association_id: 'other', key: 'playhq', enabled: false }] });
   const o = await s.useOrg('pdca');
   assert.deepEqual(o.flags, { player_umpire: true, playhq: true });
 });
@@ -247,7 +247,7 @@ test('joining again after dropping off the list asks on the same record, and it 
 test('two settings changed quickly are both kept, and another admin’s change meanwhile is not undone', async () => {
   const db = { id: 'a', name: 'A', plan: 'active', config: { groups: [{ key: 'k' }], reportForm: { dueDays: 2 } } }; let slow = 40, fail = false, between = null;
   const late = ms => new Promise(r => setTimeout(r, ms));
-  const client = fake(); client.rpc = async (fn, { ids, aid, changes, seen } = {}) => (fn === 'save_association' ? save(aid, changes, seen) : { data: fn === 'own_associations' && ids[0] === 'a' ? [structuredClone(db)] : fn === 'own_associations' ? [{ id: ids[0], name: 'B', plan: 'active', config: {} }] : [], error: null });
+  const client = fake(); client.rpc = async (fn, { ids, aid, changes, seen } = {}) => (fn === 'save_association' ? save(aid, changes, seen) : { data: fn === 'own_associations' ? ids.map(x => (x === 'a' ? structuredClone(db) : { id: x, name: 'B', plan: 'active', config: {} })) : [], error: null });
   const save = async (id, row, seen) => {                         // as the database does it: only onto what was read
     const wait = slow; slow = 0; await late(wait); if (fail) { fail = false; return { data: null, error: { message: 'Failed to fetch' } }; } assert.equal(id, 'a'); if (between) { between(); between = null; }
     if (JSON.stringify(seen.config) !== JSON.stringify(db.config) || seen.name !== db.name) return { data: 'changed', error: null }; Object.assign(db, structuredClone(row)); return { data: 'saved', error: null }; };
