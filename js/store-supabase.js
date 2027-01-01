@@ -123,13 +123,14 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
   // The same question about several associations, asked in the same moment (My appointments), goes as one request and is taken apart again by
   // association. Row-level security decides on every row as before, and each asker gets only the rows of the association it asked about. When
   // the one request fails, or has no answer after TOGETHER_MS, each is asked again alone, so that one in trouble never takes the others with it. ask(ids, args) gives the rows.
-  const waiting = new Map(), TOGETHER_MS = 4000;
+  // several: this person reads other associations too. Theirs come some milliseconds apart (each unpacks its own copy of an answer), so they are waited for.
+  const waiting = new Map(), TOGETHER_MS = 4000; let several = false;
   const together = (name, aid, arg, ask, idOf = r => r.association_id) => {
     let w = waiting.get(name);
     if (!w || w.of.has(aid)) {                                    // (asked twice about one association: that is a question of its own)
       const mine = w = { of: new Map() };
       waiting.set(name, mine);
-      mine.rows = new Promise(r => setTimeout(r, 0)).then(() => { if (waiting.get(name) === mine) waiting.delete(name); const ids = [...mine.of.keys()].sort(), all = ask(ids, ids.map(x => mine.of.get(x))); if (ids.length < 2) return all;
+      mine.rows = new Promise(r => setTimeout(r, several ? 8 : 0)).then(() => { if (waiting.get(name) === mine) waiting.delete(name); const ids = [...mine.of.keys()].sort(), all = ask(ids, ids.map(x => mine.of.get(x))); if (ids.length < 2) return all;
         let t; return Promise.race([all, new Promise((_, no) => { t = setTimeout(() => no(new Error('No answer yet')), TOGETHER_MS); })]).finally(() => clearTimeout(t)); });
     }
     w.of.set(aid, arg);
@@ -648,7 +649,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
     async isAdmin(email) { const d = live(email); if (d && org) return d.officers.some(o => o.association_id === org.id); return !!org && !!(await one(sb.from('officers').select('email').eq('association_id', org.id).eq('email', email))); },
 
     // ----- umpires -----
-    memberView: view,
+    memberView: id => { if (!org || org.id !== id) several = true; return view(id); },
     async getUmpire(email) { return view(A()).getUmpire(email); },
     async saveUmpire(u) { return saveUmpire(A(), u); },
     async getUmpireToSave(email) { return rowToUmpire(await one(sb.from('memberships').select(MEMBER).eq('association_id', A()).eq('email', email))); },

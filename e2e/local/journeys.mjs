@@ -25,6 +25,7 @@ try {
   stack.migrate('app', REPO); stack.people('app');
   const site = await stack.serve(REPO, 'app'); console.log(`The copy is up after ${secs()}: ${site.url}, its database at ${site.api}`);
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(SITE_URL|STAGING_URL|TEST_.*_(EMAIL|PASSWORD))$/.test(k))), SITE_URL: site.url, LOCAL_API: site.api, LOCAL_ONLY: '1', TEST_OFFICER_PASSWORD: 'x', TEST_UMPIRE_PASSWORD: 'x', TEST_APPLICANT_PASSWORD: 'x' };
+  if (!other) delete env.BROWSER;                                   // naming one leaves the applicant out, whose journeys are Chromium's (playwright.config.ts)
   if (look) { console.log('Sign in on /signin as test-officer@thirdumpire.test, any password. Ctrl+C ends it and removes everything.'); await new Promise(() => {}); }
   // A name in the list that no test has any more would leave nothing out and say that it did.
   const all = execFileSync('npx', ['playwright', 'test', '--list', '--project', 'outside'], { cwd: E2E, env, encoding: 'utf8' }), stale = ONLY_HOSTED.filter(([n]) => !all.includes(n));
