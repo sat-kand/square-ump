@@ -23,6 +23,8 @@ export default defineConfig<{}, { org: TestOrg | null }>({
   use: {
     baseURL: BASE_URL,
     browserName: (process.env.BROWSER as 'chromium' | 'firefox' | 'webkit') || 'chromium',
+    // Against a copy on this computer (e2e/local), the browser can reach nothing else: no test can quietly go to a hosted service.
+    ...(process.env.LOCAL_ONLY && !/firefox|webkit/.test(process.env.BROWSER || '') ? { launchOptions: { args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost'] } } : {}),
     screenshot: 'on',                 // a picture of how every test ended, passed or failed
     trace: 'retain-on-failure',
     video: 'retain-on-failure',

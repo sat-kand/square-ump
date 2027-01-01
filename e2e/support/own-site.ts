@@ -45,6 +45,8 @@ const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javas
 
 export class OwnSite {
   tables = tables(); asked: { method: string; path: string; person: string }[] = [];
+  /** An association whose rows do not come (its id): what is asked about them waits until this is '' again. */
+  silent = '';
   private servers: Server[] = []; private sockets = new Set<import('node:net').Socket>(); private readonly dist: string;
   constructor(readonly port: number) {
     const repo = resolve(__dirname, '../..'), root = mkdtempSync(join(tmpdir(), 'square-ump-own-')), from = process.env.OWN_SITE_FROM || repo;
@@ -59,7 +61,7 @@ export class OwnSite {
     this.dist = join(root, 'dist');
   }
   /** The made-up database as it was. */
-  reset() { this.tables = tables(); this.asked = []; }
+  reset() { this.tables = tables(); this.asked = []; this.silent = ''; }
   get url() { return `http://localhost:${this.port}`; }
 
   async open() {
@@ -80,6 +82,7 @@ export class OwnSite {
     if (q.method === 'OPTIONS') { r.writeHead(204, { ...cors, 'access-control-max-age': '600' }); return r.end(); }
     if (u.pathname === '/auth/v1/token') { const p = Object.values(PEOPLE).find(x => x.id === JSON.parse(body || '{}').refresh_token); return p ? say(200, session(p)) : say(400, { error: 'invalid_grant' }); }
     if (u.pathname.startsWith('/auth/')) { r.writeHead(204, cors); return r.end(); }
+    while (this.silent && !u.pathname.includes('/rpc/') && u.search.includes(this.silent)) await new Promise(r2 => setTimeout(r2, 100));
     const email = (() => { try { return JSON.parse(Buffer.from((q.headers.authorization || '').split('.')[1], 'base64url').toString()).email as string; } catch { return ''; } })(), me = Object.values(PEOPLE).find(p => p.email === email);
     this.asked.push({ method: q.method!, path: u.pathname, person: me ? me.pid : '' });
     const fn = /\/rpc\/([a-z_]+)/.exec(u.pathname)?.[1], mine = ORGS.filter(o => me?.orgs.includes(o.id)).map(org);

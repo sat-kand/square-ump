@@ -59,6 +59,19 @@ test.describe('Feature: the saved appointment opens without a signal', () => {
     const page = await open(context); const text = await page.locator('main').innerText(); for (const p of [ann, bob]) expect(text).not.toMatch(new RegExp(`${p.home}|${p.ground}`)); expect(text).toMatch(/Could not reach the server|offline|connection/i); await expect(note(page)).toBeVisible(); await context.close();
   });
 
+  test('Scenario: an association with no round published yet, opened with a signal and then without: it says there are none, not that it failed', async ({ browser }) => {
+    site.tables.rounds = []; site.tables.games = []; site.tables.appointments = []; const context = await device(browser); await signIn(context, ann); const first = await open(context), main = first.locator('main'); await expect(main).not.toContainText('Could not'); const seen = (await first.locator('.appts-page').innerText()).slice(0, 80);
+    const ready = await first.evaluate(() => ('serviceWorker' in navigator ? Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise<boolean>(r => setTimeout(() => r(false), 30_000))]) : false)); test.skip(!ready, 'this build of the browser runs no service worker');
+    await (await open(context)).waitForTimeout(1500); await site.close();
+    const page = await open(context); await expect(page.locator('main')).not.toContainText(/Could not|went wrong/); await expect(page.locator('.appts-page')).toContainText(seen.split('\n')[0]); await expect(note(page)).toBeVisible(); await context.close();
+  });
+
+  test('Scenario: one association does not answer: the other’s appointments show, the page says whose are missing, and trying again brings them', async ({ browser }) => {
+    site.silent = 'syn2'; const context = await device(browser); await context.addInitScript(() => { localStorage.setItem('pdca-org', 'syn'); localStorage.setItem('pdca-org-picked', 'syn'); }); await signIn(context, ann); const began = Date.now(), page = await open(context), main = page.locator('.appts-page'); expect(Date.now() - began, 'it waits some seconds, not half a minute').toBeLessThan(20_000);
+    await expect(main).toContainText(ann.home); await expect(main).not.toContainText('(second association)'); await expect(main.locator('.missed-orgs')).toContainText('Could not load everything from Second Synthetic Association');
+    site.silent = ''; await page.waitForTimeout(500); await main.getByRole('button', { name: 'Try again' }).click(); await expect(main).toContainText('(second association)', { timeout: 20_000 }); await expect(main.locator('.missed-orgs')).toHaveCount(0); await context.close();
+  });
+
   test('Scenario: someone else signs in on the same device: only their own, and nothing of the first is left', async ({ browser }) => {
     const context = await device(browser); await visit(context, ann); await visit(context, bob);
     expect(await context.pages()[0].evaluate(async () => (await (await caches.open('tu-data-v2')).keys()).filter(r => r.url.includes('11111111')).length), 'the first person’s copy').toBe(0);
