@@ -73,6 +73,7 @@ function audit_actor(): invoker; for the server only
 function audit_part(mine jsonb, theirs jsonb): invoker; for the server only
 function board_is_published(aid text, gid text): definer; for signed in
 function can_give_availability(aid text): definer; for signed in
+function change_round(aid text, rid text, changes jsonb, gone text[]): invoker; for signed in
 function check_feedback_email(): definer; for the server only
 function clean_diagnostics(d jsonb): invoker; for the server only
 function drop_lapsed_members(): definer; for the server only
@@ -83,6 +84,7 @@ function feedback_secret(p_name text): definer; for the server only
 function feedback_today(): definer; for signed in
 function fixture_rounds(aid text, since date): definer; for signed in
 function former_rounds(aid text): definer; for signed in
+function game_mark(g games): invoker; for signed in
 function game_round_published(aid text, gid text): definer; for the server only
 function html_text(t text): invoker; for the server only
 function import_turn(aid text, kind text, token text, done boolean, how text): definer; for signed in
@@ -142,6 +144,7 @@ function platform_setup_association(p_id text, p_name text, p_playhq_org_id text
 function playhq_link_get(p_aid text): definer; for the server only
 function playhq_link_remove(p_aid text): definer; for the server only
 function playhq_link_save(p_aid text, p_org text, p_key text, p_by text): definer; for the server only
+function publish_round(aid text, rid text, shown jsonb, checks jsonb, agreed text): invoker; for signed in
 function pull_out_ahead(aid text, d jsonb): invoker; for signed in
 function pull_out_ok(d jsonb): invoker; for signed in
 function reader_assocs(): definer; for signed in
@@ -161,8 +164,11 @@ function round_last_day(aid text, rid text): definer; for the server only
 function round_published(aid text, rid text): definer; for the server only
 function round_shut(aid text, rid text): definer; for signed in
 function safe_zone(z text): invoker; for the server only
+function save_association(aid text, changes jsonb, seen jsonb): invoker; for signed in
+function save_games_seen(aid text, rid text, items jsonb): invoker; for signed in
 function save_games(aid text, rid text, items jsonb): invoker; for signed in
 function save_minutes(aid text, mid text, items jsonb, publish boolean, seen integer): definer; for signed in
+function save_season(aid text, sid text, content jsonb, seen_id text, seen_at timestamp with time zone): invoker; for signed in
 function send_feedback_email(p_now boolean): definer; for the server only
 function send_feedback(kind text, message text, name text, aid text, page text, device text, version text, press uuid, diagnostics jsonb, visit uuid): definer; for signed in
 function snapshot_associations(): definer; for the server only

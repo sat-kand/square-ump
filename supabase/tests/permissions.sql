@@ -186,8 +186,10 @@ select may('ASC-4','the ' || k,'F P',format('update associations set %s where id
 select may('ASC-5','the ' || k,'P',format('update associations set %s where id = ''pm''', s)) from (values ('plan', $$plan = 'trial'$$), ('address', $$site = 'pmnew'$$), ('PlayHQ organisation', $$playhq_org_id = 'x'$$)) v(k, s);
 select may('ASC-5','the features','P',$$update association_flags set enabled = true where association_id = 'pm' and key = 'playhq'$$);
 select may('ASC-6','a new association','P',$$insert into associations (id, name) values ('pmnew', 'New')$$);
+create table pm_conf as select config, name, notify_email, week_start from associations where id = 'pm'; grant select on pm_conf to anon, authenticated;
 select may('ASC-8','groups and how grades are grouped','LA AP LV F',$$update associations set config = config || '{"groups":[{"key":"z","name":"Z"}],"gradeGroups":{"A":"z"}}' where id = 'pm'$$);
 select may('ASC-8','a group','LA AP LV F',$$insert into groups (association_id, key, name) values ('pm', 'new', 'New')$$);
+select may('ASC-8','...onto the settings as they were read','LA AP LV F',$$select 1 where save_association('pm', jsonb_build_object('config', (select config from pm_conf) || '{"groups":[{"key":"z","name":"Z"}]}'), (select to_jsonb(c) from pm_conf c)) = 'saved'$$, seen => $$select config -> 'groups' = '[{"key":"z","name":"Z"}]' from associations where id = 'pm'$$);
 select may('ASC-9','how people join, the form and the types','LM F',$$update associations set config = config || '{"joining":{"open":false},"membership":{"default":"Umpire","yearStart":7}}' where id = 'pm'$$);
 select may('ASC-9','not when the membership year starts','F',$$update associations set config = jsonb_set(config, '{membership,yearStart}', '1') where id = 'pm'$$);
 select may('ASC-10','the report questions and due days','LR F',$$update associations set config = config || '{"reportForm":{"questions":[],"dueDays":4}}' where id = 'pm'$$);
@@ -265,8 +267,10 @@ select may('AVL-2','the days to come in the same save go through','LA AP LV F',f
 select may('AVL-3','someone else''s answers','LA AP LV LM F',$$select 1 from availability where association_id = 'pm' and email = 'free@pm.test'$$);
 select may('AVL-4','someone else''s answers','LA AP LV F',$$update availability set data = '{"days":{"x":"yes"}}' where association_id = 'pm' and email = 'free@pm.test'$$);
 select may('AVL-4','...or gives them for someone','LA AP LV F',$$insert into availability (association_id, season_id, email, data) values ('pm', 's1', 'hidden@pm.test', '{}')$$);
+create table pm_seen as select id as seen_id, updated_at as at from seasons where association_id = 'pm' order by updated_at desc limit 1; grant select on pm_seen to anon, authenticated;
 select may('AVL-5','seasons and dates','LA AP LV F',$$insert into seasons (association_id, id, name) values ('pm', 's2', 'Next')$$);
 select may('AVL-5','...changing them','LA AP LV F',$$update seasons set data = '{"added":{}}' where association_id = 'pm' and id = 's1'$$);
+select may('AVL-5','...onto the season as it was read','LA AP LV F',$$select 1 where save_season('pm', 's1', '{"added":{"k":["2099-01-01"]}}', (select seen_id from pm_seen), (select at from pm_seen))$$, seen => $$select data #>> '{added,k,0}' = '2099-01-01' from seasons where association_id = 'pm' and id = 's1'$$);
 select may('AVL-6','the season''s dates','M RN ADMINS',$$select 1 from seasons where association_id = 'pm' and id = 's1'$$);
 select may('AVL-6','...where membership is not required','W M RN F',$$select 1 from seasons where association_id = 'pn' and id = 's1'$$, 'I');
 
@@ -281,8 +285,11 @@ select may('FIX-1','...its ground and time','M RN ADMINS',$$select 1 from game_d
 select may('FIX-1','a game they were given','M RN S X ADMINS',$$select 1 from games where association_id = 'pm' and id = 'g-up'$$);
 select may('FIX-1','the fixture list','M RN ADMINS',$$select 1 from fixture_rounds('pm', null) where id = 'dr'$$);
 select may('FIX-1','...where membership is not required','W M RN F',$$select 1 from games where association_id = 'pn' and id = 'g-up'$$, 'S X I');
+create table pm_mark as select game_mark(g) as mark from games g where association_id = 'pm' and id = 'g-dr'; grant select on pm_mark to anon, authenticated;
 select may('FIX-2','a round','LA AP LV F',$$insert into rounds (association_id, id, published) values ('pm', 'nw', false)$$);
 select may('FIX-2','a game, saved with its days','LA AP LV F',$$select save_games('pm', 'dr', '[{"game":{"id":"nw","slots":1},"days":[{"day_no":1,"date":"2099-01-01"}],"appts":[]}]')$$, seen => $$select exists (select 1 from game_days where association_id = 'pm' and game_id = 'nw')$$);
+select may('FIX-2','...onto the game as it was read','LA AP LV F',$$select 1 where save_games_seen('pm', 'dr', jsonb_build_array(jsonb_build_object('game', '{"id":"g-dr","slots":9,"home_name":"Seen"}'::jsonb, 'days', '[]'::jsonb, 'appts', '[]'::jsonb, 'seen', (select mark from pm_mark)))) ? 'saved'$$, seen => $$select home_name = 'Seen' from games where association_id = 'pm' and id = 'g-dr'$$);
+select may('FIX-2','...a round''s own details','LA AP LV F',$$select 1 where change_round('pm', 'dr', '{"title":"Renamed"}')$$, seen => $$select title = 'Renamed' and data ? 'secretBoard' from rounds where association_id = 'pm' and id = 'dr'$$);
 select may('FIX-2','a grade','LA AP LV F',$$insert into grades (association_id, name) values ('pm', 'B')$$);
 select may('FIX-2','a game''s teams','LA AP LV F',$$update games set home_name = 'Other' where association_id = 'pm' and id = 'g-up'$$);
 select may('FIX-2','never to another association','',$$update games set association_id = 'px', round_id = 'xr' where association_id = 'pm' and id = 'g-up2'$$, proof => $$select 1 from games where association_id = 'pm' and id = 'g-up2'$$);
@@ -308,6 +315,8 @@ select may('ALC-2','takes one off','LA AP LV F',$$delete from appointments where
 select may('ALC-2','not someone of another association','',$$insert into appointments (association_id, game_id, date, slot_index, pid) values ('pm', 'g-up2', current_date + 5, 0, 'px_both')$$, proof => $$select 1 from memberships where pid = 'px_both'$$);
 select may('ALC-4','publishes','AP F',$$update rounds set published = true, data = data || '{"publishedAlloc":{},"publishedAt":"x"}' where association_id = 'pm' and id = 'dr'$$);
 select may('ALC-4','publishes again','AP F',$$update rounds set data = data || '{"publishedAlloc":{},"publishedAt":"y"}' where association_id = 'pm' and id = 'up'$$);
+select may('ALC-4','publishes with the last look at the answers','AP F',$$select 1 where publish_round('pm', 'dr', '{}', '[]') ? 'published'$$, seen => $$select published from rounds where association_id = 'pm' and id = 'dr'$$);
+select may('ALC-4','...never through the details of a round','AP F',$$select 1 where change_round('pm', 'dr', '{"published":true}')$$, seen => $$select published from rounds where association_id = 'pm' and id = 'dr'$$);
 select may('ALC-4','unpublishes','AP F',$$update rounds set published = false where association_id = 'pm' and id = 'up'$$);
 select may('ALC-5','a published round','M RN ADMINS',$$select 1 from rounds where association_id = 'pm' and id = 'up' and published$$);
 select may('ALC-5','their own game only, with nobody else''s name','M RN S X',$$select 1 from former_rounds('pm') r where r ->> 'id' = 'up' and r -> 'data' ? 'dates' and (r::text ~ '{pid}' or '{pid}' = 'pm_rn') and r::text !~ case '{pid}' when 'pm_s' then 'pm_m|pm_x' when 'pm_x' then 'pm_m|pm_s' else 'pm_s"|pm_x"' end$$);

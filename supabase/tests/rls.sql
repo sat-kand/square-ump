@@ -1504,6 +1504,78 @@ select expect('USE-3 weeks, months and seasons end where they should', usage_end
 update feature_flags set enabled_by_default = false where key like 'telemetry%'; delete from usage_sessions; delete from error_groups; delete from usage_people; delete from usage_sums; delete from usage_features; delete from usage_metrics; delete from usage_left_out; delete from feedback where email like 'tl-%'; delete from platform_admins where email = 'tl-own@x.test'; delete from associations where id in ('tl', 'tl2'); delete from people where email like 'tl-%'; delete from auth.users where email like 'tl-%'; delete from events where who is null;
 drop table refs, yday, first_night, before_night, seen_day; drop function tl(text, int), tid(int), visit(int, jsonb), kept(text), metric(text, text, text); set role authenticated;
 
+-- ----- a save is made onto what was read, and publishing looks at the answers once more (0081) -----
+reset role; select as_user('');
+insert into associations (id, name, plan, config) values ('sv', 'Save', 'active', '{"a":1}'), ('sv2', 'Save two', 'active', '{}');
+insert into officers (association_id, email, perms) values ('sv', 'sv-a@x.test', null), ('sv', 'sv-m@x.test', '{members}'), ('sv', 'sv-al@x.test', '{allocate}'), ('sv2', 'sv-o@x.test', null);
+insert into people (email, name) select 'sv-' || n || '@x.test', n from unnest('{u1,u2,u3}'::text[]) n;
+insert into memberships (association_id, email, pid, active, approved, renewed_year) select a, 'sv-' || n || '@x.test', a || n, true, true, 2099 from unnest('{u1,u2,u3}'::text[]) n, unnest('{sv,sv2}'::text[]) a;
+-- Looked at after the save before it in the same line: a query on its own sees what was there when the line began.
+create function so(q text) returns boolean language plpgsql as $$ declare r boolean; begin execute 'select ' || q into r; return r; end $$;
+set role authenticated; select as_user('sv-a@x.test');
+insert into rounds (association_id, id, comp, title, data) values ('sv', 'r1', 'k', 'One', '{"season":{"id":"s1"},"kept":1,"gone":1}');
+select save_games('sv', 'r1', '[{"game":{"id":"g1","grade":"A","slots":2,"home_name":"H","away_name":"W"},"days":[{"day_no":1,"date":"2099-01-10","ground":"Oval"},{"day_no":2,"date":"2099-01-11","ground":"Oval"}],"appts":[{"date":"2099-01-10","slot_index":0,"pid":"svu1","name":"U1"},{"date":"2099-01-11","slot_index":0,"pid":"svu1","name":"U1"}]},
+  {"game":{"id":"g2","grade":"A","slots":1},"days":[{"day_no":1,"date":"2099-01-10"}],"appts":[{"date":"2099-01-10","slot_index":0,"pid":"svu2","name":"U2","player_umpire":true}]}]');
+create temp table m as select id, game_mark(g) as was from games g where association_id = 'sv';
+reset role; create function again(gid text, home text, more jsonb default '{}') returns jsonb language sql as $$ select save_games_seen('sv', 'r1', jsonb_build_array(jsonb_build_object('game', jsonb_build_object('id', gid, 'grade', 'A', 'slots', 2, 'home_name', home, 'away_name', 'W'),
+  'days', (select jsonb_agg(to_jsonb(d)) from game_days d where association_id = 'sv' and game_id = gid), 'appts', (select jsonb_agg(to_jsonb(a)) from appointments a where association_id = 'sv' and game_id = gid), 'seen', (select was from m where id = gid)) || more)) $$; set role authenticated;
+select expect('FIX-2 a game as it was read: saved, with its umpires and days', again('g1', 'New') = '{"saved": 1}' and so($q$(select home_name = 'New' from games where association_id = 'sv' and id = 'g1')$q$) and so($q$(select count(*) = 2 from appointments where association_id = 'sv' and game_id = 'g1')$q$));
+select expect('FIX-2 the copy read before that save: nothing is saved, and it says which', again('g1', 'Old') = '{"changed": ["g1"]}' and so($q$(select home_name = 'New' from games where association_id = 'sv' and id = 'g1')$q$));
+update m set was = (select game_mark(g) from games g where association_id = 'sv' and g.id = m.id); update games set last_synced_at = now() where association_id = 'sv'; update rounds set published = true where association_id = 'sv' and id = 'r1'; update rounds set published = false where association_id = 'sv' and id = 'r1';
+select expect('FIX-2 the fixtures fetched again, or the round published, is no change to a game', (select bool_and(m.was = game_mark(g)) from games g join m on m.id = g.id where association_id = 'sv'));
+do $$ declare c text; begin foreach c in array array['update game_days set ground = ''X'' where association_id = ''sv'' and game_id = ''g1'' and day_no = 2', 'update appointments set pid = ''svu3'' where association_id = ''sv'' and game_id = ''g1'' and date = ''2099-01-11''',
+  'insert into appointments (association_id, game_id, date, slot_index, pid) values (''sv'', ''g1'', ''2099-01-10'', 1, ''svu3'')', 'update games set removed = true where association_id = ''sv'' and id = ''g1''', 'update games set extra = ''{"x":1}'' where association_id = ''sv'' and id = ''g1'''] loop
+  begin execute c; perform expect('FIX-2 a day, an umpire or anything else on it changed is a change', again('g1', 'Old') = '{"changed": ["g1"]}'); raise exception using errcode = 'UNDO1'; exception when sqlstate 'UNDO1' then null; end; end loop; end $$;
+select expect('FIX-2 one of two changed: neither is saved', save_games_seen('sv', 'r1', '[{"game":{"id":"g1","slots":9},"seen":"no"},{"game":{"id":"g2","slots":9}}]') = '{"changed": ["g1"]}' and so($q$not exists (select 1 from games where association_id = 'sv' and slots = 9)$q$));
+select expect('FIX-2 a game that is gone is not put in again', save_games_seen('sv', 'r1', '[{"game":{"id":"gone","slots":1},"seen":""}]') = '{"changed": ["gone"]}' and so($q$not exists (select 1 from games where association_id = 'sv' and id = 'gone')$q$));
+select denied('FIX-2 more than 500 at once', $$select save_games_seen('sv', 'r1', (select jsonb_agg('{}'::jsonb) from generate_series(1, 501)))$$);
+select expect('FIX-2 a round''s own details: only what is sent changes', change_round('sv', 'r1', '{"data":{"mine":1}}', '{gone}') and so($q$(select data = '{"season":{"id":"s1"},"kept":1,"mine":1}' and title = 'One' and comp = 'k' from rounds where association_id = 'sv' and id = 'r1')$q$));
+select expect('FIX-2 ...and a round that is not there is said to be not there', not change_round('sv', 'nothing', '{"title":"X"}') and not change_round('sv2', 'r1', '{"title":"X"}'));
+-- the season
+select expect('AVL-5 a first season, when there was none', save_season('sv', 's1', '{"id":"s1","name":"Summer","added":{}}'));
+create temp table sv_seen as select id, updated_at as at from seasons where association_id = 'sv';
+select expect('AVL-5 the season as it was read is saved; the same copy again is not', save_season('sv', 's1', '{"id":"s1","n":1}', 's1', (select at from sv_seen)) and not save_season('sv', 's1', '{"id":"s1","n":2}', 's1', (select at from sv_seen)) and so($q$(select data ->> 'n' = '1' from seasons where association_id = 'sv')$q$));
+select expect('AVL-5 ...nor a new one, by someone who has not seen the one in use', not save_season('sv', 's2', '{"id":"s2"}') and not save_season('sv', 's2', '{"id":"s2"}', 's1', (select at from sv_seen)) and so($q$(select count(*) = 1 from seasons where association_id = 'sv')$q$));
+select denied('AVL-5 dates that are not dates', $$select save_season('sv', 's1', '[]', null, null)$$);
+-- the settings
+select expect('ASC-8 settings as they were read are saved; the same copy again is not', save_association('sv', '{"config":{"a":2}}', '{"config":{"a":1},"name":"Save","week_start":1}') = 'saved' and save_association('sv', '{"config":{"a":3}}', '{"config":{"a":1},"name":"Save","week_start":1}') = 'changed' and so($q$(select config = '{"a":2}' and name = 'Save' from associations where id = 'sv')$q$));
+select expect('ASC-8 ...nor another association''s', save_association('sv2', '{"config":{"a":3}}', '{"config":{},"name":"Save two","week_start":1}') = 'none');
+-- publishing
+reset role; create function pub(agreed text default null, checks jsonb default null, shown jsonb default null) returns jsonb language sql as $$ select publish_round('sv', 'r1', coalesce(shown, '{"g1":{"2099-01-10":[{"p":"svu1"},null],"2099-01-11":[null,{"p":"svu1"}]},"g2":{"2099-01-10":[{"p":"svu2","pu":true}]}}'),
+  coalesce(checks, '[{"game":"g1","day":"2099-01-10","p":"svu1","key":"k:2099-01-10"},{"game":"g1","day":"2099-01-11","p":"svu1","key":"k:2099-01-11"},{"game":"g2","day":"2099-01-10","p":"svu2","key":"k:2099-01-10"}]'), agreed) $$;
+create function shut() returns boolean language sql as $$ select not published and not data ? 'publishedAlloc' from rounds where association_id = 'sv' and id = 'r1' $$;
+create function says(who text, days jsonb, season text default 's1') returns void language sql security definer as $$ insert into availability (association_id, season_id, email, data) values ('sv', season, 'sv-' || who || '@x.test', jsonb_build_object('days', days)) on conflict (association_id, season_id, email) do update set data = excluded.data $$; set role authenticated;
+select says('u1', '{"k:2099-01-10":"yes","k:2099-01-11":"no","other:2099-01-10":"no"}'), says('u1', '{"k:2099-01-10":"no"}', 'older'), says('u2', '{"k:2099-01-10":"no"}');
+select expect('ALC-4 someone has said no to the second day: nothing is published, and it says who and where. Another group''s answer, an older season''s and a player umpire''s own game do not count',
+  pub() -> 'unavailable' = '[{"p":"svu1","day":"2099-01-11","game":"g1"}]' and shut());
+select expect('ALC-4 someone else''s mark, or one made up, is no confirmation', pub('made up') ? 'unavailable' and shut());
+create temp table mk as select pub() ->> 'mark' as k; select says('u1', '{"k:2099-01-10":"no","k:2099-01-11":"no"}');
+select expect('ALC-4 confirmed, and then another day is a no as well: asked again', jsonb_array_length(pub((select k from mk)) -> 'unavailable') = 2 and shut());
+select says('u1', '{"k:2099-01-11":"no"}'); update appointments set pid = 'svu3' where association_id = 'sv' and game_id = 'g1' and date = '2099-01-10';
+select expect('ALC-4 someone else put on a game meanwhile: not published, whatever was confirmed', pub((select k from mk)) = '{"changed": true}' and shut()); update appointments set pid = 'svu1' where association_id = 'sv' and game_id = 'g1' and date = '2099-01-10';
+select denied('ALC-4 an umpire left out of the check: nothing is published', $$select pub(null, '[{"game":"g1","day":"2099-01-10","p":"svu1","key":"k:2099-01-10"}]')$$);
+select denied('ALC-4 ...or checked for another day', $$select pub(null, '[{"game":"g1","day":"2099-01-10","p":"svu1","key":"k:2099-01-10"},{"game":"g1","day":"2099-01-11","p":"svu1","key":"k:2099-01-10"}]')$$);
+select denied('ALC-4 what cannot be read is not published', $$select pub(null, null, '{"g1":[1]}')$$);
+select expect('ALC-4 ...and none of that published anything', shut());
+select expect('ALC-4 confirmed, and still the same: published, and their answer stays as it was', pub((select k from mk)) = '{"published": true}' and not shut() and so($q$(select data #>> '{publishChecked,places}' = '1' and data ? 'kept' and data #>> '{publishedAlloc,g1,2099-01-10,0,p}' = 'svu1' from rounds where association_id = 'sv' and id = 'r1')$q$)
+  and so($q$(select data #>> '{days,k:2099-01-11}' = 'no' from availability where association_id = 'sv' and season_id = 's1' and email = 'sv-u1@x.test')$q$) and so($q$(select bool_and(status = 'published') from appointments where association_id = 'sv')$q$));
+select says('u1', '{"k:2099-01-11":"yes"}');
+select expect('ALC-4 again, with a yes now: no question, and nothing is left of the last one', pub() = '{"published": true}' and so($q$(select not data ? 'publishChecked' from rounds where association_id = 'sv' and id = 'r1')$q$));
+select says('u1', '{}'); select expect('ALC-4 no answer is not a no', pub() = '{"published": true}');
+update rounds set data = data || '{"changedAt":"2098-01-01T00:00:00.000Z"}' where association_id = 'sv' and id = 'r1'; select pub(); select expect('ALC-4 a phone whose clock is ahead does not leave it looking changed', (select data ->> 'publishedAt' = '2098-01-01T00:00:00.000Z' from rounds where association_id = 'sv' and id = 'r1'));
+-- who may not, on their own
+select as_user('sv-al@x.test'); select denied('ALC-4 Allocate alone does not publish this way either', $$select pub()$$); select denied('ALC-4 ...nor through a round''s details', $$select change_round('sv', 'r1', '{"data":{"publishedAt":"z"}}')$$);
+do $$ declare w text; begin foreach w in array array['sv-m@x.test', 'sv-o@x.test', 'sv-u1@x.test'] loop perform as_user(w);
+  perform denied('FIX-2 ' || w || ' saves no game', $q$select save_games_seen('sv', 'r1', '[]')$q$); perform denied('AVL-5 ' || w || ' saves no dates', $q$select save_season('sv', 's1', '{}', 's1', null)$q$); perform denied('ALC-4 ' || w || ' publishes nothing', $q$select publish_round('sv', 'r1', '{}', '[]')$q$);
+  perform expect('FIX-2 ' || w || ' changes no round', not change_round('sv', 'r1', '{"title":"X"}')); end loop; end $$;
+reset role; update associations set plan = 'suspended' where id = 'sv'; set role authenticated; select as_user('sv-a@x.test');
+select denied('SUB-1 a suspended association is read-only for games', $$select save_games_seen('sv', 'r1', '[]')$$); select denied('SUB-1 ...dates', $$select save_season('sv', 's1', '{}', 's1', null)$$); select denied('SUB-1 ...and publishing', $$select pub()$$);
+select expect('SUB-1 ...and a round''s details', not change_round('sv', 'r1', '{"title":"X"}'));
+reset role; select as_user(''); update associations set plan = 'active' where id = 'sv'; update rounds set start_date = '2020-01-01', end_date = '2020-01-02' where association_id = 'sv'; update game_days set date = date - 28855 where association_id = 'sv'; update appointments set date = date - 28855 where association_id = 'sv'; update m set was = (select game_mark(g) from games g where association_id = 'sv' and g.id = m.id);
+set role authenticated; select as_user('sv-a@x.test'); select expect('FIX-5 the round is locked', not round_editable('sv', 'r1'));
+select denied('FIX-5 a locked round''s game is not changed this way either', $$select again('g1', 'Late', '{"appts":[]}')$$);
+reset role; select as_user(''); drop function so(text), again(text, text, jsonb), pub(text, jsonb, jsonb), shut(), says(text, jsonb, text); drop table m, sv_seen, mk; delete from games where association_id = 'sv'; delete from associations where id in ('sv', 'sv2'); delete from people where email like 'sv-%'; set role authenticated;
+
 -- ----- one save's number in the change history (0072) -----
 reset role; select as_user(''); insert into associations (id, name, plan) values ('op', 'Op', 'active'), ('op2', 'Op two', 'active'); insert into officers (association_id, email) values ('op', 'op-a@x.test'), ('op', 'op-b@x.test'), ('op2', 'op-a@x.test'); insert into platform_admins values ('op-own@x.test');
 create function hdr(h text) returns void language sql as $$ select set_config('request.headers', h, false) $$;
