@@ -82,7 +82,7 @@ touches the database, functions, tests, scripts, workflows or how the site is se
 does not disturb; the test applicant's account stays in one group. No more groups without measuring how steady the runs stay.
 
 **Side by side, where nothing is shared.** The pictures are drawn in three parts, each on its own copy of the demo site; *visual* is green only when all three are. The local journeys run in three engines, each
-with a database of its own. The three engines on staging still run one after another: they sign in as the same people, and signing out in one ends the others' sign-in.
+with a database of its own. The three engines on staging still run one after another: they sign in as the same people, and signing out in one ends the others' sign-in. The tests without a signal use a site of their own, never staging, so they run in the local journeys only.
 
 **Other people's code** in a workflow is named by its exact commit, with the version beside it (`tests/ci.test.mjs`). A new version is read first, then changed everywhere at once. Only one job may write to the repository: the one that
 saves new pictures, by hand, and it runs none of the tests' code.

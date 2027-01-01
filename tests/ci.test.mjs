@@ -161,3 +161,11 @@ test('the local journeys have no key, name no hosted service, and count as not p
   for (const f of ['journeys.mjs', 'budget.mjs', 'fit.mjs', 'stack.mjs']) assert.doesNotMatch(read('e2e/local/' + f).replace(/^\s*\/\/.*$/gm, ''), /staging\.squareump|supabase\.co\b|pages\.dev/, f);
   assert.match(read('e2e/local/journeys.mjs'), /NOT RUN: [\s\S]*code = 2/); assert.match(flows['local-journeys.yml'].slice(flows['local-journeys.yml'].indexOf('\n  fit:')), /fetch-depth: 0[\s\S]*set -o pipefail/); assert.doesNotMatch(flows['local-journeys.yml'].slice(flows['local-journeys.yml'].indexOf('\n  fit:')), /passed-before/, 'main moves on by itself');
 });
+
+test('the no-signal tests run on a build of their own, so the local journeys have them in every engine, and a release asks for those', () => {
+  const config = read('e2e/playwright.config.ts'), journeys = read('e2e/local/journeys.mjs'), spec = read('e2e/tests/browsers/offline.spec.ts'), flow = flows['local-journeys.yml'];
+  assert.match(config, /const OWN_SITE = \/browsers\\\/offline\\\.spec\\\.ts\/;/); assert.match(config, /name: 'own site', \.\.\.one, testMatch: OWN_SITE/); assert.match(spec, /new OwnSite\(/); assert.doesNotMatch(spec, /fixtures\/test|AppShell|storageState|STAGING/, 'nothing of staging in it');
+  const lists = journeys.match(/const PROJECTS = other \? (\[.*?\]) : (\[.*?\]);/); for (const l of lists.slice(1)) assert.ok(l.includes("'own site'"), l);
+  assert.match(flow, /browser: \[chromium, firefox, webkit\]/); for (const b of ['chromium', 'firefox', 'webkit']) assert.ok(read('scripts/release/evidence.mjs').includes(`'Journeys in ${b}'`), b);
+  assert.doesNotMatch(flows['staging-e2e.yml'], /own site/);
+});

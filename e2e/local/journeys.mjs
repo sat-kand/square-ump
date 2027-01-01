@@ -18,7 +18,7 @@ const ONLY_HOSTED = [
 ];
 const args = process.argv.slice(2), look = args.includes('--look'), E2E = join(REPO, 'e2e'), other = process.env.BROWSER && process.env.BROWSER !== 'chromium';
 const quote = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const PROJECTS = other ? ['browsers', 'smoke'] : ['smoke', 'outside', 'played rounds tests', 'coming rounds tests', 'browsers'];
+const PROJECTS = other ? ['browsers', 'own site', 'smoke'] : ['smoke', 'outside', 'played rounds tests', 'coming rounds tests', 'browsers', 'own site'];
 let stack, code = 1; const began = Date.now(), secs = () => `${Math.round((Date.now() - began) / 1000)} s`;
 try {
   stack = await startStack();
