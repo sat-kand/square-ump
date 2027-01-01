@@ -21,27 +21,34 @@ concurrency:
   group: visual-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+  actions: read                       # only to see whether these same files already passed, and to hand the new pictures on
+
 jobs:
-  visual:
+  # Three machines side by side: each makes its own copy of the demo site, so none can disturb another. Together they are every test.
+  draw:
+    name: Screens, part ${{ matrix.part }} of 3
     runs-on: ubuntu-latest
-    permissions:
-      contents: write                 # only to commit new pictures, when run by hand to update them
-      actions: read                   # only to see whether these same files already passed
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3] }
     defaults:
       run:
         working-directory: e2e
     steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 30 }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
+        with: { fetch-depth: 30, persist-credentials: false }
       # The pictures come from the files alone, never from a site, so the same files are not drawn again on staging.
-      # What they read is what e2e/scripts/demo-site.mjs copies, and the tests (tests/ci.test.mjs compares the two).
+      # What they read is what e2e/scripts/demo-site.mjs copies, and the tests (tests/ci.test.mjs compares the two). The run
+      # as a whole has to have passed (passed-before.sh), so one part never vouches for a run in which another failed.
       - name: Have these files passed already?
         id: before
         working-directory: .
         env: { GH_TOKEN: '${{ github.token }}' }
         run: scripts/ci/passed-before.sh visual-checks.yml 'Compare the screens and scan them for accessibility' index.html manifest.webmanifest css js img fonts vendor brand e2e tests/make-xlsx.mjs
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020      # v4.4.0
         if: steps.before.outputs.passed != 'yes'
         with: { node-version: 22 }
       - name: Install the tests and the browser
@@ -52,21 +59,48 @@ jobs:
       - name: Compare the screens and scan them for accessibility
         if: steps.before.outputs.passed != 'yes'
         # Every screen must match its saved picture (a screen with none fails until they are made with "update pictures").
-        run: npx playwright test -c visual.config.ts --update-snapshots=${{ inputs.update && 'all' || 'none' }}
-      - name: Commit the new pictures
-        if: inputs.update && github.ref_name != 'main'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add visual/screens
-          git diff --cached --quiet && { echo "The pictures are unchanged"; exit 0; }
-          git commit -m "Visual checks: new saved pictures [skip ci]"
-          git push origin HEAD:${{ github.ref_name }}
+        run: npx playwright test -c visual.config.ts --shard=${{ matrix.part }}/3 --update-snapshots=${{ inputs.update && 'all' || 'none' }}
       - name: Keep the report
         if: always() && steps.before.outputs.passed != 'yes'
-        uses: actions/upload-artifact@v4
-        with: { name: visual-report, path: e2e/playwright-report, retention-days: 14 }
-      - name: Keep the pictures
-        if: always() && steps.before.outputs.passed != 'yes'
-        uses: actions/upload-artifact@v4
-        with: { name: visual-screens, path: e2e/visual/screens, retention-days: 14, if-no-files-found: ignore }
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9      # v7.0.2
+        with: { name: 'visual-report-${{ matrix.part }}', path: e2e/playwright-report, retention-days: 14 }
+      # Only what this part drew: the others' old pictures would otherwise overwrite new ones.
+      - name: Which pictures are new?
+        if: inputs.update
+        run: mkdir -p new && git status --porcelain=v1 -uall -z -- visual/screens | while IFS= read -r -d '' l; do [ -f "../${l:3}" ] && cp "../${l:3}" new/; done
+      - name: Hand the new pictures on
+        if: inputs.update
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9      # v7.0.2
+        with: { name: 'new-pictures-${{ matrix.part }}', path: e2e/new, retention-days: 1, if-no-files-found: ignore }
+
+  # The name a release asks for. It is always there, and green only when all three parts are.
+  visual:
+    needs: draw
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test '${{ needs.draw.result }}' = success
+
+  # Only by hand. The one job that may write to the repository: it runs none of the tests' code and installs nothing.
+  save:
+    name: Commit the new pictures
+    needs: visual
+    if: github.event_name == 'workflow_dispatch' && inputs.update && github.ref_name != 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803      # v6.1.0
+      - env: { GH_TOKEN: '${{ github.token }}', BRANCH: '${{ github.ref_name }}' }
+        run: |
+          gh run download "$GITHUB_RUN_ID" --pattern 'new-pictures-*' --dir "$RUNNER_TEMP/new" || { echo "The pictures are unchanged"; exit 0; }
+          find "$RUNNER_TEMP/new" -type f -name '*.png' -exec cp -t e2e/visual/screens {} +
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add e2e/visual/screens
+          git diff --cached --quiet && { echo "The pictures are unchanged"; exit 0; }
+          git commit -m "Visual checks: new saved pictures [skip ci]"
+          git push origin "HEAD:$BRANCH"
