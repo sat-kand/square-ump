@@ -323,8 +323,8 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 ### 2.19 Data retention and deletion
 
 - **Responsible for.** What is kept, for how long, and what never goes.
-- **Today.** Appointments, reports, memberships and statistics are kept for good, and foreign keys refuse to lose an appointed member. The change history goes after 400 days, usage counts after 13 months. A person is deleted and an association closed by functions that keep the cricket and the names on it ([LEAVING.md](../LEAVING.md)); each leaves one line of random numbers (`lifecycle`), which makes a restored backup forget again.
-- **Reuse.** `platform_delete_person`, `platform_close`, `platform_repeat`, `association_export` (0088); `address_places` finds every place that holds an address, in tables made later too; `lifecycle_running` lets only such a run past a guard; `trim_audit_log`, `tidy_old_records`, `drop_lapsed_members`; Supabase's scheduler (`cron.schedule`), listed in `supabase/after-restore.sql`.
+- **Today.** Appointments, reports, memberships and statistics are kept for good, and foreign keys refuse to lose an appointed member. The change history goes after 400 days; old usage counts only once the owner has switched that on (0091). A person is deleted and an association closed by functions that keep the cricket and the names on it ([LEAVING.md](../LEAVING.md)); each leaves one line with a number, the exact moment and random numbers (`lifecycle`). The owner's whole list, done again, makes a restored backup forget, whatever its day or hour. Supabase's own tables are not written to, but the account itself: files, sign-in logs and sessions are changed through Supabase's own pages.
+- **Reuse.** `platform_delete_person`, `platform_close`, `platform_repeat_list`, `platform_files` (0092), `association_export` (0088); `assoc_day` for the day at a moment; `address_places` finds every place that holds an address, in tables made later too; `lifecycle_running` lets only such a run past a guard; `trim_audit_log`, `tidy_old_records`, `drop_lapsed_members`; Supabase's scheduler (`cron.schedule`), listed in `supabase/after-restore.sql`.
 - **Enforced by.** `keep_association` (an association is never deleted), `guard_closed`, `keep_erased`, foreign keys, policies that allow no delete, nightly jobs.
 - **Pattern.** A nightly job is a server-only function that takes each association on its own, and is also added to `after-restore.sql`.
 - **Tests.** `supabase/tests/lifecycle.sh`; `AUD-2`, `REP-5` and `MEM-*` in `permissions.sql`; the Backup test; `tests/lifecycle-export.test.mjs`.
@@ -341,7 +341,7 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 - **Pattern.** A migration that adds a job, a bucket or a role is checked by the Backup test before the merge.
 - **Tests.** `scripts/backup/test.sh`.
 - **Avoid.** Running old migrations after a restore.
-- **Known limits.** A deleted person comes back with an old backup, until the owner's list is run again (`platform_repeat`, [LEAVING.md](../LEAVING.md), section 6).
+- **Known limits.** A deleted person comes back with an old backup, until the owner's whole list is run again (`platform_repeat_list`, [LEAVING.md](../LEAVING.md), section 6).
 
 ## 3. Reuse table
 
@@ -361,7 +361,8 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 | Membership status | the table in 2.10 | database; `js/logic.js` | any rule about members | DB (App explains) | `MEM-*` | Separate: each asks a different question |
 | Association open | `assoc_open` | database | every write, and every request to another service | DB | `SUB-1`, `SUB-2`, `PHQ-3` | Reusable |
 | Association unpaid | `unpaid` | database (0086) | only `assoc_open` and what a person is told | DB | `SUB-2` | Reusable |
-| A person or an association leaves | `platform_delete_person`, `platform_close`, `platform_repeat` | database (0088) | by hand, in the SQL editor | DB | `lifecycle.sql` | Reusable |
+| A person or an association leaves | `platform_delete_person`, `platform_close`, `platform_repeat_list` | database (0088, 0092) | by hand, in the SQL editor | DB | `lifecycle.sql`, `recovery.sh` | Reusable |
+| An umpire pulls out while nothing else can be saved | `pull_out`, `free_place`; `pullOutOnly` | database (0090); `js/withdrawals.js` | while an invoice is unpaid | DB | `unpaid.sql`, `SUB-2` | Reusable |
 | Which Terms apply | `legal_version`, `platform_terms`; `legalText` | database (0089); `js/legal.js` | any page that shows or asks about the Terms | DB (App shows) | `AUT-3`, `legal-version.test` | Reusable |
 | Which meetings are for someone | `meeting_for_me` | database (0069) | anything that shows a meeting to a member or past member | DB | `MTG-2`, `MTG-8` | Reusable |
 | Feature on | `assoc_feature` | database (0060) | a feature that gives a right or costs money | DB | `PHQ-3` | Reusable |

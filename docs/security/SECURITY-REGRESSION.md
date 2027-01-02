@@ -29,9 +29,9 @@ The last column is about tests and routines. A place where the app is found not 
 | Database access controls | `PLT-*` `SUB-*` `SR-26` | `access.sql` `access.txt` `isolation.sql` `signed-out.spec.ts` | Gate; outside part After | Real databases match the agreed rights, after each release | No routine for that comparison (backlog 6) |
 | Membership lifecycle | `MEM-*` `TEN-6` `TEN-7` `TEN-8` | `permissions.sql` `rls.sql` `invitations.test.mjs` | Gate | | – |
 | Record ownership | `WDR-*` `REP-*` `AVL-*` `STA-*` | `permissions.sql` `rls.sql` `withdrawals.test.mjs` | Gate | | – |
-| Data integrity | `FIX-*` `PLU-*` `SR-16` `SR-17` `SR-19` `SR-41` | `rls.sql` `lifecycle.sql` `security-fixes.test.mjs` `bad-entries.test.mjs` `player-umpire.test.mjs` | Gate | | – |
+| Data integrity | `FIX-*` `PLU-*` `SR-16` `SR-17` `SR-19` `SR-41` `SR-42` | `rls.sql` `lifecycle.sql` `security-fixes.test.mjs` `bad-entries.test.mjs` `player-umpire.test.mjs` | Gate | | – |
 | Locked and published records | `ALC-*` `FIX-5` `FIX-6` `REP-4` | `rls.sql` `permissions.sql` | Gate | | – |
-| Privacy and personal data | `PRO-*` `FBK-*` `NOT-*` `SR-20` `SR-39` `SR-40` | `rls.sql` `permissions.sql` `lifecycle.sql` `imports.spec.ts` | Gate; browser part After | Policy wording against what the app does. The list of deletions is kept outside the database | The name in text that others wrote is looked at by hand |
+| Privacy and personal data | `PRO-*` `FBK-*` `NOT-*` `SR-20` `SR-39` `SR-40` `SR-43` `SR-44` `SR-45` `SR-46` | `rls.sql` `permissions.sql` `lifecycle.sql` `imports.spec.ts` | Gate; browser part After | Policy wording against what the app does. The list of deletions is kept outside the database | The name in text that others wrote is looked at by hand |
 | Offline storage | `SR-1` `SR-2` `SR-3` `SR-25` | `sw-data.test.mjs` `offline-copy.test.mjs` `browser-storage.test.mjs` | Gate | A shared phone: sign out, go offline, sign in as someone else | – |
 | Input validation | `SR-16` `SR-17` `SR-23` `ASC-4` `ASC-9` | `rls.sql` `import-sheet.test.mjs` `bad-entries.test.mjs` | Gate | | – |
 | Resource consumption | `USE-*` `FBK-1` `NOT-2` `EXP-1` | `rls.sql` `mail-together.sh` `import-sheet.test.mjs` | Gate | Supabase and Cloudflare usage | No load test with many people at once |
@@ -88,6 +88,11 @@ The last column is about tests and routines. A place where the app is found not 
 | SR-39 | The pass of a deleted account is nobody's from that moment, though it is not run out yet | `supabase/tests/lifecycle.sql` |
 | SR-40 | A new account with an old address, or a new association with an old name, inherits nothing | `supabase/tests/lifecycle.sql` |
 | SR-41 | An association is never deleted with its games, in a restored database either | `supabase/tests/lifecycle.sql` `scripts/backup/test.sh` |
+| SR-42 | Putting a release on a database removes nothing, and a new clean-up is off until the owner switches it on | `supabase/tests/lifecycle.sql` |
+| SR-43 | After a restore nobody who was deleted is back, whatever the day, the hour or the time zone of the backup, and a missing or broken line is noticed | `supabase/tests/recovery.sh` |
+| SR-44 | A deletion writes to no table of Supabase's but the account, and waits while a file belongs to it | `supabase/tests/lifecycle.sql` |
+| SR-45 | That a parent agreed leads to no name, game or other record | `supabase/tests/lifecycle.sql` |
+| SR-46 | Nobody is deleted without saying how the account was shown to be theirs; closing sooner takes the request, a reason and the owner's approval | `supabase/tests/lifecycle.sql` |
 
 ## 4. Running them
 

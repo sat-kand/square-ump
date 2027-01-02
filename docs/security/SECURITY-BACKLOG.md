@@ -17,7 +17,7 @@ What is known to be missing, why it matters and what would close it. Rules are i
 | 7 | Older functions fix their path to `public` | Low | Open |
 | 8 | Workflows use movable version tags | Medium | Open. New workflow is pinned |
 | 9 | Inline styles are allowed by the page's policy | Low | Open |
-| 10 | Deleting a person's account and details | Owner's choice | Built and rehearsed on made-up people (0087, 0088). Open: the owner's first rehearsal by hand |
+| 10 | Deleting a person's account and details | Owner's choice | Built and rehearsed on made-up people (0087, 0088, 0092). Open: the owner's rehearsal (`npm run rehearse`), and the lawyer's answers |
 | 11 | Closing an association | Before commercial launch | Built and rehearsed with 10 |
 | 12 | Recording when Oxley Tech looks at an association's data | Before commercial launch | Built (0061), run on production 26 December 2026. Open: the first real use in the dashboard |
 | 13 | A subscription that is not paid | Before the first invoice | Built (0086), invoices by hand. Open: whether pull-outs go on meanwhile |
@@ -134,15 +134,15 @@ From the permission matrix. Emailing members (NOT-3) is not here: it opens the a
 ## 10. Deleting a person's account and details (PRO-9)
 
 - **Rule.** On request, Oxley Tech deletes the account, email address, mobile, date of birth, address, accreditation, answers, availability and meeting replies. The name stays on past games and match reports (owner, 26 December 2026).
-- **Built.** `platform_person_preview` and `platform_delete_person` (0088), behind a switch that closes by itself after a day; `platform_repeat` for a restored backup. Steps and limits: [LEAVING.md](../LEAVING.md).
+- **Built.** `platform_person_preview` and `platform_delete_person` (0092), behind a switch that closes by itself after a day; `platform_repeat_list` for a restored backup, with the whole list each time. How it is made sure that an account is theirs, also without their mailbox. Steps and limits: [LEAVING.md](../LEAVING.md).
 - **Rehearsed** on made-up people in `supabase/tests/lifecycle.sh`: nothing personal is left in any table, past games, reports and statistics are the same letter by letter, others of the same name are untouched, a second run changes nothing, one that is interrupted leaves everything as it was.
 - **Known limits.** The change history keeps earlier details for up to 400 days, backups for 35. What others wrote in reports and minutes is looked at by hand. An open app shows what it has until it asks for something.
-- **Open.** The owner goes through the steps once on a throwaway copy. How long that a parent agreed is kept, and whether the law asks for more: for a lawyer.
+- **Open.** The owner goes through the steps once on a throwaway copy (`npm run rehearse`). For a lawyer: whether that a parent agreed is kept, for how long, and if it has to lead back to a person; names in published minutes. Supabase's own record of sign-ins can keep an address: the owner decides whether it goes on being written ([LEAVING.md](../LEAVING.md), section 3).
 
 ## 11. Closing an association (ASC-7)
 
 - **Rule.** Platform owner only. A copy if asked for, then deleted within 90 days. Past games and match reports stay, with the association's and the umpires' names (owner, 26 December 2026).
-- **Built.** The `platform_closing…` functions (0088), the copy (`scripts/lifecycle/export.mjs`), and a guard so that the row of an association is never deleted, in a restored database either (0087). Steps: [LEAVING.md](../LEAVING.md), section 5.
+- **Built.** The `platform_closing…` functions (0088, 0092), the copy (`scripts/lifecycle/export.mjs`), and a guard so that the row of an association is never deleted, in a restored database either (0087). Steps: [LEAVING.md](../LEAVING.md), section 5.
 - **Rehearsed** with item 10: the numbers of every former member are the same before and after, members of other associations keep their account, nothing of another association changes, and the copy opens.
 - **Open.** As item 10. Its logos and web address are removed by hand.
 
@@ -159,7 +159,8 @@ From the permission matrix. Emailing members (NOT-3) is not here: it opens the a
 - **Rule.** Read-only from the day after a payment is missed, with no period of grace, never deleted for it (owner, 26 December 2026).
 - **Built.** Prices, notice and invoices written down by hand (0086); the state is worked out from them and never stored, so it starts and ends by itself. Steps, what goes on meanwhile and words to send: [SUBSCRIPTIONS.md](../SUBSCRIPTIONS.md). Full Admins see an invoice from seven days before it is due.
 - **Tested.** The due day, the day after, payment, both changes of the clock, several time zones, a suspension and a closing at the same time, and everybody of the matrix.
-- **Open.** An umpire can't pull out in the app while it is unpaid, as in a suspended association: the owner decides whether that stays so. Paying in the app is a feature of its own.
+- **Pulling out** of a published game goes on while it is unpaid (owner, 2 January 2027), through one function that can do nothing else (0090).
+- **Open.** A refund policy, before the first invoice. Paying in the app is a feature of its own.
 
 ## 15. An Activity history page for an association
 

@@ -20,8 +20,8 @@ Amounts are in cents, as the association pays them. Whether GST is in them is fo
 | A payment bounced, or was the wrong one | Open the invoice again | `select platform_not_paid('<id>', 'SU-001', 'Bank returned it');` |
 | The invoice was wrong | Cancel it and write another. An invoice is never changed or deleted | `select platform_void_invoice('<id>', 'SU-001', 'Wrong amount');` |
 | Another price | Tell them again 30 days before, have it agreed again | `platform_agree(…)` with the new dates |
-| They stop | Last day of what is paid, and why | `select platform_end_subscription('<id>', '2027-06-30', 'They wrote on 2 June');` Then decide: free, suspended or closed ([LEAVING.md](LEAVING.md)) |
-| Money goes back | Agree it with them; pay it back yourself; write it in the note of that invoice | `update invoices set note = 'Refunded $10 on 3 April' where association_id = '<id>' and number = 'SU-001';` |
+| They stop | Last day of what is paid, and why | `select platform_end_subscription('<id>', '2027-06-30', 'They wrote on 2 June');` Then decide: free, suspended or closed ([LEAVING.md](LEAVING.md)). Nothing happens by itself after a trial, a pilot or a cancellation: `platform_subscriptions()` lists them until you decide (the owner, 2 January 2027) |
+| Money goes back. **There is no refund policy yet: it is settled, with a lawyer's look, before the first invoice** | Agree it with them; pay it back yourself; write it in the note of that invoice | `update invoices set note = 'Refunded $10 on 3 April' where association_id = '<id>' and number = 'SU-001';` |
 | They say the invoice is wrong | While you look: cancel it, or write a later due day on a new one. Don't leave them read-only over a question | as above |
 | Once a month | Compare with your accounts: every invoice there is here, and every payment | `select association_id, number, period_from, period_to, amount_cents, due_on, paid_on, void_on, note from invoices order by issued_on;` |
 
@@ -39,7 +39,8 @@ Read-only from the day after the due day, with no days of grace, and never delet
 | Public page | stays, without *Join* |
 | Allocating, publishing, taking back a round | refused |
 | Giving or changing availability | refused |
-| **Pulling out of a game** | refused, as in a suspended association. The app says so and asks the umpire to contact the association. *This is the owner's to confirm or change (SUB-2)* |
+| **Pulling out of a published game** | works, with *I can't do this* or by answering *Not available* for that day (the owner, 2 January 2027). It takes them off the board, flags the game, shows on Allocate and sends the association its email if that is switched on. Only that day changes in their answers. Nobody can be put in their place until it is paid |
+| The same in a **suspended** or closed association | refused, and the app asks them to contact the association |
 | Joining, leaving, approving, changing members, admins or settings | refused |
 | Sending or changing a match report, calling or answering a meeting, checking in | refused |
 | Bringing in files, asking PlayHQ | refused |
@@ -59,10 +60,10 @@ Change what is between ‹ ›. Send them from support@squareump.com.au to a Ful
 > Hello ‹name›, here is invoice ‹number› for ‹period›: $‹amount›, due on ‹date›. Please put the number on the payment.
 
 **C. Seven days before, and on the day**
-> Hello ‹name›, a reminder that invoice ‹number› ($‹amount›) is due on ‹date›. Without it Square Ump becomes read-only for ‹association› the day after: everyone can still see everything, but nothing can be changed and umpires can't pull out in the app. If something is wrong with the invoice, tell us before then.
+> Hello ‹name›, a reminder that invoice ‹number› ($‹amount›) is due on ‹date›. Without it Square Ump becomes read-only for ‹association› the day after: everyone can still see everything, but nothing can be changed. Umpires can still pull out of a game, and you would have to find another one yourself. If something is wrong with the invoice, tell us before then.
 
 **D. The day after**
-> Hello ‹name›, invoice ‹number› was due yesterday and we have not seen the payment, so ‹association› is read-only since today. Nothing is deleted. As soon as the payment is here it opens again at once. Until then, umpires who can't make a game need to contact you directly.
+> Hello ‹name›, invoice ‹number› was due yesterday and we have not seen the payment, so ‹association› is read-only since today. Nothing is deleted. As soon as the payment is here it opens again at once. Umpires can still tell you in the app that they can't make a game; you will see it under Allocate, but you can't put anybody else on it there until then.
 
 **E. Paid**
 > Thank you, invoice ‹number› is paid and ‹association› is open.

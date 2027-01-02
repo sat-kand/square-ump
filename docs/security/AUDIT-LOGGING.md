@@ -45,7 +45,7 @@ Everything is a row of `audit_log`. There is no second place.
 | An import: which, how many, how it ended | `IMPORT` | **new** (its rows were) |
 | A PlayHQ update that changed something, or failed | `SYNC` | **new** (its games were) |
 | PlayHQ connected or removed: by whom, never the key | `CONNECT`, `DISCONNECT` | **new** |
-| A person deleted, in each association they were in; an association closed | `ERASE`, `CLOSE`: one line with the number of the request, never a name (0088) | **new** |
+| A person deleted, in each association they were in; an association closed | `ERASE`, `CLOSE`: one line with the number of the request, never a name (0088, 0092) | **new** |
 | Prices agreed, invoices written, paid, opened again or cancelled | `subscriptions`, `invoices` (0086) | **new** |
 
 An import and a PlayHQ update get **one line for the whole**, with the number of people or games the database saw that person change meanwhile. The rows they change are in the history already, each on its own.
@@ -59,7 +59,8 @@ An import and a PlayHQ update get **one line for the whole**, with the number of
 | `meeting_links`, `meeting_keys`, `playhq_links` | They hold a link or a key. Connecting PlayHQ is recorded without it |
 | `meeting_minutes` | Each save is recorded by `audit_minutes`: who, when, which version and whether published, not what they say |
 | What a deletion or closing changes, row by row | A copy would keep exactly what has to go. The counts are in `lifecycle` |
-| `lifecycle` | The record of deletions and closings itself: random numbers, counts and steps. Nobody using the app reads it |
+| `lifecycle` | The record of deletions and closings itself, and of requests that were refused: random numbers, counts and steps. Nobody using the app reads it |
+| `kept_agreements` | That a parent agreed, for an account that is deleted: a version and a day. Nobody changes it, and a copy would be one more place to keep it |
 | `membership_ends` | Written by the database from `memberships`, which is recorded |
 | `membership_years` | Written by the database from `memberships`, which is recorded |
 | `game_notes` | Written with `appointments`, which is recorded |

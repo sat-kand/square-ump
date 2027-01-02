@@ -212,7 +212,7 @@ GitHub holds only the key that locks. The key that opens is the owner's alone: *
 1. Make a new Supabase project, and open the backup as above.
 2. `TARGET_URL="postgresql://postgres.<ref>:<password>@<session pooler host>:5432/postgres" scripts/backup/restore.sh ~/.square-ump-restore` (refused unless the project is empty, and unless the server proves it is Supabase's, against `scripts/backup/supabase-ca.crt`; if Supabase changes its certificate, download the new one from Database settings).
 3. Run `supabase/after-restore.sql` in the SQL editor (nightly jobs, logo storage, backup account). Do not run old migrations again: they would bring old rules back.
-4. Before anybody signs in: everything on your list that was deleted or closed after that backup, once more (`platform_repeat`, [docs/LEAVING.md](docs/LEAVING.md), section 6).
+4. Before anybody signs in: your **whole** list of deletions and closings, once more, whatever the day of the backup (`platform_repeat_list`, [docs/LEAVING.md](docs/LEAVING.md), section 6).
 5. Upload the folders in `~/.square-ump-restore/logos` to the `association-logos` bucket.
 6. Set again: the Vault secrets, sign-in settings (Google, email through Resend, addresses), the `playhq` function, `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Cloudflare Pages, and the new project's reference in `backup.yml`. Everyone signs in again.
 

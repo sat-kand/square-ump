@@ -7,6 +7,7 @@
     "test:security": "node --test --test-name-pattern=\"\\[[A-Z]{2,3}-[0-9]+\" tests/*.test.mjs",
     "test:db": "supabase/tests/run-rls.sh",
     "test:coverage": "node supabase/tests/coverage.mjs",
+    "rehearse": "bash supabase/tests/rehearse.sh",
     "test:local": "cd e2e && node local/journeys.mjs",
     "test:budget": "node e2e/local/budget.mjs",
     "test:fit": "node e2e/local/fit.mjs",
