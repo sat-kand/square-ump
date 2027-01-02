@@ -119,7 +119,9 @@ export async function viewGate({ store, S, signOut }, state, done) {
   const parent = h('label', { class: 'gate-agree gate-parent' }, tick, h('span', {}, 'My parent or guardian agrees to the ', ...links()));
   if (state === 'updated') {
     const btn = h('button', { class: 'btn primary wide', type: 'submit' }, 'Agree and continue'), child = under18(((await store.getProfile(email).catch(() => null)) || {}).dob);
-    return page(false, 'Our Terms have been updated', h('form', { class: 'gate-docs', onsubmit: busy(btn, async e => { e.preventDefault(); await store.acceptTerms(version, child && tick.checked); await done(); }) },
+    // The date of birth could not be read, or the database sees it otherwise: its refusal brings the tick too, so nobody is stuck here.
+    const agree = () => store.acceptTerms(version, parent.isConnected && tick.checked).catch(e => { if (/parent or guardian/i.test(e.message) && !parent.isConnected) btn.before(parent); throw e; });
+    return page(false, 'Our Terms have been updated', h('form', { class: 'gate-docs', onsubmit: busy(btn, async e => { e.preventDefault(); await agree(); await done(); }) },
       readLink('/terms', 'Terms of use', 'gate-doc'), readLink('/privacy', 'Privacy policy', 'gate-doc'), child && parent, btn));
   }
   const [saved, given] = await Promise.all([store.getProfile(email).catch(() => null), store.getSignedInName().catch(() => '')]);
@@ -134,7 +136,7 @@ export async function viewGate({ store, S, signOut }, state, done) {
   const line = h('p', { class: 'gate-agree' }, 'By registering you agree to the ', ...links());
   const slot = h('div', { class: 'gate-slot' }, line);
   const follow = () => {
-    const want = under18(born.value) ? parent : line;
+    const want = !birthProblem(born.value) && under18(born.value) ? parent : line;
     if (slot.firstChild !== want) { tick.checked = false; setChildren(slot, want); }
   };
   born.addEventListener('input', follow); born.addEventListener('change', follow); follow();
