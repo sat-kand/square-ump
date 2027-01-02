@@ -38,3 +38,7 @@ Migrations 0085, 0086, 0087, 0088 and 0089, in that order, on production before 
 
 ## Way back
 Revert the app. The five migrations can stay: the app from before works with them, and they do nothing by themselves. The new app also works without them. If one of them stops, it is undone as a whole: stop there, do not merge. A person who was deleted and an association that was closed can't be brought back by going back; only a backup from before has them.
+
+## Plan for what cannot go back or side by side
+Nothing in this release changes or removes what is stored. The summary says that 0087 *empties a table*: it is the guard that refuses it (`before truncate on associations`), and the tool takes the safe side. So it asks for a yes of its own all the same. Old and new fit in every order (tried for each kind of save, one migration at a time), so no quiet hour is needed and nobody has to be told.
+What can't be undone comes later, one case at a time and with the owner's own word for each: a deletion and a closing ([docs/LEAVING.md](../LEAVING.md)). Until the owner opens them they refuse. If a migration stops, it has changed nothing: do not go on, do not merge, and the app from before keeps working.
