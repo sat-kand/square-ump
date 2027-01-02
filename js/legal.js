@@ -1,6 +1,6 @@
 // Terms of use and Privacy policy: the pages, and whether the signed-in person still has to agree to them.
 // The version here is the one in force when this was written. A new wording goes into js/legal-next.js and its version into terms_versions, in a new migration.
-// It is shown from the day the owner gives it (platform_terms, migration 0089), and announced until then: a release alone never changes what applies.
+// It applies once the owner says so (platform_terms, migration 0094), and everybody agrees to it at their next opening: a release alone never changes what applies.
 import { h, titleBar, busy, holdTo, popup, setChildren } from './ui.js';
 import { authPage } from './auth-page.js';
 import { nameParts, cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem, under18 } from './logic.js';
@@ -40,23 +40,20 @@ function render(md) {
   return out;
 }
 
-// Which version applies, as the database says: { now, next: { version, on } }. Without an answer, or with a version this build does not have, the one above.
+// Which version applies, as the database says: { now }. Without an answer, or with a version this build does not have, the one above.
 let applies = { now: LEGAL_VERSION };
 export const legalNow = () => applies.now;
-export const legalNext = () => applies.next || null;
-export function useLegal(said) { if (said && typeof said.now === 'string') applies = { now: said.now, ...(said.next && /^\d{4}-\d\d-\d\d$/.test(said.next.on) ? { next: said.next } : {}) }; }
+export function useLegal(said) { if (said && typeof said.now === 'string') applies = { now: said.now }; }
 const ask = async store => { if (store && store.getLegalVersion) try { useLegal(await Promise.race([store.getLegalVersion(), new Promise((_, no) => setTimeout(no, 4000))])); } catch { /* no signal: what was known */ } };
 const day = iso => new Date(`${iso}T12:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
-/** The wording that applies, or (coming) the next one. { terms, privacy, date, next: { on } } */
-export async function legalText(coming = false) {
-  const wanted = coming ? (applies.next || {}).version : applies.now, base = { version: LEGAL_VERSION, terms: TERMS, privacy: PRIVACY, date: LEGAL_DATE };
-  if (wanted === LEGAL_VERSION || !wanted) return { ...base, next: applies.next };
-  try { const m = await import('./legal-next.js'); if (m.VERSION === wanted) return { version: wanted, ...m.proposed(TERMS, PRIVACY), date: day(coming ? applies.next.on : wanted), next: coming ? undefined : applies.next }; } catch (e) { console.warn('legal text', e); }
-  return { ...base, next: applies.next };
+/** The wording that applies. { version, terms, privacy, date } */
+export async function legalText() {
+  const base = { version: LEGAL_VERSION, terms: TERMS, privacy: PRIVACY, date: LEGAL_DATE };
+  if (applies.now === LEGAL_VERSION) return base;
+  try { const m = await import('./legal-next.js'); if (m.VERSION === applies.now) return { version: m.VERSION, ...m.proposed(TERMS, PRIVACY), date: day(m.VERSION) }; } catch (e) { console.warn('legal text', e); }
+  return base;
 }
-const article = (terms, t, coming) => [h('p', { class: 'muted small' }, coming ? `Applies from ${t.date}` : `Last updated ${t.date}`),
-  t.next ? h('p', { class: 'notice legal-next' }, `A new version applies from ${day(t.next.on)}. `, h('a', { href: `${terms ? '/terms' : '/privacy'}?next` }, 'Read it')) : null,
-  h('div', { class: 'legal-body' }, render(terms ? t.terms : t.privacy))];
+const article = (terms, t) => [h('p', { class: 'muted small' }, `Last updated ${t.date}`), h('div', { class: 'legal-body' }, render(terms ? t.terms : t.privacy))];
 
 // A link to one of them from a page that must stay as it is (signing in, registering): it opens over that page, in the app,
 // so nothing loads, no browser view opens over the installed app and what is typed stays.
@@ -64,19 +61,19 @@ function readLink(path, text, cls) {
   return h('a', { href: path, class: cls, onclick: async e => {
     e.preventDefault(); e.stopPropagation();                   // not the app's own page change either
     const t = await legalText();
-    popup('legal-pop', path === '/terms' ? 'Terms of use' : 'Privacy policy', article(path === '/terms', { ...t, next: undefined }));
+    popup('legal-pop', path === '/terms' ? 'Terms of use' : 'Privacy policy', article(path === '/terms', t));
   } }, text);
 }
 
 // /terms and /privacy: readable signed in or not.
-export async function viewLegal(path, store = null, coming = false) {
+export async function viewLegal(path, store = null) {
   const terms = path === '/terms';
   await ask(store);
-  const t = await legalText(coming && !!applies.next);
+  const t = await legalText();
   return h('div', { class: 'legal-page narrow-page su-redesign' },
     ...titleBar(terms ? 'Terms of use' : 'Privacy policy'),
     h('article', { class: 'card legal-card' },
-      ...article(terms, t, coming && !!applies.next),
+      ...article(terms, t),
       h('p', { class: 'legal-other' }, 'See also the ', terms ? h('a', { href: '/privacy' }, 'Privacy policy') : h('a', { href: '/terms' }, 'Terms of use'), '.')));
 }
 
@@ -96,17 +93,6 @@ export async function termsState(store, email, late = null) {
   if (state === 'new' || state === 'updated') return state;
   if (state === 'ok') noteAgreed(email);             // anything else is not an answer: ask again next start
   return 'ok';
-}
-
-// The line at the top of the app once the next version has a day (Terms, section 15), until they have read it or put it away.
-export const SEEN_KEY = 'su-legal-seen';
-export function announceLegal() {
-  const n = applies.next; if (!n) return null;
-  try { if (localStorage.getItem(SEEN_KEY) === n.version) return null; } catch { /* shown each time */ }
-  const seen = () => { try { localStorage.setItem(SEEN_KEY, n.version); } catch { /* shown again */ } el.remove(); };
-  const el = h('div', { class: 'demo-banner legal-banner' }, h('span', {}, `New Terms and a new Privacy policy apply from ${day(n.on)}. `, h('a', { href: '/terms?next', onclick: seen }, 'Terms'), ' · ', h('a', { href: '/privacy?next', onclick: seen }, 'Privacy policy')),
-    h('button', { type: 'button', class: 'link', 'aria-label': 'Close this message', onclick: seen }, 'Close'));
-  return el;
 }
 
 // The start said that another version applies than the one this device remembers as agreed: ask, now that it is known.

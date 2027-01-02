@@ -106,7 +106,7 @@ check "$BACK" "Once more: nothing to do" "select count(*) filter (where answer l
 title "An invoice is not paid (SUBSCRIPTIONS.md)"
 say "The due day has passed. Lifecycle District CA is read-only by itself, and one umpire has a published game next week."
 quiet "$DB" "select pass_of('own@lf.test'); update rounds set published = true, data = data || jsonb_build_object('publishedAlloc', jsonb_build_object('la-next-g', jsonb_build_object(assoc_today('la') + 9, '[{\"p\":\"la-twin\",\"n\":\"Sam Lee\"}]'::jsonb))) where id = 'la-next'; select nobody(); delete from appointments where game_id = 'la-next-g'; insert into appointments (association_id, game_id, date, slot_index, pid, name) values ('la', 'la-next-g', assoc_today('la') + 9, 0, 'la-twin', 'Sam Lee');
-  select platform_agree('la', current_date - 70, current_date - 60, 'Full Admin, letter', 2000, 'month', current_date - 30); select platform_invoice('la', 'SU-1', current_date - 30, current_date - 30, current_date - 1, 2000, current_date - 1)" >/dev/null
+  select platform_agree('la', current_date - 60, 'Full Admin, letter', 2000, 'month', current_date - 30); select platform_invoice('la', 'SU-1', current_date - 30, current_date - 30, current_date - 1, 2000, current_date - 1)" >/dev/null
 shows "$DB" "select * from platform_subscriptions();"
 refused "$DB" "An admin can't allocate" "row-level security" "$(me boss@lf.test) insert into games (association_id, id, round_id, home_name, away_name) values ('la', 'new', 'la-next', 'A', 'B')"
 refused "$DB" "An umpire can't change their availability" "row-level security" "$(me twin@lf.test) insert into availability (association_id, season_id, email, data) values ('la', 's1', 'twin@lf.test', '{\"days\":{}}')"

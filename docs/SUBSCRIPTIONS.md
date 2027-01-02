@@ -11,21 +11,21 @@ Amounts are in cents, as the association pays them. Whether GST is in them is fo
 | When | What you do | In the SQL editor |
 |---|---|---|
 | A pilot or trial | Say until when it is free | `select platform_trial('<id>', 'pilot', '2027-06-30', 'agreed by phone 3 Jan');` Nothing happens by itself on that day |
-| At least 30 days before the first charge | Tell them the price in writing (A) | – |
-| A Full Admin agrees in writing | Write it down: told on, agreed on, who (a role), price, `month` or `year`, first day | `select platform_agree('<id>', '2027-01-10', '2027-01-20', 'Full Admin, email of 20 Jan', 2000, 'month', '2027-03-01');` |
+| Before the first charge | Tell them the price in writing (A). No fixed notice (the owner, 2 January 2027); nothing is charged before they agree | – |
+| A Full Admin agrees in writing | Write it down: agreed on, who (a role), price, `month` or `year`, first day | `select platform_agree('<id>', '2027-01-20', 'Full Admin, email of 20 Jan', 2000, 'month', '2027-03-01');` |
 | Each period | Write and send the invoice (B), then write it down: number, issued, from, to, amount, due | `select platform_invoice('<id>', 'SU-001', '2027-03-01', '2027-03-01', '2027-03-31', 2000, '2027-03-15');` |
 | 7 days before, and on the day | Remind them (C). Its Full Admins also see *Invoice … is due on …* in the app from 7 days before | – |
 | The day after | Nothing to do: it is read-only from midnight, on its own clock. Tell them (D) | – |
 | The money is there | Write it down. It is open again at once | `select platform_paid('<id>', 'SU-001', '2027-03-20');` |
 | A payment bounced, or was the wrong one | Open the invoice again | `select platform_not_paid('<id>', 'SU-001', 'Bank returned it');` |
 | The invoice was wrong | Cancel it and write another. An invoice is never changed or deleted | `select platform_void_invoice('<id>', 'SU-001', 'Wrong amount');` |
-| Another price | Tell them again 30 days before, have it agreed again | `platform_agree(…)` with the new dates |
+| Another price | Tell them, and have it agreed again in writing. Until then the old price holds | `platform_agree(…)` with the new dates |
 | They stop | Last day of what is paid, and why | `select platform_end_subscription('<id>', '2027-06-30', 'They wrote on 2 June');` Then decide: free, suspended or closed ([LEAVING.md](LEAVING.md)). Nothing happens by itself after a trial, a pilot or a cancellation: `platform_subscriptions()` lists them until you decide (the owner, 2 January 2027) |
 | Money goes back. **There is no refund policy yet: it is settled, with a lawyer's look, before the first invoice** | Agree it with them; pay it back yourself; write it in the note of that invoice | `update invoices set note = 'Refunded $10 on 3 April' where association_id = '<id>' and number = 'SU-001';` |
 | They say the invoice is wrong | While you look: cancel it, or write a later due day on a new one. Don't leave them read-only over a question | as above |
 | Once a month | Compare with your accounts: every invoice there is here, and every payment | `select association_id, number, period_from, period_to, amount_cents, due_on, paid_on, void_on, note from invoices order by issued_on;` |
 
-**The database refuses:** an invoice without an agreed price, notice shorter than 30 days, a charge for the time before the agreed first day or after the last, the same invoice number twice.
+**The database refuses:** an invoice without an agreed price, a charge for the time before the agreed first day or after the last, the same invoice number twice.
 
 ## 2. While an invoice is unpaid
 
@@ -53,8 +53,8 @@ Read-only from the day after the due day, with no days of grace, and never delet
 
 Change what is between ‹ ›. Send them from support@squareump.com.au to a Full Admin.
 
-**A. The price, 30 days before**
-> Hello ‹name›, Square Ump has been free for ‹association› so far. From ‹date, at least 30 days from now› it is $‹amount› a ‹month/year› for the whole association; umpires pay nothing. Nothing is charged for the time before. If you agree, please reply "agreed" with your role. If you would rather not go on, tell us before that day: you can take a copy of your records with you.
+**A. The price**
+> Hello ‹name›, Square Ump has been free for ‹association› so far. From ‹date› it is $‹amount› a ‹month/year› for the whole association; umpires pay nothing. Nothing is charged for the time before. If you agree, please reply "agreed" with your role. If you would rather not go on, tell us before that day: you can take a copy of your records with you.
 
 **B. With an invoice**
 > Hello ‹name›, here is invoice ‹number› for ‹period›: $‹amount›, due on ‹date›. Please put the number on the payment.

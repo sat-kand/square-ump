@@ -116,7 +116,7 @@ insert into grades (association_id, name) select a, 'A' from unnest('{pm,ps}'::t
 insert into association_settings select a, '{}' from unnest('{pm,ps}'::text[]) a;
 insert into association_flags select a, 'playhq', false from unnest('{pm,ps}'::text[]) a;
 insert into daily_adds (email, association_id, kind, day, n) select 'zero@pm.test', a, 'grades', current_date, 1 from unnest('{pm,ps}'::text[]) a on conflict do nothing;
-insert into subscriptions (association_id, kind, notice_on, agreed_on, agreed_by, price_cents, every, starts_on) select a, 'paid', current_date - 90, current_date - 80, 'Full Admin, letter', 2000, 'month', current_date - 50 from unnest('{pm,ps}'::text[]) a;
+insert into subscriptions (association_id, kind, agreed_on, agreed_by, price_cents, every, starts_on) select a, 'paid', current_date - 80, 'Full Admin, letter', 2000, 'month', current_date - 50 from unnest('{pm,ps}'::text[]) a;
 insert into invoices (association_id, number, issued_on, period_from, period_to, amount_cents, due_on) select a, 'INV-' || a, current_date - 40, current_date - 40, current_date - 10, 2000, current_date + 20 from unnest('{pm,ps}'::text[]) a;
 insert into playhq_use (association_id, email, kind, day, n, since, lately) select a, 'zero@pm.test', 'games', current_date, 1, now(), 1 from unnest('{pm,ps}'::text[]) a;
 insert into import_turns (association_id, email, kind, token, seen_at) select 'ps', 'zero@pm.test', 'members', 'old-token', now() - interval '1 day';
@@ -171,7 +171,7 @@ select may('AUT-2','under 18 registers with a parent agreeing','SIGNED P',$$sele
 select may('AUT-2','is told whether they have agreed','SIGNED P',$$select 1 where my_terms() is not null$$);
 select may('AUT-3','knows which Terms apply, signed in or not','V SIGNED',$$select 1 where legal_version() ->> 'now' is not null$$);
 select may('AUT-3','...and writes none of it themselves','',$$update terms_versions set effective_on = current_date where version = '2027-01-02'$$);
-select may('AUT-4','sets a day for new Terms','',$$select platform_terms('2027-01-02', current_date + 30, false)$$, seen => $$select exists (select 1 from terms_versions where version = '2027-01-02' and effective_on is not null)$$);
+select may('AUT-4','puts new Terms in force','',$$select platform_terms('2027-01-02')$$, seen => $$select exists (select 1 from terms_versions where version = '2027-01-02' and effective_on is not null)$$);
 
 -- ===== Association and settings =====
 select may('ASC-1','the public page','V SIGNED',$$select 1 where association_site('pmatrix') ->> 'name' = 'Matrix'$$);

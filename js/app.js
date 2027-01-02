@@ -1,4 +1,4 @@
-import { viewLegal, viewGate, termsState, termsAgain, noteAgreed, useLegal, legalNext, announceLegal } from './legal.js';
+import { viewLegal, viewGate, termsState, termsAgain, noteAgreed, useLegal } from './legal.js';
 import { plainError } from './errors.js';
 import { telemetry, watchFaults } from './telemetry.js';
 import { canOpen, adminHome, isFullAdmin } from './perms.js';
@@ -523,8 +523,7 @@ function drawHeader() {
               h('hr'),
               h('button', { class: 'nav-link menu-signout', type: 'button', onclick: signOut }, 'Sign out'))));
       })()),
-    S.org && readOnlyLine(S.org, isFullAdmin(S)),
-    S.user && legalNext() && announceLegal());
+    S.org && readOnlyLine(S.org, isFullAdmin(S)));
   header.classList.toggle('inner', !!S.user && !isTopPage(routePath(), S.isAdmin));
   restoreTitle(header);
   header.classList.toggle('officer', !!S.isAdmin);
@@ -698,7 +697,7 @@ async function renderPage(quiet) {
   // A check for changes (behind the scenes, or a live page redrawn) must see the database, not the copy in memory.
   const viaNet = (bg || quiet === true) && S.store.fromNetwork ? S.store.fromNetwork : f => f();
   try { await viaNet(async () => {
-    if (LEGAL_PATH.test(path)) view = await viewLegal(path, S.store, location.search === '?next');      // Terms of use and Privacy policy: open to everyone
+    if (LEGAL_PATH.test(path)) view = await viewLegal(path, S.store);      // Terms of use and Privacy policy: open to everyone
     else if (siteHome) { const o = await siteOrg(); if (o) document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + o.name; view = viewSite(o, { signedIn: !!S.user }); }
     else if (lp) view = h('div');                                         // the landing page is on screen: nothing behind it
     else if (S.user && S.unknown) throw S.unknown;

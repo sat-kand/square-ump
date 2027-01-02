@@ -28,13 +28,9 @@ test('the proposed wording: each piece fits once, changes something, and its ver
 
 test('a release alone never changes the Terms: the wording follows what the database says applies', async () => {
   const L = await import(url('legal.js')), { VERSION } = await import(url('legal-next.js')), [terms] = live();
-  assert.equal(L.legalNow(), LEGAL_VERSION); assert.equal(L.legalNext(), null);
-  assert.equal((await L.legalText()).terms, terms);
-  L.useLegal({ now: LEGAL_VERSION, next: { version: VERSION, on: '2027-02-01' } });          // announced, not in force
-  assert.equal((await L.legalText()).terms, terms); assert.equal(L.legalNext().on, '2027-02-01');
-  const coming = await L.legalText(true); assert.notEqual(coming.terms, terms); assert.equal(coming.date, '1 February 2027');
-  L.useLegal({ now: VERSION }); assert.notEqual((await L.legalText()).terms, terms); assert.equal(L.legalNext(), null);
+  assert.equal(L.legalNow(), LEGAL_VERSION); assert.equal((await L.legalText()).terms, terms);
+  L.useLegal({ now: VERSION }); const now = await L.legalText(); assert.notEqual(now.terms, terms); assert.equal(now.version, VERSION); assert.match(now.date, /^\d+ [A-Z][a-z]+ \d{4}$/);
+  assert.doesNotMatch(now.terms, /14 days before|at least 30 days' notice/, 'no waiting time is promised any more'); assert.match(now.terms, /ask you to agree to the new version the next time you open Square Ump/); assert.match(now.terms, /until one of its officers has agreed to the price in writing/);
   L.useLegal({ now: '2031-01-01' }); assert.equal((await L.legalText()).terms, terms, 'a version this build does not have: the wording it does have, under its own date');
-  for (const odd of [null, {}, { now: 5 }, 'x']) L.useLegal(odd);
-  L.useLegal({ now: LEGAL_VERSION, next: { version: VERSION, on: 'soon' } }); assert.equal(L.legalNext(), null);
+  for (const odd of [null, {}, { now: 5 }, 'x']) L.useLegal(odd); assert.equal(L.legalNow(), '2031-01-01', 'an odd answer changes nothing');
 });

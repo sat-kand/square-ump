@@ -363,7 +363,7 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 | Association unpaid | `unpaid` | database (0086) | only `assoc_open` and what a person is told | DB | `SUB-2` | Reusable |
 | A person or an association leaves | `platform_delete_person`, `platform_close`, `platform_repeat_list` | database (0088, 0092) | by hand, in the SQL editor | DB | `lifecycle.sql`, `recovery.sh` | Reusable |
 | An umpire pulls out while nothing else can be saved | `pull_out`, `free_place`; `pullOutOnly` | database (0090); `js/withdrawals.js` | while an invoice is unpaid | DB | `unpaid.sql`, `SUB-2` | Reusable |
-| Which Terms apply | `legal_version`, `platform_terms`; `legalText` | database (0089); `js/legal.js` | any page that shows or asks about the Terms | DB (App shows) | `AUT-3`, `legal-version.test` | Reusable |
+| Which Terms apply | `legal_version`, `platform_terms`; `legalText` | database (0094); `js/legal.js` | any page that shows or asks about the Terms | DB (App shows) | `AUT-3`, `legal-version.test` | Reusable |
 | Which meetings are for someone | `meeting_for_me` | database (0069) | anything that shows a meeting to a member or past member | DB | `MTG-2`, `MTG-8` | Reusable |
 | Feature on | `assoc_feature` | database (0060) | a feature that gives a right or costs money | DB | `PHQ-3` | Reusable |
 | Own record | `own_pid`, `(select jwt_email())` | database | a member's own rows | DB | `rls.sql` | Reusable |

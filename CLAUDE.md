@@ -64,7 +64,7 @@ Security is designed in before coding, not checked afterwards. Assume a signed-i
 - Changing an agreed rule needs the product owner's yes. The code today is not proof of the rule.
 - UNDEFINED, or not listed, means refused until the owner decides. Ask; do not fill it in.
 
-**A person or an association leaves, or pays** (`docs/LEAVING.md`, `docs/SUBSCRIPTIONS.md`): the owner runs each step, for one named case. Never `delete from associations` or `people`. A new table with an address in it is added to `erase_person` and `erase_association`, with a made-up row in `supabase/tests/lifecycle-data.sql`. New Terms go into `js/legal-next.js` and a version without a day; only the owner gives it one.
+**A person or an association leaves, or pays** (`docs/LEAVING.md`, `docs/SUBSCRIPTIONS.md`): the owner runs each step, for one named case. Never `delete from associations` or `people`. A new table with an address in it is added to `erase_person` and `erase_association`, with a made-up row in `supabase/tests/lifecycle-data.sql`. New Terms go into `js/legal-next.js` and a version without a day; only the owner puts it in force (`platform_terms`), once the app that holds the text is live.
 
 **Before writing code**, read the sections of `docs/security/SECURITY-STANDARDS.md` that match the change (only those: find them with `grep -n '^## '`), and section 20 before saying it is done:
 

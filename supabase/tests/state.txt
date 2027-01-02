@@ -360,7 +360,6 @@
 0086 column subscriptions.every|58ad9d4f7384
 0086 column subscriptions.kind|5761984865ea
 0086 column subscriptions.note|58ad9d4f7384
-0086 column subscriptions.notice_on|9ec0481df79b
 0086 column subscriptions.price_cents|ae7c44291040
 0086 column subscriptions.starts_on|9ec0481df79b
 0086 column subscriptions.until|9ec0481df79b
@@ -625,7 +624,7 @@
 0001 constraint seasons.seasons_association_id_fkey|b6e3b9c5b029
 0001 constraint seasons.seasons_pkey|1e6fb9000c37
 0086 constraint subscriptions.agreed_before_it_starts|cb6e94528b07
-0086 constraint subscriptions.paid_is_agreed|e2d00ae9b470
+0094 constraint subscriptions.paid_is_agreed|c778574677ed
 0086 constraint subscriptions.subscriptions_agreed_by_check|c178c36e217a
 0086 constraint subscriptions.subscriptions_association_id_fkey|8c1b1c9de24d
 0086 constraint subscriptions.subscriptions_every_check|92985cb8c5bc
@@ -633,7 +632,6 @@
 0086 constraint subscriptions.subscriptions_note_check|611ec0a8b084
 0086 constraint subscriptions.subscriptions_pkey|2a74e71db828
 0086 constraint subscriptions.subscriptions_price_cents_check|0e2e6cecf016
-0086 constraint subscriptions.thirty_days_notice|d2848dbef16b
 0001 constraint sync_runs.sync_runs_association_id_fkey|b6e3b9c5b029
 0001 constraint sync_runs.sync_runs_pkey|fd510cc03742
 0031 constraint terms_acceptances.terms_acceptances_pkey|fa90f20fb3a2
@@ -779,7 +777,7 @@
 0075 function known_minor(text)|8bfca39c43a6
 0054 function leave_association(text)|d2d22cb7a59d
 0089 function legal_today()|643902198a42
-0089 function legal_version()|9f1cfecb17ca
+0094 function legal_version()|b7a73bd0f909
 0088 function lifecycle_allowed()|0cdbfce0831e
 0092 function lifecycle_line(lifecycle)|7262d7889411
 0092 function lifecycle_next()|b9904227246f
@@ -841,7 +839,7 @@
 0035 function person_name(people)|e33a5f8116ee
 0092 function places_of(text,timestamp with time zone)|0e66b0d028d4
 0006 function platform_add_officer(text,text)|a4596a79cce6
-0086 function platform_agree(text,date,date,text,integer,text,date,text)|814f1cb199e8
+0094 function platform_agree(text,date,text,integer,text,date,text)|487aa9da5325
 0091 function platform_cleanup()|9355af958e46
 0092 function platform_close(text,text,text)|8c1c5b8048c1
 0088 function platform_closing(text,date,text,date,text,text)|9ac81a8d1a2a
@@ -866,7 +864,7 @@
 0006 function platform_set_flag(text,text,boolean)|ffd433e4f875
 0006 function platform_setup_association(text,text,text,text)|cd1d9b7cfdf7
 0086 function platform_subscriptions()|67e0aec76d24
-0089 function platform_terms(text,date,boolean,text)|b7f58011ecf7
+0094 function platform_terms(text,boolean)|d3b30cf01600
 0093 function platform_terms_agreed()|f4e3efc552fa
 0086 function platform_trial(text,text,date,text)|bd657087161c
 0086 function platform_void_invoice(text,text,text)|09962d2642d2
@@ -944,6 +942,8 @@
 0075 function usage_words(text)|a0d9cdaddea6
 0088 function without_address(jsonb,text,text)|dba8777e3fd1
 0087 function write_audit()|65c06da8c96b
+0094 gone column subscriptions.notice_on
+0094 gone constraint subscriptions.thirty_days_notice
 0023 gone flag clash_checks
 0023 gone flag meetings
 0023 gone flag part_of_day_availability
@@ -957,9 +957,11 @@
 0061 gone function import_turn(text,text,text,boolean)
 0067 gone function meeting_admins(text)
 0092 gone function person_places(text,date)
+0094 gone function platform_agree(text,date,date,text,integer,text,date,text)
 0092 gone function platform_closing_sooner(text,text)
 0092 gone function platform_delete_person(text,text,text)
 0092 gone function platform_repeat(text)
+0094 gone function platform_terms(text,date,boolean,text)
 0078 gone function register(text,text,text,date,text)
 0075 gone function usage_totals(date,date,text)
 0048 gone new tables open to anon
@@ -973,9 +975,11 @@
 0061 gone rights function import_turn(aid text, kind text, token text, done boolean)
 0067 gone rights function meeting_admins(aid text)
 0092 gone rights function person_places(e text, cut date)
+0094 gone rights function platform_agree(aid text, notice_on date, agreed_on date, agreed_by text, price_cents integer, every text, starts_on date, note text)
 0092 gone rights function platform_closing_sooner(aid text, why text)
 0092 gone rights function platform_delete_person(address text, code text, ref text)
 0092 gone rights function platform_repeat(line text)
+0094 gone rights function platform_terms(v text, from_day date, again boolean, sooner text)
 0078 gone rights function register(v text, first text, last text, born date, mobile text)
 0075 gone rights function usage_totals(from_day date, to_day date, aid text)
 0033 gone rule association_settings.set_all
@@ -1193,7 +1197,7 @@
 0035 rights function person_name(p public.people): invoker; for the server only
 0092 rights function places_of(e text, at timestamp with time zone): definer; for the server only
 0006 rights function platform_add_officer(p_id text, p_email text): definer; for the server only
-0086 rights function platform_agree(aid text, notice_on date, agreed_on date, agreed_by text, price_cents integer, every text, starts_on date, note text): definer; for the server only
+0094 rights function platform_agree(aid text, agreed_on date, agreed_by text, price_cents integer, every text, starts_on date, note text): definer; for the server only
 0091 rights function platform_cleanup(): definer; for the server only
 0088 rights function platform_close(aid text, its_name text, code text): definer; for the server only
 0088 rights function platform_closing(aid text, asked_on date, first text, confirmed_on date, second text, ref text): definer; for the server only
@@ -1218,7 +1222,7 @@
 0006 rights function platform_set_flag(p_id text, p_key text, p_on boolean): definer; for the server only
 0006 rights function platform_setup_association(p_id text, p_name text, p_playhq_org_id text, p_officer_email text): definer; for the server only
 0086 rights function platform_subscriptions(): definer; for the server only
-0089 rights function platform_terms(v text, from_day date, again boolean, sooner text): definer; for the server only
+0094 rights function platform_terms(v text, again boolean): definer; for the server only
 0093 rights function platform_terms_agreed(): definer; for the server only
 0086 rights function platform_trial(aid text, kind text, until date, note text): definer; for the server only
 0086 rights function platform_void_invoice(aid text, number text, why text): definer; for the server only
@@ -1727,11 +1731,12 @@ touched 0082: 2, standing 2
 touched 0083: 24, standing 18, the rest replaced by 0084 0085
 touched 0084: 19, standing 17, the rest replaced by 0085
 touched 0085: 4, standing 3, the rest replaced by 0092
-touched 0086: 83, standing 83
+touched 0086: 83, standing 78, the rest replaced by 0094
 touched 0087: 46, standing 45, the rest replaced by 0091
 touched 0088: 56, standing 34, the rest replaced by 0092
-touched 0089: 12, standing 11, the rest replaced by 0093
+touched 0089: 12, standing 8, the rest replaced by 0093 0094
 touched 0090: 4, standing 4
 touched 0091: 5, standing 5
 touched 0092: 68, standing 68
 touched 0093: 6, standing 6
+touched 0094: 12, standing 12

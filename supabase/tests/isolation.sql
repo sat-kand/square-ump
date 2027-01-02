@@ -19,7 +19,7 @@ insert into round_locked (association_id, round_id, day) values ('iso', 'r', cur
 insert into sync_runs (association_id) values ('iso');
 insert into lifecycle (kind, target) values ('association', 'iso');
 insert into kept_agreements (version, agreed_on) values ('2026-12-31', current_date);
-insert into subscriptions (association_id, kind, notice_on, agreed_on, agreed_by, price_cents, every, starts_on) select a, 'paid', current_date - 90, current_date - 80, 'Full Admin, letter', 2000, 'month', current_date - 50 from unnest('{iso}'::text[]) a;
+insert into subscriptions (association_id, kind, agreed_on, agreed_by, price_cents, every, starts_on) select a, 'paid', current_date - 80, 'Full Admin, letter', 2000, 'month', current_date - 50 from unnest('{iso}'::text[]) a;
 insert into invoices (association_id, number, issued_on, period_from, period_to, amount_cents, due_on) select a, 'INV-' || a, current_date - 40, current_date - 40, current_date - 10, 2000, current_date + 20 from unnest('{iso}'::text[]) a;
 insert into daily_adds (email, association_id, kind, day, n) values ('iso@x.test', 'iso', 'games', current_date, 1);
 insert into import_turns (association_id, email, kind, token) values ('iso', 'iso@x.test', 'members', 'iso-token');

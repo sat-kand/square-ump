@@ -1180,6 +1180,7 @@ reset role; select as_user('');
 \i migrations/0091_old_counts_stay_until_asked.sql
 \i migrations/0092_deleted_stays_deleted.sql
 \i migrations/0093_agree_again.sql
+\i migrations/0094_no_waiting_time.sql
 -- (run a second time: it can be, and 0054 above put its older record_download back)
 insert into associations (id,name,plan,notify_email,config) values ('au','Audit','active','secret@x.test','{"about":"Private words","groups":[1],"reportForm":{"dueDays":2,"questions":["a"]}}'), ('au2','Audit two','active',null,'{}');
 insert into officers (association_id,email,perms) values ('au','u-f@x.test',null), ('au','u-t@x.test','{meetings}'), ('au','u-m@x.test','{members}'), ('au2','u-f@x.test',null);
