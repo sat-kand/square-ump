@@ -87,5 +87,9 @@
  "0086": { "file": "0086_subscriptions.sql", "sha256": "9e91552dfa85672695722038a8045a2c348794f3d797900eb6cae56053776f89" },
  "0087": { "file": "0087_closed_for_good.sql", "sha256": "76fa776ec0740da2d4963319ad03b8a993017803ac81449f4591f312094ec98a" },
  "0088": { "file": "0088_deleting_and_closing.sql", "sha256": "98baf4c9e36b6e6ba7a831b2a08b1cb25ac98275229d23a29c0089fcf41277e2" },
- "0089": { "file": "0089_terms_in_force.sql", "sha256": "a88d31bed062ea863edd7df6f230e991aeb6f6d071ad17ef7dafb37d5adbf343" }
+ "0089": { "file": "0089_terms_in_force.sql", "sha256": "a88d31bed062ea863edd7df6f230e991aeb6f6d071ad17ef7dafb37d5adbf343" },
+ "0090": { "file": "0090_pull_out_while_unpaid.sql", "sha256": "5ec319a860c8b07bb682be6ea2fa8b061779c3acfefaabd3cbf4389302e57e1f" },
+ "0091": { "file": "0091_old_counts_stay_until_asked.sql", "sha256": "63da7782673a2d1e13530ad095c65b54d1dedcb79eb6aa689b3875a4b45ba96c" },
+ "0092": { "file": "0092_deleted_stays_deleted.sql", "sha256": "bf3f38a686f775b60d2e5c503c8be8015cbb86678b00a20f8c89327704ec42c3" },
+ "0093": { "file": "0093_agree_again.sql", "sha256": "16e50b92b73656f46fc67d1ab8b02493ae41ecf5a0a8a34038f1518a06f2c5e0" }
 }

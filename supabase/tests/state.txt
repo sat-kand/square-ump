@@ -170,6 +170,9 @@
 0086 column invoices.period_from|eab6dba0c8ba
 0086 column invoices.period_to|eab6dba0c8ba
 0086 column invoices.void_on|9ec0481df79b
+0092 column kept_agreements.agreed_on|eab6dba0c8ba
+0092 column kept_agreements.id|ebfeb1fb0540
+0092 column kept_agreements.version|5761984865ea
 0087 column lifecycle.asked_at|4dd28bf20a31
 0087 column lifecycle.counts|b40e2940899c
 0087 column lifecycle.done_at|1d3ee3aa4207
@@ -542,6 +545,7 @@
 0086 constraint invoices.invoices_number_once|f6a15c385d64
 0086 constraint invoices.invoices_pkey|5cf5445d51cc
 0086 constraint invoices.paid_or_void|aba54604c473
+0092 constraint kept_agreements.kept_agreements_pkey|fd510cc03742
 0087 constraint lifecycle.lifecycle_kind_check|a0152623b2e4
 0087 constraint lifecycle.lifecycle_pkey|fd510cc03742
 0087 constraint lifecycle.lifecycle_state_check|c031f09dce12
@@ -680,13 +684,14 @@
 0071 flag telemetry_diagnostics|68934a3e9455
 0071 flag telemetry_errors|68934a3e9455
 0071 flag telemetry_usage|68934a3e9455
-0089 function accept_terms(text)|95112047353c
+0093 function accept_terms(text,boolean)|cef51d7ffe37
 0018 function add_meeting_key()|e8cd660c4ed6
-0088 function address_places(text)|5c47b2c60541
+0092 function address_places(text)|caa862dad71c
 0035 function answer_invitation(text,boolean,jsonb)|8cd184e90648
 0043 function appointed_to(text,text,text)|15385e99d5cc
 0061 function ask_playhq(text,text,text)|90da4da14c7e
 0064 function assoc_card(associations)|09810927dc5d
+0092 function assoc_day(text,timestamp with time zone)|0df9dd9c76ab
 0060 function assoc_feature(text,text)|9bf980bee133
 0086 function assoc_open(text)|12b674dab3cb
 0058 function assoc_today(text)|3e335c749a87
@@ -712,12 +717,13 @@
 0088 function closing_code(text)|d78afcaa4e78
 0088 function closing_of(text)|748e8c073fe6
 0075 function count_or_not()|c4697daa4210
-0088 function do_close(lifecycle,date,text)|d49ec314e1fe
-0088 function do_erase(text,uuid[],text,date,text)|3b9c53209c31
+0092 function do_close(lifecycle,timestamp with time zone,text,jsonb)|25201a057aca
+0092 function do_erase(text,uuid,text,timestamp with time zone,jsonb,jsonb)|40072638e6f7
 0028 function drop_lapsed_members()|98239a265e37
 0054 function edits_availability(text)|439acd3b69b3
-0088 function erase_association(text,date)|538eac08e6df
-0088 function erase_person(text,text,uuid,date)|012fe9201bdb
+0092 function erase_association(text,timestamp with time zone)|1fab014befc8
+0092 function erase_person(text,text,uuid,timestamp with time zone)|12fc7cbe805d
+0092 function erase_usage(uuid)|954cf8fe39c0
 0046 function events_today()|3f2d2a6014cc
 0047 function feedback_email(bigint[],text)|e0a42b127e2e
 0034 function feedback_limit()|5e8c6c8d2a60
@@ -725,6 +731,7 @@
 0025 function feedback_today()|52774c316a61
 0033 function fixture_rounds(text,date)|2d8155f0ddfa
 0043 function former_rounds(text)|8d3c0a8a166a
+0090 function free_place(text,text,text,date,text,text,text)|6a0a2bd7b48e
 0081 function game_mark(games)|0a9a007fcc7a
 0002 function game_round_published(text,text)|ae4d01469a3b
 0029 function guard_assoc()|57da3430d1b5
@@ -757,6 +764,7 @@
 0067 function is_office_bearer(text)|2ebd93d00cc4
 0054 function is_officer(text)|9418ecf931b9
 0002 function is_platform_admin()|98859fddab6e
+0092 function iso_time(timestamp with time zone)|c83e384874d5
 0043 function join_answers(memberships)|a41868bb896c
 0045 function joining_ok(jsonb)|49a2c7ff7cdc
 0033 function joining_open(text)|cacce03753ae
@@ -773,12 +781,15 @@
 0089 function legal_today()|643902198a42
 0089 function legal_version()|9f1cfecb17ca
 0088 function lifecycle_allowed()|0cdbfce0831e
-0088 function lifecycle_line(lifecycle)|ede099c15716
+0092 function lifecycle_line(lifecycle)|7262d7889411
+0092 function lifecycle_next()|b9904227246f
 0087 function lifecycle_running()|8dbad45157a3
 0059 function limit_adds()|95ec011fe37b
 0084 function limit_mail()|efa907527682
 0045 function limit_own_changes()|d80732548b9d
 0059 function limit_size()|de04e97f6f89
+0092 function line_is_here(jsonb)|154fd356054d
+0092 function lines_of(text)|299aea8f3329
 0075 function log_usage(jsonb,jsonb)|293be53db200
 0083 function mail_address_ok(text)|64b4a636c66e
 0084 function mail_by_hand()|b1b465a934fe
@@ -815,6 +826,7 @@
 0054 function officer_sees_members(text)|f0aa6f6fd3d7
 0079 function officers_one_allocate()|0353c4993ae2
 0054 function officers_with(text[])|cb7193816378
+0091 function old_counts_cleanup()|4eeeea22e07b
 0028 function on_members_list(memberships)|aa6b0125a57a
 0086 function one_invoice(text,text)|d5d3331152e8
 0088 function only_here(text)|79e6bd4d0d32
@@ -825,38 +837,44 @@
 0061 function owner_access(text,text,text)|f45658b6e9d1
 0061 function owner_reads(text)|822c80dcd220
 0086 function past_due(date,text,timestamp with time zone)|818ef90275d8
-0088 function person_code(text)|1b6de4087004
+0092 function person_code(text)|cae762de3ffd
 0035 function person_name(people)|e33a5f8116ee
-0088 function person_places(text,date)|ca1edc91aaff
+0092 function places_of(text,timestamp with time zone)|0e66b0d028d4
 0006 function platform_add_officer(text,text)|a4596a79cce6
 0086 function platform_agree(text,date,date,text,integer,text,date,text)|814f1cb199e8
-0088 function platform_close(text,text,text)|1b98f5190235
+0091 function platform_cleanup()|9355af958e46
+0092 function platform_close(text,text,text)|8c1c5b8048c1
 0088 function platform_closing(text,date,text,date,text,text)|9ac81a8d1a2a
-0088 function platform_closing_backup(text,text)|dde98540c3c7
+0092 function platform_closing_backup(text,text)|ce86d003d3c1
 0088 function platform_closing_preview(text)|95bc6d27c0d7
-0088 function platform_closing_sooner(text,text)|7d536717c86c
+0092 function platform_closing_sooner(text,text,text,text)|930f9964b5de
 0088 function platform_closing_stop(text,text)|62e4645a76fa
-0088 function platform_delete_person(text,text,text)|5ad6ce5d368e
+0092 function platform_delete_person(text,text,text,text)|110334601558
 0086 function platform_end_subscription(text,date,text)|515f3f4e333d
 0088 function platform_export_given(text,jsonb,date,text)|885b3aef47ff
 0088 function platform_export_not_wanted(text,text)|c8019c40ab7b
+0092 function platform_files()|a167be89f813
 0086 function platform_invoice(text,text,date,date,date,integer,date)|182210bcd3cf
 0088 function platform_lines()|555775623948
+0092 function platform_not_deleted(text,text)|b73387128289
 0086 function platform_not_paid(text,text,text)|b3e22c7b2f88
 0086 function platform_paid(text,text,date)|202856972cd6
-0088 function platform_person_preview(text)|e6a4a5d95502
+0092 function platform_person_preview(text)|b1f418dfa6e5
 0006 function platform_remove_officer(text,text)|ec7077a7bdf1
-0088 function platform_repeat(text)|3c086a93e618
+0092 function platform_repeat_check(text)|95f93fcfd137
+0092 function platform_repeat_list(text)|623987ac3220
 0006 function platform_set_flag(text,text,boolean)|ffd433e4f875
 0006 function platform_setup_association(text,text,text,text)|cd1d9b7cfdf7
 0086 function platform_subscriptions()|67e0aec76d24
 0089 function platform_terms(text,date,boolean,text)|b7f58011ecf7
+0093 function platform_terms_agreed()|f4e3efc552fa
 0086 function platform_trial(text,text,date,text)|bd657087161c
 0086 function platform_void_invoice(text,text,text)|09962d2642d2
 0021 function playhq_link_get(text)|a30585cb9851
 0021 function playhq_link_remove(text)|15228645b788
 0021 function playhq_link_save(text,text,text,text)|a675517b959c
 0081 function publish_round(text,text,jsonb,jsonb,text)|f25b3e618af2
+0090 function pull_out(text,jsonb)|44806a30fb73
 0054 function pull_out_ahead(text,jsonb)|1a0f9b2d8032
 0084 function pull_out_email(bigint,text)|22ec3e5fabb0
 0034 function pull_out_ok(jsonb)|e5574c8b02d0
@@ -869,6 +887,7 @@
 0089 function register(text,text,text,date,text,boolean)|c38c5e734dd7
 0054 function remove_report(text,text,text,text)|0b694f0a2ff6
 0028 function renew_automatic_members()|96322f640234
+0092 function repeat_line(jsonb)|6f8df45bd5fe
 0040 function report_editable(text,text,text)|c417394e390f
 0072 function request_op()|3c6db494a964
 0072 function request_step()|6d8f4f930c66
@@ -900,10 +919,11 @@
 0085 function stop_pull_out_mail()|cf30dbd9eabd
 0075 function support_report(text,text)|b78e02135b35
 0017 function sync_appointment_status()|5e063bf4a6a1
-0085 function take_back_request(bigint)|f62422861fef
+0092 function take_back_request(bigint)|bfdd5e264995
+0092 function take_off(text,timestamp with time zone)|caa0d48323ea
 0052 function take_postponed(text,text,text,jsonb)|c6ef3ee03f6a
 0071 function telemetry_on(text)|0753bb86228c
-0087 function tidy_old_records()|098fb0910151
+0091 function tidy_old_records()|85621ae40eb3
 0076 function tidy_usage()|d702cbde3932
 0018 function touch_meeting()|2815cabfa0ed
 0061 function trim_audit_log(integer)|ee491818c513
@@ -928,16 +948,34 @@
 0023 gone flag meetings
 0023 gone flag part_of_day_availability
 0023 gone flag setup_wizard
+0093 gone function accept_terms(text)
 0066 gone function association_contact(text)
+0092 gone function do_close(lifecycle,date,text)
+0092 gone function do_erase(text,uuid[],text,date,text)
+0092 gone function erase_association(text,date)
+0092 gone function erase_person(text,text,uuid,date)
 0061 gone function import_turn(text,text,text,boolean)
 0067 gone function meeting_admins(text)
+0092 gone function person_places(text,date)
+0092 gone function platform_closing_sooner(text,text)
+0092 gone function platform_delete_person(text,text,text)
+0092 gone function platform_repeat(text)
 0078 gone function register(text,text,text,date,text)
 0075 gone function usage_totals(date,date,text)
 0048 gone new tables open to anon
 0048 gone new tables open to authenticated
+0093 gone rights function accept_terms(v text)
 0066 gone rights function association_contact(p_site text)
+0092 gone rights function do_close(l public.lifecycle, cut date, ref text)
+0092 gone rights function do_erase(e text, accounts uuid[], ph text, cut date, ref text)
+0092 gone rights function erase_association(aid text, cut date)
+0092 gone rights function erase_person(e text, ph text, account uuid, cut date)
 0061 gone rights function import_turn(aid text, kind text, token text, done boolean)
 0067 gone rights function meeting_admins(aid text)
+0092 gone rights function person_places(e text, cut date)
+0092 gone rights function platform_closing_sooner(aid text, why text)
+0092 gone rights function platform_delete_person(address text, code text, ref text)
+0092 gone rights function platform_repeat(line text)
 0078 gone rights function register(v text, first text, last text, born date, mobile text)
 0075 gone rights function usage_totals(from_day date, to_day date, aid text)
 0033 gone rule association_settings.set_all
@@ -986,6 +1024,7 @@
 0086 index invoices_number_once|a3c4f2cd0b0f
 0086 index invoices_open|75bd891ba334
 0086 index invoices_pkey|eb204022c084
+0092 index kept_agreements_pkey|e4c924e8e841
 0087 index lifecycle_one_closing|1768b45f602f
 0087 index lifecycle_pkey|b3c11405ee3b
 0087 index lifecycle_uid|bdac6ab29d50
@@ -1043,12 +1082,13 @@
 0087 nightly job tidy-old-records|f19f0b0ea4b0
 0071 nightly job tidy-usage|bb83d7d0748b
 0020 nightly job trim-audit-log|f0c3979db4fa
-0031 rights function accept_terms(v text): definer; for signed in
+0093 rights function accept_terms(v text, guardian boolean): definer; for signed in
 0088 rights function address_places(e text): definer; for the server only
 0035 rights function answer_invitation(aid text, accept boolean, details jsonb): definer; for signed in
 0017 rights function appointed_to(aid text, gid text, p text): definer; for signed in
 0060 rights function ask_playhq(aid text, what text, token text): definer; for signed in
 0054 rights function assoc_card(a public.associations): invoker; for the server only
+0092 rights function assoc_day(aid text, at timestamp with time zone): definer; for the server only
 0060 rights function assoc_feature(aid text, feature text): definer; for the server only
 0017 rights function assoc_open(aid text): definer; for signed in
 0054 rights function assoc_today(aid text): definer; for signed in
@@ -1067,18 +1107,20 @@
 0071 rights function clean_diagnostics(d jsonb): invoker; for the server only
 0088 rights function closing_code(aid text): definer; for the server only
 0088 rights function closing_of(aid text): definer; for the server only
-0088 rights function do_close(l public.lifecycle, cut date, ref text): definer; for the server only
-0088 rights function do_erase(e text, accounts uuid[], ph text, cut date, ref text): definer; for the server only
+0092 rights function do_close(l public.lifecycle, at timestamp with time zone, ref text, line jsonb): definer; for the server only
+0092 rights function do_erase(e text, account uuid, ph text, at timestamp with time zone, details jsonb, line jsonb): definer; for the server only
 0028 rights function drop_lapsed_members(): definer; for the server only
 0033 rights function edits_availability(aid text): definer; for signed in
-0088 rights function erase_association(aid text, cut date): definer; for the server only
-0088 rights function erase_person(e text, ph text, account uuid, cut date): definer; for the server only
+0092 rights function erase_association(aid text, at timestamp with time zone): definer; for the server only
+0092 rights function erase_person(e text, ph text, account uuid, at timestamp with time zone): definer; for the server only
+0092 rights function erase_usage(account uuid): definer; for the server only
 0033 rights function events_today(): definer; for signed in
 0026 rights function feedback_email(ids bigint[], site text): definer; for the server only
 0026 rights function feedback_secret(p_name text): definer; for the server only
 0025 rights function feedback_today(): definer; for signed in
 0033 rights function fixture_rounds(aid text, since date): definer; for signed in
 0043 rights function former_rounds(aid text): definer; for signed in
+0090 rights function free_place(aid text, rid text, gid text, day date, umpire text, who text, iso text): definer; for the server only
 0081 rights function game_mark(g public.games): invoker; for signed in
 0043 rights function game_round_published(aid text, gid text): definer; for the server only
 0086 rights function how_it_stands(aid text): definer; for the server only
@@ -1091,6 +1133,7 @@
 0067 rights function is_office_bearer(aid text): definer; for signed in
 0017 rights function is_officer(aid text): definer; for signed in
 0017 rights function is_platform_admin(): definer; for signed in
+0092 rights function iso_time(at timestamp with time zone): invoker; for the server only
 0043 rights function join_answers(m public.memberships): invoker; for signed in
 0045 rights function joining_ok(j jsonb): invoker; for the server only
 0033 rights function joining_open(aid text): definer; for signed in
@@ -1102,7 +1145,10 @@
 0089 rights function legal_version(): definer; for everyone, signed out too
 0088 rights function lifecycle_allowed(): definer; for the server only
 0088 rights function lifecycle_line(l public.lifecycle): definer; for the server only
+0092 rights function lifecycle_next(): definer; for the server only
 0087 rights function lifecycle_running(): definer; for signed in
+0092 rights function line_is_here(j jsonb): definer; for the server only
+0092 rights function lines_of(list text): invoker; for the server only
 0071 rights function log_usage(visit jsonb, items jsonb): definer; for signed in
 0083 rights function mail_address_ok(a text): invoker; for the server only
 0054 rights function may_alert(aid text, address text): definer; for signed in
@@ -1132,6 +1178,7 @@
 0017 rights function officer_of_person(p text): definer; for signed in
 0039 rights function officer_sees_members(aid text): definer; for signed in
 0054 rights function officers_with(any_of text[]): definer; for signed in
+0091 rights function old_counts_cleanup(): definer; for the server only
 0028 rights function on_members_list(m public.memberships): invoker; for the server only
 0086 rights function one_invoice(aid text, n text): definer; for the server only
 0088 rights function only_here(aid text): definer; for the server only
@@ -1144,36 +1191,42 @@
 0086 rights function past_due(due date, zone text, at timestamp with time zone): invoker; for the server only
 0088 rights function person_code(e text): definer; for the server only
 0035 rights function person_name(p public.people): invoker; for the server only
-0088 rights function person_places(e text, cut date): definer; for the server only
+0092 rights function places_of(e text, at timestamp with time zone): definer; for the server only
 0006 rights function platform_add_officer(p_id text, p_email text): definer; for the server only
 0086 rights function platform_agree(aid text, notice_on date, agreed_on date, agreed_by text, price_cents integer, every text, starts_on date, note text): definer; for the server only
+0091 rights function platform_cleanup(): definer; for the server only
 0088 rights function platform_close(aid text, its_name text, code text): definer; for the server only
 0088 rights function platform_closing(aid text, asked_on date, first text, confirmed_on date, second text, ref text): definer; for the server only
 0088 rights function platform_closing_backup(aid text, file text): definer; for the server only
 0088 rights function platform_closing_preview(aid text): definer; for the server only
-0088 rights function platform_closing_sooner(aid text, why text): definer; for the server only
+0092 rights function platform_closing_sooner(aid text, request text, why text, approved text): definer; for the server only
 0088 rights function platform_closing_stop(aid text, why text): definer; for the server only
-0088 rights function platform_delete_person(address text, code text, ref text): definer; for the server only
+0092 rights function platform_delete_person(address text, code text, ref text, shown text): definer; for the server only
 0086 rights function platform_end_subscription(aid text, ends_on date, why text): definer; for the server only
 0088 rights function platform_export_given(aid text, counts jsonb, given_on date, sum text): definer; for the server only
 0088 rights function platform_export_not_wanted(aid text, why text): definer; for the server only
+0092 rights function platform_files(): definer; for the server only
 0086 rights function platform_invoice(aid text, number text, issued_on date, period_from date, period_to date, amount_cents integer, due_on date): definer; for the server only
 0088 rights function platform_lines(): definer; for the server only
+0092 rights function platform_not_deleted(ref text, why text): definer; for the server only
 0086 rights function platform_not_paid(aid text, number text, why text): definer; for the server only
 0086 rights function platform_paid(aid text, number text, paid_on date): definer; for the server only
 0088 rights function platform_person_preview(address text): definer; for the server only
 0006 rights function platform_remove_officer(p_id text, p_email text): definer; for the server only
-0088 rights function platform_repeat(line text): definer; for the server only
+0092 rights function platform_repeat_check(list text): definer; for the server only
+0092 rights function platform_repeat_list(list text): definer; for the server only
 0006 rights function platform_set_flag(p_id text, p_key text, p_on boolean): definer; for the server only
 0006 rights function platform_setup_association(p_id text, p_name text, p_playhq_org_id text, p_officer_email text): definer; for the server only
 0086 rights function platform_subscriptions(): definer; for the server only
 0089 rights function platform_terms(v text, from_day date, again boolean, sooner text): definer; for the server only
+0093 rights function platform_terms_agreed(): definer; for the server only
 0086 rights function platform_trial(aid text, kind text, until date, note text): definer; for the server only
 0086 rights function platform_void_invoice(aid text, number text, why text): definer; for the server only
 0021 rights function playhq_link_get(p_aid text): definer; for the server only
 0021 rights function playhq_link_remove(p_aid text): definer; for the server only
 0021 rights function playhq_link_save(p_aid text, p_org text, p_key text, p_by text): definer; for the server only
 0081 rights function publish_round(aid text, rid text, shown jsonb, checks jsonb, agreed text): invoker; for signed in
+0090 rights function pull_out(aid text, games jsonb): definer; for signed in
 0054 rights function pull_out_ahead(aid text, d jsonb): invoker; for signed in
 0083 rights function pull_out_email(mail bigint, site text): definer; for the server only
 0034 rights function pull_out_ok(d jsonb): invoker; for signed in
@@ -1183,6 +1236,7 @@
 0078 rights function register(v text, first text, last text, born date, mobile text, guardian boolean): definer; for signed in
 0054 rights function remove_report(aid text, gid text, p text, reason text): definer; for signed in
 0028 rights function renew_automatic_members(): definer; for the server only
+0092 rights function repeat_line(j jsonb): definer; for the server only
 0017 rights function report_editable(aid text, gid text, p text): definer; for signed in
 0072 rights function request_op(): invoker; for the server only
 0072 rights function request_step(): invoker; for the server only
@@ -1208,6 +1262,7 @@
 0017 rights function start_context(): invoker; for signed in
 0071 rights function support_report(p_ref text, p_reason text): definer; for signed in
 0085 rights function take_back_request(req bigint): definer; for the server only
+0092 rights function take_off(e text, at timestamp with time zone): definer; for the server only
 0052 rights function take_postponed(aid text, gid text, rid text, days jsonb): definer; for signed in
 0071 rights function telemetry_on(what text): definer; for the server only
 0087 rights function tidy_old_records(): definer; for the server only
@@ -1251,6 +1306,7 @@
 0059 rights table import_turns: rls forced; signed out: nothing; signed in: nothing
 0048 rights table invite_details: rls forced; signed out: nothing; signed in: select insert update
 0086 rights table invoices: rls forced; signed out: nothing; signed in: nothing
+0092 rights table kept_agreements: rls forced; signed out: nothing; signed in: nothing
 0087 rights table lifecycle: rls forced; signed out: nothing; signed in: nothing
 0048 rights table mail_queue: rls forced; signed out: nothing; signed in: insert
 0055 rights table match_reports: rls forced; signed out: nothing; signed in: select insert update
@@ -1414,6 +1470,7 @@
 0059 table import_turns|0b1056c1ea4a
 0035 table invite_details|0b1056c1ea4a
 0086 table invoices|0b1056c1ea4a
+0092 table kept_agreements|0b1056c1ea4a
 0087 table lifecycle|0b1056c1ea4a
 0002 table mail_queue|0b1056c1ea4a
 0048 table match_reports|0b1056c1ea4a
@@ -1615,7 +1672,7 @@ touched 0027: 1, standing 1
 touched 0028: 35, standing 30, the rest replaced by 0035 0048 0054 0069
 touched 0029: 7, standing 5, the rest replaced by 0086 0087
 touched 0030: 19, standing 15, the rest replaced by 0040 0043 0048
-touched 0031: 10, standing 7, the rest replaced by 0048 0089
+touched 0031: 10, standing 6, the rest replaced by 0048 0093
 touched 0032: 2, standing 0, the rest replaced by 0086 0087
 touched 0033: 59, standing 44, the rest replaced by 0034 0035 0039 0046 0053 0054 0077
 touched 0034: 12, standing 8, the rest replaced by 0035 0054
@@ -1630,7 +1687,7 @@ touched 0042: 2, standing 1, the rest replaced by 0061
 touched 0043: 36, standing 27, the rest replaced by 0048 0054 0061
 touched 0044: 6, standing 5, the rest replaced by 0054
 touched 0045: 11, standing 10, the rest replaced by 0069
-touched 0046: 10, standing 6, the rest replaced by 0048 0089
+touched 0046: 10, standing 6, the rest replaced by 0048 0093
 touched 0047: 6, standing 6
 touched 0048: 55, standing 54, the rest replaced by 0055
 touched 0049: 1, standing 1
@@ -1661,16 +1718,20 @@ touched 0073: 2, standing 1, the rest replaced by 0076
 touched 0074: 2, standing 0, the rest replaced by 0075 0076
 touched 0075: 82, standing 80, the rest replaced by 0076
 touched 0076: 2, standing 2
-touched 0077: 12, standing 8, the rest replaced by 0078 0089
-touched 0078: 6, standing 4, the rest replaced by 0089
+touched 0077: 12, standing 8, the rest replaced by 0078 0089 0093
+touched 0078: 6, standing 4, the rest replaced by 0089 0093
 touched 0079: 2, standing 2
 touched 0080: 4, standing 4
 touched 0081: 12, standing 12
 touched 0082: 2, standing 2
 touched 0083: 24, standing 18, the rest replaced by 0084 0085
 touched 0084: 19, standing 17, the rest replaced by 0085
-touched 0085: 4, standing 4
+touched 0085: 4, standing 3, the rest replaced by 0092
 touched 0086: 83, standing 83
-touched 0087: 46, standing 46
-touched 0088: 56, standing 56
-touched 0089: 12, standing 12
+touched 0087: 46, standing 45, the rest replaced by 0091
+touched 0088: 56, standing 34, the rest replaced by 0092
+touched 0089: 12, standing 11, the rest replaced by 0093
+touched 0090: 4, standing 4
+touched 0091: 5, standing 5
+touched 0092: 68, standing 68
+touched 0093: 6, standing 6

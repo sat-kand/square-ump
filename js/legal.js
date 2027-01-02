@@ -127,10 +127,14 @@ export async function viewGate({ store, S, signOut }, state, done) {
     el.classList.add('gate');
     return el;
   };
+  const links = () => [readLink('/terms', 'Terms of use'), ' and ', readLink('/privacy', 'Privacy policy'), '.'];
+  // Under 18: a parent's tick, unticked each time.
+  const tick = h('input', { type: 'checkbox', required: true });
+  const parent = h('label', { class: 'gate-agree gate-parent' }, tick, h('span', {}, 'My parent or guardian agrees to the ', ...links()));
   if (state === 'updated') {
-    const btn = h('button', { class: 'btn primary wide', type: 'submit' }, 'Agree and continue');
-    return page(false, 'Our Terms have been updated', h('form', { class: 'gate-docs', onsubmit: busy(btn, async e => { e.preventDefault(); await store.acceptTerms(version); await done(); }) },
-      readLink('/terms', 'Terms of use', 'gate-doc'), readLink('/privacy', 'Privacy policy', 'gate-doc'), btn));
+    const btn = h('button', { class: 'btn primary wide', type: 'submit' }, 'Agree and continue'), child = under18(((await store.getProfile(email).catch(() => null)) || {}).dob);
+    return page(false, 'Our Terms have been updated', h('form', { class: 'gate-docs', onsubmit: busy(btn, async e => { e.preventDefault(); await store.acceptTerms(version, child && tick.checked); await done(); }) },
+      readLink('/terms', 'Terms of use', 'gate-doc'), readLink('/privacy', 'Privacy policy', 'gate-doc'), child && parent, btn));
   }
   const [saved, given] = await Promise.all([store.getProfile(email).catch(() => null), store.getSignedInName().catch(() => '')]);
   const p = saved || {}, known = nameParts(p), from = nameParts({ name: given });
@@ -140,11 +144,8 @@ export async function viewGate({ store, S, signOut }, state, done) {
   const born = h('input', { type: 'date', required: true, autocomplete: 'bday', value: p.dob || '' });
   holdTo(first, nameProblem); holdTo(last, nameProblem); holdTo(mobile, mobileProblem); holdTo(born, birthProblem);
   const btn = h('button', { class: 'btn primary wide', type: 'submit' }, 'Agree and register');
-  // Under 18, the line under the fields is a parent's tick in the same place. It follows the date, and starts unticked each time.
-  const links = () => [readLink('/terms', 'Terms of use'), ' and ', readLink('/privacy', 'Privacy policy'), '.'];
+  // Under 18, the line under the fields is the parent's tick in the same place. It follows the date.
   const line = h('p', { class: 'gate-agree' }, 'By registering you agree to the ', ...links());
-  const tick = h('input', { type: 'checkbox', required: true });
-  const parent = h('label', { class: 'gate-agree gate-parent' }, tick, h('span', {}, 'My parent or guardian agrees to the ', ...links()));
   const slot = h('div', { class: 'gate-slot' }, line);
   const follow = () => {
     const want = under18(born.value) ? parent : line;
