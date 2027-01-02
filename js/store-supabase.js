@@ -258,6 +258,8 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
       return r.count > 0;
     },
     async saveWithdrawal(w) { await ok(sb.from('withdrawals').insert(withdrawalToRow(id, w))); track('pulled_out', id); },
+    // While an invoice is unpaid: the only thing that is saved there (migration 0090).
+    async pullOut(games) { const done = await ok(sb.rpc('pull_out', { aid: id, games })); track('pulled_out', id); return done; },
     // Their own match reports there, and sending one (the database checks it is theirs and they were on the game).
     async listMyReports(email) { return (await together(`reports ${email}`, id, null, ids => all(() => sb.from('match_reports').select('*').in('association_id', ids).eq('email', email).order('association_id').order('game_id')))).map(rowToReport); },
     async saveReport(r) { await ok(sb.from('match_reports').upsert(reportRow(id, r))); track('report_sent', id); },
@@ -416,7 +418,10 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
     // Agreement to the Terms of use and Privacy policy (js/legal.js): whether it is still needed, and writing it down with the
     // version (migrations 0031 and 0077). register: a new person's details and their agreement in one step.
     async getTermsState() { return ok(sb.rpc('my_terms')); },
-    async acceptTerms(version) { await ok(sb.rpc('accept_terms', { v: version })); },
+    // Which Terms apply, and the next ones once they have a day (migration 0089). Signed out too. With the start-up answer, nothing is asked.
+    async getLegalVersion() { return ok(asRead('legal_version')); },
+    legalAtStart: () => (boot && boot.d && boot.d.legal) || null,
+    async acceptTerms(version, guardian = false) { await ok(sb.rpc('accept_terms', { v: version, ...(guardian ? { guardian } : {}) })); },
     async register({ version, firstName, lastName, dob, phone, guardian }) { await ok(sb.rpc('register', { v: version, first: firstName, last: lastName, born: dob, mobile: phone, guardian })); },
     // The name Google gave at sign-in, to start the form with. The person can change it.
     async getSignedInName() { const { data } = await sb.auth.getSession(); const m = data.session?.user?.user_metadata || {}; return String(m.full_name || m.name || ''); },
@@ -614,7 +619,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
           const now = { ...stored, flags: (was || {}).flags };
           const next = { ...now };
           for (const [k, v] of Object.entries(typeof patch === 'function' ? patch(structuredClone(now)) : patch)) next[k] = changedOnly(now[k], v, loaded[k]);
-          const { id, site, createdBy, plan, flags, playhqOrgId, playhqLinked, ...rest } = next;   // the address, plan, flags and PlayHQ link are not the admins' to write here
+          const { id, site, createdBy, plan, flags, playhqOrgId, playhqLinked, readOnly, billing, ...rest } = next;   // the address, plan, flags and PlayHQ link are not the admins' to write here
           const row = orgToRow(rest); delete row.created_by;
           const r = await ok(sb.rpc('save_association', { aid, changes: row, seen: { config: seen.config, name: seen.name, notify_email: seen.notify_email, week_start: seen.week_start } }));
           if (r === 'changed') continue;
@@ -754,6 +759,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
       if (old) await reach(sb.from('withdrawals').update(row, COUNT).eq('association_id', A()).eq('id', w.id));
       else { await ok(sb.from('withdrawals').insert(row)); track('pulled_out', A()); }
     },
+    pullOut: games => view(A()).pullOut(games),
     // ----- match reports (migration 0011): every umpire's, for the games that finished between two dates -----
     async listReports(from, to) {
       return (await all(() => sb.from('match_reports').select('*').eq('association_id', A()).gte('game_date', from).lte('game_date', to).order('game_date'))).map(rowToReport);
@@ -909,7 +915,7 @@ export function withReadCache(store, who = () => '', watch = null) {
     return r && typeof r.then === 'function' ? r.then(v => { end(); return v; }, e => { end(e); throw e; }) : r; };
   for (const name of Object.keys(store)) {
     const fn = store[name];
-    if (typeof fn !== 'function' || ['onAuth', 'storedSession', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'sendFeedback', 'updateFeedback', 'telemetrySwitches', 'logUsage', 'supportReport', 'track', 'forOp', 'forgetShared', 'isAdmin'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
+    if (typeof fn !== 'function' || ['onAuth', 'storedSession', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart', 'legalAtStart', 'sendFeedback', 'updateFeedback', 'telemetrySwitches', 'logUsage', 'supportReport', 'track', 'forOp', 'forgetShared', 'isAdmin'].includes(name)) continue;       // memberView only hands back a reader; feedback changes nothing the pages show
     if (CACHED.includes(name)) {
       raw[name] = fn;
       store[name] = (...args) => {
@@ -1149,7 +1155,7 @@ export function makeSharedFetch(base, { ttlMs = 3000, now = () => Date.now() } =
 }
 
 // Database functions are all asked with POST. These only read, so no answer from one leaves nothing in doubt (tests/saves.test.mjs keeps the list whole).
-export const READS = ['association_cards', 'association_site', 'fixture_rounds', 'former_rounds', 'membership_lines', 'membership_year_counts', 'my_association', 'my_meeting', 'my_past_associations', 'my_terms', 'own_associations', 'start_context'];
+export const READS = ['association_cards', 'association_site', 'fixture_rounds', 'former_rounds', 'legal_version', 'membership_lines', 'membership_year_counts', 'my_association', 'my_meeting', 'my_past_associations', 'my_terms', 'own_associations', 'start_context'];
 export const isChange = url => { const m = /\/rest\/v1\/(?:(rpc)\/)?([a-z_]+)/.exec(url); return !!m && !(m[1] && READS.includes(m[2])); };
 
 // The telemetry's own request: it also gets through while the page closes, is not asked again, and nobody waits for it.

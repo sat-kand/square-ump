@@ -7,9 +7,9 @@ import { ICONS, isAppMode } from './app-shell.js';
 import {
   fmtDay, fmtRange, newSinceSaved, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   bearerTitle, unlinkedBearers, slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
-  joinFieldsFor, joinSettings,
+  joinFieldsFor, joinSettings, isReadOnly,
   roundPastWindow, roundLocked, roundLockedFrom, fmtWhen,
-  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, publishChecks, changedStamp, roundShort, firstGroup, membershipOf, standingOf, renewalPending, suspendedBefore, isNewMember, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, barred, 
+  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, publishChecks, changedStamp, roundShort, firstGroup, membershipOf, isGone, standingOf, renewalPending, suspendedBefore, isNewMember, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, barred, 
 } from './logic.js';
 import { membershipYear, yearName, yearRange, membersCsv } from './membership-year.js';
 import { saveReportPdf } from './report-pdf.js';
@@ -267,8 +267,8 @@ export async function viewAdminHome(ctx) {
         state.dropsOpen && h('div', { class: 'alert-body' },
           h('ul', { class: 'plain' }, state.dropouts.map(d => h('li', {}, h('strong', {}, d.name), ' can’t do ',
             d.shown.map((g, i) => [i ? ', ' : '', h('a', { href: `/round/${g.roundId}` }, `${g.label} (${fmtDay(g.date)})`)])))),
-          h('p', { class: 'muted small' }, 'Those places are now empty and the games are flagged on the board.'),
-          h('button', { class: 'btn small', type: 'button', onclick: async ev => { const b = ev.currentTarget; b.disabled = true; try { await dismissWithdrawals(store, state.dropouts); } catch (e) { console.error(e); toast(e, 'err'); b.disabled = false; return; } state.dropouts = []; draw(); } }, 'Got it'))),
+          h('p', { class: 'muted small' }, isReadOnly(store.org) ? 'Nothing can be changed here while the association is read-only, so please find another umpire yourself.' : 'Those places are now empty and the games are flagged on the board.'),
+          !isReadOnly(store.org) && h('button', { class: 'btn small', type: 'button', onclick: async ev => { const b = ev.currentTarget; b.disabled = true; try { await dismissWithdrawals(store, state.dropouts); } catch (e) { console.error(e); toast(e, 'err'); b.disabled = false; return; } state.dropouts = []; draw(); } }, 'Got it'))),
       state.pu && (state.pu.added.length + state.pu.removed.length + state.pu.blocked.length) > 0 && h('div', { class: 'notice pu-note' },
         h('span', { class: 'tag info' }, 'Player umpires'),
         h('ul', { class: 'plain' },
@@ -1310,7 +1310,7 @@ export async function viewSeasonAvailability(ctx) {
   const by = Object.fromEntries(availList.map(a => [a.email, a]));
   // Everyone whose availability is held, members first. Only active members can be appointed, so the
   // rest are marked: they still appear, because their answers came in with the season's import.
-  let people = umpires.slice().sort((a, b) => Number(canUmpire(b)) - Number(canUmpire(a)) || compareMembers(a, b));
+  let people = umpires.filter(u => !isGone(u)).sort((a, b) => Number(canUmpire(b)) - Number(canUmpire(a)) || compareMembers(a, b));
   const members = () => people.filter(canUmpire);
   const comps = COMPS.filter(c => season.calendar.some(e => (e.comp || firstGroup()) === c.key));
   // A season on, but every group removed: nothing for umpires to fill in until a group is added in Settings.
@@ -1332,7 +1332,7 @@ export async function viewSeasonAvailability(ctx) {
   const addDates = () => openAddDates({ store, season, comp: ui.comp, onSaved: () => { stayOnComp = ui.comp; again(); } });
   const reload = async () => {
     const [us, list] = await Promise.all([store.listUmpires(), store.listAvailability(seasonId)]);
-    people = us.slice().sort((a, b) => Number(canUmpire(b)) - Number(canUmpire(a)) || compareMembers(a, b));
+    people = us.filter(u => !isGone(u)).sort((a, b) => Number(canUmpire(b)) - Number(canUmpire(a)) || compareMembers(a, b));
     for (const k of Object.keys(by)) delete by[k];
     for (const a of list) by[a.email] = a;
     draw();
@@ -1798,7 +1798,8 @@ export async function viewUmpires(ctx) {
   if (ui.loadedFor !== FKEY || ui.year >= thisYear) ui.year = null;
   // The members, and the past year's list when one is picked (null: the year in progress).
   // Who the admins are is for Full Admins only (ADM-1), so only they can filter on it.
-  let [members, past, officers] = await Promise.all([store.listUmpires(), ui.year ? store.listMembershipYear(ui.year) : null, isFullAdmin(ctx.S) ? store.listOfficers() : null]);
+  const everyone = async () => (await store.listUmpires()).filter(u => !isGone(u));      // a deleted account stays on past games only
+  let [members, past, officers] = await Promise.all([everyone(), ui.year ? store.listMembershipYear(ui.year) : null, isFullAdmin(ctx.S) ? store.listOfficers() : null]);
   const admins = officers && new Set(officers.map(o => o.email.toLowerCase()));
   const wrap = h('div', { class: 'members-page su-redesign' });
   const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e, 'err'); } };
@@ -1811,12 +1812,12 @@ export async function viewUmpires(ctx) {
     if (ui.mship.length || ui.sort) localStorage.setItem(FKEY, JSON.stringify({ mship: ui.mship, sort: ui.sort }));
     else localStorage.removeItem(FKEY);
   } catch { /* private mode */ } };
-  const reload = async () => { members = await store.listUmpires(); draw(); };
+  const reload = async () => { members = await everyone(); draw(); };
   // Who is asking to join, checked each time the page is opened or come back to (js/fresh.js): that short list, and everyone only if it changed.
   const asking = list => JSON.stringify(list.filter(u => membershipOf(u) === 'applied').map(u => [u.pid, u.name || '', u.createdAt || '']).sort((a, b) => a[0].localeCompare(b[0])));
   const check = keepFresh({ root: wrap, store, reads: () => [['listJoinRequests']], sign: ([list]) => asking(list), seen: () => asking(members),
     age: () => Math.max(store.fetchedAt('listJoinRequests'), store.fetchedAt('listUmpires')),
-    update: async () => { members = await store.refetch('listUmpires'); draw(); if (ctx.refreshPending) ctx.refreshPending(); } });
+    update: async () => { members = (await store.refetch('listUmpires')).filter(u => !isGone(u)); draw(); if (ctx.refreshPending) ctx.refreshPending(); } });
 
   // An email draft to a group: their addresses in BCC, so no one sees anyone else's.
   const emailBtn = (label, list) => h('button', { class: 'btn', type: 'button', disabled: !list.length, onclick: async () => {

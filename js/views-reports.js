@@ -7,7 +7,7 @@ import { keepFresh, freshOnEntry } from './fresh.js';
 import { kindOf, plainError } from './errors.js';
 import { flatten } from './merge.js';
 import { h, setChildren, toast, busy, noteList, ask, todayLocal, nowLocal, popup, markFields, filterPopup, filterButton , pageHead, titleBar, pageBanner, sectionHead, emptyState } from './ui.js';
-import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName, gamesOfMember } from './logic.js';
+import { fmtDay, fmtWhen, isReadOnly, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName, gamesOfMember, isGone } from './logic.js';
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
   missingParts, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, weeksToLook, weekWalk, weekOf, inWeek, reportGamesFor, reportOpen, startOfLastDay, isClosed, reopenUntil, deviceZone, SENT_TILE_DAYS, REOPEN_HOURS, nowIn, orgZone,
@@ -169,7 +169,7 @@ export async function viewReports(ctx) {
       onChange: redraw, onClear: () => { ui.comps = []; ui.rounds = []; ui.statuses = []; } });
     const filterBtn = filterButton(nActive, openFilter);
 
-    const missingEmails = off ? [] : [...new Set(inComp.filter(x => !x.rep && x.u && x.u.email).map(x => x.u.email))];
+    const missingEmails = off ? [] : [...new Set(inComp.filter(x => !x.rep && x.u && x.u.email && !isGone(x.u)).map(x => x.u.email))];
     const mailHref = `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Square Ump (My Appointments).\n\nThanks')}`;
     const mayMail = isFullAdmin(ctx.S) && missingEmails.length > 0, mailLabel = `Email ${missingEmails.length} not submitted`;
     const noteMail = () => noteList(store, 'reports', `week of ${ui.week}`, missingEmails.length, 'email');
@@ -549,16 +549,17 @@ export async function loadReportStates(sv, org, email, pid) {
   if (!form.enabled || !sv.listMyReports) return null;
   const [sent, reopens] = await Promise.all([sv.listMyReports(email).catch(() => null), sv.listMyReopens ? sv.listMyReopens().catch(() => []) : []]);      // reopens: the table may not be there yet
   if (!sent) return null;
-  return { form, pid, orgId: org.id, zone: orgZone(org), sent: new Map(sent.map(r => [r.gameId, r])), reopens };
+  return { form, pid, orgId: org.id, zone: orgZone(org), sent: new Map(sent.map(r => [r.gameId, r])), reopens, readOnly: isReadOnly(org) };
 }
 export function reportBadge(states, roundId, g) {
   if (!states) return null;
   const { date: today, time: now } = nowIn(states.zone);
   if (!reportOpen(g, today, now)) return null;
   const rep = states.sent.get(g.id), ru = reopenUntil(states.reopens, g.id, states.pid), closed = isClosed(g, states.form, today, ru);
-  const [cls, text, act] = ru ? (rep ? ['ok', '✓ Submitted', 'Edit report'] : ['warn', 'Open for edit', 'Submit match report'])
+  let [cls, text, act] = ru ? (rep ? ['ok', '✓ Submitted', 'Edit report'] : ['warn', 'Open for edit', 'Submit match report'])
     : rep ? ['ok', '✓ Submitted', closed ? 'View report' : 'Edit report']
     : closed ? ['no', 'Report closed', null] : ['warn', 'Report due', 'Submit match report'];
+  if (states.readOnly) act = rep ? 'View report' : null;                                            // nothing can be sent there now
   const href = `/report/${encodeURIComponent(states.orgId)}/${encodeURIComponent(roundId)}/${encodeURIComponent(g.id)}`;
   return h('span', { class: 'rep-badge' }, h('span', { class: `chip ${cls}` }, text), ru && !closed ? h('span', { class: 'muted small' }, ` until ${fmtWhen(ru)}`) : null,
     act && h('a', { class: 'btn small', href }, act));
@@ -567,7 +568,9 @@ export function reportBadge(states, roundId, g) {
 // The report form for one game.
 export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
   const { store, S } = ctx;
-  const x = (await readers(ctx)).find(r => r.id === orgId);
+  let x = (await readers(ctx)).find(r => r.id === orgId);
+  // One they were in before, or that has closed: their own reports are still theirs to read (REP-2). The database gives nothing else.
+  if (!x && store.memberView) try { const sv = store.memberView(orgId), [org, u] = await Promise.all([sv.getOrg(), sv.getUmpire(S.user.email)]); if (org && u) x = { id: orgId, sv, org, pid: u.pid }; } catch (e) { console.warn('past association', e); }
   const nope = msg => h('div', { class: 'narrow-page rep-fill su-redesign' }, ...titleBar({ title: 'Match report', center: true }), h('section', { class: 'card' }, h('p', { class: 'muted' }, msg)));
   if (!x) return nope('You are not a member of that association.');
   const form = reportForm(x.org);
@@ -582,7 +585,7 @@ export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
   if (!reportOpen(g, today, nowT)) { const o = startOfLastDay(g); return nope(`You can fill in this report once the game starts (${fmtDay(o.date)}${o.time ? ' at ' + o.time : ''}).`); }
   const had = sent.find(r => r.gameId === g.id) || null;
   const ru = reopenUntil(reopens, g.id, x.pid);
-  return renderReport(ctx, { x, orgId, form, round, g, line, had, today, ru, closed: isClosed(g, form, today, ru) });
+  return renderReport(ctx, { x, orgId, form, round, g, line, had, today, ru, closed: isReadOnly(x.org) || isClosed(g, form, today, ru) });
 }
 
 // The admin's preview of the form, as an umpire sees it for a one-day or a two-day game. Nothing is saved.

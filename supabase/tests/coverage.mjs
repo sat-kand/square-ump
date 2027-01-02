@@ -12,9 +12,6 @@ const FILE = 'docs/security/PERMISSION-MATRIX.md';
 
 // Agreed, but there is nothing to run yet, or nothing a test could run. Say why; a rule that is built may not stay here.
 const CANNOT = {
-  'ASC-7': 'Planned (backlog 11). Done by hand by Oxley Tech until then',
-  'PRO-9': 'Planned (backlog 10). No time is promised for it',
-  'SUB-2': 'Planned (backlog 13). There are no payments yet',
   'NOT-3': 'Outside the app: it opens the person\'s own mail program. The addresses in it are MEM-11 and PRO-4, which are tested',
 };
 
@@ -64,7 +61,7 @@ for (const m of perm.matchAll(/^select (may|not_yet|pm_after)\('/gm)) {
   yes.forEach(c => g.may.add(c)); ALL.forEach(c => { if (!yes.has(c) && !skip.has(c)) g.not.add(c); });
   g.tests.push(what);
 }
-for (const m of (perm + read('supabase/tests/rls.sql')).matchAll(/\b(expect|denied)\('([A-Z]{3}-\d+) ((?:[^']|'')*)'/g)) {
+for (const m of (perm + read('supabase/tests/rls.sql') + read('supabase/tests/lifecycle.sql')).matchAll(/\b(expect|denied)\('([A-Z]{3}-\d+) ((?:[^']|'')*)'/g)) {
   const g = of(m[2]); g.tests.push(m[3].replaceAll("''", "'")); g[m[1] === 'denied' ? 'not' : /^(\.\.\.)?\s*(and |but |...)?\b(no|not|nor|cannot|never|nobody|without)\b/.test(m[3]) ? 'not' : 'may'].add('*');
 }
 if (/perform expect\('SUB-1 every table was tried'/.test(perm)) { of('SUB-1').not.add('*'); of('SUB-1').tests.push('every table: nothing is changed or deleted'); }

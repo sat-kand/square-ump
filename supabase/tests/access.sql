@@ -2,7 +2,7 @@
 create temp view app_tables as select c.oid, c.relname::text as name, c.relrowsecurity as rls, c.relforcerowsecurity as forced
   from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p');
 create temp view app_functions as select p.oid, p.oid::regprocedure::text as name, p.prosecdef as definer, p.proconfig as config, p.prorettype = 'trigger'::regtype as is_trigger
-  from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname not in ('as_user', 'expect', 'denied', 'rows_visible', 'rows_changed')
+  from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname not in ('as_user', 'expect', 'denied', 'rows_visible', 'rows_changed', 'drop_associations')
    and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e');
 
 do $$ declare t record; f record; r text; begin
@@ -38,15 +38,15 @@ do $$ declare t record; f record; r text; begin
   for f in select * from app_functions where definer order by name loop
     perform expect(f.name || ': runs with the owner''s rights, so its search path is fixed', exists (select 1 from unnest(f.config) c where c like 'search_path=%'));
   end loop;
-  perform expect('the public page is the only function a signed-out visitor can call', (
-    select array_agg(name) from app_functions where not is_trigger and has_function_privilege('anon', oid, 'execute')) = array['association_site(text)']);
+  perform expect('a signed-out visitor can call two functions: the public page, and which Terms apply', (
+    select array_agg(name order by name) from app_functions where not is_trigger and has_function_privilege('anon', oid, 'execute')) = array['association_site(text)', 'legal_version()']);
   perform expect('no app function uses the platform owner''s or PlayHQ''s without the server', not exists (
     select 1 from app_functions where name ~ '^(platform_|playhq_)' and has_function_privilege('authenticated', oid, 'execute')));
   -- AL-1: a table is in the change history, or here with why it isn't. A new one fails until someone has decided (docs/security/AUDIT-LOGGING.md, section 3).
   perform expect('every table is in the change history or on the list of those that are not', (
     select array_agg(c.relname::text order by c.relname) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
        and coalesce((select bit_or(g.tgtype) from pg_trigger g where g.tgrelid = c.oid and g.tgfoid = 'public.write_audit()'::regprocedure and g.tgenabled in ('O', 'A')), 0) & 28 <> 28) = array[
-    'audit_log', 'availability', 'daily_adds', 'error_groups', 'error_samples', 'event_names', 'events', 'feedback', 'feedback_diagnostics', 'game_notes', 'import_turns', 'invite_details', 'mail_queue', 'meeting_keys', 'meeting_links',
+    'audit_log', 'availability', 'daily_adds', 'error_groups', 'error_samples', 'event_names', 'events', 'feedback', 'feedback_diagnostics', 'game_notes', 'import_turns', 'invite_details', 'kept_agreements', 'lifecycle', 'mail_queue', 'meeting_keys', 'meeting_links',
     'meeting_minutes', 'member_answers', 'membership_ends', 'membership_years', 'people', 'playhq_links', 'playhq_turns', 'playhq_use', 'report_locked', 'round_locked', 'sync_runs', 'terms_acceptances', 'terms_versions', 'usage_days', 'usage_events', 'usage_features', 'usage_left_out', 'usage_metrics', 'usage_people', 'usage_sessions', 'usage_sums']);
   perform expect('nobody using the app can write in the change history', not exists (select 1 from unnest(array['anon', 'authenticated']) w(who), unnest(array['insert', 'update', 'delete']) d(what) where has_table_privilege(w.who, 'public.audit_log', d.what)));
   perform expect('every policy says which role it is for', not exists (select 1 from pg_policies where schemaname in ('public', 'storage') and 'public' = any(roles)));

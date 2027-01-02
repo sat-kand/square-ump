@@ -23,7 +23,8 @@ export async function loadMyGames(store, email, today) {
   await Promise.all((orgs.length ? orgs : [store.org]).filter(Boolean).map(async org => {
     const view = store.memberView ? store.memberView(org.id) : store;
     try {
-      const [u, season] = await Promise.all([view.getUmpire(email), view.getSeason()]);
+      const [u, now] = await Promise.all([view.getUmpire(email), view.getSeason()]);
+      const season = now || (org.plan === 'closed' && org.season ? { id: org.season } : null);      // a closed association keeps which season its pull-outs are counted in
       if (!u) return;                                              // an officer there, not a member
       const [allRounds, reports, avail] = await Promise.all([view.listRounds(), loadReportStates(view, org, email, u.pid).catch(() => null),
         season ? view.getAvailability(season.id, email) : null]);

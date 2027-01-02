@@ -6,7 +6,7 @@
 // empty and the game carries a note. Where the owner has switched it on, the database also emails the address in
 // Settings (migration 0083, docs/PULL-OUT-EMAIL.md): the app neither writes nor promises that email.
 
-import { compLabel, fmtDay, gradeShort, summarise, publishedAllocFor, firstGroup, gameCount } from './logic.js';
+import { compLabel, fmtDay, gradeShort, summarise, publishedAllocFor, firstGroup, gameCount, isReadOnly } from './logic.js';
 import { addDays } from './rounds.js';
 import { todayLocal } from './ui.js';
 import { kindOf } from './errors.js';
@@ -76,6 +76,20 @@ export async function recordWithdrawal(store, { umpire, before, after, also = []
   }
 }
 
+// While the association's invoice is unpaid no answer can be saved, so the database does the whole of it in one go (pull_out, migration 0090): the pull-out, the place on the
+// board and "Not available" for that day. Pressed twice, or asked again after a lost answer, it is still one. Returns the games and when; throws when it was not done.
+export async function pullOutOnly(store, games) {
+  const list = games.map(({ gameId, date }) => ({ gameId, date }));
+  try { return await store.pullOut(list); } catch (e) { if (!['network', 'unknown'].includes(kindOf(e))) throw e; return store.pullOut(list); }
+}
+// The same from My Availability, where days are answered and not games: of what changed, only the published games on days that are no longer "Available" can go.
+export async function pullOutsIn(store, { umpire, before, after, today = todayLocal() }) {
+  const games = await affectedGames(store, { umpire, dropped: turnedDown(before, after).filter(d => d.date >= today), today });
+  return games.length ? pullOutOnly(store, games) : null;
+}
+export const pulledOut = w => { const n = new Set(w.games.map(g => g.roundId + '|' + g.gameId)).size; return `${n} game${n === 1 ? '' : 's'}`; };      // a two-day game is one game
+export const ONLY_PULL_OUTS = org => `${(org && org.name) || 'This association'} is read-only at the moment, so answers can’t be saved. You can still pull out of a published game.`;
+
 // Officer side: free the slots of every withdrawal not yet handled, then return the ones the officer
 // has not dismissed, so the banner survives a reload until they have seen it.
 //
@@ -87,6 +101,11 @@ export async function applyWithdrawals(store) {
   for (const w of all) w.games = (Array.isArray(w.games) ? w.games : []).filter(g => g && typeof g.roundId === 'string' && typeof g.gameId === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(g.date));
   // Older records only kept a count of what was freed: treat each of their games as freed.
   for (const w of all) if (w.handled && (w.freed || 0) > 0 && !w.games.some(g => 'freed' in g)) w.games.forEach(g => { g.freed = true; });
+  // Nothing can be saved: what is new is only shown, and goes on the board once the association is open again.
+  if (isReadOnly(store.org)) {
+    const names = all.some(w => !w.handled) ? new Map((await store.listUmpires()).map(u => [u.pid, u.name])) : new Map();
+    return active(all.map(w => (w.handled ? w : { ...w, name: names.get(w.pid) || w.email, dismissed: false, games: w.games.map(g => ({ ...g, freed: true, restored: false, refilled: false })) })));
+  }
   const open = all.filter(w => !w.handled || w.games.some(g => g.freed && !g.restored && !g.refilled));
   if (!open.length) return active(all);
   // Who it is comes from the members list and each game's name from the game: the rest of a new pull-out is only what

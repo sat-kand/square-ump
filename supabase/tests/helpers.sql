@@ -25,3 +25,8 @@ exception when insufficient_privilege then return 0; end $$;
 create function rows_changed(sql text) returns int language plpgsql as $$
 declare n int; begin execute sql; get diagnostics n = row_count; return n;
 exception when insufficient_privilege then return 0; end $$;
+-- An association is never deleted (0087). The tests put theirs away all the same, on a throwaway database.
+create function drop_associations(variadic ids text[]) returns void language plpgsql as $$
+begin
+  alter table associations disable trigger keep_association; delete from associations where id = any (ids); alter table associations enable trigger keep_association;
+end $$;

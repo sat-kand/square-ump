@@ -11,7 +11,7 @@
 html { font-size: 16px; }
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.45; }
 h1 { font-size: 1.5rem; margin: .2rem 0 .6rem; } h2 { font-size: 1.15rem; margin: 0 0 .6rem; }
-a { color: var(--green); } a:hover { color: var(--green-d); }
+a { color: var(--green); } a:where(:hover) { color: var(--green-d); }   /* :where: a link with a colour of its own keeps it, also after a tap on a phone, where hover stays */
 .wrap { max-width: 1180px; margin: 0 auto; padding: 1rem; }
 .muted { color: var(--muted); } .center { text-align: center; } .pad { padding: 2rem 0; }
 small { display: block; }

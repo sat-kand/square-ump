@@ -17,10 +17,10 @@ What is known to be missing, why it matters and what would close it. Rules are i
 | 7 | Older functions fix their path to `public` | Low | Open |
 | 8 | Workflows use movable version tags | Medium | Open. New workflow is pinned |
 | 9 | Inline styles are allowed by the page's policy | Low | Open |
-| 10 | Deleting a person's account and details | Owner's choice | Decided, not started: waits for the owner's go-ahead |
-| 11 | Closing an association | Before commercial launch | Decided, not started: with 10 |
+| 10 | Deleting a person's account and details | Owner's choice | Built and rehearsed on made-up people (0087, 0088, 0092). Open: the owner's rehearsal (`npm run rehearse`), and the lawyer's answers |
+| 11 | Closing an association | Before commercial launch | Built and rehearsed with 10 |
 | 12 | Recording when Oxley Tech looks at an association's data | Before commercial launch | Built (0061), run on production 26 December 2026. Open: the first real use in the dashboard |
-| 13 | A subscription that is not paid | Before payments are switched on | Decided: read-only from the day after a missed payment. Not started |
+| 13 | A subscription that is not paid | Before the first invoice | Built (0086), invoices by hand. Open: whether pull-outs go on meanwhile |
 | 14 | No record of which migrations ran on production | Medium | Staging: done 27 December 2026 ([DATABASE-MIGRATIONS.md](../DATABASE-MIGRATIONS.md)). Production: done 31 December 2026, 0001 to 0076 as its first record, then 0077 and 0078 |
 | 15 | An Activity history page for an association | Future feature | Not started, on purpose |
 
@@ -127,25 +127,24 @@ What is known to be missing, why it matters and what would close it. Rules are i
 - **Implementation.** Built and used on staging since 27 December 2026. Production's first record was made on 31 December 2026 (DATABASE-MIGRATIONS.md, section 9).
 - **Verification.** Tried on throwaway databases: first record, runs, and every way one goes wrong. Staging matches the code but for three known differences.
 
-# Agreed rules that are not built
+# Agreed rules, and what is left of them
 
-From the permission matrix. They are counted there as not built, and stay out of every "covered" figure until they are. Emailing members (NOT-3) is not here: it opens the admin's own mail program, which is outside the app's control; the app's part, which addresses an admin may see, is built and tested (MEM-11, PRO-4).
+From the permission matrix. Emailing members (NOT-3) is not here: it opens the admin's own mail program, which is outside the app's control; the app's part, which addresses an admin may see, is built and tested (MEM-11, PRO-4).
 
 ## 10. Deleting a person's account and details (PRO-9)
 
-- **Class.** Owner's choice. The Privacy Policy no longer promises a time (owner, 26 December 2026). A request can still come, and the database cannot yet meet it in full; whether the law requires it is for the owner to check.
 - **Rule.** On request, Oxley Tech deletes the account, email address, mobile, date of birth, address, accreditation, answers, availability and meeting replies. The name stays on past games and match reports (owner, 26 December 2026).
-- **Depends on.** The owner's go-ahead: they chose the rule and asked that building it wait. Then a way to keep a name without the person (`appointments` and `memberships` refuse the deletion today, on purpose), and how a restored backup is cleaned again.
-- **Until then.** By hand in the SQL editor. That has not been rehearsed.
-- **Accepted when.** Rehearsed on made-up people: nothing personal is left in any table, the change history, `daily_adds`, `import_turns`, `playhq_use` and `playhq_turns` included; past games, reports and statistics show the same name and numbers; the person is told; other people's records are untouched; a second run changes nothing; only the platform owner can start it.
+- **Built.** `platform_person_preview` and `platform_delete_person` (0092), behind a switch that closes by itself after a day; `platform_repeat_list` for a restored backup, with the whole list each time. How it is made sure that an account is theirs, also without their mailbox. Steps and limits: [LEAVING.md](../LEAVING.md).
+- **Rehearsed** on made-up people in `supabase/tests/lifecycle.sh`: nothing personal is left in any table, past games, reports and statistics are the same letter by letter, others of the same name are untouched, a second run changes nothing, one that is interrupted leaves everything as it was.
+- **Known limits.** The change history keeps earlier details for up to 400 days, backups for 35. What others wrote in reports and minutes is looked at by hand. An open app shows what it has until it asks for something.
+- **Open.** The owner goes through the steps once on a throwaway copy (`npm run rehearse`). For a lawyer: whether that a parent agreed is kept, for how long, and if it has to lead back to a person; names in published minutes. Supabase's own record of sign-ins can keep an address: the owner decides whether it goes on being written ([LEAVING.md](../LEAVING.md), section 3).
 
 ## 11. Closing an association (ASC-7)
 
-- **Class.** Required before commercial launch as a written, rehearsed procedure; a tool before the first association actually closes.
 - **Rule.** Platform owner only. A copy if asked for, then deleted within 90 days. Past games and match reports stay, with the association's and the umpires' names (owner, 26 December 2026).
-- **Depends on.** Item 10, which does the same for one person. Deleting an association's row today deletes everything under it, so it must not be used for this.
-- **Until then.** Suspending it makes it read-only at once, which is safe and can be undone.
-- **Accepted when.** As item 10, for every member who belongs to no other association; members of others keep their account; the export opens in a spreadsheet; nothing of another association changes.
+- **Built.** The `platform_closing…` functions (0088, 0092), the copy (`scripts/lifecycle/export.mjs`), and a guard so that the row of an association is never deleted, in a restored database either (0087). Steps: [LEAVING.md](../LEAVING.md), section 5.
+- **Rehearsed** with item 10: the numbers of every former member are the same before and after, members of other associations keep their account, nothing of another association changes, and the copy opens.
+- **Open.** As item 10. Its logos and web address are removed by hand.
 
 ## 12. Recording when Oxley Tech looks at an association's data (PLT-2)
 
@@ -157,10 +156,11 @@ From the permission matrix. They are counted there as not built, and stay out of
 
 ## 13. A subscription that is not paid (SUB-2)
 
-- **Class.** Required before a future feature: payments. Nothing to do for launch while the app is free.
 - **Rule.** Read-only from the day after a payment is missed, with no period of grace, never deleted for it (owner, 26 December 2026).
-- **Depends on.** Monthly subscription payments. Read-only already exists and is tested in every table (SUB-1).
-- **Accepted when.** The state changes by itself the day after the missed payment and back on payment; admins are warned before the due date; tests cover the due day, the day after and payment.
+- **Built.** Prices, notice and invoices written down by hand (0086); the state is worked out from them and never stored, so it starts and ends by itself. Steps, what goes on meanwhile and words to send: [SUBSCRIPTIONS.md](../SUBSCRIPTIONS.md). Full Admins see an invoice from seven days before it is due.
+- **Tested.** The due day, the day after, payment, both changes of the clock, several time zones, a suspension and a closing at the same time, and everybody of the matrix.
+- **Pulling out** of a published game goes on while it is unpaid (owner, 2 January 2027), through one function that can do nothing else (0090).
+- **Open.** A refund policy, before the first invoice. Paying in the app is a feature of its own.
 
 ## 15. An Activity history page for an association
 

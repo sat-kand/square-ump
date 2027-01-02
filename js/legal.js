@@ -1,6 +1,6 @@
 // Terms of use and Privacy policy: the pages, and whether the signed-in person still has to agree to them.
-// When the text of TERMS or PRIVACY changes in a way that matters, change LEGAL_VERSION and LEGAL_DATE too, and add the
-// version to terms_versions in a new migration (0046). Set must_agree there (0077) only when everyone has to agree again.
+// The version here is the one in force when this was written. A new wording goes into js/legal-next.js and its version into terms_versions, in a new migration.
+// It applies once the owner says so (platform_terms, migration 0094), and everybody agrees to it at their next opening: a release alone never changes what applies.
 import { h, titleBar, busy, holdTo, popup, setChildren } from './ui.js';
 import { authPage } from './auth-page.js';
 import { nameParts, cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem, under18 } from './logic.js';
@@ -40,24 +40,40 @@ function render(md) {
   return out;
 }
 
-const article = terms => [h('p', { class: 'muted small' }, `Last updated ${LEGAL_DATE}`), h('div', { class: 'legal-body' }, render(terms ? TERMS : PRIVACY))];
+// Which version applies, as the database says: { now }. Without an answer, or with a version this build does not have, the one above.
+let applies = { now: LEGAL_VERSION };
+export const legalNow = () => applies.now;
+export function useLegal(said) { if (said && typeof said.now === 'string') applies = { now: said.now }; }
+const ask = async store => { if (store && store.getLegalVersion) try { useLegal(await Promise.race([store.getLegalVersion(), new Promise((_, no) => setTimeout(no, 4000))])); } catch { /* no signal: what was known */ } };
+const day = iso => new Date(`${iso}T12:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
+/** The wording that applies. { version, terms, privacy, date } */
+export async function legalText() {
+  const base = { version: LEGAL_VERSION, terms: TERMS, privacy: PRIVACY, date: LEGAL_DATE };
+  if (applies.now === LEGAL_VERSION) return base;
+  try { const m = await import('./legal-next.js'); if (m.VERSION === applies.now) return { version: m.VERSION, ...m.proposed(TERMS, PRIVACY), date: day(m.VERSION) }; } catch (e) { console.warn('legal text', e); }
+  return base;
+}
+const article = (terms, t) => [h('p', { class: 'muted small' }, `Last updated ${t.date}`), h('div', { class: 'legal-body' }, render(terms ? t.terms : t.privacy))];
 
 // A link to one of them from a page that must stay as it is (signing in, registering): it opens over that page, in the app,
 // so nothing loads, no browser view opens over the installed app and what is typed stays.
 function readLink(path, text, cls) {
-  return h('a', { href: path, class: cls, onclick: e => {
+  return h('a', { href: path, class: cls, onclick: async e => {
     e.preventDefault(); e.stopPropagation();                   // not the app's own page change either
-    popup('legal-pop', path === '/terms' ? 'Terms of use' : 'Privacy policy', article(path === '/terms'));
+    const t = await legalText();
+    popup('legal-pop', path === '/terms' ? 'Terms of use' : 'Privacy policy', article(path === '/terms', t));
   } }, text);
 }
 
 // /terms and /privacy: readable signed in or not.
-export function viewLegal(path) {
+export async function viewLegal(path, store = null) {
   const terms = path === '/terms';
+  await ask(store);
+  const t = await legalText();
   return h('div', { class: 'legal-page narrow-page su-redesign' },
     ...titleBar(terms ? 'Terms of use' : 'Privacy policy'),
     h('article', { class: 'card legal-card' },
-      ...article(terms),
+      ...article(terms, t),
       h('p', { class: 'legal-other' }, 'See also the ', terms ? h('a', { href: '/privacy' }, 'Privacy policy') : h('a', { href: '/terms' }, 'Terms of use'), '.')));
 }
 
@@ -65,7 +81,7 @@ export function viewLegal(path) {
 // again) or 'ok' (migration 0077). Once 'ok' for this version the device remembers it, so later starts ask nothing.
 // No answer (no signal, say) lets them in and asks at the next start.
 export const TERMS_KEY = 'su-terms-ok';
-const remembered = email => `${LEGAL_VERSION}|${email}`;
+const remembered = email => `${applies.now}|${email}`;
 export function noteAgreed(email) { try { localStorage.setItem(TERMS_KEY, remembered(email)); } catch { /* private mode: asked again next start */ } }
 // late(state): the answer, when it took longer than 5 seconds and nobody waited for it any more.
 export async function termsState(store, email, late = null) {
@@ -79,10 +95,17 @@ export async function termsState(store, email, late = null) {
   return 'ok';
 }
 
+// The start said that another version applies than the one this device remembers as agreed: ask, now that it is known.
+export async function termsAgain(store, email) {
+  try { if (!applies.now || localStorage.getItem(TERMS_KEY) === remembered(email)) return 'ok'; } catch { return 'ok'; }
+  return termsState(store, email);
+}
+
 // The screen shown in place of the app until they agree. 'new': their details first, started from what is already known
 // (their record, else the name Google gave). 'updated': the agreement alone. done() is called once it is written down.
 export async function viewGate({ store, S, signOut }, state, done) {
-  const email = S.user.email;
+  await ask(store);
+  const { version } = await legalText(), email = S.user.email;          // what they agree to is what this page can show them
   const who = h('p', { class: 'auth-who' }, `Signed in as ${email}. `, h('button', { class: 'link', type: 'button', onclick: signOut }, 'Sign out'));
   // The same page as joining an association (js/auth-page.js). 'gate' is how the app knows it is already up.
   const page = (long, title, form) => {
@@ -90,10 +113,16 @@ export async function viewGate({ store, S, signOut }, state, done) {
     el.classList.add('gate');
     return el;
   };
+  const links = () => [readLink('/terms', 'Terms of use'), ' and ', readLink('/privacy', 'Privacy policy'), '.'];
+  // Under 18: a parent's tick, unticked each time.
+  const tick = h('input', { type: 'checkbox', required: true });
+  const parent = h('label', { class: 'gate-agree gate-parent' }, tick, h('span', {}, 'My parent or guardian agrees to the ', ...links()));
   if (state === 'updated') {
-    const btn = h('button', { class: 'btn primary wide', type: 'submit' }, 'Agree and continue');
-    return page(false, 'Our Terms have been updated', h('form', { class: 'gate-docs', onsubmit: busy(btn, async e => { e.preventDefault(); await store.acceptTerms(LEGAL_VERSION); await done(); }) },
-      readLink('/terms', 'Terms of use', 'gate-doc'), readLink('/privacy', 'Privacy policy', 'gate-doc'), btn));
+    const btn = h('button', { class: 'btn primary wide', type: 'submit' }, 'Agree and continue'), child = under18(((await store.getProfile(email).catch(() => null)) || {}).dob);
+    // The date of birth could not be read, or the database sees it otherwise: its refusal brings the tick too, so nobody is stuck here.
+    const agree = () => store.acceptTerms(version, parent.isConnected && tick.checked).catch(e => { if (/parent or guardian/i.test(e.message) && !parent.isConnected) btn.before(parent); throw e; });
+    return page(false, 'Our Terms have been updated', h('form', { class: 'gate-docs', onsubmit: busy(btn, async e => { e.preventDefault(); await agree(); await done(); }) },
+      readLink('/terms', 'Terms of use', 'gate-doc'), readLink('/privacy', 'Privacy policy', 'gate-doc'), child && parent, btn));
   }
   const [saved, given] = await Promise.all([store.getProfile(email).catch(() => null), store.getSignedInName().catch(() => '')]);
   const p = saved || {}, known = nameParts(p), from = nameParts({ name: given });
@@ -103,20 +132,17 @@ export async function viewGate({ store, S, signOut }, state, done) {
   const born = h('input', { type: 'date', required: true, autocomplete: 'bday', value: p.dob || '' });
   holdTo(first, nameProblem); holdTo(last, nameProblem); holdTo(mobile, mobileProblem); holdTo(born, birthProblem);
   const btn = h('button', { class: 'btn primary wide', type: 'submit' }, 'Agree and register');
-  // Under 18, the line under the fields is a parent's tick in the same place. It follows the date, and starts unticked each time.
-  const links = () => [readLink('/terms', 'Terms of use'), ' and ', readLink('/privacy', 'Privacy policy'), '.'];
+  // Under 18, the line under the fields is the parent's tick in the same place. It follows the date.
   const line = h('p', { class: 'gate-agree' }, 'By registering you agree to the ', ...links());
-  const tick = h('input', { type: 'checkbox', required: true });
-  const parent = h('label', { class: 'gate-agree gate-parent' }, tick, h('span', {}, 'My parent or guardian agrees to the ', ...links()));
   const slot = h('div', { class: 'gate-slot' }, line);
   const follow = () => {
-    const want = under18(born.value) ? parent : line;
+    const want = !birthProblem(born.value) && under18(born.value) ? parent : line;
     if (slot.firstChild !== want) { tick.checked = false; setChildren(slot, want); }
   };
   born.addEventListener('input', follow); born.addEventListener('change', follow); follow();
   return page(true, 'Your details', h('form', { class: 'join-form', onsubmit: busy(btn, async e => {
     e.preventDefault();
-    await store.register({ version: LEGAL_VERSION, firstName: cleanName(first.value), lastName: cleanName(last.value), dob: born.value, phone: cleanMobile(mobile.value), guardian: slot.firstChild === parent && tick.checked });
+    await store.register({ version, firstName: cleanName(first.value), lastName: cleanName(last.value), dob: born.value, phone: cleanMobile(mobile.value), guardian: slot.firstChild === parent && tick.checked });
     await done();
   }) },
   h('label', { class: 'half' }, 'First name', first), h('label', { class: 'half' }, 'Last name', last),

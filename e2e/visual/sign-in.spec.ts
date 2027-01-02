@@ -245,6 +245,7 @@ for (const [name, viewport] of [['computer', { width: 1440, height: 900 }], ['ph
         await expect(gate.locator('.gate-doc')).toHaveText(['Terms of use', 'Privacy policy']);
         await expect(gate.locator('input')).toHaveCount(0);
       });
+      const colour = () => gate.locator('.gate-doc').first().evaluate(e => getComputedStyle(e).color), before = await colour();
       await When('they open the Terms', () => gate.locator('.gate-doc').first().click());
       await Then('they open over this page, with no new window or tab', async () => {
         const terms = page.getByRole('dialog', { name: 'Terms of use' });
@@ -254,9 +255,37 @@ for (const [name, viewport] of [['computer', { width: 1440, height: 900 }], ['ph
         await expect(terms).toHaveCount(0);
         await expect(gate.getByRole('heading', { name: 'Our Terms have been updated' })).toBeVisible();
       });
+      await And('the words stay as they were, also where the finger was last (a phone keeps that link hovered)', async () => {
+        await gate.locator('.gate-doc').first().hover();
+        expect(await colour()).toBe(before);
+      });
       await When('they agree', () => gate.getByRole('button', { name: 'Agree and continue' }).click());
       await Then('the app opens', async () => { await expect(page.locator('.auth:not(.gate) .join-form')).toBeVisible(); expect(agreed).toBe(1); });
     });
+
+    // What the app reads of them and what the database counts can differ. Whoever the database asks a parent for can give it.
+    for (const [who, dob, atOnce] of [['under 18', `${new Date().getFullYear() - 12}-03-14`, true], ['with a date of birth of this year', `${new Date().getFullYear()}-01-01`, true], ['whose date of birth did not come', null, false]] as const) {
+      test(`Scenario: updated Terms, someone ${who}: a parent can agree`, async ({ page, context }) => {
+        await standIn(context);
+        const sent: boolean[] = [];
+        await context.route('**/rest/v1/rpc/my_terms', r => r.fulfill({ json: sent.includes(true) ? 'ok' : 'updated' }));
+        await context.route(/\/rest\/v1\/people\?/, r => r.fulfill({ json: dob ? [{ email: 'x@example.test', dob }] : [] }));
+        await context.route('**/rest/v1/rpc/accept_terms', r => {
+          const { guardian } = r.request().postDataJSON(); sent.push(!!guardian);
+          return guardian ? r.fulfill({ status: 204, body: '' }) : r.fulfill({ status: 400, json: { code: 'P0001', message: 'A parent or guardian needs to agree' } });
+        });
+        await Given('they sign in', () => signedIn(page));
+        const gate = page.locator('.gate'), tick = gate.getByRole('checkbox', { name: /My parent or guardian agrees/ }), agree = gate.getByRole('button', { name: 'Agree and continue' });
+        await expect(agree).toBeVisible();
+        if (!atOnce) await When('the database refuses without a parent', () => agree.click());
+        await Then("the parent's tick is there, and needed", async () => {
+          await expect(tick).toBeVisible(); await expect(tick).not.toBeChecked();
+          const before = sent.length; await agree.click(); await expect(gate).toBeVisible(); expect(sent.length).toBe(before);
+        });
+        await When('the parent agrees', async () => { await tick.check(); await agree.click(); });
+        await Then('the app opens', async () => { await expect(page.locator('.auth:not(.gate) .join-form')).toBeVisible(); expect(sent.at(-1)).toBe(true); });
+      });
+    }
   });
 }
 

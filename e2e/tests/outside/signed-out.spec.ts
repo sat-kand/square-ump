@@ -7,8 +7,8 @@ import { FUNCTIONS, TABLES } from '../../support/schema';
 // site's address of its Supabase project and its public key), exactly as an attacker would. Read-only: nothing is
 // changed, so this also runs against production (production-checks.yml).
 
-/** The one function every visitor may call: what an association's public page shows (migration 0029). */
-const PUBLIC = ['association_site'];
+/** What every visitor may call: what an association's public page shows (migration 0029), and which version of the Terms applies (0089). */
+const PUBLIC = ['association_site', 'legal_version'];
 const CLOSED = Object.entries(FUNCTIONS).filter(([f]) => !PUBLIC.includes(f));
 
 type Answer = { status: number; code: string; rows: number };

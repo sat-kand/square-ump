@@ -17,6 +17,10 @@ insert into playhq_links (association_id, secret_id, org_end, key_end, added_by)
 insert into report_locked (association_id, game_id, day) values ('iso', 'g', current_date);
 insert into round_locked (association_id, round_id, day) values ('iso', 'r', current_date);
 insert into sync_runs (association_id) values ('iso');
+insert into lifecycle (kind, target) values ('association', 'iso');
+insert into kept_agreements (version, agreed_on) values ('2026-12-31', current_date);
+insert into subscriptions (association_id, kind, agreed_on, agreed_by, price_cents, every, starts_on) select a, 'paid', current_date - 80, 'Full Admin, letter', 2000, 'month', current_date - 50 from unnest('{iso}'::text[]) a;
+insert into invoices (association_id, number, issued_on, period_from, period_to, amount_cents, due_on) select a, 'INV-' || a, current_date - 40, current_date - 40, current_date - 10, 2000, current_date + 20 from unnest('{iso}'::text[]) a;
 insert into daily_adds (email, association_id, kind, day, n) values ('iso@x.test', 'iso', 'games', current_date, 1);
 insert into import_turns (association_id, email, kind, token) values ('iso', 'iso@x.test', 'members', 'iso-token');
 insert into playhq_use (association_id, email, kind, day, n, since, lately) values ('iso', '', 'games', current_date, 1, now(), 1);

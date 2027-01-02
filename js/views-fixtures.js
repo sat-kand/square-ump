@@ -8,7 +8,7 @@ import { gamesFromReport, fixtureSource } from './fixtures.js';
 import { readSheet, oneImport } from './import-sheet.js';
 import { planUpload, saveUpload, uploadSeason, gamesFromSections, saveHandGames, seasonIdOf, nameKey } from './own-fixtures.js';
 import { seasonGames, UNFINISHED } from './rounds.js';
-import { COMPS, fmtDay, groupKeyOf, suggestGroupName, guessGroup } from './logic.js';
+import { COMPS, fmtDay, isReadOnly, groupKeyOf, suggestGroupName, guessGroup } from './logic.js';
 import { seasonIsOver } from './added-dates.js';
 
 const narrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
@@ -110,7 +110,7 @@ export async function fixturesSection(ctx, { redraw }) {
           'Remove it whenever you like and it’s deleted straight away.'].map(t => h('li', {}, FX_ICONS.check(), h('span', {}, t))))),
     h('div', { class: 'fx-actions' }, cancel, go),
     h('p', { class: 'muted small fx-right' }, 'We test the key with PlayHQ first and only save it if it works.'));
-    if (org.plan === 'suspended') go.disabled = true;           // read-only: the server refuses it too, and the page says so at the top
+    if (isReadOnly(org)) go.disabled = true;           // read-only: the server refuses it too, and the page says so at the top
     if (!live) { go.disabled = true; form.append(h('p', { class: 'notice' }, 'PlayHQ can’t be connected in the demo.')); }
     return form;
   }

@@ -11,7 +11,7 @@ import { authPage } from './auth-page.js';
 import { siteTile } from './views-site.js';
 import { ICONS } from './app-shell.js';
 import { h, NAME_RULE, providerInput, holdTo, toast, busy, routePath, ask , titleBar, sectionHead } from './ui.js';
-import { membershipOf, standingOf, joinSettings, joinFieldsFor, missingJoinDetails, nameParts, fullName, JOIN_STATUS_LABEL, JOIN_STATUS_CHIP, cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem } from './logic.js';
+import { membershipOf, isReadOnly, standingOf, joinSettings, joinFieldsFor, missingJoinDetails, nameParts, fullName, JOIN_STATUS_LABEL, JOIN_STATUS_CHIP, cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem } from './logic.js';
 
 const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
 const statusOf = st => (st.officer && !st.u ? 'officer' : membershipOf(st.u));
@@ -111,12 +111,12 @@ export async function myAssociations(ctx) {
     ended.delete(st.orgId);
     current.push({ org, st, member: s === 'member', opens: s === 'member' || !!was });
   }
-  for (const was of ended.values()) past.push({ org: known.get(was.id) || { id: was.id, name: was.name }, was, opens: true });
+  for (const was of ended.values()) past.push({ org: known.get(was.id) || { id: was.id, name: was.name }, was, opens: was.how !== 'closed' });      // a closed one has no page of its own
   for (const l of [current, past]) l.sort((a, b) => byName(a.org, b.org));
   return { current, past };
 }
 
-const ENDED = { left: 'Left', removed: 'Ended', ended: 'Ended', lapsed: 'Not renewed', suspended: 'Suspended' };
+const ENDED = { left: 'Left', removed: 'Ended', ended: 'Ended', lapsed: 'Not renewed', suspended: 'Suspended', closed: 'Association closed' };
 export function associationChip({ st, was, org }) {
   if (!was) return st ? standingChip(st, org) : null;
   const month = was.until && ['left', 'removed'].includes(was.how) ? ` in ${new Date(`${was.until}T12:00`).toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })}` : '';
@@ -138,7 +138,8 @@ export async function myAssociationsList(ctx) {
 }
 // The two lists as their profile shows them. none: what to say when they are in no association.
 export const associationSections = (lists, none) => [sectionHead('My associations'), lists && lists.current ? h('section', { class: 'card' }, lists.current) : none,
-  lists && lists.past ? [sectionHead('Past associations'), h('section', { class: 'card' }, lists.past)] : null];
+  lists && lists.past ? [sectionHead('Past associations'), h('section', { class: 'card' }, lists.past,
+    !lists.current && h('p', {}, h('a', { href: '/stats' }, 'My statistics')))] : null];
 
 // ---------- the list of associations to join ----------
 // For someone who is in none yet: the first page after signing up. Everyone else finds what they can join on My availability.
@@ -164,9 +165,10 @@ export async function viewJoin(ctx, orgId) {
   const { store, S } = ctx;
   const back = SITE ? h('a', { href: '/' }, 'Go back') : h('a', { href: '/associations' }, 'See all associations');
   const org = await store.getOrg(orgId);
-  if (!org || org.plan === 'suspended') return h('p', { class: 'notice warn' }, 'We could not find that association. ', back);
+  if (!org || ['suspended', 'closed'].includes(org.plan)) return h('p', { class: 'notice warn' }, 'We could not find that association. ', back);
   const set = joinSettings(org);
   // Invited by this association: the same form, to accept with. An invitation stands even when joining is closed.
+  if (isReadOnly(org)) return h('p', { class: 'notice warn' }, `${org.name} is read-only at the moment, so nobody can join it now. `, back);
   const invite = await store.getInvite(orgId, S.user.email);
   if (!invite && !set.open) return h('p', { class: 'notice warn' }, `${org.name} is not taking new umpires through Square Ump right now. `, back);
 

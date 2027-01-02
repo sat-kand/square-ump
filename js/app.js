@@ -1,7 +1,7 @@
-import { viewLegal, viewGate, termsState, noteAgreed } from './legal.js';
+import { viewLegal, viewGate, termsState, termsAgain, noteAgreed, useLegal } from './legal.js';
 import { plainError } from './errors.js';
 import { telemetry, watchFaults } from './telemetry.js';
-import { canOpen, adminHome } from './perms.js';
+import { canOpen, adminHome, isFullAdmin } from './perms.js';
 const LEGAL_PATH = /^\/(terms|privacy)$/;
 // Their own title and description, or search engines take one for a copy of the other.
 const LEGAL_PAGES = {
@@ -361,6 +361,7 @@ let homePath = null;                                 // where '/' took this pers
 // Allocate's two tabs (Upcoming, Past Allocations) look alike in the installed app: the logo in the bar and the big title on the banner.
 const isLanding = path => !S.user || path === (S.isAdmin ? adminHome(S) : (homePath || '/appointments'))
   || (!!S.isAdmin && adminHome(S) === '/allocate' && /^\/(allocate\/)?past$/.test(path));
+const PAST_PAGES = /^\/stats$|^\/report\/([^/]+)\/([^/]+)\/([^/]+)$/;
 const ASSOC_PATH = /^\/association\/([^/]+)(?:\/meeting\/([^/]+))?$/;
 const ROUTES = [
   // Where they land: My Appointments once they are an approved member somewhere and have submitted availability
@@ -522,7 +523,7 @@ function drawHeader() {
               h('hr'),
               h('button', { class: 'nav-link menu-signout', type: 'button', onclick: signOut }, 'Sign out'))));
       })()),
-    S.org && S.org.plan === 'suspended' && h('div', { class: 'demo-banner' }, 'This association has been set to read-only, so changes cannot be saved.'));
+    S.org && readOnlyLine(S.org, isFullAdmin(S)));
   header.classList.toggle('inner', !!S.user && !isTopPage(routePath(), S.isAdmin));
   restoreTitle(header);
   header.classList.toggle('officer', !!S.isAdmin);
@@ -541,6 +542,15 @@ function drawHeader() {
 // The installed app's top bar (back arrow, logo or title) and the page change in the same moment, never the bar first.
 const paintBar = () => { if (isAppMode()) drawHeader(); afterRender(main, header, isLanding(routePath())); };
 let typed = false;                                   // see busyHere in boot
+// The line at the top while nothing can be saved for the open association, or its next invoice is due. Money is named to its Full Admins only.
+function readOnlyLine(org, full) {
+  const b = full && org.billing, on = b && new Date(`${b.due}T12:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'long' });
+  const say = org.plan === 'suspended' ? 'This association has been set to read-only, so changes cannot be saved. To pull out of a game, contact it directly.'
+    : org.readOnly && b && b.overdue ? `Invoice ${b.invoice} was due on ${on}. Until it is paid, changes cannot be saved. Umpires can still pull out of published games.`
+    : org.readOnly ? 'This association is read-only at the moment, so changes cannot be saved. You can still pull out of a published game.'
+    : b && !b.overdue ? `Invoice ${b.invoice} is due on ${on}.` : '';
+  return say && h('div', { class: 'demo-banner' }, say);
+}
 // Pages kept for coming back to: every page of the installed app except forms being filled in.
 // When the person last touched the screen or a key: a page they may be reading is not swapped under them.
 let lastTouch = 0, launchAt = Date.now();
@@ -687,7 +697,7 @@ async function renderPage(quiet) {
   // A check for changes (behind the scenes, or a live page redrawn) must see the database, not the copy in memory.
   const viaNet = (bg || quiet === true) && S.store.fromNetwork ? S.store.fromNetwork : f => f();
   try { await viaNet(async () => {
-    if (LEGAL_PATH.test(path)) view = viewLegal(path);                    // Terms of use and Privacy policy: open to everyone
+    if (LEGAL_PATH.test(path)) view = await viewLegal(path, S.store);      // Terms of use and Privacy policy: open to everyone
     else if (siteHome) { const o = await siteOrg(); if (o) document.title = (ENV ? ENV.toUpperCase() + ' · ' : '') + o.name; view = viewSite(o, { signedIn: !!S.user }); }
     else if (lp) view = h('div');                                         // the landing page is on screen: nothing behind it
     else if (S.user && S.unknown) throw S.unknown;
@@ -698,6 +708,7 @@ async function renderPage(quiet) {
     else if (ASSOC_PATH.test(path)) { const [, a, m] = ASSOC_PATH.exec(path).map(x => x && decodeURIComponent(x)); view = m ? await viewPastMeeting(ctx, a, m) : await viewAssociation(ctx, a); }     // also for one they have left, when they are in no other
     else if (path === '/associations' && S.org) { go('/'); return; }                  // no page of its own once they are in one: profile has theirs, My availability what they can join
     else if (path === '/feedback' && S.owner) view = await viewFeedback(ctx);
+    else if (!S.umpire && !S.isAdmin && PAST_PAGES.test(path)) { const r = PAST_PAGES.exec(path); view = r[1] ? await viewUmpireReport(ctx, ...r.slice(1).map(decodeURIComponent)) : await viewStats(ctx); }     // in none now: what they umpired and sent is still theirs to read
     else if (!S.org || (!S.umpire && !S.isAdmin)) view = await viewAssociations(ctx);   // new here: choose an association to join
     else {
       let matched = false;
@@ -949,6 +960,9 @@ async function boot() {
       const terms = user ? termsState(S.store, user.email, s => { S.terms = s; render(); }) : 'ok';       // asked alongside; the device remembers an 'ok'
       try { await loadUser(user); } catch (e) { console.error('loading the account failed', e); }
       S.terms = await terms;
+      // The start-up answer says which Terms apply. Others than this device remembers as agreed: looked at again, which most days asks nothing.
+      const said = user && S.store.legalAtStart && S.store.legalAtStart();
+      if (said) { useLegal(said); if (S.terms === 'ok') S.terms = await termsAgain(S.store, user.email); }
     })();
     await mine;
     if (S.store.endStart) S.store.endStart();

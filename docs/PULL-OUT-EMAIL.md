@@ -5,7 +5,7 @@ When an umpire pulls out of a game they were given in a published round, by *I c
 ## 1. How it goes
 
 1. The app saves the pull-out (`withdrawals`). It writes no email and promises none. **The pull-out never depends on the email.**
-2. The database, on that row (`mail_pull_out`, migrations 0083 and 0084): is the feature on for this association, is there an address, are these games really this umpire's in the published copy, and has this game and day not been pulled out of since the round was last published? Then one line in `mail_queue`, one email for each pull-out. The database sets when a round was published and when a pull-out was made.
+2. The database, on that row (`mail_pull_out`, migrations 0083 to 0085): is the feature on for this association, is there an address, are these games really this umpire's in the published copy, and has this game and day not been pulled out of since the round was last published? Then one line in `mail_queue`, one email for each pull-out. The database sets when a round was published and when a pull-out was made.
 3. Every minute `send_pull_out_emails` reads what Resend answered and gives it up to **5** more: the soonest game of each association first, the associations in turn.
 
 **There is no number a day**, for a person, an association or everybody. The 5 a minute is pace only: 100 pull-outs take about 20 minutes, 300 about an hour. What does not go now waits.
@@ -28,13 +28,16 @@ A game day is **over** three hours after its start, or at the end of the day whe
 
 | What happened | Then |
 |---|---|
-| No answer, 5xx | Again after 5 and 15 minutes, 1, 3 and then every 6 hours, while a game is ahead |
+| No answer, a slow answer, or Resend's own fault (408, 500, 502, 504, or 409 *still busy with it*) | It may have been sent: **in doubt**. Again after 5 and 15 minutes, 1, 3 and then every 6 hours, always as the very same request, which Resend recognises for a day and doesn't send twice |
+| Resend can't take it now (503) | The same times, without doubt, while a game is ahead |
+| The database itself never sent it (it still lies in its outbox after 15 minutes) | Taken back out, and tried again without doubt |
 | A refused key (401, 403) | The same, so that mending the key sends what waits |
 | Too many a second | Again after 2 minutes, one first |
 | The day's quota used up | Nothing for an hour, then one to see |
 | The month's quota used up | Nothing for 6 hours, then one to see |
 | A wrong address or other refusal for good (other 4xx) | `failed` at once |
-| No answer for a day after the first lost one | `failed`, *may have been sent*: Resend remembers a request for a day, so asking later could send it twice |
+| In doubt for 23 hours | `failed`, *may have been sent*. Looked at just before each try, so also when the job stood still meanwhile. Later, Resend would no longer recognise it and could send it twice |
+| In doubt, and the association's address has changed | `failed`, *may have been sent, to the address before*: the new address is not told what the old one may have been. Look in Resend, then tell the association |
 | The game over or gone first | `expired` |
 
 **What is seen.** Under **Feedback** (and so in the daily email about reports): one line a day for an association when emails failed or expired unsent, and one when some have waited more than an hour. If the day's Resend quota is used up, that daily email can't go either: look at Feedback.
@@ -45,7 +48,7 @@ A game day is **over** three hours after its start, or at the end of the day whe
 `update mail_queue set state = 'waiting', next_at = now(), tries = 0, reason = null where state = 'failed' and reason in ('Resend said 422', 'Resend said 400') and created_at > now() - interval '7 days';`
 Every check is made again before it goes. Do not do this for *may have been sent*: look in Resend first.
 
-**Stopped there and then** when the feature is switched off, the address is taken out or the association is suspended: what waits becomes `failed` at once, and switching on again does not bring it back.
+**Stopped there and then** when the feature is switched off, the address is taken out or the association is suspended or closed: what waits becomes `failed` at once (*may have been sent*, where it was in doubt), and switching on again does not bring it back. An invoice that is not paid stops nothing that was already waiting.
 
 ## 4. Privacy
 
@@ -68,7 +71,7 @@ Every check is made again before it goes. Do not do this for *may have been sent
 
 **How long:** `accepted`, `failed`, `expired` and `test` lines go after 30 days (backups as the policy says). `old` lines stay until the owner removes them.
 
-**Who gets it** is decided by the database: only the address a Full Admin of that association has set, read at the moment of sending. Changing it sends what still waits to the new address. Square Ump does not check that the address belongs to the association.
+**Who gets it** is decided by the database: only the address a Full Admin of that association has set, read at the moment of sending. Changing it sends what still waits to the new address, but never one that is in doubt (section 3). Square Ump does not check that the address belongs to the association.
 
 ## 5. Sign-in codes share the Resend account
 
@@ -76,7 +79,7 @@ Codes, these emails and the daily report email share one Resend account and its 
 
 ## 6. Switching it on (the owner; each step on its own word)
 
-Before: the release with migrations 0083 and 0084 is live, the Privacy Policy says what is emailed, and section 5 is decided.
+Before: the release with migrations 0083 to 0085 is live, the Privacy Policy says what is emailed, and section 5 is decided.
 
 1. **The recipient.** Ask the association, outside Square Ump, for the address and who reads it. Check it letter by letter.
 2. **What is in the queue:** `select state, count(*) from mail_queue group by 1;` All of it should be `old`. To remove it: `delete from mail_queue where state = 'old';`
@@ -93,4 +96,4 @@ Before: the release with migrations 0083 and 0084 is live, the Privacy Policy sa
 - **One association:** `select platform_set_flag('<association>', 'pull_out_email', false);` or its Full Admin empties the address. Stopped at once.
 - **One already given to Resend can't be called back.**
 - **Wrong recipient:** switch off first, then correct the address, then switch on. Tell the owner: a name and games reached somebody they should not have.
-- The app and pull-outs are not touched. Migrations 0083 and 0084 can stay with an older app. To stop the job altogether: `select cron.unschedule('pull-out-email');`
+- The app and pull-outs are not touched. Migrations 0083 to 0085 can stay with an older app. To stop the job altogether: `select cron.unschedule('pull-out-email');`

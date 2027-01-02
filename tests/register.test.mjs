@@ -27,8 +27,8 @@ test('a date of birth is between 5 and 100 years ago', () => {
 
 test('under 18 until the eighteenth birthday, which is when a parent is no longer asked', () => {
   const today = new Date(2026, 11, 31);
-  for (const v of ['2009-01-01', '2015-03-14']) assert.equal(under18(v, today), true, v);
-  for (const v of ['2008-12-31', '1990-03-14', '', '2025-01-01']) assert.equal(under18(v, today), false, v);
+  for (const v of ['2009-01-01', '2015-03-14', '2025-01-01', '2026-12-31']) assert.equal(under18(v, today), true, v);      // as the database counts, also a date that is no good
+  for (const v of ['2008-12-31', '1990-03-14', '']) assert.equal(under18(v, today), false, v);
 });
 
 test('mobile and date of birth are asked of everyone, whatever an association set', () => {

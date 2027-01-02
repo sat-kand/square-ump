@@ -104,7 +104,7 @@ Nothing repairs itself. Everything stops until a person has looked.
 | *This is not staging* | Wrong tab | Close it |
 
 Never write in the history or the log by hand, run an old migration again on a hosted database, or reset one. A restored backup holds the app's
-data, not this record: after a restore, make a first record again.
+data, not this record: after a restore, make a first record again. Before anybody signs in, run the owner's list of deletions once more ([LEAVING.md](LEAVING.md), section 6).
 
 ## 8. Environments
 
