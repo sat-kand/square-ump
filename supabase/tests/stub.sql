@@ -27,7 +27,7 @@ create schema net; create table net._http_response (id bigint, status_code int, 
 create table net.http_request_queue (id bigint, method text, url text, headers jsonb, body bytea, timeout_milliseconds int);
 create function net.http_post(url text, body jsonb default null, params jsonb default null, headers jsonb default null, timeout_milliseconds int default 0) returns bigint language sql as $$ select 1::bigint $$;
 create schema storage; create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-create table storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text, created_at timestamptz default now());
+create table storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text, created_at timestamptz default now(), owner uuid, owner_id text);
 create function storage.foldername(name text) returns text[] language sql as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 alter table storage.objects enable row level security;
 grant usage on schema storage to anon, authenticated; grant select, insert, update, delete on storage.objects to anon, authenticated;

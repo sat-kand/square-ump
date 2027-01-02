@@ -10,10 +10,10 @@ const rows = n => { const s = doc.slice(doc.indexOf(`\n## ${n}. `), doc.indexOf(
 const ticks = s => [...s.matchAll(/`([^`]+)`/g)].map(m => m[1]);
 const under = d => readdirSync(at(d), { recursive: true }).filter(f => !/node_modules/.test(f)).map(f => d + String(f));
 const files = [...under('tests/'), ...under('e2e/tests/'), ...under('e2e/visual/'), ...under('supabase/tests/'), ...under('scripts/backup/'), ...under('.github/workflows/')];
-// The numbers in the names of tests that run: test('…'), the backup test's pass "…", or expect('…') and denied('…') in the database tests.
+// The numbers in the names of tests that run: test('…'), the backup test's pass "…", or expect('…') and denied('…') in the database tests, "ok …" in the ones that are a script.
 const tagged = {};
-for (const f of files.filter(f => /\.(test\.mjs|spec\.ts)$|backup\/test\.sh$|supabase\/tests\/\w+\.sql$/.test(f))) for (const l of read(f).split('\n')) {
-  if (/^\s*(\/\/|#|--)/.test(l) || !/\btest\(|\bpass "|\b(expect|denied)\('/.test(l)) continue;
+for (const f of files.filter(f => /\.(test\.mjs|spec\.ts)$|backup\/test\.sh$|supabase\/tests\/([\w-]+\.sql|(lifecycle|recovery)\.sh)$/.test(f))) for (const l of read(f).split('\n')) {
+  if (/^\s*(\/\/|#|--)/.test(l) || !/\btest\(|\bpass "|\b(expect|denied)\('|echo "ok |^ *is "\$/.test(l)) continue;
   for (const [, n] of l.matchAll(/\[SR-(\d+)\]/g)) (tagged[`SR-${n}`] ||= new Set()).add(f);
 }
 
