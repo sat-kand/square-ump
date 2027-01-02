@@ -910,6 +910,8 @@ export function newPid() {
 
 // Nothing can be saved for this association now: suspended, closed, or an invoice past its due day (read_only, migration 0086). Only to explain: the database refuses.
 export const isReadOnly = org => !!org && (!!org.readOnly || !['trial', 'active'].includes(org.plan));
+// The one thing that still goes while an invoice is unpaid: an umpire pulling out of a published game (pull_out, migration 0090). Suspended or closed: not that either.
+export const onlyPullOuts = org => isReadOnly(org) && ['trial', 'active'].includes(org.plan);
 export const CANNOT_PULL_OUT = org => `${(org && org.name) || 'This association'} is read-only at the moment, so this can’t be saved here. Contact it directly, so that it can find someone else.`;
 export function emailKey(email) { return (email || '').trim().toLowerCase(); }
 

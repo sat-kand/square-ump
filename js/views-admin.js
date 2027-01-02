@@ -7,7 +7,7 @@ import { ICONS, isAppMode } from './app-shell.js';
 import {
   fmtDay, fmtRange, newSinceSaved, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   bearerTitle, unlinkedBearers, slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
-  joinFieldsFor, joinSettings,
+  joinFieldsFor, joinSettings, isReadOnly,
   roundPastWindow, roundLocked, roundLockedFrom, fmtWhen,
   availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, publishChecks, changedStamp, roundShort, firstGroup, membershipOf, isGone, standingOf, renewalPending, suspendedBefore, isNewMember, standings, memberTypes, MEMBERSHIP_LABEL, MEMBER_CHANGE, canUmpire, barred, 
 } from './logic.js';
@@ -267,8 +267,8 @@ export async function viewAdminHome(ctx) {
         state.dropsOpen && h('div', { class: 'alert-body' },
           h('ul', { class: 'plain' }, state.dropouts.map(d => h('li', {}, h('strong', {}, d.name), ' can’t do ',
             d.shown.map((g, i) => [i ? ', ' : '', h('a', { href: `/round/${g.roundId}` }, `${g.label} (${fmtDay(g.date)})`)])))),
-          h('p', { class: 'muted small' }, 'Those places are now empty and the games are flagged on the board.'),
-          h('button', { class: 'btn small', type: 'button', onclick: async ev => { const b = ev.currentTarget; b.disabled = true; try { await dismissWithdrawals(store, state.dropouts); } catch (e) { console.error(e); toast(e, 'err'); b.disabled = false; return; } state.dropouts = []; draw(); } }, 'Got it'))),
+          h('p', { class: 'muted small' }, isReadOnly(store.org) ? 'Nothing can be changed here while the association is read-only, so please find another umpire yourself.' : 'Those places are now empty and the games are flagged on the board.'),
+          !isReadOnly(store.org) && h('button', { class: 'btn small', type: 'button', onclick: async ev => { const b = ev.currentTarget; b.disabled = true; try { await dismissWithdrawals(store, state.dropouts); } catch (e) { console.error(e); toast(e, 'err'); b.disabled = false; return; } state.dropouts = []; draw(); } }, 'Got it'))),
       state.pu && (state.pu.added.length + state.pu.removed.length + state.pu.blocked.length) > 0 && h('div', { class: 'notice pu-note' },
         h('span', { class: 'tag info' }, 'Player umpires'),
         h('ul', { class: 'plain' },

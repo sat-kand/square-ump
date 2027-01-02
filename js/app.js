@@ -546,9 +546,9 @@ let typed = false;                                   // see busyHere in boot
 // The line at the top while nothing can be saved for the open association, or its next invoice is due. Money is named to its Full Admins only.
 function readOnlyLine(org, full) {
   const b = full && org.billing, on = b && new Date(`${b.due}T12:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'long' });
-  const say = org.plan === 'suspended' ? 'This association has been set to read-only, so changes cannot be saved.'
-    : org.readOnly && b && b.overdue ? `Invoice ${b.invoice} was due on ${on}. Until it is paid, changes cannot be saved and umpires cannot pull out here.`
-    : org.readOnly ? 'This association is read-only at the moment, so changes cannot be saved. To pull out of a game, contact it directly.'
+  const say = org.plan === 'suspended' ? 'This association has been set to read-only, so changes cannot be saved. To pull out of a game, contact it directly.'
+    : org.readOnly && b && b.overdue ? `Invoice ${b.invoice} was due on ${on}. Until it is paid, changes cannot be saved. Umpires can still pull out of published games.`
+    : org.readOnly ? 'This association is read-only at the moment, so changes cannot be saved. You can still pull out of a published game.'
     : b && !b.overdue ? `Invoice ${b.invoice} is due on ${on}.` : '';
   return say && h('div', { class: 'demo-banner' }, say);
 }

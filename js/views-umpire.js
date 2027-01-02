@@ -11,11 +11,11 @@ import { signInLinks } from './legal.js';
 import { h, isNetworkError, NAME_RULE, providerInput, holdTo, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead, emptyState, popup } from './ui.js';
 import { plainError } from './errors.js';
 import { telemetry } from './telemetry.js';
-import { recordWithdrawal, UNTOLD, TOLD } from './withdrawals.js';
+import { recordWithdrawal, pullOutOnly, pullOutsIn, pulledOut, ONLY_PULL_OUTS, UNTOLD, TOLD } from './withdrawals.js';
 import { roundName } from './own-fixtures.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
-import { groupOpen, isReadOnly, CANNOT_PULL_OUT, fmtDay, fmtRange, gradeShort, compareGrades, publishedAllocFor, gamesOfMember, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings, cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem } from './logic.js';
+import { groupOpen, isReadOnly, onlyPullOuts, CANNOT_PULL_OUT, fmtDay, fmtRange, gradeShort, compareGrades, publishedAllocFor, gamesOfMember, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings, cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem } from './logic.js';
 import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn, invitedBtn, shareNotices } from './views-join.js';
 
 // at: on an association's own address, { org, joining }: whose it is shows above the form.
@@ -339,7 +339,8 @@ export async function viewMy(ctx, mode = 'availability') {
   // freed and the appointments officer is told. Doing nothing means the umpire is standing.
   const rOf = g => (mine.find(m => m.g === g) || {}).r || {};
   async function decline(g, d, btn) {
-    if (isReadOnly(store.org)) { toast(CANNOT_PULL_OUT(store.org), 'err'); return; }
+    const only = onlyPullOuts(store.org);
+    if (isReadOnly(store.org) && !only) { toast(CANNOT_PULL_OUT(store.org), 'err'); return; }
     if (!season) { toast('The season dates are not set up yet. Please tell your association.', 'err'); return; }
     const key = availKey(compKeyOf(g), d.date);
     if (!await ask(`Tell the association you can't umpire ${gradeShort(g.grade)} on ${fmtDay(d.date)}?\n\nYou will be marked "Not available" for that day and taken off the game.`, { ok: 'Can\'t Umpire', danger: true })) return;
@@ -348,10 +349,11 @@ export async function viewMy(ctx, mode = 'availability') {
     const next = { ...savedDays, [key]: 'no' };
     // A game they chose as a player umpire is given back for that day too, so it leaves their
     // choices and the officer's board as well.
+    const was = declined;
     declined = [...declined.filter(x => !(x.gameId === g.id && x.date === d.date)), { roundId: rOf(g).id, gameId: g.id, comp: compKeyOf(g), date: d.date, at: new Date().toISOString() }];
     const nextPicks = savedPicks.map(p => (p.gameId === g.id ? { ...p, dates: p.dates.filter(x => x !== d.date) } : p)).filter(p => p.dates.length);
     try {
-      await put(next, nextPicks);
+      const given = only ? await pullOutOnly(store, [{ gameId: g.id, date: d.date }]) : await put(next, nextPicks);
       savedDays = next;
       days[key] = 'no';
       if (nextPicks.length !== savedPicks.length || nextPicks.some((p, i) => p.dates.length !== savedPicks[i].dates.length)) {
@@ -359,12 +361,13 @@ export async function viewMy(ctx, mode = 'availability') {
         picks = picks.map(p => (p.gameId === g.id ? { ...p, dates: p.dates.filter(x => x !== d.date) } : p)).filter(p => p.dates.length);
         drawPlayer();
       }
-      const w = await recordWithdrawal(store, { umpire: u, before, after: next, also: [{ comp: compKeyOf(g), date: d.date }] });
+      const w = only ? given : await recordWithdrawal(store, { umpire: u, before, after: next, also: [{ comp: compKeyOf(g), date: d.date }] });
       if (w && w.untold) toast(UNTOLD, 'err'); else toast(`You are marked not available for that day.${w ? ' ' + TOLD(store.org, w) : ''}`, 'warn');
     } catch (e) {
       console.error(e);
+      declined = was;
       btn.disabled = false;
-      toast('Could not save that. Please try again.', 'err');
+      toast(only ? e : 'Could not save that. Please try again.', 'err');
       return;
     }
     drawAppointments();
@@ -407,6 +410,13 @@ export async function viewMy(ctx, mode = 'availability') {
   const gaveBack = ({ g, d, r }) => { const x = declined.find(y => y.gameId === g.id && y.date === d.date); return !!x && !((r.publishedAt || '') > x.at); };
   for (let i = mine.length - 1; i >= 0; i--) if (gaveBack(mine[i])) mine.splice(i, 1);
   apptCard = { remove() { host.main = []; host.render(); } };
+  // Pulled out of these: they leave My appointments until the officer publishes again.
+  const gave = (w, at) => {
+    declined = [...declined.filter(x => !w.games.some(y => y.gameId === x.gameId && y.date === x.date)),
+      ...w.games.map(y => ({ roundId: y.roundId, gameId: y.gameId, comp: y.comp, date: y.date, at }))];
+    for (let i = mine.length - 1; i >= 0; i--) if (gaveBack(mine[i])) mine.splice(i, 1);
+    if (!mine.length) apptCard.remove();
+  };
   drawAppointments();
 
   // ---- the cards: one for each group, and one for player umpiring. Each has its own status, Edit, Save and Cancel.
@@ -673,6 +683,18 @@ export async function viewMy(ctx, mode = 'availability') {
     };
     const save = busy(saveBtn, async () => {
       if (!dirtyOf(k)) return;
+      if (isReadOnly(store.org)) {                        // no answer can be saved; a published game can still be given back
+        const after = { ...savedDays };
+        for (const x of keysFor(k)) if (days[x] !== savedDays[x]) after[x] = days[x];
+        const w = onlyPullOuts(store.org) ? await pullOutsIn(store, { umpire: u, before: savedDays, after }) : null;
+        if (!w) { toast(onlyPullOuts(store.org) ? ONLY_PULL_OUTS(store.org) : CANNOT_PULL_OUT(store.org), 'err'); return; }
+        savedDays = { ...savedDays, ...Object.fromEntries(w.games.map(x => [availKey(x.comp, x.date), 'no'])) };
+        for (const x of w.games) { days[availKey(x.comp, x.date)] = 'no'; paint(availKey(x.comp, x.date)); }
+        gave(w, w.at);
+        if (mine.length) drawAppointments();
+        toast(`You pulled out of ${pulledOut(w)}. ${TOLD(store.org, w)}${dirtyOf(k) ? ' Your other answers can’t be saved at the moment.' : ''}`, 'warn');
+        return;
+      }
       // Every date of the group must be answered, Available or Not available.
       const blanks = keys.filter(x => !days[x]);
       if (blanks.length) {
@@ -695,17 +717,12 @@ export async function viewMy(ctx, mode = 'availability') {
       const w = await recordWithdrawal(store, { umpire: u, before, after: next });
       if (w && !w.untold) {
         // Like "I can't do this": those days leave My appointments until the officer publishes again.
-        const at = new Date().toISOString();
-        declined = [...declined.filter(x => !w.games.some(y => y.gameId === x.gameId && y.date === x.date)),
-          ...w.games.map(y => ({ roundId: y.roundId, gameId: y.gameId, comp: y.comp, date: y.date, at }))];
+        gave(w, new Date().toISOString());
         await put(next, savedPicks);
-        for (let i = mine.length - 1; i >= 0; i--) if (gaveBack(mine[i])) mine.splice(i, 1);
-        if (!mine.length) apptCard && apptCard.remove();
       }
       if (mine.length) drawAppointments();
       if (w && w.untold) toast(UNTOLD, 'err');
-      else if (w) { const n = new Set(w.games.map(x => x.roundId + '|' + x.gameId)).size;      // a two-day game is one game
-        toast(`Saved ${c.label}. You were down for ${n} game${n === 1 ? '' : 's'} on those dates. ${TOLD(store.org, w)}`, 'warn'); }
+      else if (w) toast(`Saved ${c.label}. You were down for ${pulledOut(w)} on those dates. ${TOLD(store.org, w)}`, 'warn');
       else toast(`${c.label} availability saved`);
     });
     saveBtn.onclick = async () => { await save(); drawStatus(); };   // busy() re-enables the button; put it back to how it should be
@@ -930,6 +947,17 @@ async function otherOrgCards(ctx, email, today, host, others = readOthers(ctx, e
         discardBtn.onclick = () => { for (const x of keys) { if (savedDays[x]) days[x] = savedDays[x]; else delete days[x]; } paint(); };
         saveBtn.onclick = busy(saveBtn, async () => {
           if (!dirty()) return;
+          if (isReadOnly(org)) {                                       // as on their own association's cards
+            const after = { ...savedDays };
+            for (const x of keys) if (days[x] !== savedDays[x]) after[x] = days[x];
+            const w = onlyPullOuts(org) ? await pullOutsIn(sv, { umpire, before: savedDays, after }) : null;
+            if (!w) { toast(onlyPullOuts(org) ? ONLY_PULL_OUTS(org) : CANNOT_PULL_OUT(org), 'err'); return; }
+            savedDays = { ...savedDays, ...Object.fromEntries(w.games.map(x => [availKey(x.comp, x.date), 'no'])) };
+            for (const x of w.games) days[availKey(x.comp, x.date)] = 'no';
+            paint();
+            toast(`You pulled out of ${pulledOut(w)}. ${TOLD(org, w)}${dirty() ? ' Your other answers can’t be saved at the moment.' : ''}`, 'warn');
+            return;
+          }
           const blanks = keys.filter(x => !days[x]);
           if (blanks.length) {                                         // every date of the group needs an answer
             keys.forEach(x => rowEls[x] && rowEls[x].el.classList.remove('missing'));
@@ -1004,7 +1032,8 @@ async function addOrgAppointments({ games, host, sv, org, groups, umpire, today,
           h('div', { class: 'appt-date' }, h('strong', {}, fmtDay(d.date)), d.time && h('span', { class: 'muted' }, d.time), g.days.length > 1 && h('span', { class: 'chip' }, `Day ${d.day}`)),
           h('div', { class: 'appt-action' }, btn));
         btn.onclick = async () => {
-          if (isReadOnly(org)) { toast(CANNOT_PULL_OUT(org), 'err'); return; }
+          const only = onlyPullOuts(org);
+          if (isReadOnly(org) && !only) { toast(CANNOT_PULL_OUT(org), 'err'); return; }
           if (!await ask(`Tell ${org.name} you can't umpire ${gradeShort(g.grade)} on ${fmtDay(d.date)}?\n\nYou will be marked "Not available" for that day and taken off the game.`, { ok: 'Can\'t Umpire', danger: true })) return;
           btn.disabled = true;
           const key = availKey(k, d.date), before = getSaved(), next = { ...before, [key]: 'no' };
@@ -1014,11 +1043,11 @@ async function addOrgAppointments({ games, host, sv, org, groups, umpire, today,
             const picks = (last.picks || []).map(p => (p.gameId === g.id ? { ...p, dates: (p.dates || []).filter(x => x !== d.date) } : p)).filter(p => (p.dates || []).length);   // a game they chose as a player umpire is given back too
             const rec = { ...last, declined, seasonId: season.id, email: umpire.email, name: umpire.name, days: next,
               modes: { ...(last.modes || {}), regular: true, player: picks.length > 0 }, picks, updatedAt: new Date().toISOString() };
-            await sv.saveAvailability(rec);
+            const given = only ? await pullOutOnly(sv, [{ gameId: g.id, date: d.date }]) : await sv.saveAvailability(rec);
             setLast(rec); setSaved(next);
-            const w = await recordWithdrawal(sv, { umpire, before, after: next, also: [{ comp: k, date: d.date }] });
+            const w = only ? given : await recordWithdrawal(sv, { umpire, before, after: next, also: [{ comp: k, date: d.date }] });
             if (w && w.untold) toast(UNTOLD, 'err'); else toast(`You are marked not available for that day with ${org.name}.${w ? ' ' + TOLD(org, w) : ''}`, 'warn');
-          } catch (e) { console.error(e); btn.disabled = false; toast('Could not save that. Please try again.', 'err'); return; }
+          } catch (e) { console.error(e); btn.disabled = false; toast(only ? e : 'Could not save that. Please try again.', 'err'); return; }
           row.remove();
           if (!li.querySelector('.appt')) { host.extra = host.extra.filter(x => x !== li); host.render(); }
         };

@@ -2,7 +2,8 @@ import test from 'node:test';
 import './pdca-groups.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { applyWithdrawals, dismissWithdrawals, recordWithdrawal, TOLD } from '../js/withdrawals.js';
+import { applyWithdrawals, dismissWithdrawals, recordWithdrawal, pullOutOnly, pullOutsIn, pulledOut, ONLY_PULL_OUTS, TOLD } from '../js/withdrawals.js';
+import { onlyPullOuts } from '../js/logic.js';
 
 const DATE = '2099-11-21';
 function store({ days = {}, picks = [], updatedAt = '2099-01-02T00:00:00Z', alloc = [{ p: 'p1', n: 'D Pascoe' }, null] } = {}) {
@@ -119,4 +120,33 @@ test('[NOT-2 may not] the umpire is never told that somebody has been told or em
   const at = date => TOLD({ name: 'Made-up CA' }, { games: [{ date: '2099-02-01' }, { date }] }, '2099-01-09');
   assert.equal(at('2099-01-12'), 'Made-up CA will see on its Allocate page that you pulled out.'); for (const d of ['2099-01-09', '2099-01-10', '2099-01-11']) assert.match(at(d), /contact your Appointments Officer yourself as well/);
   const app = ['js/withdrawals.js', 'js/views-umpire.js'].map(f => readFileSync(new URL('../' + f, import.meta.url), 'utf8')).join('\n'); assert.doesNotMatch(app, /has been told|have been told|email(ed)? (has been |was )?sent|queueMail/);
+});
+
+// ----- while an invoice is unpaid (SUB-2, migration 0090): only a published game can be given back, and nothing else is saved -----
+const unpaidOrg = { id: 'x', name: 'Gold CA', plan: 'active', readOnly: true };
+const lost = () => Object.assign(new Error('TypeError: Failed to fetch'), { kind: 'network' });
+test('[SUB-2] pulling out is the one thing that goes while it is unpaid, not in a suspended or closed association', () => {
+  assert.ok(onlyPullOuts(unpaidOrg)); assert.ok(onlyPullOuts({ plan: 'trial', readOnly: true })); assert.ok(!onlyPullOuts({ plan: 'active' })); assert.ok(!onlyPullOuts(null));
+  for (const plan of ['suspended', 'closed', 'new-word']) assert.ok(!onlyPullOuts({ plan, readOnly: true }));
+  assert.match(ONLY_PULL_OUTS(unpaidOrg), /^Gold CA is read-only.*You can still pull out of a published game\.$/);
+});
+test('[SUB-2] a pull-out asks the database for the game and the day alone, and once more after a lost answer', async () => {
+  const sent = []; const s = { pullOut: async g => { sent.push(structuredClone(g)); if (sent.length === 1) throw lost(); return { games: g, at: 't' }; } };
+  assert.equal((await pullOutOnly(s, [{ gameId: 'g1', date: DATE, label: 'mine', name: 'x' }])).at, 't'); assert.deepEqual(sent, [[{ gameId: 'g1', date: DATE }], [{ gameId: 'g1', date: DATE }]]);
+  let n = 0; await assert.rejects(pullOutOnly({ pullOut: async () => { n++; throw Object.assign(new Error('You are not on this game any more'), { code: '42501' }); } }, [{ gameId: 'g1', date: DATE }])); assert.equal(n, 1, 'a refusal is not asked again');
+});
+test('[SUB-2] from My Availability: of the changed days only the published games on them go; without one nothing is asked', async () => {
+  const s = store(), asked = []; s.pullOut = async g => { asked.push(g); return { games: g, at: 't' }; };
+  s.listRounds = async () => [{ id: 'r1', comp: 'senior', published: true, end: DATE, dates: [DATE, '2099-11-28'], publishedAlloc: { g1: { [DATE]: [{ p: 'p1', n: 'D Pascoe' }] } } }];
+  const before = { [`senior:${DATE}`]: 'yes', 'senior:2099-11-28': 'yes' }, umpire = { pid: 'p1' };
+  const g = s.listGames; s.listGames = async r => (await g(r)).map(x => ({ ...x, home: { name: 'H' }, away: { name: 'A' } }));
+  assert.equal(await pullOutsIn(s, { umpire, before, after: { ...before, 'senior:2099-11-28': 'no' } }), null); assert.equal(asked.length, 0);
+  const w = await pullOutsIn(s, { umpire, before, after: { [`senior:${DATE}`]: 'no', 'senior:2099-11-28': 'no' } }); assert.deepEqual(asked, [[{ gameId: 'g1', date: DATE }]]); assert.equal(pulledOut({ games: [{ roundId: 'r1', gameId: 'g1' }, { roundId: 'r1', gameId: 'g1' }] }), '1 game'); assert.equal(w.at, 't');
+});
+test('[SUB-2] Allocate while it is unpaid: pull-outs are shown, old and new, and nothing is saved', async () => {
+  const s = store(); s.org = unpaidOrg; for (const k of ['saveWithdrawal', 'saveGame', 'saveRound']) s[k] = async () => { throw new Error('nothing can be saved'); };
+  s.db.w.w2 = { id: 'w2', email: 'dh@x.test', name: 'D Pascoe', pid: 'p1', handled: true, freed: 1, createdAt: '2099-01-02T00:00:00Z', games: [{ roundId: 'r1', gameId: 'g2', date: DATE, label: 'A: X v Y', freed: true }] };
+  s.db.w.w3 = { ...s.db.w.w2, id: 'w3', dismissed: true }; const said = console.error; let errors = 0; console.error = () => { errors++; };
+  try { assert.deepEqual((await applyWithdrawals(s)).map(w => [w.id, w.name, w.shown.length]), [['w2', 'D Pascoe', 1], ['w1', 'D Pascoe', 1]]); } finally { console.error = said; } assert.equal(errors, 0);
+  s.org = { ...unpaidOrg, readOnly: false }; assert.ok(!s.db.w.w1.handled, 'it is still to be put on the board once it is paid');
 });

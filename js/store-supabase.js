@@ -258,6 +258,8 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
       return r.count > 0;
     },
     async saveWithdrawal(w) { await ok(sb.from('withdrawals').insert(withdrawalToRow(id, w))); track('pulled_out', id); },
+    // While an invoice is unpaid: the only thing that is saved there (migration 0090).
+    async pullOut(games) { const done = await ok(sb.rpc('pull_out', { aid: id, games })); track('pulled_out', id); return done; },
     // Their own match reports there, and sending one (the database checks it is theirs and they were on the game).
     async listMyReports(email) { return (await together(`reports ${email}`, id, null, ids => all(() => sb.from('match_reports').select('*').in('association_id', ids).eq('email', email).order('association_id').order('game_id')))).map(rowToReport); },
     async saveReport(r) { await ok(sb.from('match_reports').upsert(reportRow(id, r))); track('report_sent', id); },
@@ -419,7 +421,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
     // Which Terms apply, and the next ones once they have a day (migration 0089). Signed out too. With the start-up answer, nothing is asked.
     async getLegalVersion() { return ok(asRead('legal_version')); },
     legalAtStart: () => (boot && boot.d && boot.d.legal) || null,
-    async acceptTerms(version) { await ok(sb.rpc('accept_terms', { v: version })); },
+    async acceptTerms(version, guardian = false) { await ok(sb.rpc('accept_terms', { v: version, ...(guardian ? { guardian } : {}) })); },
     async register({ version, firstName, lastName, dob, phone, guardian }) { await ok(sb.rpc('register', { v: version, first: firstName, last: lastName, born: dob, mobile: phone, guardian })); },
     // The name Google gave at sign-in, to start the form with. The person can change it.
     async getSignedInName() { const { data } = await sb.auth.getSession(); const m = data.session?.user?.user_metadata || {}; return String(m.full_name || m.name || ''); },
@@ -757,6 +759,7 @@ export async function createSupabaseStore(cfg, { createClient, watch = null, sav
       if (old) await reach(sb.from('withdrawals').update(row, COUNT).eq('association_id', A()).eq('id', w.id));
       else { await ok(sb.from('withdrawals').insert(row)); track('pulled_out', A()); }
     },
+    pullOut: games => view(A()).pullOut(games),
     // ----- match reports (migration 0011): every umpire's, for the games that finished between two dates -----
     async listReports(from, to) {
       return (await all(() => sb.from('match_reports').select('*').eq('association_id', A()).gte('game_date', from).lte('game_date', to).order('game_date'))).map(rowToReport);
