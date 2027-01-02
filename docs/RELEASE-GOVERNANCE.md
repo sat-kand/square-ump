@@ -9,6 +9,8 @@ use dev and staging as agreed. **Without the owner's explicit approval of that e
 
 - pushes or merges into `main`, deploys the app or an Edge Function to production, or approves a deployment
 - runs SQL on production, or changes, deletes or restores its data, or rolls it back
+- deletes a person, closes an association, hands out a copy of its records, or writes a price or an invoice ([LEAVING.md](LEAVING.md), [SUBSCRIPTIONS.md](SUBSCRIPTIONS.md)): each one is an approval of its own, and having built it is none
+- gives new Terms or a new Privacy Policy their day (`platform_terms`)
 - opens production's customer information
 - changes production's environment variables, sign-in settings, permissions, Cloudflare settings or GitHub secrets
 - changes branch protection or release rules, or switches off or gets round a required check
