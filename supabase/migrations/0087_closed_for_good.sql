@@ -58,8 +58,9 @@ create trigger no_admin_when_closed before insert or update on officers for each
 -- What stands in place of a deleted person is a name on past games and nothing else: nobody using the app changes it, brings it back or signs in as it.
 create or replace function keep_erased() returns trigger language plpgsql set search_path = '' as $$
 begin
-  if public.jwt_email() <> '' and (case when tg_op = 'DELETE' then '' else new.email end like '%@deleted.invalid' or case when tg_op = 'INSERT' then '' else old.email end like '%@deleted.invalid') then
-    raise exception 'This account was deleted. Only the name stays, on the games and reports of that time.'; end if;
+  if (case when tg_op = 'DELETE' then '' else new.email end) like '%@deleted.invalid' or (case when tg_op = 'INSERT' then '' else old.email end) like '%@deleted.invalid' then
+    if public.jwt_email() <> '' then raise exception 'This account was deleted. Only the name stays, on the games and reports of that time.'; end if;
+  end if;
   return coalesce(new, old);
 end $$;
 revoke execute on function keep_erased() from public, anon, service_role;

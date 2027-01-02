@@ -77,6 +77,7 @@ OPENED="$t/open" bash "$here/open.sh" "$t/$file" "$t/key" >"$t/opened" 2>&1 || {
 if [ "$(stat -c %a "$t/open")" = 700 ] && [ -z "$(find "$t/open" -perm /077)" ]; then pass "[SR-29] the unlocked files are the owner's alone"; else or_stop "the unlocked files are the owner's alone"; fi
 if cmp "$t/open/logos/tst/a1.webp" "$t/logos/tst/a1.webp"; then pass "the logo is there"; else or_stop "the logo is there"; fi
 if [ "$(in_db backup-check supabase_admin -c "select email from auth.users")" = sam@example.com ]; then pass "the sign-in account is there"; else or_stop "the sign-in account is there"; fi
+if [ "$(in_db backup-check supabase_admin -c "select bool_and((select count(*) from association_export(a.id)) > 0) from associations a")" = t ]; then pass "the copy an association gets can be made from an opened backup"; else or_stop "the copy an association gets can be made from an opened backup"; fi
 in_db backup-check postgres -c "copy (select * from appointments) to stdout" | live postgres -c "alter table appointments disable trigger user" -c "copy appointments from stdin" -c "alter table appointments enable trigger user"
 if live postgres -c "select * from appointments order by association_id, game_id, date, slot_index" | cmp - "$t/before"; then pass "every appointment is back, exactly as it was"; else or_stop "every appointment is back, exactly as it was"; fi
 if [ "$(live postgres -c "select count(*) from people where first_name = 'New'")" = 1 ]; then pass "what was added since is still there"; else or_stop "what was added since is still there"; fi
