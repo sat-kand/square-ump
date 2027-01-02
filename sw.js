@@ -2,8 +2,9 @@
 // - pages, code and styles: the copy saved with this build, at once (every build saves a whole new set, and the app reloads
 //   itself at start-up when a newer one has arrived), so opening the app never waits on the network;
 // - fonts, images, association logos and the Supabase library: from the phone once saved (they never change under the same name);
-// - data reads from the database: fresh when online, the last copy when offline (so umpires still see their appointments).
-//   Each copy is saved under the person who asked for it, so on a shared phone nobody is ever shown someone else's.
+// - data reads from the database: fresh when it answers; the last copy, for up to 14 days, without a signal and while the server is in trouble
+//   (so umpires still see their appointments). Each copy is saved under the person who asked for it, so on a shared phone nobody is ever
+//   shown someone else's. A refusal (a sign-in or a right that is not good) is an answer, and is never covered up with a copy.
 // Writes, sign-in and anything else are never touched. Signing out clears the saved data.
 const BUILD = '__BUILD__';
 const APP = `tu-app-${BUILD}`, STATIC = 'tu-static-v1', DATA = 'tu-data-v2';
@@ -42,13 +43,17 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('message', e => {
   if (e.data === 'clear-data') { clears++; e.waitUntil(caches.delete(DATA)); }
-  if (e.data === 'network?' && e.source) e.source.postMessage({ type: 'network', online: lastOnline });
+  if (e.data === 'try') troubleAt = 0;                                       // the page tries again: give the server its full time
+  if (e.data === 'network?') { if (e.source) e.source.postMessage(network()); e.waitUntil(caches.open(DATA).then(dropOld)); }
 });
 
-// Tell the open pages whether the last request reached the internet, so they can say "You're offline".
-// (A phone at a ground often shows signal but gets no data, so the browser's own online flag is not enough.)
-let lastOnline = true;
-const tell = online => { if (online === lastOnline) return; lastOnline = online; self.clients.matchAll().then(cs => cs.forEach(c => c.postMessage({ type: 'network', online }))); };
+// Tell the open pages whether the last request was answered, so they can say what they show and try again. 'offline': it never got there
+// (a phone at a ground often shows signal but gets no data, so the browser's own online flag is not enough). 'server': it did, and the server
+// refused for now or never answered.
+let state = 'ok', troubleAt = 0;
+const network = () => ({ type: 'network', online: state === 'ok', server: state === 'server' });      // (a page from before this version reads `online` alone)
+// late: an answer that came after the saved copy was shown in its place. The server is no better for it, but there is something newer to show.
+const tell = (now, late = false) => { troubleAt = now === 'ok' ? 0 : Date.now(); if (now === state && !late) return; state = now; self.clients.matchAll().then(cs => cs.forEach(c => c.postMessage({ ...network(), ...(late && { late }) }))); };
 // Whose data a database read is: the person in its sign-in token (it is only a label for the saved copy; the database itself
 // checks the token). A read with no person in it is saved apart from everyone's.
 const person = req => {
@@ -70,27 +75,54 @@ const toKeep = async (req, res) => {
   }
   return new Response(body, { status: res.status, statusText: res.statusText, headers });
 };
-const fresh = async (req, cacheName, key = req) => {
-  const at = clears;
-  try {
-    const res = await fetch(req);
-    tell(true);
-    if (res && res.ok && (cacheName !== DATA || at === clears)) {
-      const copy = res.clone(), save = async () => { const kept = cacheName === DATA ? await toKeep(req, copy) : copy, c = await caches.open(cacheName); if (cacheName !== DATA || at === clears) await c.put(key, kept); };
-      save().catch(() => {});                          // the page does not wait for it
-    }
-    return res;
-  } catch (err) {
-    tell(false);
-    const hit = await caches.match(key, { ignoreVary: true }) || (cacheName === DATA && await coveringAnswer(await caches.open(DATA), key));
-    if (hit) return hit;
-    throw err;
+// Where this person stands, in every association: who may see what hangs on it.
+const standing = d => JSON.stringify([((d && d.memberships) || []).map(m => JSON.stringify(['association_id', 'active', 'approved', 'rejected', 'suspended', 'deactivated', 'non_member', 'invite'].map(k => m[k] ?? null))).sort(),
+  ((d && d.officers) || []).map(o => JSON.stringify([o.association_id, o.perms])).sort()]);
+const mineOnly = (url, key) => new URL(url).searchParams.get('su-person') === new URL(key).searchParams.get('su-person');
+const keep = async (req, key, res, at, asked) => {
+  const kept = await toKeep(req, res), c = await caches.open(DATA);
+  // Suspended, turned down, off a list or an admin no longer: what was saved for them before this answer goes.
+  if (new URL(key).pathname.endsWith('/rpc/start_context')) {
+    const was = await c.match(key, { ignoreVary: true });
+    if (was && standing(await was.clone().json().catch(() => null)) !== standing(await kept.clone().json().catch(() => null)))
+      for (const r of await c.keys()) if (mineOnly(r.url, key) && !(Number((await c.match(r, { ignoreVary: true })).headers.get('x-su-saved')) >= asked)) await c.delete(r, { ignoreVary: true });
   }
+  if (at === clears) await c.put(key, kept);
+};
+// Refused outright (403): what was saved of it for this person goes too.
+const refused = async key => { const c = await caches.open(DATA), { pathname } = new URL(key); for (const r of await c.keys()) if (new URL(r.url).pathname === pathname && mineOnly(r.url, key)) await c.delete(r, { ignoreVary: true }); };
+const savedCopy = async key => {
+  const hit = await caches.match(key, { cacheName: DATA, ignoreVary: true });
+  return hit && stillGood(hit) ? hit : coveringAnswer(await caches.open(DATA), key);
+};
+// How long a read waits for the server before the saved copy is shown: WAIT, or only SOON when another read had trouble a moment ago (a page asks
+// several things after each other, and has to be there within 10 seconds). The server's own answer is still waited for behind it, and saved.
+const WAIT = 5000, SOON = 400, RECENT = 30000;
+const inTrouble = res => res.status >= 500 || res.status === 429;
+const data = (e, req, key) => {
+  const at = clears, asked = Date.now(); let over = false;
+  const net = fetch(req).then(res => { over = true; const late = !inTrouble(res) && Date.now() - asked >= WAIT; tell(late || inTrouble(res) ? 'server' : 'ok', late); return { res, copy: res.ok && at === clears ? res.clone() : null }; }, err => {
+    over = true;
+    if (!err || err.name !== 'AbortError') tell('offline'); else if (Date.now() - asked > 9000) tell('server');      // (stopped sooner: the page was closed or left)
+    return { err };
+  });
+  // The page does not wait for the copy to be saved.
+  const after = net.then(({ res, copy }) => (copy ? keep(req, key, copy, at, asked) : res && res.status === 403 ? refused(key) : null)).catch(() => {});
+  const longEnough = (async () => { for (;;) { await new Promise(r => setTimeout(r, 200)); const t = Date.now() - asked; if (over || t >= WAIT || (t >= SOON && Date.now() - troubleAt < RECENT)) return null; } })();
+  const answer = async () => {
+    const first = await Promise.race([net, longEnough]);
+    if (first && first.res && !inTrouble(first.res)) return first.res;
+    if (!first && Date.now() - asked >= WAIT) tell('server');
+    const hit = await savedCopy(key); if (hit) return hit;
+    const { res, err } = first || await net; if (err) throw err; return res;
+  };
+  if (e.waitUntil) e.waitUntil(after);
+  e.respondWith(answer());
 };
 // This build's saved copy first; from the network (and then saved) only for a file the build did not list.
 const inBuild = async (req, key) => {
   const hit = await caches.match(key, { cacheName: APP, ignoreVary: true });
-  if (!hit) return fresh(req, APP, key);
+  if (!hit) { const res = await fetch(req); if (res && res.ok) { const copy = res.clone(); caches.open(APP).then(c => c.put(key, copy)).catch(() => {}); } return res; }
   // A copy saved after a redirect (/index.html -> /) is refused for a page load, so hand back a clean one.
   return hit.redirected ? new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers: hit.headers }) : hit;
 };
@@ -115,5 +147,5 @@ self.addEventListener('fetch', e => {
   }
   // An association's logo: each picture has a name of its own and never changes, so it is downloaded once.
   if (url.pathname.startsWith('/storage/v1/object/public/association-logos/') && url.hostname.endsWith('.supabase.co')) { e.respondWith(saved(req, STATIC)); return; }
-  if (url.pathname.startsWith('/rest/v1/') && url.hostname.endsWith('.supabase.co')) { e.respondWith(fresh(req, DATA, dataKey(req))); return; }
+  if (url.pathname.startsWith('/rest/v1/') && url.hostname.endsWith('.supabase.co')) { data(e, req, dataKey(req)); return; }
 });

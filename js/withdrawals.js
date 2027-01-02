@@ -2,10 +2,12 @@
 // games they were given, and the appointments officer has to hear about it.
 //
 // The umpire's own app cannot edit rounds (only officers can), so saving their availability records
-// a *withdrawal* and queues an email to the address in Settings. The officer's app applies it the
-// next time the Allocate page opens: the slots go back to empty and the game carries a note.
+// a *withdrawal*. The officer's app applies it the next time the Allocate page opens: the slots go back to
+// empty and the game carries a note. Where the owner has switched it on, the database also emails the address in
+// Settings (migration 0083, docs/PULL-OUT-EMAIL.md): the app neither writes nor promises that email.
 
 import { compLabel, fmtDay, gradeShort, summarise, publishedAllocFor, firstGroup, gameCount } from './logic.js';
+import { addDays } from './rounds.js';
 import { todayLocal } from './ui.js';
 import { kindOf } from './errors.js';
 
@@ -41,6 +43,10 @@ export async function affectedGames(store, { umpire, dropped, today = todayLocal
 }
 
 export const UNTOLD = 'Your answer is saved, but the association could not be told that you pulled out of a game. Please contact them.';
+// What the umpire is told once it is saved: where the association sees it, never that somebody has (an officer may not open the app before the
+// game, and an email may not arrive). A game within two days: to speak to somebody as well.
+export const TOLD = (org, w, today = todayLocal()) => `${(org && org.name) || 'Your association'} will see on its Allocate page that you pulled out.`
+  + (w.games.some(g => g.date <= addDays(today, 2)) ? ' The game is close, so please contact your Appointments Officer yourself as well.' : '');
 // Called when an umpire saves their availability. Returns the withdrawal, or null when nothing published
 // is affected (the usual case). Never throws: a failure here must not lose the umpire's own save. But it is not kept quiet either:
 // `untold` says the association does not know, so the person is asked to tell it (UNTOLD).
@@ -63,28 +69,11 @@ export async function recordWithdrawal(store, { umpire, before, after, also = []
       if (!['network', 'unknown'].includes(kindOf(e))) throw e;
       await store.saveWithdrawal(w).catch(again => { if (again.code !== '23505' && again.kind !== 'nothing') throw again; });      // asked once more; there already: the first one got through
     }
-    await queueEmail(store, w).catch(e => console.warn('pull-out email', e));                          // the board shows the pull-out with or without it
     return w;
   } catch (e) {
     console.error('could not record the withdrawal', e);
     return { games: [], ...(w || {}), untold: true };
   }
-}
-
-async function queueEmail(store, w) {
-  const org = store.org || {};
-  if (!(org.notifyEmail || org.alerts) || !store.queueMail) return;       // alerts: there is an address, which this person does not see
-  const lines = w.games.map(g => `  • ${fmtDay(g.date)} — ${compLabel(g.comp)} — ${g.label}`);
-  await store.queueMail({
-    to: org.notifyEmail || '',
-    orgId: org.id,
-    createdAt: new Date().toISOString(),
-    message: {
-      subject: `${w.name} is no longer available (${gameCount(w.games)} allocated game${gameCount(w.games) === 1 ? '' : 's'})`,
-      text: `${w.name} (${w.email}) has changed their availability to "Not available" for games they were already allocated to:\n\n`
-        + `${lines.join('\n')}\n\nThese slots are now unallocated. Open the app to fill them.\n`,
-    },
-  });
 }
 
 // Officer side: free the slots of every withdrawal not yet handled, then return the ones the officer

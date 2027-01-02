@@ -93,7 +93,7 @@ bash "$here/restore.sh" "$t/open"
 in_db backup-new supabase_admin < "$here/fingerprint.sql" > "$t/new.txt"
 if diff "$t/open/fingerprint.txt" "$t/new.txt" | cut -c1-150; then pass "[SR-14] the new project holds and allows exactly the same"; else or_stop "the new project is the same"; fi
 in_db backup-new postgres < "$here/../../supabase/after-restore.sql" >/dev/null 2>"$t/err" || { cat "$t/err" >&2; stop "after-restore.sql failed"; }
-jobs='feedback-email feedback-email-check renew-automatic-members tidy-usage trim-audit-log'   # by name: a missing one is not hidden by another
+jobs='feedback-email feedback-email-check pull-out-email renew-automatic-members tidy-usage trim-audit-log'   # by name: a missing one is not hidden by another
 if [ "$(in_db backup-new postgres -c "select string_agg(jobname, ' ' order by jobname collate \"C\") from cron.job")" = "$jobs" ]; then pass "the nightly jobs are back after after-restore.sql"; else or_stop "the nightly jobs are back"; fi
 in_db backup-new supabase_admin < "$here/fingerprint.sql" > "$t/after.txt"
 if cmp -s "$t/new.txt" "$t/after.txt"; then pass "[SR-14] and it changed none of the app's rules"; else or_stop "after-restore.sql changes none of the app's rules"; fi

@@ -269,3 +269,27 @@ test('two settings changed quickly are both kept, and another admin’s change m
   await s.saveOrg({ gradeGroups: { x: 'k' } }, { gradeGroups: { x: 'k' } }); assert.deepEqual(db.config.gradeGroups, { x: 'k' });
   slow = 20; const mine = s.saveOrg({ name: 'Still A' }); await s.useOrg('b'); await mine; assert.equal(db.name, 'Still A'); assert.equal(s.org.id, 'b', 'a save under way stays in its own association');
 });
+
+test('renewing the sign-in: trouble is never handed on as a refusal, and the saved copy opens meanwhile; a real refusal is', async () => {
+  const url = 'https://abc.supabase.co', was = globalThis.fetch, kept = new Map([['sb-abc-auth-token', '{}']]), ls = globalThis.localStorage; let ask, answer;
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: k => kept.get(k) ?? null, setItem() {}, removeItem() {} } });
+  const why = [], s = await createSupabaseStore({ url, anonKey: 'anon' }, { createClient: (_u, _k, o) => { ask = o.global.fetch; return { auth: { onAuthStateChange: f => { f('SIGNED_IN', { user: { email: 'a@x.test' } }); } }, from() {}, rpc() {} }; } }); s.onNoSignal = w => why.push(w);
+  const renew = () => ask(`${url}/auth/v1/token?grant_type=refresh_token`, { method: 'POST' }); globalThis.fetch = async () => { if (answer instanceof Error) throw answer; return new Response('{"msg":"x"}', { status: answer }); };
+  try {
+    for (const status of [500, 503, 540, 429]) { answer = status; why.length = 0; assert.equal((await renew()).status, 503, `${status}: to be tried again`); assert.deepEqual(why, ['server']); }
+    for (const status of [200, 400, 401, 403]) { answer = status; why.length = 0; assert.equal((await renew()).status, status, 'an answer is passed on as it is'); assert.deepEqual(why, []); }
+    answer = new TypeError('Failed to fetch'); why.length = 0; await assert.rejects(renew()); assert.deepEqual(why, ['offline']);
+    // Not renewed: the library asks as a visitor. What a visitor sees ("nothing") is not this person's answer.
+    answer = 200; await assert.rejects(ask(`${url}/rest/v1/rounds`, { headers: { Authorization: 'Bearer anon' } }), /Failed to fetch/); assert.equal((await ask(`${url}/rest/v1/rounds`, { headers: { Authorization: 'Bearer theirs' } })).status, 200);
+    kept.clear(); assert.equal((await ask(`${url}/rest/v1/rpc/association_site`, { headers: { Authorization: 'Bearer anon' } })).status, 200, 'signed out: a visitor is a visitor');
+  } finally { globalThis.fetch = was; Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: ls }); }
+});
+
+test('a save is never made on top of a saved copy: what it reads first has to come from the server', async () => {
+  let ask, old = true; const was = globalThis.fetch; globalThis.fetch = async () => new Response('[]', { headers: old ? { 'x-su-saved': '1' } : {} });
+  const q = () => { const p = { select: () => p, eq: () => p, in: () => p, then: ok => ok({ data: [], error: null }), limit: async () => { await ask('https://abc.supabase.co/rest/v1/memberships', {}); return { data: [{ email: 'a@x.test', pid: 'p' }], error: null }; } }; return p; };
+  try {
+    const s = await createSupabaseStore({ url: 'https://abc.supabase.co', anonKey: 'k' }, { createClient: (_u, _k, o) => { ask = o.global.fetch; return { auth: { onAuthStateChange() {} }, from: q, rpc: () => ({ then: f => f({ data: [{ id: 'a', name: 'A', config: {} }], error: null }) }) }; } });
+    await s.useOrg('a'); await assert.rejects(s.getUmpireToSave('a@x.test'), e => e.kind === 'network'); old = false; s.forgetShared(); await new Promise(r => setTimeout(r, 5)); assert.equal((await s.getUmpireToSave('a@x.test')).email, 'a@x.test');
+  } finally { globalThis.fetch = was; }
+});

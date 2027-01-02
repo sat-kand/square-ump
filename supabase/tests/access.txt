@@ -103,6 +103,7 @@ function keep_locks(aid text, rid text, gid text): definer; for signed in
 function known_minor(mail text): definer; for the server only
 function leave_association(aid text): definer; for signed in
 function log_usage(visit jsonb, items jsonb): definer; for signed in
+function mail_address_ok(a text): invoker; for the server only
 function may_alert(aid text, address text): definer; for signed in
 function meeting_check_in(aid text, mid text, tok text): definer; for signed in
 function meeting_for_me(aid text, aud text, held date): definer; for signed in
@@ -146,6 +147,7 @@ function playhq_link_remove(p_aid text): definer; for the server only
 function playhq_link_save(p_aid text, p_org text, p_key text, p_by text): definer; for the server only
 function publish_round(aid text, rid text, shown jsonb, checks jsonb, agreed text): invoker; for signed in
 function pull_out_ahead(aid text, d jsonb): invoker; for signed in
+function pull_out_email(mail bigint, site text): definer; for the server only
 function pull_out_ok(d jsonb): invoker; for signed in
 function reader_assocs(): definer; for signed in
 function record_download(aid text, list text, people integer): definer; for signed in
@@ -172,6 +174,7 @@ function save_season(aid text, sid text, content jsonb, seen_id text, seen_at ti
 function save_settings(aid text, changes jsonb, seen jsonb): invoker; for signed in
 function send_feedback_email(p_now boolean): definer; for the server only
 function send_feedback(kind text, message text, name text, aid text, page text, device text, version text, press uuid, diagnostics jsonb, visit uuid): definer; for signed in
+function send_pull_out_emails(): definer; for the server only
 function snapshot_associations(): definer; for the server only
 function start_context(): invoker; for signed in
 function support_report(p_ref text, p_reason text): definer; for signed in

@@ -147,7 +147,7 @@ Each save the person asks for gets a random number. It goes with every request o
 
 | Gap | For the platform health step |
 |---|---|
-| Is the site up? Is the database answering? | A check from outside every few minutes. Today: once each morning (`production-checks.yml`) |
+| Is the site up? Is the database answering? | A check from outside every five minutes is written and waits for the owner to set it up: [MONITORING.md](MONITORING.md). Until then: once each morning (`production-checks.yml`) |
 | Did the nightly jobs run? | `job_added_up` for this one; the other three leave no such sign |
 | A mail when a new kind of fault appears | None is sent |
 | The PlayHQ function's own errors | Only in Supabase's log, for a day |

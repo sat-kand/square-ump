@@ -10,7 +10,7 @@
 # It only ever talks to this computer. It makes databases of its own and removes them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-AT_LEAST=690                                  # checks in rls.sql. It goes up with new ones; fewer than this fails.
+AT_LEAST=770                                  # checks in rls.sql. It goes up with new ones; fewer than this fails.
 PERMISSIONS=6233                              # the same for permissions.sql
 TRACKING=58                                   # and for tracking.sh
 IMAGE=postgres:17-alpine                      # the same main version as Supabase runs
@@ -91,6 +91,9 @@ else
   fi
   if [ $tracked = 0 ] && [ "$ran" -ge $TRACKING ]; then row "The record of migrations: first record, runs, and every way one goes wrong" "$ran" 0 0
   else row "The record of migrations: first record, runs, and every way one goes wrong" "$ran" 1 "$([ $TRACKING -gt "$ran" ] && echo $((TRACKING - ran - 1)) || echo 0)"; while read -r l; do notes+=("$l"); done < <(tail -4 "$t/tracking"); fi
+  tests/mail-together.sh "$BASE" > "$t/together" 2>&1; ran=$(grep -c '^ok ' "$t/together" || true)
+  if [ "$ran" = 3 ] && ! grep -q '^not ok' "$t/together"; then row "Pull-out emails when two things happen at once" 3 0 0
+  else row "Pull-out emails when two things happen at once" "$ran" 1 0; while read -r l; do notes+=("$l"); done < <(grep -v '^ok ' "$t/together" | head -8); fi
   for d in real open; do
     [ $d = real ] && as="with the app's own rights" || as="row-level security alone"
     before=$bad; check "Members, admins, ownership, locks and limits, $as" "${BASE}_$d" tests/rls.sql $AT_LEAST; again=$((bad - before))

@@ -8,7 +8,7 @@ import { syncFixtures, UNFINISHED } from './rounds.js';
 import { regroupStored } from './own-fixtures.js';
 import { fixturesSection, fixturesSummary } from './views-fixtures.js';
 import { fixtureApi, fetchSeasons, fetchCompetitions, mayFetch, playhqOn } from './fixtures.js';
-import { playerUmpireAllowed } from './player-umpire.js';
+import { playerUmpireAllowed, hasFlag } from './player-umpire.js';
 import { emailKey, joinSettings, COMPS, DEFAULT_GROUPS, firstGroup, guessGroup, groupKeyOf, suggestGroupName, suggestGroups, compareGrades, gradeShort, fullName, standingOf, suggestMembers, bearerMatches, bearerLinked } from './logic.js';
 import { applyOrg } from './org-setup.js';
 import { orgTile, shrinkLogo, blobToDataUrl } from './org-logo.js';
@@ -479,17 +479,20 @@ export async function viewOrgSettings(ctx, section) {
       catch (err) { toast(err, 'err'); e.target.value = ''; }
     };
     drawLogo();
-    form.append(h('h2', {}, 'Association'), h('label', {}, 'Name', name), h('label', {}, 'Time zone', tz), logoRow);
-    const loaded = { name: name.value.trim(), logo: shown, ...(org.timezone ? { timezone: tz.value } : {}) };
+    // Only where the owner has switched these emails on (docs/PULL-OUT-EMAIL.md). The database checks the address as well.
+    const box = hasFlag(org, 'pull_out_email') ? h('input', { type: 'email', value: org.notifyEmail || '', maxlength: 120, autocomplete: 'off', pattern: '[^@\\s]+@[^@\\s]+\\.[A-Za-z]{2,}' }) : null;
+    form.append(h('h2', {}, 'Association'), h('label', {}, 'Name', name), h('label', {}, 'Time zone', tz),
+      ...(box ? [h('label', {}, 'Email when an umpire pulls out', box, h('span', { class: 'muted small' }, 'One address, such as your Appointments Officer’s. Leave it empty for no emails. Allocate always shows who pulled out.'))] : []), logoRow);
+    const loaded = { name: name.value.trim(), logo: shown, ...(box ? { notifyEmail: box.value.trim() } : {}), ...(org.timezone ? { timezone: tz.value } : {}) };
     return {
       form,
       was: () => loaded,
-      snap: () => JSON.stringify([name.value.trim(), tz.value, shown]),
+      snap: () => JSON.stringify([name.value.trim(), tz.value, shown, box && box.value.trim()]),
       valid: () => checkFields(form),
       // The new picture is uploaded first; done(saved) tidies up whichever one is no longer shown.
       patch: async () => {
         const old = org.logo || '', logo = chosen ? await store.uploadLogo(chosen) : shown;
-        return { patch: { name: name.value.trim(), timezone: tz.value, logo }, done: async ok => {
+        return { patch: { name: name.value.trim(), timezone: tz.value, logo, ...(box ? { notifyEmail: box.value.trim() } : {}) }, done: async ok => {
           if (!ok) { if (chosen) store.removeLogo(logo).catch(() => {}); return; }
           if (old && old !== logo) store.removeLogo(old).catch(err => console.warn('old logo', err));      // nothing shows it any more
           await ctx.refreshUser(); ctx.redrawHeader();

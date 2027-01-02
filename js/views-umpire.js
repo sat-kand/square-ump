@@ -11,7 +11,7 @@ import { signInLinks } from './legal.js';
 import { h, isNetworkError, NAME_RULE, providerInput, holdTo, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, titleBar, sectionHead, emptyState, popup } from './ui.js';
 import { plainError } from './errors.js';
 import { telemetry } from './telemetry.js';
-import { recordWithdrawal, UNTOLD } from './withdrawals.js';
+import { recordWithdrawal, UNTOLD, TOLD } from './withdrawals.js';
 import { roundName } from './own-fixtures.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
@@ -359,7 +359,7 @@ export async function viewMy(ctx, mode = 'availability') {
         drawPlayer();
       }
       const w = await recordWithdrawal(store, { umpire: u, before, after: next, also: [{ comp: compKeyOf(g), date: d.date }] });
-      if (w && w.untold) toast(UNTOLD, 'err'); else toast('You are marked not available for that day.', 'warn');
+      if (w && w.untold) toast(UNTOLD, 'err'); else toast(`You are marked not available for that day.${w ? ' ' + TOLD(store.org, w) : ''}`, 'warn');
     } catch (e) {
       console.error(e);
       btn.disabled = false;
@@ -704,7 +704,7 @@ export async function viewMy(ctx, mode = 'availability') {
       if (mine.length) drawAppointments();
       if (w && w.untold) toast(UNTOLD, 'err');
       else if (w) { const n = new Set(w.games.map(x => x.roundId + '|' + x.gameId)).size;      // a two-day game is one game
-        toast(`Saved ${c.label}. You were down for ${n} game${n === 1 ? '' : 's'} on those dates.`, 'warn'); }
+        toast(`Saved ${c.label}. You were down for ${n} game${n === 1 ? '' : 's'} on those dates. ${TOLD(store.org, w)}`, 'warn'); }
       else toast(`${c.label} availability saved`);
     });
     saveBtn.onclick = async () => { await save(); drawStatus(); };   // busy() re-enables the button; put it back to how it should be
@@ -944,7 +944,7 @@ async function otherOrgCards(ctx, email, today, host, others = readOthers(ctx, e
           open = false; paint();
           const w = await recordWithdrawal(sv, { umpire, before, after: next });
           if (w && w.untold) toast(UNTOLD, 'err');
-          else if (w) toast(`Saved ${g.name}. You were down for games on those dates, and ${org.name} has been told.`, 'warn');
+          else if (w) toast(`Saved ${g.name}. You were down for games on those dates. ${TOLD(org, w)}`, 'warn');
           else toast(`${g.name} availability saved`);
           if (ctx.newDatesChanged) ctx.newDatesChanged();
         });
@@ -1015,7 +1015,7 @@ async function addOrgAppointments({ games, host, sv, org, groups, umpire, today,
             await sv.saveAvailability(rec);
             setLast(rec); setSaved(next);
             const w = await recordWithdrawal(sv, { umpire, before, after: next, also: [{ comp: k, date: d.date }] });
-            if (w && w.untold) toast(UNTOLD, 'err'); else toast(`You are marked not available for that day with ${org.name}.`, 'warn');
+            if (w && w.untold) toast(UNTOLD, 'err'); else toast(`You are marked not available for that day with ${org.name}.${w ? ' ' + TOLD(org, w) : ''}`, 'warn');
           } catch (e) { console.error(e); btn.disabled = false; toast('Could not save that. Please try again.', 'err'); return; }
           row.remove();
           if (!li.querySelector('.appt')) { host.extra = host.extra.filter(x => x !== li); host.render(); }

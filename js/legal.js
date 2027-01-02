@@ -67,11 +67,13 @@ export function viewLegal(path) {
 export const TERMS_KEY = 'su-terms-ok';
 const remembered = email => `${LEGAL_VERSION}|${email}`;
 export function noteAgreed(email) { try { localStorage.setItem(TERMS_KEY, remembered(email)); } catch { /* private mode: asked again next start */ } }
-export async function termsState(store, email) {
+// late(state): the answer, when it took longer than 5 seconds and nobody waited for it any more.
+export async function termsState(store, email, late = null) {
   if (!store.getTermsState) return 'ok';                       // demo mode
   try { if (localStorage.getItem(TERMS_KEY) === remembered(email)) return 'ok'; } catch { /* ask */ }
-  let state;
-  try { state = await store.getTermsState(); } catch { return 'ok'; }
+  const asked = store.getTermsState().catch(() => '');
+  const state = await Promise.race([asked, new Promise(r => setTimeout(r, 5000, null))]);
+  if (state === null) asked.then(s => { if (late && (s === 'new' || s === 'updated')) late(s); });
   if (state === 'new' || state === 'updated') return state;
   if (state === 'ok') noteAgreed(email);             // anything else is not an answer: ask again next start
   return 'ok';

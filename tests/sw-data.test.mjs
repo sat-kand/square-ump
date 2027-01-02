@@ -11,17 +11,17 @@ const URL_ = 'https://abc.supabase.co/rest/v1/appointments?select=*';
 function worker() {
   const stores = new Map(), handlers = {}, door = { open: null };
   const keyOf = r => (typeof r === 'string' ? r : r.url);
-  const open = async name => { if (door.open) await door.open; if (!stores.has(name)) stores.set(name, new Map()); const m = stores.get(name); return { put: async (k, v) => { m.set(keyOf(k), v); }, add: async () => {}, keys: async () => [...m.keys()].map(url => ({ url })), match: async k => m.get(keyOf(k))?.clone() }; };
+  const open = async name => { if (door.open) await door.open; if (!stores.has(name)) stores.set(name, new Map()); const m = stores.get(name); return { put: async (k, v) => { m.set(keyOf(k), v); }, add: async () => {}, keys: async () => [...m.keys()].map(url => ({ url })), match: async k => m.get(keyOf(k))?.clone(), delete: async k => m.delete(keyOf(k)) }; };
   const caches = {
     open,
     match: async (k, o = {}) => { for (const [n, m] of stores) if ((!o.cacheName || o.cacheName === n) && m.has(keyOf(k))) return m.get(keyOf(k)); },
     keys: async () => [...stores.keys()],
     delete: async n => stores.delete(n),
   };
-  const net = { online: true, body: '' };
-  const fetch = async () => { if (!net.online) throw new TypeError('offline'); return new Response(net.body, { headers: { 'content-type': 'application/json' } }); };
-  const self = { addEventListener: (t, f) => { handlers[t] = f; }, clients: { matchAll: async () => [], claim: async () => {} }, skipWaiting() {}, location: { origin: 'https://www.squareump.com.au' } };
-  const src = readFileSync(new URL('../sw.js', import.meta.url), 'utf8').replace('/*__SAVED_ANSWER__*/', () => readFileSync(new URL('../js/saved-answer.js', import.meta.url), 'utf8')).replace('__BUILD__', 't').replace('__SUMS__', '{}');
+  const net = { online: true, body: '', status: 200, hold: null }, heard = [];
+  const fetch = async () => { if (!net.online) throw new TypeError('offline'); const { status, body } = net; if (net.hold) await net.hold; return new Response(body, { status, headers: { 'content-type': 'application/json' } }); };
+  const self = { addEventListener: (t, f) => { handlers[t] = f; }, clients: { matchAll: async () => [{ postMessage: m => heard.push(m) }], claim: async () => {} }, skipWaiting() {}, location: { origin: 'https://www.squareump.com.au' } };
+  const src = readFileSync(new URL('../sw.js', import.meta.url), 'utf8').replace('/*__SAVED_ANSWER__*/', () => readFileSync(new URL('../js/saved-answer.js', import.meta.url), 'utf8')).replace('__BUILD__', 't').replace('__SUMS__', '{}').replace('WAIT = 5000, SOON = 400', 'WAIT = 600, SOON = 40');      // (the same, sooner)
   vm.runInNewContext(src, { self, Response, Headers, JSON, caches, fetch, URL, atob, crypto: globalThis.crypto, setTimeout, location: self.location, addEventListener: self.addEventListener });
   const answer = async (sub, url = URL_) => {
     let out;
@@ -33,7 +33,9 @@ function worker() {
   const activate = async () => { let p; handlers.activate({ waitUntil: x => { p = x; } }); await p; };
   const clear = async () => { let p; handlers.message({ data: 'clear-data', waitUntil: x => { p = x; } }); await p; };
   const logo = async mode => { let out; handlers.fetch({ request: { method: 'GET', url: 'https://abc.supabase.co/storage/v1/object/public/association-logos/a/1.webp', mode, headers: { get: () => null } }, respondWith: p => { out = p; } }); const res = await out; return typeof res.body === 'string' ? res.body : res.clone().text(); };
-  return { door, net, read, answer, stores, activate, clear, logo };
+  const aged = (ms, pick = () => true) => { for (const [k, r] of stores.get('tu-data-v2') || []) if (pick(k)) r.headers.set('x-su-saved', String(Date.now() - ms)); };
+  const opened = async () => { let p; handlers.message({ data: 'network?', source: { postMessage: m => heard.push(m) }, waitUntil: x => { p = x; } }); await p; };
+  return { door, net, read, answer, stores, activate, clear, logo, heard, aged, opened, keys: () => [...(stores.get('tu-data-v2') || new Map()).keys()] };
 }
 
 test('[SR-1] offline, each person gets back only their own saved copy', async () => {
@@ -129,4 +131,57 @@ test('asked alone it is asked in fewer words: the newest season, one person\'s a
 test('the newest saved answer is the one that counts', async () => {
   const w = worker(), q = a => `${REST}meetings?select=*&association_id=in.(${a})`; w.net.body = JSON.stringify([row('a', 'older')]); await w.read('user-a', q('a,b')); await new Promise(r => setTimeout(r, 5));
   w.net.body = JSON.stringify([row('a', 'newer')]); await w.read('user-a', q('a,c')); w.net.online = false; assert.equal(ids(await w.read('user-a', q('a'))), 'anewer');
+});
+
+// ----- the server in trouble, and how long a copy may be used (the owner, 2 January 2027)
+const DAY = 864e5;
+test('the server in trouble (5xx, 540, 429): the saved copy, with when it was saved, and the pages are told which trouble it is', async () => {
+  for (const status of [500, 502, 503, 504, 522, 540, 429]) {
+    const w = worker(); w.net.body = '["mine"]'; await w.read('user-a'); w.aged(DAY); const at = w.stores.get('tu-data-v2').values().next().value.headers.get('x-su-saved');
+    Object.assign(w.net, { status, body: '{"message":"no"}' }); const r = await w.answer('user-a');
+    assert.equal(await r.text(), '["mine"]', String(status)); assert.equal(r.headers.get('x-su-saved'), at, 'and a try in vain has not made it any newer');
+    assert.deepEqual({ ...w.heard.at(-1) }, { type: 'network', online: false, server: true }); assert.equal((await w.answer('user-b')).status, status, 'someone else gets the trouble, not the copy');
+    Object.assign(w.net, { status: 200, body: '["new"]' }); assert.equal(await w.read('user-a'), '["new"]'); assert.deepEqual({ ...w.heard.at(-1) }, { type: 'network', online: true, server: false });
+  }
+});
+
+test('[SR-1] a refusal is an answer: it is passed on, never covered up with a copy', async () => {
+  for (const status of [400, 401, 403, 404, 406]) {
+    const w = worker(); w.net.body = '["mine"]'; await w.read('user-a'); Object.assign(w.net, { status, body: '{"message":"refused"}' });
+    const r = await w.answer('user-a'); assert.equal(r.status, status); assert.equal(await r.text(), '{"message":"refused"}'); assert.ok(!w.heard.length, 'and it is no outage');
+    // Refused the right (403): what was saved of it is gone, so an outage afterwards shows nothing either.
+    w.net.status = 503; assert.equal((await w.answer('user-a')).status, status === 403 ? 503 : 200, String(status));
+  }
+});
+
+test('no answer: the saved copy after a while, sooner once that is known; the answer that comes later is kept for next time', async () => {
+  const w = worker(), B = URL_.replace('appointments', 'rounds'); w.net.body = '["old"]'; await w.read('user-a'); await w.read('user-a', B); let go; w.net.hold = new Promise(r => { go = r; }); w.net.body = '["late"]';
+  let t = Date.now(); assert.equal(await w.read('user-a'), '["old"]'); const first = Date.now() - t; t = Date.now(); assert.equal(await w.read('user-a', B), '["old"]'); const next = Date.now() - t;
+  assert.ok(first >= 550 && first < 1500, `first ${first}`); assert.ok(next < 450, `next ${next}`); assert.equal(w.heard.at(-1).server, true);
+  await new Promise(r => setTimeout(r, 600)); go(); await new Promise(r => setTimeout(r, 30)); assert.deepEqual({ ...w.heard.at(-1) }, { type: 'network', online: false, server: true, late: true }, 'no better, but something newer'); w.net.hold = null;
+  await w.read('user-a', URL_ + '&other=1'); assert.equal(w.heard.at(-1).online, true, 'a quick answer: it is back'); w.net.online = false; assert.equal(await w.read('user-a'), '["late"]');
+});
+
+test('no answer and nothing saved: it goes on waiting for the server', async () => {
+  const w = worker(); let go; w.net.hold = new Promise(r => { go = r; }); w.net.body = '["late"]'; setTimeout(go, 900); assert.equal(await w.read('user-a'), '["late"]');
+});
+
+test('a copy is used for 14 days from the last answer of the server, and not a moment longer; then it goes from the phone', async () => {
+  for (const [age, used] of [[14 * DAY - 5000, true], [14 * DAY + 1, false], [-2 * DAY, false], [NaN, false]]) for (const trouble of [{ status: 503 }, { online: false }]) {
+    const w = worker(); w.net.body = '["mine"]'; await w.read('user-a'); w.aged(age); Object.assign(w.net, trouble);
+    const got = await w.answer('user-a').then(r => r.status === 200, () => false); assert.equal(got, used, `${age} ${JSON.stringify(trouble)}`);
+    await w.opened(); assert.equal(w.keys().length, used ? 1 : 0, 'opening the app clears what is too old');
+  }
+  const w = worker(), q = a => `${REST}rounds?select=*&association_id=in.(${a})`; w.net.body = JSON.stringify([row('a', 1), row('b', 1)]); await w.read('user-a', q('a,b')); w.aged(14 * DAY + 1); w.net.online = false;
+  await assert.rejects(w.read('user-a', q('a')), /offline/, 'nor through a question about fewer associations');
+});
+
+test('[SR-1] suspended, turned down, off a list or no admin any more: what was saved before that goes', async () => {
+  const START = `${REST}rpc/start_context`, me = (m = {}, officers = []) => JSON.stringify({ memberships: [{ association_id: 'a', approved: true, active: true, people: { name: 'Ann' }, ...m }], officers });
+  const was = [{ association_id: 'a', perms: ['members'] }];
+  for (const [why, now] of [['suspended', me({ suspended: true }, was)], ['turned down', me({ approved: false, rejected: true }, was)], ['off the list', JSON.stringify({ memberships: [], officers: was })], ['no admin any more', me()], ['fewer rights', me({}, [{ association_id: 'a', perms: [] }])]]) {
+    const w = worker(); w.net.body = me({}, was); await w.read('user-a', START); w.net.body = '["members"]'; await w.read('user-a'); await w.read('user-b'); w.aged(60000);
+    w.net.body = me({}, was); await w.read('user-a', START); assert.equal(w.keys().length, 3, 'nothing changed: all of it stays'); w.aged(60000);
+    w.net.body = now; await w.read('user-a', START); w.net.status = 503; assert.equal((await w.answer('user-a')).status, 503, why); assert.equal((await w.answer('user-b')).status, 200, 'the other person’s stays');
+  }
 });

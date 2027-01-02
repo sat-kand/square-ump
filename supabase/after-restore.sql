@@ -6,12 +6,13 @@
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
--- The nightly jobs (0020, 0026, 0028, 0071). Scheduling again under the same name replaces the job.
+-- The nightly jobs (0020, 0026, 0028, 0071, 0083, 0084). Scheduling again under the same name replaces the job.
 select cron.schedule('trim-audit-log', '17 16 * * *', $$select public.trim_audit_log(400)$$);
 select cron.schedule('feedback-email', '0 20,21 * * *', $$select public.send_feedback_email()$$);
 select cron.schedule('feedback-email-check', '10 20,21 * * *', $$select public.check_feedback_email()$$);
 select cron.schedule('renew-automatic-members', '7 14 * * *', $$select public.renew_automatic_members(); select public.drop_lapsed_members()$$);
 select cron.schedule('tidy-usage', '37 16 * * *', $$select public.tidy_usage()$$);
+select cron.schedule('pull-out-email', '* * * * *', $$select public.send_pull_out_emails()$$);      -- sends nothing until the Vault says so (docs/PULL-OUT-EMAIL.md)
 
 -- The logo storage (0024). A suspended association is read-only, so nothing is removed from it either.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

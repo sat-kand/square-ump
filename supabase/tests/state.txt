@@ -160,13 +160,23 @@
 0035 column invite_details.association_id|5761984865ea
 0035 column invite_details.data|b40e2940899c
 0035 column invite_details.email|5761984865ea
+0083 column mail_queue.asked_at|1d3ee3aa4207
 0001 column mail_queue.association_id|5761984865ea
 0001 column mail_queue.created_at|4dd28bf20a31
 0001 column mail_queue.id|b374508bf0fc
 0001 column mail_queue.message|079178cc5804
+0083 column mail_queue.next_at|1d3ee3aa4207
+0083 column mail_queue.reason|58ad9d4f7384
+0084 column mail_queue.refused|b229ac7a8b71
+0083 column mail_queue.request|2df5eb42167c
 0037 column mail_queue.sender|58ad9d4f7384
 0001 column mail_queue.sent_at|1d3ee3aa4207
+0083 column mail_queue.state|8f425e0e1b0c
+0084 column mail_queue.stopped|58ad9d4f7384
 0001 column mail_queue.to_email|5761984865ea
+0083 column mail_queue.tries|b229ac7a8b71
+0084 column mail_queue.unsure_at|1d3ee3aa4207
+0083 column mail_queue.withdrawal_id|58ad9d4f7384
 0011 column match_reports.association_id|5761984865ea
 0011 column match_reports.data|b40e2940899c
 0011 column match_reports.email|5761984865ea
@@ -306,6 +316,7 @@
 0001 column rounds.data|b40e2940899c
 0001 column rounds.end_date|9ec0481df79b
 0001 column rounds.id|5761984865ea
+0084 column rounds.published_stamp|1d3ee3aa4207
 0001 column rounds.published|ed323d50d86f
 0001 column rounds.start_date|9ec0481df79b
 0001 column rounds.title|58ad9d4f7384
@@ -491,6 +502,7 @@
 0035 constraint invite_details.invite_details_pkey|ef3ff09089d1
 0001 constraint mail_queue.mail_queue_association_id_fkey|b6e3b9c5b029
 0001 constraint mail_queue.mail_queue_pkey|fd510cc03742
+0084 constraint mail_queue.mail_queue_state|717311ba731c
 0011 constraint match_reports.match_reports_association_id_fkey|b6e3b9c5b029
 0011 constraint match_reports.match_reports_email_check|16fbec007827
 0011 constraint match_reports.match_reports_pkey|e0fa3b9887cc
@@ -609,6 +621,7 @@
 0044 data 0044: no meeting link or join answer in the open|b326b5062b2f
 0006 flag player_umpire|68934a3e9455
 0022 flag playhq|68934a3e9455
+0083 flag pull_out_email|68934a3e9455
 0071 flag telemetry_diagnostics|68934a3e9455
 0071 flag telemetry_errors|68934a3e9455
 0071 flag telemetry_usage|68934a3e9455
@@ -633,6 +646,7 @@
 0045 function check_association()|1cea02e82881
 0026 function check_feedback_email()|b2c78edc61fe
 0059 function check_lists()|63c1999fe9e3
+0083 function check_notify_email()|7b7840124e59
 0077 function check_own_details()|835a54b5ce16
 0045 function check_report()|003c3ff9f509
 0071 function clean_diagnostics(jsonb)|d9da9435715e
@@ -687,10 +701,13 @@
 0075 function known_minor(text)|8bfca39c43a6
 0054 function leave_association(text)|d2d22cb7a59d
 0059 function limit_adds()|95ec011fe37b
-0054 function limit_mail()|5fc7c0a78f83
+0084 function limit_mail()|efa907527682
 0045 function limit_own_changes()|d80732548b9d
 0059 function limit_size()|de04e97f6f89
 0075 function log_usage(jsonb,jsonb)|293be53db200
+0083 function mail_address_ok(text)|64b4a636c66e
+0084 function mail_by_hand()|b1b465a934fe
+0084 function mail_pull_out()|d82809efc342
 0054 function may_alert(text,text)|f24980347fdb
 0018 function meeting_check_in(text,text,text)|e79f701ae81b
 0069 function meeting_for_me(text,text,date)|0220662632fb
@@ -738,6 +755,7 @@
 0021 function playhq_link_save(text,text,text,text)|a675517b959c
 0081 function publish_round(text,text,jsonb,jsonb,text)|f25b3e618af2
 0054 function pull_out_ahead(text,jsonb)|1a0f9b2d8032
+0084 function pull_out_email(bigint,text)|22ec3e5fabb0
 0034 function pull_out_ok(jsonb)|e5574c8b02d0
 0044 function put_away_answers()|0d3ee27ec595
 0044 function put_away_link()|216e4fd21297
@@ -767,11 +785,15 @@
 0082 function save_settings(text,jsonb,jsonb)|42d1a15e716a
 0071 function send_feedback(text,text,text,text,text,text,text,uuid,jsonb,uuid)|f6ae83cdb7bf
 0026 function send_feedback_email(boolean)|3dda07341a4c
+0084 function send_pull_out_emails()|bea801433e6b
 0075 function snapshot_associations()|409e1ba1b0b9
 0035 function spread_name()|f22b667dd3d5
 0028 function stamp_membership_year()|889164ffb060
+0084 function stamp_publication()|843bf060659c
+0084 function stamp_pull_out()|39610452fea0
 0040 function stamp_report()|6861ae2444c7
 0054 function start_context()|930346e30cc0
+0084 function stop_pull_out_mail()|da0108770b70
 0075 function support_report(text,text)|b78e02135b35
 0017 function sync_appointment_status()|5e063bf4a6a1
 0052 function take_postponed(text,text,text,jsonb)|c6ef3ee03f6a
@@ -853,7 +875,9 @@
 0061 index import_turns_email_key|37995fd51265
 0061 index import_turns_pkey|f97b13a17c49
 0035 index invite_details_pkey|13c924bf3a95
+0083 index mail_queue_open|0fb2e70badd1
 0001 index mail_queue_pkey|4dd1f0055e33
+0083 index mail_queue_pull_out|f0aa61d1b726
 0037 index mail_queue_sender|6491180360f7
 0011 index match_reports_pkey|abfef231a53b
 0011 index match_reports_week|659425b77412
@@ -899,6 +923,7 @@
 0001 index withdrawals_pkey|e012c707eea5
 0026 nightly job feedback-email-check|ecbb7d35430b
 0026 nightly job feedback-email|c7c57d9adabe
+0084 nightly job pull-out-email|80b267ea1160
 0028 nightly job renew-automatic-members|47e5cf493147
 0071 nightly job tidy-usage|bb83d7d0748b
 0020 nightly job trim-audit-log|f0c3979db4fa
@@ -947,6 +972,7 @@
 0075 rights function known_minor(mail text): definer; for the server only
 0054 rights function leave_association(aid text): definer; for signed in
 0071 rights function log_usage(visit jsonb, items jsonb): definer; for signed in
+0083 rights function mail_address_ok(a text): invoker; for the server only
 0054 rights function may_alert(aid text, address text): definer; for signed in
 0018 rights function meeting_check_in(aid text, mid text, tok text): definer; for signed in
 0069 rights function meeting_for_me(aid text, aud text, held date): definer; for signed in
@@ -990,6 +1016,7 @@
 0021 rights function playhq_link_save(p_aid text, p_org text, p_key text, p_by text): definer; for the server only
 0081 rights function publish_round(aid text, rid text, shown jsonb, checks jsonb, agreed text): invoker; for signed in
 0054 rights function pull_out_ahead(aid text, d jsonb): invoker; for signed in
+0083 rights function pull_out_email(mail bigint, site text): definer; for the server only
 0034 rights function pull_out_ok(d jsonb): invoker; for signed in
 0033 rights function reader_assocs(): definer; for signed in
 0054 rights function record_download(aid text, list text, people integer): definer; for signed in
@@ -1016,6 +1043,7 @@
 0082 rights function save_settings(aid text, changes jsonb, seen jsonb): invoker; for signed in
 0071 rights function send_feedback(kind text, message text, name text, aid text, page text, device text, version text, press uuid, diagnostics jsonb, visit uuid): definer; for signed in
 0026 rights function send_feedback_email(p_now boolean): definer; for the server only
+0083 rights function send_pull_out_emails(): definer; for the server only
 0071 rights function snapshot_associations(): definer; for the server only
 0017 rights function start_context(): invoker; for signed in
 0071 rights function support_report(p_ref text, p_reason text): definer; for signed in
@@ -1265,12 +1293,15 @@
 0059 trigger appointments.limit_row|35c55b095cd0
 0030 trigger appointments.round_lock|12e799e66e07
 0061 trigger association_flags.audit_association_flags|19d41a888fd7
+0084 trigger association_flags.stop_pull_out_mail|526491ea7e22
 0003 trigger association_settings.audit_association_settings|f32e2a46e1d0
 0059 trigger association_settings.limit_row|00bd8fecb9d2
 0003 trigger associations.audit_associations|9bb561dafd01
 0045 trigger associations.check_association|725068ddab65
 0059 trigger associations.check_lists|7c077caa36a9
+0083 trigger associations.check_notify_email|7c80e91c4e02
 0059 trigger associations.limit_row|6a88a3238e68
+0084 trigger associations.stop_pull_out_mail|1f0f845a6697
 0013 trigger associations.trg_guard_assoc_perms|3ebde0fe6955
 0002 trigger associations.trg_guard_assoc|86cdb9f27aef
 0021 trigger associations.trg_guard_playhq_linked|6c51d49e90f8
@@ -1281,6 +1312,7 @@
 0037 trigger availability.real_season|62a8255ef43c
 0075 trigger events.count_or_not|ad6db19e8573
 0061 trigger feature_flags.audit_feature_flags|a0f11b095a1f
+0084 trigger feature_flags.stop_pull_out_mail|667d6cb95f6f
 0034 trigger feedback.trg_feedback_limit|d1f46960c80d
 0003 trigger game_days.audit_game_days|bd036515f962
 0059 trigger game_days.limit_row|7c4b993405c1
@@ -1300,6 +1332,7 @@
 0059 trigger invite_details.limit_row|69e7910c9c07
 0037 trigger mail_queue.limit_mail|c66e5f3a2fa3
 0037 trigger mail_queue.limit_size|18c157676034
+0083 trigger mail_queue.mail_by_hand|cfd923e2c340
 0011 trigger match_reports.audit_match_reports|0d91e4a74087
 0045 trigger match_reports.check_report|3d50bf821e47
 0037 trigger match_reports.limit_own_changes|b0bbccce03ff
@@ -1355,6 +1388,7 @@
 0059 trigger rounds.limit_adds|ebcdb69e904a
 0059 trigger rounds.limit_row|982acee16790
 0040 trigger rounds.locked_rounds|d1ebf3aac337
+0084 trigger rounds.stamp_publication|0711dfedd8e9
 0013 trigger rounds.trg_guard_publish|3def149639e9
 0004 trigger rounds.trg_round_published|95f45710282f
 0061 trigger seasons.audit_seasons|95835773f4f5
@@ -1365,6 +1399,8 @@
 0037 trigger withdrawals.limit_own_changes|3d2fd2679833
 0059 trigger withdrawals.limit_row|51c036c66fe2
 0037 trigger withdrawals.limit_size|0fbad2f58329
+0083 trigger withdrawals.mail_pull_out|73d9fcb9eb32
+0084 trigger withdrawals.stamp_pull_out|322161bbd2e2
 0015 view usage_actions|eeaa7e8bf38f
 0015 view usage_daily|49b75ce3b9ca
 0015 view usage_devices|89323a431640
@@ -1404,7 +1440,7 @@ touched 0033: 59, standing 44, the rest replaced by 0034 0035 0039 0046 0053 005
 touched 0034: 12, standing 8, the rest replaced by 0035 0054
 touched 0035: 27, standing 23, the rest replaced by 0047 0048 0054 0077
 touched 0036: 18, standing 16, the rest replaced by 0048 0054
-touched 0037: 17, standing 14, the rest replaced by 0045 0054 0059
+touched 0037: 17, standing 14, the rest replaced by 0045 0059 0084
 touched 0038: 1, standing 0, the rest replaced by 0054
 touched 0039: 19, standing 12, the rest replaced by 0053 0054 0077
 touched 0040: 33, standing 25, the rest replaced by 0043 0048 0050 0051
@@ -1421,7 +1457,7 @@ touched 0050: 1, standing 1
 touched 0051: 5, standing 4, the rest replaced by 0061
 touched 0052: 3, standing 2, the rest replaced by 0061
 touched 0053: 5, standing 5
-touched 0054: 53, standing 48, the rest replaced by 0055 0058 0061 0064
+touched 0054: 53, standing 47, the rest replaced by 0055 0058 0061 0064 0084
 touched 0055: 3, standing 2, the rest replaced by 0061
 touched 0056: 2, standing 2
 touched 0057: 3, standing 1, the rest replaced by 0067
@@ -1450,3 +1486,5 @@ touched 0079: 2, standing 2
 touched 0080: 4, standing 4
 touched 0081: 12, standing 12
 touched 0082: 2, standing 2
+touched 0083: 24, standing 18, the rest replaced by 0084
+touched 0084: 19, standing 19

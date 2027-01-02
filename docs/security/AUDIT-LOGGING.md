@@ -62,7 +62,7 @@ An import and a PlayHQ update get **one line for the whole**, with the number of
 | `terms_acceptances`, `terms_versions` | A record of its own: who accepted which version, when |
 | `usage_sessions`, `usage_events`, `usage_days`, `usage_features`, `usage_metrics`, `usage_people`, `usage_sums`, `usage_left_out`, `error_groups`, `error_samples`, `event_names` | The telemetry (docs/TELEMETRY.md): what the app says happened, kept apart from this history on purpose, and never proof of what someone changed |
 | `feedback_diagnostics` | What someone attached to a report. Opening it is recorded (`ACCESS`) |
-| `feedback`, `events`, `mail_queue`, `sync_runs`, `daily_adds`, `playhq_turns`, `playhq_use`, `import_turns`, `report_locked`, `round_locked`, `audit_log` | The app's own working tables and logs |
+| `feedback`, `events`, `mail_queue`, `sync_runs`, `daily_adds`, `playhq_turns`, `playhq_use`, `import_turns`, `report_locked`, `round_locked`, `audit_log` | The app's own working tables and logs. (`mail_queue`: what became of an email about a pull-out; the pull-out itself is recorded with `withdrawals`, and the address with `associations`) |
 | Opening pages, searching, a member's own replies to meetings | Ordinary use. Recording it would be watching people |
 | A refused attempt | It changes nothing, and the refusal undoes its own record. Supabase's API log has the request for a short time |
 | Copying an invitation link; the platform owner answering one person's feedback | No list of people is taken out |
