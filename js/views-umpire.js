@@ -15,7 +15,7 @@ import { recordWithdrawal, UNTOLD, TOLD } from './withdrawals.js';
 import { roundName } from './own-fixtures.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed, cleanPicks, validDay } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
-import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, publishedAllocFor, gamesOfMember, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings, cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem } from './logic.js';
+import { groupOpen, isReadOnly, CANNOT_PULL_OUT, fmtDay, fmtRange, gradeShort, compareGrades, publishedAllocFor, gamesOfMember, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings, cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem } from './logic.js';
 import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn, invitedBtn, shareNotices } from './views-join.js';
 
 // at: on an association's own address, { org, joining }: whose it is shows above the form.
@@ -339,6 +339,7 @@ export async function viewMy(ctx, mode = 'availability') {
   // freed and the appointments officer is told. Doing nothing means the umpire is standing.
   const rOf = g => (mine.find(m => m.g === g) || {}).r || {};
   async function decline(g, d, btn) {
+    if (isReadOnly(store.org)) { toast(CANNOT_PULL_OUT(store.org), 'err'); return; }
     if (!season) { toast('The season dates are not set up yet. Please tell your association.', 'err'); return; }
     const key = availKey(compKeyOf(g), d.date);
     if (!await ask(`Tell the association you can't umpire ${gradeShort(g.grade)} on ${fmtDay(d.date)}?\n\nYou will be marked "Not available" for that day and taken off the game.`, { ok: 'Can\'t Umpire', danger: true })) return;
@@ -1003,6 +1004,7 @@ async function addOrgAppointments({ games, host, sv, org, groups, umpire, today,
           h('div', { class: 'appt-date' }, h('strong', {}, fmtDay(d.date)), d.time && h('span', { class: 'muted' }, d.time), g.days.length > 1 && h('span', { class: 'chip' }, `Day ${d.day}`)),
           h('div', { class: 'appt-action' }, btn));
         btn.onclick = async () => {
+          if (isReadOnly(org)) { toast(CANNOT_PULL_OUT(org), 'err'); return; }
           if (!await ask(`Tell ${org.name} you can't umpire ${gradeShort(g.grade)} on ${fmtDay(d.date)}?\n\nYou will be marked "Not available" for that day and taken off the game.`, { ok: 'Can\'t Umpire', danger: true })) return;
           btn.disabled = true;
           const key = availKey(k, d.date), before = getSaved(), next = { ...before, [key]: 'no' };

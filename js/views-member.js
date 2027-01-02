@@ -6,7 +6,7 @@
 
 import { h, NAME_RULE, providerInput, holdTo, toast, setChildren, busy, todayLocal, ask, popup, titleBar } from './ui.js';
 import { plainError } from './errors.js';
-import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem, bearerTitle, renewalPending, suspendedBefore, memberTypes, MEMBER_CHANGE, joinSettings } from './logic.js';
+import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, gamesOfMember, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, membershipOf, standingOf, cleanName, nameProblem, cleanMobile, mobileProblem, birthProblem, bearerTitle, renewalPending, suspendedBefore, memberTypes, MEMBER_CHANGE, joinSettings, isGone } from './logic.js';
 import { membershipYear, yearName, yearRange } from './membership-year.js';
 import { myAssociationsList, associationSections, shareNotices } from './views-join.js';
 import { phoneFrom } from './import-members.js';
@@ -24,12 +24,12 @@ const ymd = iso => (iso || '').slice(0, 10);
 export async function viewMember(ctx, pid, { self = false } = {}) {
   const { store } = ctx;
   const today = todayLocal();
-  // An admin without Members (Allocate only) sees the profile and the mobile number, but not the date of
-  // birth or address, and changes nothing. The database gives them no more (member_card, migration 0033).
-  const manage = self || can(ctx.S, 'members');
-  const editAvail = !self && can(ctx.S, 'allocate');
   const [u, season] = await Promise.all([self ? ctx.S.umpire : store.getUmpireByPid(pid), store.getSeason()]);
   if (!u) return h('p', { class: 'notice warn' }, 'Member not found. ', h('a', { href: '/members' }, 'Back to members'));
+  // An admin without Members (Allocate only) sees the profile and the mobile number, but not the date of
+  // birth or address, and changes nothing. The database gives them no more (member_card, migration 0033).
+  const manage = self || (can(ctx.S, 'members') && !isGone(u));
+  const editAvail = !self && can(ctx.S, 'allocate') && !isGone(u);
 
   // Everything at once: one round trip's wait, not one after another.
   const [avail, rounds, withdrawals, othersRaw, meetingsCard, years] = await Promise.all([
@@ -222,9 +222,10 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       stat(rate === null ? '—' : pct(rate), 'Fulfilment Rate')),
 
     h('section', { class: 'card' }, h('h2', {}, 'Membership'),
-      row('First name', n.firstName), row('Last name', n.lastName), row('Email', u.email), role && row('Office bearer', role),
+      row('First name', n.firstName), row('Last name', n.lastName), !isGone(u) && row('Email', u.email), role && row('Office bearer', role),
       !self && u.invite === 'pending' && h('p', { class: 'notice' }, 'Invitation sent. This is what you added; their own details show here once they accept.'),
-      !self && u.detailsHidden && u.invite !== 'pending'
+      isGone(u) ? h('p', { class: 'notice' }, 'This account was deleted. Only the name stays, on the games and reports of that time.')
+        : !self && u.detailsHidden && u.invite !== 'pending'
         ? h('p', { class: 'notice' }, 'They already used Square Ump when you added them. Their mobile and other details show here once they share them with you.')
         : [row('Mobile', phoneFrom(u.phone)), manage && [row('Date of birth', fmtLong(u.dob)), row('Address', u.address)],
            row('Accreditation no.', u.accreditation), row('Accreditation provider', u.accreditationProvider)],
@@ -233,11 +234,11 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
         ? [h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership type'), h('span', {}, chip())),
            h('p', { class: 'muted small' }, 'The association sets your membership type. Your date of birth, address and mobile are only visible to them.')]
         : [statusBox,
-           h('p', { class: 'muted small' }, manage ? 'Members keep their own details up to date. You set their membership type.' : 'Members keep their own details up to date.')]),
+           !isGone(u) && h('p', { class: 'muted small' }, manage ? 'Members keep their own details up to date. You set their membership type.' : 'Members keep their own details up to date.')]),
 
     (['member', 'suspended'].includes(membershipOf(u)) || years.length > 0) && historyBox,
 
-    h('section', { class: 'card' }, h('h2', {}, 'Availability'),
+    !isGone(u) && h('section', { class: 'card' }, h('h2', {}, 'Availability'),
       !season ? h('p', { class: 'muted' }, 'No season set up yet.')
         : !byComp.size && !picks.length ? h('p', { class: 'muted' }, 'No playing dates left this season.')
         : h('div', {},
@@ -248,7 +249,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
             h('div', {}, h('strong', {}, (store.org.playerUmpire && store.org.playerUmpire.title) || 'Player umpire'), h('span', { class: 'muted' }, ` · ${picks.length} game${picks.length === 1 ? '' : 's'} chosen`)),
             h('ul', { class: 'plain muted small' }, picks.map(p => h('li', {}, `${p.dates.map(fmtDay).join(' & ')} · ${gradeShort(p.grade)} · ${p.label}`)))))),
 
-    h('section', { class: 'card' }, h('h2', {}, `Upcoming appointments (${gameCount(upcoming)})`),
+    !isGone(u) && h('section', { class: 'card' }, h('h2', {}, `Upcoming appointments (${gameCount(upcoming)})`),
       upcoming.length ? h('ul', { class: 'plain appt-list' }, byGame(upcoming).map(apptRow)) : h('p', { class: 'muted' }, 'None.')),
 
     h('section', { class: 'card' }, h('h2', {}, `Past appointments (${gamesUmpired})`),

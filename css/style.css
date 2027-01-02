@@ -1838,3 +1838,6 @@ html.app #top.titled .env-tag-bar { display: inline-flex; order: 1; margin-left:
 .invite-btns { display: flex; flex-wrap: wrap; gap: .6rem; width: 100%; }
 .invite-btns > * { flex: 1 1 9rem; justify-content: center; text-align: center; min-height: 2.8rem; }
 .btn.invite-yes { background: #3EE6B0; border-color: #3EE6B0; color: #0B2A6E; font-weight: 700; }
+/* New Terms on their way (js/legal.js): the line over every page until it is read, and the note on the page itself. */
+.legal-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .15rem .9rem; }
+.legal-banner a { color: #5c4300; text-decoration: underline; }

@@ -23,7 +23,7 @@ export function rowToOrg(r) {
   if (!r) return null;
   return defined({
     ...(r.config || {}), id: r.id, site: r.site || undefined, name: r.name, playhqOrgId: r.playhq_org_id || '', playhqLinked: !!r.playhq_linked, notifyEmail: r.notify_email || '',
-    plan: r.plan, weekStart: r.week_start, createdBy: r.created_by || undefined,
+    plan: r.plan, readOnly: r.read_only || undefined, billing: r.billing || undefined, weekStart: r.week_start, createdBy: r.created_by || undefined,
   });
 }
 

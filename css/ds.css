@@ -214,7 +214,10 @@ button.su-tab { background: none; border-top: 0; border-left: 0; border-right: 0
   html.has-side.has-banner #top .bar > .env-tag-top, html.has-side.has-banner #top .bar > .who { margin-left: 0; }
   html.has-side.has-banner #top .who-menu > summary { background: rgba(255, 255, 255, .92); box-shadow: var(--su-shadow-sm); border-radius: var(--su-radius-pill); }
   html.has-side.has-banner #top .who-menu > summary:hover { background: #fff; }
+  /* A line for everyone (read-only, an invoice, new Terms) stands above the banner and moves it down, so that it covers neither the photo nor its buttons. */
   html.has-side.has-banner #top .demo-banner { pointer-events: auto; }
+  html.has-side.has-banner #top:has(.demo-banner) { position: relative; left: auto; right: auto; }
+  html.has-side.has-banner #top:has(.demo-banner) .bar { position: absolute; top: 100%; left: 0; right: 0; }
 }
 
 

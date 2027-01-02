@@ -1,6 +1,6 @@
 // Fixtures: from PlayHQ (through the app's `playhq` Edge Function), or from PlayHQ's fixture report uploaded as a file.
 
-import { sectionKey } from './logic.js';
+import { sectionKey, isReadOnly } from './logic.js';
 import { can } from './perms.js';
 import { readText, realDay, tooLong } from './import-sheet.js';
 import { LENGTHS } from './import-limits.js';
@@ -15,7 +15,7 @@ export const syncsFromPlayhq = store => !!(store && store.playhq && store.org &&
   && store.org.playhqLinked);
 // ...and this admin may have that done now: with Allocate, in an association that is not read-only. Only so that nothing is asked for
 // that would be refused: the database decides (ask_playhq, migration 0060).
-export const mayFetch = S => syncsFromPlayhq(S && S.store) && can(S, 'allocate') && ['trial', 'active'].includes(S.store.org.plan);
+export const mayFetch = S => syncsFromPlayhq(S && S.store) && can(S, 'allocate') && !isReadOnly(S.store.org);
 
 // Live back-end: the app asks the `playhq` Edge Function (which holds the PlayHQ key and reads the
 // association's organisation ID itself). The function answers in the same shape as the paths below.

@@ -246,8 +246,11 @@ export function compareGames(a, b) {
 // A game is "picked" when the officer has chosen its grade for umpires (slots > 0).
 // Where someone stands with the association: applied (asked to join, waiting for approval) / member / suspended /
 // rejected, and nonmember for someone whose availability came in with a spreadsheet only. Set by the officer.
+// Someone who had their account deleted (migration 0088): only their name stays, on the games and reports of that time. The address is a made-up one.
+export const isGone = u => /@deleted\.invalid$/.test((u && u.email) || '');
 export function membershipOf(u) {
   if (!u) return 'applied';
+  if (isGone(u)) return 'gone';
   if (u.invite === 'declined') return 'declined';
   if (u.rejected) return 'rejected';
   if (u.suspended) return 'suspended';
@@ -255,8 +258,8 @@ export function membershipOf(u) {
   if (u.approved || u.active || u.deactivated) return 'member';
   return 'applied';
 }
-export const MEMBERSHIP_LABEL = { applied: 'Waiting for approval', member: 'Member', suspended: 'Suspended', rejected: 'Rejected', nonmember: 'Not a member', pending: 'Renewal pending', invited: 'Invited', declined: 'Declined' };
-export const MEMBERSHIP_CHIP = { applied: 'warn', pending: 'warn', member: 'ok', suspended: 'no', rejected: 'muted-chip', nonmember: 'muted-chip', invited: 'invited-chip', declined: 'muted-chip' };
+export const MEMBERSHIP_LABEL = { applied: 'Waiting for approval', member: 'Member', suspended: 'Suspended', rejected: 'Rejected', nonmember: 'Not a member', pending: 'Renewal pending', invited: 'Invited', declined: 'Declined', gone: 'Account deleted' };
+export const MEMBERSHIP_CHIP = { applied: 'warn', pending: 'warn', member: 'ok', suspended: 'no', rejected: 'muted-chip', nonmember: 'muted-chip', invited: 'invited-chip', declined: 'muted-chip', gone: 'muted-chip' };
 // Office bearers (config bearers: { role, name, pid?, not? }). pid links one to a member; not holds members an admin said
 // are a different person of the same name. Suggestions and matches are members only, renewal pending included.
 const plainName = x => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -326,7 +329,7 @@ export const notAppointableReason = u => ({
 // Whether someone can be appointed: a member (approved, and not suspended).
 export const canUmpire = u => { const m = membershipOf(u); return m === 'member' || (openUmpiring && m === 'applied'); };
 // Suspended or rejected: not offered for games and left off availability sheets.
-export const barred = u => ['suspended', 'rejected', 'declined'].includes(membershipOf(u));
+export const barred = u => ['suspended', 'rejected', 'declined', 'gone'].includes(membershipOf(u));
 // An association can say membership is not needed to umpire (Settings -> Membership Form): then someone who has asked to
 // join is treated as a member for availability and allocation, until the officer turns them down or suspends them.
 // Set whenever an association is opened (see org-setup.js), like its groups.
@@ -351,7 +354,7 @@ export function joinSettings(org) {
   for (const f of JOIN_FIELDS) fields[f.key] = f.fixed ? 'required' : ['off', 'optional', 'required'].includes((j.fields || {})[f.key]) ? j.fields[f.key] : DEFAULT_JOIN_FIELDS[f.key];
   const custom = customQuestions(j.custom);
   // order: the keys on the form, as the admin arranged them. bank: the association's own questions taken off the form.
-  return { open: j.open !== false, membershipRequired: j.membershipRequired !== false, fields, custom,
+  return { open: j.open !== false && !(org && org.readOnly), membershipRequired: j.membershipRequired !== false, fields, custom,
     order: Array.isArray(j.order) ? j.order.filter(k => typeof k === 'string') : [], bank: customQuestions(j.bank).filter(q => !custom.some(c => c.key === q.key)) };
 }
 // The association's own questions for people who join, beside the standard details: a short answer, yes or no,
@@ -905,6 +908,9 @@ export function newPid() {
   return [...a].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+// Nothing can be saved for this association now: suspended, closed, or an invoice past its due day (read_only, migration 0086). Only to explain: the database refuses.
+export const isReadOnly = org => !!org && (!!org.readOnly || !['trial', 'active'].includes(org.plan));
+export const CANNOT_PULL_OUT = org => `${(org && org.name) || 'This association'} is read-only at the moment, so this can’t be saved here. Contact it directly, so that it can find someone else.`;
 export function emailKey(email) { return (email || '').trim().toLowerCase(); }
 
 // 'Round 7' -> 'R7' for the tiles; a named round (Semi Finals) is kept as it is.

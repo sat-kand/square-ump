@@ -122,8 +122,8 @@ export function tabBar({ path, isAdmin, isNew = false, pending, newDates = 0, go
     h('span', { class: 'tab-icon' }, icon(), badge > 0 && h('span', { class: 'tab-badge', 'aria-label': `${badge} waiting` }, badge > 9 ? '9+' : badge)), h('span', { class: 'tab-label' }, label));
   const on = href => tabsFor(isAdmin).find(([h0]) => h0 === href)[1].test(path);
   const tabs = isNew
-    ? [tab('/associations', 'Join', ICONS.members, !/^\/(profile|terms|privacy)/.test(path)),
-      tab('/profile', 'Profile', ICONS.profile, /^\/(profile|association\/)/.test(path))]
+    ? [tab('/associations', 'Join', ICONS.members, !/^\/(profile|stats|report\/|terms|privacy)/.test(path)),
+      tab('/profile', 'Profile', ICONS.profile, /^\/(profile|stats|report\/|association\/)/.test(path))]
     : isAdmin
     ? [tab('/allocate', 'Allocate', ICONS.allocate, on('/allocate')),
       tab('/availability', 'Availabilities', ICONS.availability, on('/availability')),

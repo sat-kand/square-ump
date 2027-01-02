@@ -154,6 +154,13 @@ test('saveWithdrawal: an officer handling a pull-out updates it (an upsert is ch
   assert.ok(ops2.includes('insert') && !ops2.includes('upsert'), `ops: ${ops2}`);
 });
 
+test('which Terms apply comes with the start-up answer: there at once, as it is, and asks nothing', async () => {
+  const legal = { now: '2027-01-02' }, c = fake({}), rpc = c.rpc; c.rpc = (fn, args) => (fn === 'start_context' ? (rpc(fn, args), Promise.resolve({ data: { memberships: [], officers: [], associations: [], defaults: [], flags: [], owner: null, legal }, error: null })) : rpc(fn, args));
+  const s = await createSupabaseStore({ url: 'u', anonKey: 'k' }, { createClient: () => c });
+  assert.equal(s.legalAtStart(), null); await s.startContext('a@x.test'); const n = c.calls.length;
+  assert.deepEqual(s.legalAtStart(), legal); assert.equal(c.calls.length, n);
+});
+
 test('[SR-22] password sign-in is only for the @thirdumpire.test accounts', async () => {
   const c = fake();
   const seen = [];
