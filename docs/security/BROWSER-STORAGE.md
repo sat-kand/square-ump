@@ -28,6 +28,7 @@ Every key, cache and cookie, whose it is and when it goes. `tests/browser-storag
 | `pdca-org-picked` | local | The one they chose themselves | js/app.js | Choice | The browser | Until another is chosen | Stays: as above |
 | `pdca-join-next` | local | A join link opened before signing in | js/app.js | Choice | The browser | Until signed in | Used once |
 | `su-checkin-next` | local | A meeting check-in opened before signing in | js/app.js | Personal | The browser | Until signed in | Used once |
+| `su-legal-seen` | local | Which coming version of the Terms the person has read about or put away | js/legal.js | Choice | The browser | Until cleared | Kept: a version number, nothing about anyone |
 | `su-terms-ok` | local | Who has agreed to the current version of the Terms, so it is not asked again | js/legal.js | Personal | The browser | Until sign-out or a new version | Sign-out: clearOfflineData |
 | `su-side` | local | Side menu folded or open | js/app.js, js/pre.js | Choice | The browser | Until changed | Stays: nothing about anyone |
 | `su-side-on` | local | Whether the side menu showed last time (`yes` or `no`), so its place is kept free while the app opens | js/app.js, js/pre.js | Choice | The browser | Until changed | Stays: nothing about anyone |

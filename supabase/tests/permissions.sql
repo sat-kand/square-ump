@@ -116,6 +116,8 @@ insert into grades (association_id, name) select a, 'A' from unnest('{pm,ps}'::t
 insert into association_settings select a, '{}' from unnest('{pm,ps}'::text[]) a;
 insert into association_flags select a, 'playhq', false from unnest('{pm,ps}'::text[]) a;
 insert into daily_adds (email, association_id, kind, day, n) select 'zero@pm.test', a, 'grades', current_date, 1 from unnest('{pm,ps}'::text[]) a on conflict do nothing;
+insert into subscriptions (association_id, kind, notice_on, agreed_on, agreed_by, price_cents, every, starts_on) select a, 'paid', current_date - 90, current_date - 80, 'Full Admin, letter', 2000, 'month', current_date - 50 from unnest('{pm,ps}'::text[]) a;
+insert into invoices (association_id, number, issued_on, period_from, period_to, amount_cents, due_on) select a, 'INV-' || a, current_date - 40, current_date - 40, current_date - 10, 2000, current_date + 20 from unnest('{pm,ps}'::text[]) a;
 insert into playhq_use (association_id, email, kind, day, n, since, lately) select a, 'zero@pm.test', 'games', current_date, 1, now(), 1 from unnest('{pm,ps}'::text[]) a;
 insert into import_turns (association_id, email, kind, token, seen_at) select 'ps', 'zero@pm.test', 'members', 'old-token', now() - interval '1 day';
 insert into playhq_turns (association_id, email, token, seen_at) select a, 'zero@pm.test', 'old-token', now() - interval '1 day' from unnest('{pm,ps}'::text[]) a;
@@ -167,6 +169,9 @@ select may('AUT-2','agrees to a later version','SIGNED P',$$select accept_terms(
 select may('AUT-2','gives their details and agrees, the first time','SIGNED P',$$select register('2026-12-31','Nia','New','1990-01-01','0400000002')$$, seen => $$select exists (select 1 from terms_acceptances where email = '{me}' and version = '2026-12-31')$$);
 select may('AUT-2','under 18 registers with a parent agreeing','SIGNED P',$$select register('2026-12-31','Yan','Young',current_date - 4400,'0400000002',true)$$, seen => $$select exists (select 1 from terms_acceptances where email = '{me}' and version = '2026-12-31')$$);
 select may('AUT-2','is told whether they have agreed','SIGNED P',$$select 1 where my_terms() is not null$$);
+select may('AUT-3','knows which Terms apply, signed in or not','V SIGNED',$$select 1 where legal_version() ->> 'now' is not null$$);
+select may('AUT-3','...and writes none of it themselves','',$$update terms_versions set effective_on = current_date where version = '2027-01-02'$$);
+select may('AUT-4','sets a day for new Terms','',$$select platform_terms('2027-01-02', current_date + 30, false)$$, seen => $$select exists (select 1 from terms_versions where version = '2027-01-02' and effective_on is not null)$$);
 
 -- ===== Association and settings =====
 select may('ASC-1','the public page','V SIGNED',$$select 1 where association_site('pmatrix') ->> 'name' = 'Matrix'$$);
@@ -476,6 +481,21 @@ select may('AUD-1','the change history','',$$select 1 from audit_log where assoc
 select may('AUD-2',k || ' the change history','',s) from (values ('changes', $$update audit_log set actor = 'x' where association_id = 'pm'$$), ('deletes', $$delete from audit_log where association_id = 'pm'$$)) v(k, s);
 select may('AUD-2','writes in the change history','',s) from (values ($$insert into audit_log (association_id, actor, table_name, action) values ('pm', 'x', 'x', 'x')$$), ($$select note_action('pm', 'DOWNLOAD', 'x', 'x')$$), ($$select note_turn('pm', 'x', 'IMPORT', 'members', now(), now(), 'finished')$$)) v(s);
 select may('PLT-2','says they looked','',$$select owner_access('pm', 'support', 'Not mine to say')$$, proof => $$select 1$$);
+
+-- ===== Deleting, closing and paying are Oxley Tech's, in the SQL editor: nobody who uses the app, the platform owner signed in included =====
+select may('PRO-9', k || ' an account', '', s, proof => $$select 1$$) from (values ('deletes', $$select platform_delete_person('{me}', 'x', 'Ticket 1')$$), ('previews', $$select * from platform_person_preview('{me}')$$), ('deletes again', $$select platform_repeat('{}')$$), ('deletes, a layer below,', $$select erase_person('{me}', 'x', null, current_date)$$)) v(k, s);
+select may('ASC-7', k, '', s, proof => $$select 1 from associations where id = 'pm'$$) from (values ('closes the association', $$select platform_close('pm', 'Matrix', 'x')$$), ('asks for its closing in the database', $$select platform_closing('pm', current_date, 'Full Admin', current_date, 'President', 'Ticket 1')$$), ('takes the copy of everything', $$select * from association_export('pm')$$),
+  ('closes it by changing its plan', $$update associations set plan = 'closed' where id = 'pm'$$), ('deletes the association', $$delete from associations where id = 'pm'$$)) v(k, s);
+select expect('ASC-7 the platform owner signed in to the app neither', pm_try('P', $$select platform_close('pm', 'Matrix', 'x')$$) + pm_try('P', $$update associations set plan = 'closed' where id = 'pm'$$) + pm_try('P', $$delete from associations where id = 'pm'$$) = 0);
+-- An invoice past its due day: everything of SUB-1, by itself, and back once it is paid.
+create temp table pm_saves (k text, who text, s text); insert into pm_saves values ('allocates', 'LA LV AP F', $$update games set home_name = 'Z' where association_id = 'pm' and id = 'g-up'$$), ('publishes', 'AP F', $$update rounds set published = false where association_id = 'pm' and id = 'up'$$), ('approves', 'LM F', $$update memberships set approved = true where association_id = 'pm' and email = 'w@pm.test'$$),
+  ('changes settings', 'F', $$update associations set name = 'New' where id = 'pm'$$), ('calls a meeting', 'LT F', $$insert into meetings (association_id, title, meeting_date, start_time) values ('pm', 'M', current_date + 9, '19:00')$$), ('answers', 'M RN', $$insert into availability (association_id, season_id, email, data) values ('pm', 's1', '{me}', '{"days":{}}') on conflict (association_id, season_id, email) do update set data = excluded.data$$);
+select k, may('SUB-2', 'nothing is due yet, so as ever: ' || k, who, s, 'W P') from pm_saves where k <> 'answers';
+set session_replication_role = replica; update invoices set due_on = assoc_today('pm') - 1 where association_id = 'pm'; set session_replication_role = origin;
+select may('SUB-2', 'an invoice is past its due day: nobody ' || k, '', s, proof => $$select 1 from associations where id = 'pm' and plan = 'active' and unpaid('pm')$$) from pm_saves;
+select may('SUB-2', '...nobody pulls out either (WDR-1 waits for the association to be told directly)', '', $$insert into withdrawals (association_id, id, email, pid, data) values ('pm', 'sub2', '{me}', '{pid}', '{"games":[]}')$$, proof => $$select 1 where unpaid('pm')$$);
+select may('SUB-2', '...reading goes on', 'M RN ADMINS', $$select 1 from rounds where association_id = 'pm' and id = 'up'$$); select may('SUB-2', '...and so does the public page', 'V SIGNED', $$select 1 where association_site('pmatrix') is not null$$); select may('SUB-2', '...and their own profile', 'SIGNED', $$update people set address = 'New' where email = '{me}'$$);
+select platform_paid('pm', 'INV-pm', current_date); select may('SUB-2', 'paid: ' || k, who, s, 'W P') from pm_saves where k <> 'answers'; drop table pm_saves;
 
 -- ===== A suspended association is read-only, in every table (SUB-1, TEN-10) =====
 do $$

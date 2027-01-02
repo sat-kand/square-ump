@@ -11,7 +11,7 @@ Everything is a row of `audit_log`. There is no second place.
 | `id`, `at` | which record, when | the database |
 | `actor` | the sign-in address; without one `(SQL editor)`, `(server)` or `(nightly job)` | the database, from the session (`audit_actor`) |
 | `association_id` | whose; empty when it is about all of them | the row itself, or checked by the function |
-| `action` | `INSERT`, `UPDATE`, `DELETE`, `REMOVED WITH REASON`, or `DOWNLOAD`, `EMAIL`, `COPY`, `ACCESS`, `IMPORT`, `SYNC`, `CONNECT`, `DISCONNECT` | the database |
+| `action` | `INSERT`, `UPDATE`, `DELETE`, `REMOVED WITH REASON`, or `DOWNLOAD`, `EMAIL`, `COPY`, `ACCESS`, `IMPORT`, `SYNC`, `CONNECT`, `DISCONNECT`, `ERASE`, `CLOSE` | the database |
 | `table_name`, `row_key` | what it is about, by its internal id | the database |
 | `old_row`, `new_row` | of a change: before and after | the trigger |
 | `op_id`, `op_step` | the save it was part of, and which request of it, when the app sent a number. Random, says nothing by itself, and proves nothing ([TELEMETRY.md](../TELEMETRY.md), section 7) | the app; the database keeps it only if it is a number of that kind |
@@ -45,6 +45,8 @@ Everything is a row of `audit_log`. There is no second place.
 | An import: which, how many, how it ended | `IMPORT` | **new** (its rows were) |
 | A PlayHQ update that changed something, or failed | `SYNC` | **new** (its games were) |
 | PlayHQ connected or removed: by whom, never the key | `CONNECT`, `DISCONNECT` | **new** |
+| A person deleted, in each association they were in; an association closed | `ERASE`, `CLOSE`: one line with the number of the request, never a name (0088) | **new** |
+| Prices agreed, invoices written, paid, opened again or cancelled | `subscriptions`, `invoices` (0086) | **new** |
 
 An import and a PlayHQ update get **one line for the whole**, with the number of people or games the database saw that person change meanwhile. The rows they change are in the history already, each on its own.
 
@@ -56,6 +58,8 @@ An import and a PlayHQ update get **one line for the whole**, with the number of
 | `availability`, `member_answers`, `invite_details` | Everyday answers, some private. Not copied, also when an admin edits them |
 | `meeting_links`, `meeting_keys`, `playhq_links` | They hold a link or a key. Connecting PlayHQ is recorded without it |
 | `meeting_minutes` | Each save is recorded by `audit_minutes`: who, when, which version and whether published, not what they say |
+| What a deletion or closing changes, row by row | A copy would keep exactly what has to go. The counts are in `lifecycle` |
+| `lifecycle` | The record of deletions and closings itself: random numbers, counts and steps. Nobody using the app reads it |
 | `membership_ends` | Written by the database from `memberships`, which is recorded |
 | `membership_years` | Written by the database from `memberships`, which is recorded |
 | `game_notes` | Written with `appointments`, which is recorded |

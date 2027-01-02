@@ -24,6 +24,7 @@ create view vault.decrypted_secrets as select id, name, secret as decrypted_secr
 create function vault.create_secret(text, text, text) returns uuid language sql as $$ insert into vault.secrets (secret, name) values ($1, $2) returning id $$;
 create function vault.update_secret(uuid, text) returns void language sql as $$ update vault.secrets set secret = $2, updated_at = now() where id = $1 $$;
 create schema net; create table net._http_response (id bigint, status_code int, error_msg text, content text, timed_out boolean);
+create table net.http_request_queue (id bigint, method text, url text, headers jsonb, body bytea, timeout_milliseconds int);
 create function net.http_post(url text, body jsonb default null, params jsonb default null, headers jsonb default null, timeout_milliseconds int default 0) returns bigint language sql as $$ select 1::bigint $$;
 create schema storage; create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
 create table storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text, created_at timestamptz default now());

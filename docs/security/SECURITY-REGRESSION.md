@@ -29,9 +29,9 @@ The last column is about tests and routines. A place where the app is found not 
 | Database access controls | `PLT-*` `SUB-*` `SR-26` | `access.sql` `access.txt` `isolation.sql` `signed-out.spec.ts` | Gate; outside part After | Real databases match the agreed rights, after each release | No routine for that comparison (backlog 6) |
 | Membership lifecycle | `MEM-*` `TEN-6` `TEN-7` `TEN-8` | `permissions.sql` `rls.sql` `invitations.test.mjs` | Gate | | – |
 | Record ownership | `WDR-*` `REP-*` `AVL-*` `STA-*` | `permissions.sql` `rls.sql` `withdrawals.test.mjs` | Gate | | – |
-| Data integrity | `FIX-*` `PLU-*` `SR-16` `SR-17` `SR-19` | `rls.sql` `security-fixes.test.mjs` `bad-entries.test.mjs` `player-umpire.test.mjs` | Gate | | – |
+| Data integrity | `FIX-*` `PLU-*` `SR-16` `SR-17` `SR-19` `SR-41` | `rls.sql` `lifecycle.sql` `security-fixes.test.mjs` `bad-entries.test.mjs` `player-umpire.test.mjs` | Gate | | – |
 | Locked and published records | `ALC-*` `FIX-5` `FIX-6` `REP-4` | `rls.sql` `permissions.sql` | Gate | | – |
-| Privacy and personal data | `PRO-*` `FBK-*` `NOT-*` `SR-20` | `rls.sql` `permissions.sql` `imports.spec.ts` | Gate; browser part After | Policy wording against what the app does | Deleting an account is not built (backlog 10) |
+| Privacy and personal data | `PRO-*` `FBK-*` `NOT-*` `SR-20` `SR-39` `SR-40` | `rls.sql` `permissions.sql` `lifecycle.sql` `imports.spec.ts` | Gate; browser part After | Policy wording against what the app does. The list of deletions is kept outside the database | The name in text that others wrote is looked at by hand |
 | Offline storage | `SR-1` `SR-2` `SR-3` `SR-25` | `sw-data.test.mjs` `offline-copy.test.mjs` `browser-storage.test.mjs` | Gate | A shared phone: sign out, go offline, sign in as someone else | – |
 | Input validation | `SR-16` `SR-17` `SR-23` `ASC-4` `ASC-9` | `rls.sql` `import-sheet.test.mjs` `bad-entries.test.mjs` | Gate | | – |
 | Resource consumption | `USE-*` `FBK-1` `NOT-2` `EXP-1` | `rls.sql` `mail-together.sh` `import-sheet.test.mjs` | Gate | Supabase and Cloudflare usage | No load test with many people at once |
@@ -85,6 +85,9 @@ The last column is about tests and routines. A place where the app is found not 
 | SR-36 | main's tests are run on a release from outside it | `tests/release-rehearsal.test.mjs` |
 | SR-37 | A Release guard that did not run, or Trusted tests that were needed and not run, stop a release | `tests/release.test.mjs` |
 | SR-38 | A release waits for the owner's own words for its commit; a sensitive one also for a backup of production of that day, between the approval and the first change | `tests/release.test.mjs` |
+| SR-39 | The pass of a deleted account is nobody's from that moment, though it is not run out yet | `supabase/tests/lifecycle.sql` |
+| SR-40 | A new account with an old address, or a new association with an old name, inherits nothing | `supabase/tests/lifecycle.sql` |
+| SR-41 | An association is never deleted with its games, in a restored database either | `supabase/tests/lifecycle.sql` `scripts/backup/test.sh` |
 
 ## 4. Running them
 

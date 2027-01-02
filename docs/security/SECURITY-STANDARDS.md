@@ -108,6 +108,7 @@ An association is the tenant. All of them share one database and one deployment;
 - **DB-13** One new numbered file; never edit one that has run ([DATABASE-MIGRATIONS.md](../DATABASE-MIGRATIONS.md) has the steps, and the one exception). Safe to run twice. Its opening comment says what it does and when to run it against the app's release.
 - **DB-14** The app that is live must keep working. Tightening that the old app would break comes in two files: first add the new way, then, after the merge, remove the old (0041 and 0042; 0043 and 0044).
 - **DB-15** A migration that adds a nightly job or a storage rule also adds it to `supabase/after-restore.sql`.
+- **DB-16** A new table that holds a person's address or private words, or something an association keeps, is also handled in `erase_person` and `erase_association` (0088), and gets a made-up row in `lifecycle-data.sql`. Never `delete from associations` or `people`.
 - **DB-16** The owner runs every production migration. Claude gives the file and the order, and never runs it there.
 
 **Speed is part of security here**
@@ -326,6 +327,7 @@ The nightly copy, how to get rows back and how to rebuild are in the README unde
 - **BK-6** Restoring rows for one association must not touch another's.
 - **BK-7** An opened backup is production data: use it on the owner's computer only, and close it with `open.sh --close`. It opens only into a private folder outside Git; keep it that way (`SR-29`).
 - **BK-10** Production's backup is locked and stored only as `approved-config.sha256` says (`SR-30`). Never add another way to choose the key or the storage, nor a default for a missing one.
+- **BK-11** A restored database is not opened to anybody before `platform_repeat` has run for every later line of the owner's list ([LEAVING.md](../LEAVING.md), section 6): what was deleted would be back.
 - **BK-8** Before a migration that changes or deletes stored data, make a fresh backup and write the way back in the migration's comment.
 - **BK-9** Once a year, and after a big change to the database, the owner opens a real backup with their own key.
 

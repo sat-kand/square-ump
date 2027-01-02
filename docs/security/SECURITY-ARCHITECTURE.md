@@ -32,7 +32,7 @@ Browser (js/, sw.js)          explains and hides. Trusted for nothing
 | Permission | `can`, `isFullAdmin`, `canOpen` (`js/perms.js`) | `officer_can`, `is_full_officer`, `officers_with` |
 | Membership | `membershipOf`, `canUmpire`, `barred` (`js/logic.js`) | `is_approved_member`, `can_give_availability`, `membership_stopped` |
 | Lock | `roundLocked` (`js/logic.js`), `isClosed` (`js/reports.js`) | `round_editable`, `report_editable`, `round_shut` |
-| Association open | none needed: the save is refused | `assoc_open`; the Edge Function asks it through `ask_playhq` |
+| Association open | `isReadOnly` (`js/logic.js`), only to explain | `assoc_open`; the Edge Function asks it through `ask_playhq` |
 | Input | `markFields`, `checkFields` (`js/ui.js`) | constraints, check triggers |
 
 A feature with only the left column is not finished. The left column may be missing; the right may not.
@@ -312,24 +312,25 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 ### 2.18 Feature entitlements and subscription enforcement
 
 - **Responsible for.** What an association has switched on, and whether it may change anything.
-- **Today.** `associations.plan` (`trial`, `active` or suspended) and feature flags (`feature_flags`, `association_flags`). Only the platform owner changes either.
+- **Today.** `associations.plan` (`trial`, `active`, `suspended` or, for good, `closed`), invoices past their due day (`unpaid`, worked out from `invoices`, never stored) and feature flags (`feature_flags`, `association_flags`). Only the platform owner changes any of them; prices and invoices only in the SQL editor ([SUBSCRIPTIONS.md](../SUBSCRIPTIONS.md)).
 - **Reuse.** `assoc_open(aid)` for every write. Flags: `mergeFlags` (`js/flags.js`), `hasFlag` (`js/player-umpire.js`), `playhqOn` (`js/fixtures.js`), `assoc_feature` (database, 0060), `platform_set_flag`.
 - **Enforced by.** `assoc_open` in policies and functions; `guard_assoc` for the plan; `ask_playhq` for `playhq`. `player_umpire` only shows or hides a screen, and gives no right.
 - **Pattern.** A flag that only shows a screen is read in the app. One that gives a right or costs money is also checked where the right is used.
-- **Tests.** `SUB-1`, `PLT-1`, `PLU-1`; `tests/flags.test.mjs`.
+- **Tests.** `SUB-1`, `SUB-2`, `PLT-1`, `PLU-1`; `tests/flags.test.mjs`, `lifecycle.sql`.
 - **Avoid.** Reading `plan` in a new place.
-- **Known limits.** Unpaid subscriptions are not built (backlog 13).
+- **Known limits.** There is no payment service: a payment counts once it is written down.
 
 ### 2.19 Data retention and deletion
 
 - **Responsible for.** What is kept, for how long, and what never goes.
-- **Today.** Appointments, reports, memberships and statistics are kept for good, and foreign keys refuse to lose an appointed member. The change history goes after 400 days.
-- **Reuse.** `trim_audit_log`, `drop_lapsed_members`; Supabase's scheduler (`cron.schedule`), listed in `supabase/after-restore.sql`.
-- **Enforced by.** Foreign keys, policies that allow no delete, nightly jobs.
+- **Today.** Appointments, reports, memberships and statistics are kept for good, and foreign keys refuse to lose an appointed member. The change history goes after 400 days, usage counts after 13 months. A person is deleted and an association closed by functions that keep the cricket and the names on it ([LEAVING.md](../LEAVING.md)); each leaves one line of random numbers (`lifecycle`), which makes a restored backup forget again.
+- **Reuse.** `platform_delete_person`, `platform_close`, `platform_repeat`, `association_export` (0088); `address_places` finds every place that holds an address, in tables made later too; `lifecycle_running` lets only such a run past a guard; `trim_audit_log`, `tidy_old_records`, `drop_lapsed_members`; Supabase's scheduler (`cron.schedule`), listed in `supabase/after-restore.sql`.
+- **Enforced by.** `keep_association` (an association is never deleted), `guard_closed`, `keep_erased`, foreign keys, policies that allow no delete, nightly jobs.
 - **Pattern.** A nightly job is a server-only function that takes each association on its own, and is also added to `after-restore.sql`.
-- **Tests.** `AUD-2`, `REP-5` and `MEM-*` in `permissions.sql`; the Backup test.
+- **Tests.** `supabase/tests/lifecycle.sh`; `AUD-2`, `REP-5` and `MEM-*` in `permissions.sql`; the Backup test; `tests/lifecycle-export.test.mjs`.
 - **Avoid.** Deleting a row of `associations` or `people` to "close" or "remove" someone: it takes everything under it.
-- **Known limits.** Backlog 10 and 11; section 5.
+- **A new table** that holds an address, or something only for a while, is added to `erase_person` and `erase_association`. The tests fail when a made-up address is left anywhere.
+- **Known limits.** Backlog 10 and 11.
 
 ### 2.20 Backup and disaster recovery
 
@@ -340,7 +341,7 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 - **Pattern.** A migration that adds a job, a bucket or a role is checked by the Backup test before the merge.
 - **Tests.** `scripts/backup/test.sh`.
 - **Avoid.** Running old migrations after a restore.
-- **Known limits.** A deleted person comes back with an old backup, so deletion needs a list to run again (section 5).
+- **Known limits.** A deleted person comes back with an old backup, until the owner's list is run again (`platform_repeat`, [LEAVING.md](../LEAVING.md), section 6).
 
 ## 3. Reuse table
 
@@ -358,7 +359,10 @@ An association updates by itself twice a day, and an admin can pull to refresh e
 | Permission not known | `getMyPerms` answers `[]` | `js/store-supabase.js` | start-up | App (DB refuses) | `permissions.test` | Reusable |
 | Settings by permission | `guard_assoc_perms` | database (0054) | a new key in `config` | DB | `ASC-*` | Reusable |
 | Membership status | the table in 2.10 | database; `js/logic.js` | any rule about members | DB (App explains) | `MEM-*` | Separate: each asks a different question |
-| Association open | `assoc_open` | database | every write, and every request to another service | DB | `SUB-1`, `PHQ-3` | Reusable |
+| Association open | `assoc_open` | database | every write, and every request to another service | DB | `SUB-1`, `SUB-2`, `PHQ-3` | Reusable |
+| Association unpaid | `unpaid` | database (0086) | only `assoc_open` and what a person is told | DB | `SUB-2` | Reusable |
+| A person or an association leaves | `platform_delete_person`, `platform_close`, `platform_repeat` | database (0088) | by hand, in the SQL editor | DB | `lifecycle.sql` | Reusable |
+| Which Terms apply | `legal_version`, `platform_terms`; `legalText` | database (0089); `js/legal.js` | any page that shows or asks about the Terms | DB (App shows) | `AUT-3`, `legal-version.test` | Reusable |
 | Which meetings are for someone | `meeting_for_me` | database (0069) | anything that shows a meeting to a member or past member | DB | `MTG-2`, `MTG-8` | Reusable |
 | Feature on | `assoc_feature` | database (0060) | a feature that gives a right or costs money | DB | `PHQ-3` | Reusable |
 | Own record | `own_pid`, `(select jwt_email())` | database | a member's own rows | DB | `rls.sql` | Reusable |
@@ -482,10 +486,7 @@ None of these is built here. This says where each one goes, so it joins what exi
 
 | | Belongs in | Uses | Must not |
 |---|---|---|---|
-| **Delete a person** (PRO-9, backlog 10) | One server-only function, run by the platform owner | `platform_*` functions as the model; `write_audit` paused for it, or its rows cleaned; `note_action` to record it without the details | delete the `people` row while appointments point to the membership: keep the membership's `pid` and a name, empty the rest. Forget the sign-in account, the change history, or that a restored backup brings the person back (keep a list to run again) |
-| **Close an association** (ASC-7, backlog 11) | The same, for one association | suspend first (`plan`), export, then the person function for members who belong nowhere else | `delete from associations`: it removes games and reports that must stay |
 | **Oxley Tech looking at data** (PLT-2, backlog 12) | `owner_access` (0061), asked before looking | later, if a support screen is built: definer functions that ask `owner_reads` before they answer | be added to this public repository |
-| **Unpaid subscription** (SUB-2, backlog 13) | Inside `assoc_open(aid)` | a `paid_until` date only the platform owner or the payment function may set (`guard_assoc`), compared with `assoc_today(aid)`: read-only starts the next day by itself, with no nightly job | be checked anywhere else, or hide data: reading goes on. Do R-4 first |
 | **Email to an association** (NOT-2) | `mail_pull_out` (a trigger on a pull-out), `mail_queue`, `send_pull_out_emails` every minute, 5 at a time, Resend; `stop_pull_out_mail`, `stamp_publication`, `stamp_pull_out` | the umpire's name and the games, to the one address a Full Admin set; the key in the Vault. No number a day: what limits it is one email for each game and day of a publication | be written by the app, sent without the owner's three switches, dropped because of how many there are, or sent once its game is over. Sign-in codes share the account and its quota ([PULL-OUT-EMAIL.md](../PULL-OUT-EMAIL.md), section 5) |
 | **Email to members** (NOT-3) | The admin's own mail program | addresses the admin may already see (`MEM-11`, `PRO-4`) | become a mail service without the owner's yes (EX-8) and a limit like `limit_mail` |
 | **Second sign-in step for admins** (backlog 3) | Inside `my_officers()` and `is_platform_admin()` | Supabase's authenticator apps; `aal2` in the token. Every admin right already passes through these two, so no policy changes | be only a screen. Lock out an association whose only Full Admin lost their phone: decide the way back in first. Leave the app unable to tell "needs a second step" from "not an admin" |

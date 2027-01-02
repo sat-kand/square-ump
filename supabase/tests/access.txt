@@ -19,6 +19,8 @@ table grades: rls forced; signed out: nothing; signed in: select insert update d
 table groups: rls forced; signed out: nothing; signed in: select insert update delete
 table import_turns: rls forced; signed out: nothing; signed in: nothing
 table invite_details: rls forced; signed out: nothing; signed in: select insert update
+table invoices: rls forced; signed out: nothing; signed in: nothing
+table lifecycle: rls forced; signed out: nothing; signed in: nothing
 table mail_queue: rls forced; signed out: nothing; signed in: insert
 table match_reports: rls forced; signed out: nothing; signed in: select insert update
 table meeting_attendance: rls forced; signed out: nothing; signed in: select insert update delete
@@ -43,6 +45,7 @@ table round_locked: rls forced; signed out: nothing; signed in: nothing
 table round_reopens: rls forced; signed out: nothing; signed in: select insert update delete
 table rounds: rls forced; signed out: nothing; signed in: select insert update delete
 table seasons: rls forced; signed out: nothing; signed in: select insert update delete
+table subscriptions: rls forced; signed out: nothing; signed in: nothing
 table sync_runs: rls forced; signed out: nothing; signed in: select
 table terms_acceptances: rls forced; signed out: nothing; signed in: nothing
 table terms_versions: rls forced; signed out: nothing; signed in: nothing
@@ -59,6 +62,7 @@ table usage_sessions: rls forced; signed out: nothing; signed in: nothing
 table usage_sums: rls forced; signed out: nothing; signed in: nothing
 table withdrawals: rls forced; signed out: nothing; signed in: select insert update delete
 function accept_terms(v text): definer; for signed in
+function address_places(e text): definer; for the server only
 function answer_invitation(aid text, accept boolean, details jsonb): definer; for signed in
 function appointed_to(aid text, gid text, p text): definer; for signed in
 function ask_playhq(aid text, what text, token text): definer; for signed in
@@ -68,16 +72,25 @@ function assoc_open(aid text): definer; for signed in
 function assoc_today(aid text): definer; for signed in
 function assoc_zone(aid text): definer; for the server only
 function association_cards(ids text[]): definer; for signed in
+function association_counts(aid text): definer; for the server only
+function association_export(aid text): definer; for the server only
 function association_site(p_site text): definer; for everyone, signed out too
 function audit_actor(): invoker; for the server only
 function audit_part(mine jsonb, theirs jsonb): invoker; for the server only
+function billing_notice(aid text): definer; for the server only
 function board_is_published(aid text, gid text): definer; for signed in
 function can_give_availability(aid text): definer; for signed in
 function change_round(aid text, rid text, changes jsonb, gone text[]): invoker; for signed in
 function check_feedback_email(): definer; for the server only
 function clean_diagnostics(d jsonb): invoker; for the server only
+function closing_code(aid text): definer; for the server only
+function closing_of(aid text): definer; for the server only
+function do_close(l lifecycle, cut date, ref text): definer; for the server only
+function do_erase(e text, accounts uuid[], ph text, cut date, ref text): definer; for the server only
 function drop_lapsed_members(): definer; for the server only
 function edits_availability(aid text): definer; for signed in
+function erase_association(aid text, cut date): definer; for the server only
+function erase_person(e text, ph text, account uuid, cut date): definer; for the server only
 function events_today(): definer; for signed in
 function feedback_email(ids bigint[], site text): definer; for the server only
 function feedback_secret(p_name text): definer; for the server only
@@ -86,6 +99,7 @@ function fixture_rounds(aid text, since date): definer; for signed in
 function former_rounds(aid text): definer; for signed in
 function game_mark(g games): invoker; for signed in
 function game_round_published(aid text, gid text): definer; for the server only
+function how_it_stands(aid text): definer; for the server only
 function html_text(t text): invoker; for the server only
 function import_turn(aid text, kind text, token text, done boolean, how text): definer; for signed in
 function in_assoc(aid text): invoker; for signed in
@@ -98,10 +112,15 @@ function is_platform_admin(): definer; for signed in
 function join_answers(m memberships): invoker; for signed in
 function joining_ok(j jsonb): invoker; for the server only
 function joining_open(aid text): definer; for signed in
-function jwt_email(): invoker; for signed in
+function jwt_email(): definer; for signed in
 function keep_locks(aid text, rid text, gid text): definer; for signed in
 function known_minor(mail text): definer; for the server only
 function leave_association(aid text): definer; for signed in
+function legal_today(): invoker; for the server only
+function legal_version(): definer; for everyone, signed out too
+function lifecycle_allowed(): definer; for the server only
+function lifecycle_line(l lifecycle): definer; for the server only
+function lifecycle_running(): definer; for signed in
 function log_usage(visit jsonb, items jsonb): definer; for signed in
 function mail_address_ok(a text): invoker; for the server only
 function may_alert(aid text, address text): definer; for signed in
@@ -122,6 +141,7 @@ function my_officers(): definer; for the server only
 function my_past_associations(): definer; for signed in
 function my_terms(): definer; for signed in
 function name_ok(n text, most integer): invoker; for signed in
+function names_address(row_text text, e text): invoker; for the server only
 function note_action(aid text, what text, about text, ref text, details jsonb, who text): definer; for the server only
 function note_turn(aid text, who text, what text, about text, started timestamp with time zone, ended timestamp with time zone, how text): definer; for the server only
 function officer_add_person(aid text, p jsonb): definer; for signed in
@@ -131,17 +151,43 @@ function officer_of_person(p text): definer; for signed in
 function officer_sees_members(aid text): definer; for signed in
 function officers_with(any_of text[]): definer; for signed in
 function on_members_list(m memberships): invoker; for the server only
+function one_invoice(aid text, n text): definer; for the server only
+function only_here(aid text): definer; for the server only
 function own_associations(ids text[]): definer; for signed in
 function own_games(): definer; for signed in
 function own_pid(aid text, p text): definer; for signed in
 function own_rounds(): definer; for signed in
 function owner_access(aid text, category text, reason text): definer; for signed in
 function owner_reads(aid text): definer; for signed in
+function past_due(due date, zone text, at timestamp with time zone): invoker; for the server only
+function person_code(e text): definer; for the server only
 function person_name(p people): invoker; for the server only
+function person_places(e text, cut date): definer; for the server only
 function platform_add_officer(p_id text, p_email text): definer; for the server only
+function platform_agree(aid text, notice_on date, agreed_on date, agreed_by text, price_cents integer, every text, starts_on date, note text): definer; for the server only
+function platform_close(aid text, its_name text, code text): definer; for the server only
+function platform_closing_backup(aid text, file text): definer; for the server only
+function platform_closing_preview(aid text): definer; for the server only
+function platform_closing_sooner(aid text, why text): definer; for the server only
+function platform_closing_stop(aid text, why text): definer; for the server only
+function platform_closing(aid text, asked_on date, first text, confirmed_on date, second text, ref text): definer; for the server only
+function platform_delete_person(address text, code text, ref text): definer; for the server only
+function platform_end_subscription(aid text, ends_on date, why text): definer; for the server only
+function platform_export_given(aid text, counts jsonb, given_on date, sum text): definer; for the server only
+function platform_export_not_wanted(aid text, why text): definer; for the server only
+function platform_invoice(aid text, number text, issued_on date, period_from date, period_to date, amount_cents integer, due_on date): definer; for the server only
+function platform_lines(): definer; for the server only
+function platform_not_paid(aid text, number text, why text): definer; for the server only
+function platform_paid(aid text, number text, paid_on date): definer; for the server only
+function platform_person_preview(address text): definer; for the server only
 function platform_remove_officer(p_id text, p_email text): definer; for the server only
+function platform_repeat(line text): definer; for the server only
 function platform_set_flag(p_id text, p_key text, p_on boolean): definer; for the server only
 function platform_setup_association(p_id text, p_name text, p_playhq_org_id text, p_officer_email text): definer; for the server only
+function platform_subscriptions(): definer; for the server only
+function platform_terms(v text, from_day date, again boolean, sooner text): definer; for the server only
+function platform_trial(aid text, kind text, until date, note text): definer; for the server only
+function platform_void_invoice(aid text, number text, why text): definer; for the server only
 function playhq_link_get(p_aid text): definer; for the server only
 function playhq_link_remove(p_aid text): definer; for the server only
 function playhq_link_save(p_aid text, p_org text, p_key text, p_by text): definer; for the server only
@@ -176,12 +222,16 @@ function send_feedback_email(p_now boolean): definer; for the server only
 function send_feedback(kind text, message text, name text, aid text, page text, device text, version text, press uuid, diagnostics jsonb, visit uuid): definer; for signed in
 function send_pull_out_emails(): definer; for the server only
 function snapshot_associations(): definer; for the server only
+function standing_of(aid text, plan text): definer; for the server only
 function start_context(): invoker; for signed in
 function support_report(p_ref text, p_reason text): definer; for signed in
+function take_back_request(req bigint): definer; for the server only
 function take_postponed(aid text, gid text, rid text, days jsonb): definer; for signed in
 function telemetry_on(what text): definer; for the server only
+function tidy_old_records(): definer; for the server only
 function tidy_usage(): definer; for the server only
 function trim_audit_log(keep_days integer): definer; for the server only
+function unpaid(aid text): definer; for the server only
 function usage_add_up(list jsonb[]): invoker; for the server only
 function usage_adoption(p_month date, aid text, p_env text): definer; for signed in
 function usage_bits(m date, f date, t date): invoker; for the server only
@@ -196,3 +246,4 @@ function usage_season(d date): invoker; for the server only
 function usage_text(v jsonb, pattern text): invoker; for the server only
 function usage_totals(from_day date, to_day date, aid text, p_span text, p_env text): definer; for signed in
 function usage_words(what text): invoker; for the server only
+function without_address(j jsonb, e text, instead text): invoker; for the server only

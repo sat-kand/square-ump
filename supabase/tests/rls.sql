@@ -293,7 +293,7 @@ select expect('ASC-1 a linked office bearer shows the member''s name as it is no
 select expect('ASC-1 ...the typed one where their details are not shared, and never another association''s member', (select b -> 1 ->> 'name' = 'Typed Two' and b -> 2 ->> 'name' = 'Typed Three' from ob));
 select expect('ASC-1 the public page gives no member''s id', (select b::text not like '%ob1%' and b::text not like '%pid%' from ob));
 select expect('ASC-2 the card of an association has no office bearers', (select not (assoc_card(a) -> 'config') ? 'bearers' from associations a where id = 'pdca'));
-drop table ob; delete from memberships where email like 'ob_@x.test'; delete from people where email like 'ob_@x.test'; delete from associations where id = 'obx';
+drop table ob; delete from memberships where email like 'ob_@x.test'; delete from people where email like 'ob_@x.test'; select drop_associations('obx');
 update associations set config = config - 'bearers' where id = 'pdca';
 set role authenticated;
 
@@ -814,6 +814,8 @@ select expect('EXP-1 old answers are removed, fingerprints kept', (select config
 \i migrations/0054_permission_decisions.sql
 \i migrations/0055_after_the_merge.sql
 \i migrations/0084_every_pull_out.sql
+\i migrations/0085_pull_out_in_doubt.sql
+\i migrations/0086_subscriptions.sql
 reset role; select as_user('s-full@x.test');
 insert into rounds (association_id,id,published,start_date,end_date,data) values ('sec','f-r',true,'2099-08-01','2099-08-01',
   '{"dates":["2099-08-01"],"publishedAlloc":{"fg":{"2099-08-01":[{"p":"so","n":"Out"},{"p":"su","n":"Secret"}]},"fh":{"2099-08-01":[{"p":"su","n":"Secret"}]}}}');
@@ -997,7 +999,7 @@ select expect('MTG-4 the moment it opens', check_in_at('30 minutes') = 'in');
 select expect('MTG-4 4 hours after it starts', check_in_at('-4 hours') = 'in');
 select expect('MTG-4 a second after that: over', check_in_at('-4 hours -1 second') = 'over');
 select expect('MTG-4 the zone cannot be asked from the app', not has_function_privilege('authenticated','assoc_zone(text)','execute') and not has_function_privilege('anon','assoc_zone(text)','execute'));
-delete from meetings where association_id='tz'; delete from memberships where association_id='tz'; delete from people where email='tz-m@x.test'; delete from associations where id='tz';
+delete from meetings where association_id='tz'; delete from memberships where association_id='tz'; delete from people where email='tz-m@x.test'; select drop_associations('tz');
 drop function zone_is(text); drop function window_of(date,time); drop function check_in_at(interval);
 
 -- 0059: imports take turns, and what an admin writes is limited (EXP-1, standards RC-1 and RC-2)
@@ -1071,7 +1073,7 @@ select expect('RC-2 it starts again the next day', saves($$select save_games('li
 reset role; select expect('RC-2 ...from one', (select n = 1 and day = current_date from daily_adds where email='l-a@x.test' and association_id='lim' and kind='games'));
 select as_user('');
 select expect('EXP-1 signed out, no turn', not has_function_privilege('anon','import_turn(text,text,text,boolean,text)','execute'));
-delete from associations where id in ('lim','lim2'); drop function saves(text);
+select drop_associations('lim','lim2'); drop function saves(text);
 
 -- 0060: who may ask PlayHQ, how often, and one update at a time (PHQ-1 to PHQ-3, standards EX-1 and RC-7)
 reset role; select as_user('');
@@ -1170,6 +1172,10 @@ delete from playhq_links where association_id = 'phq'; set role authenticated;
 reset role; select as_user('');
 \i migrations/0061_audit_records.sql
 \i migrations/0062_email_lists.sql
+\i migrations/0086_subscriptions.sql
+\i migrations/0087_closed_for_good.sql
+\i migrations/0088_deleting_and_closing.sql
+\i migrations/0089_terms_in_force.sql
 -- (run a second time: it can be, and 0054 above put its older record_download back)
 insert into associations (id,name,plan,notify_email,config) values ('au','Audit','active','secret@x.test','{"about":"Private words","groups":[1],"reportForm":{"dueDays":2,"questions":["a"]}}'), ('au2','Audit two','active',null,'{}');
 insert into officers (association_id,email,perms) values ('au','u-f@x.test',null), ('au','u-t@x.test','{meetings}'), ('au','u-m@x.test','{members}'), ('au2','u-f@x.test',null);
@@ -1341,7 +1347,7 @@ select expect('MEM-15 a suspension lifted: all of it again, and not a past assoc
 reset role; select as_user(''); delete from people where email = 'mn-a@x.test'; select expect('MEM-15 deleting a person still works, and takes these with it', not exists (select 1 from membership_ends where email = 'mn-a@x.test'));
 select as_user('mn-f@x.test'); update associations set config = jsonb_build_object('membership', jsonb_build_object('yearStart', to_char(current_date + 40, 'FMMM'))) where id = 'mn';
 set role authenticated; select expect('MTG-2 the year''s start is moved: what they may see stays', seen_by('mn-c@x.test') = 'yest');
-reset role; select as_user(''); delete from associations where id = 'mn';
+reset role; select as_user(''); select drop_associations('mn');
 select expect('MTG-7 deleting an association takes them all', not exists (select 1 from membership_ends where association_id = 'mn') and not exists (select 1 from meeting_minutes where association_id = 'mn'));
 drop function said(text); drop function seen_by(text); drop function past(text); set role authenticated;
 
@@ -1502,7 +1508,7 @@ select expect('USE-3 one environment is never in another''s figures', (select va
 reset role; drop function shown(text, text, text); drop function env_of(text, text, text);
 select expect('USE-3 weeks, months and seasons end where they should', usage_end('week', '2026-12-28') = '2027-01-03' and usage_end('month', '2028-02-01') = '2028-02-29' and usage_season('2027-03-31') = '2026-09-01' and usage_end('season', '2026-09-01') = '2027-03-31' and usage_season('2026-04-01') = '2026-04-01' and usage_end('season', '2026-04-01') = '2026-08-31'
   and usage_bits('2026-12-01', '2026-11-20', '2026-12-31') = 2147483647 and usage_bits('2026-12-01', '2026-12-31', '2027-01-06') = 1 << 30 and usage_bits('2026-12-01', '2027-01-01', '2027-01-06') = 0);
-update feature_flags set enabled_by_default = false where key like 'telemetry%'; delete from usage_sessions; delete from error_groups; delete from usage_people; delete from usage_sums; delete from usage_features; delete from usage_metrics; delete from usage_left_out; delete from feedback where email like 'tl-%'; delete from platform_admins where email = 'tl-own@x.test'; delete from associations where id in ('tl', 'tl2'); delete from people where email like 'tl-%'; delete from auth.users where email like 'tl-%'; delete from events where who is null;
+update feature_flags set enabled_by_default = false where key like 'telemetry%'; delete from usage_sessions; delete from error_groups; delete from usage_people; delete from usage_sums; delete from usage_features; delete from usage_metrics; delete from usage_left_out; delete from feedback where email like 'tl-%'; delete from platform_admins where email = 'tl-own@x.test'; select drop_associations('tl', 'tl2'); delete from people where email like 'tl-%'; delete from auth.users where email like 'tl-%'; delete from events where who is null;
 drop table refs, yday, first_night, before_night, seen_day; drop function tl(text, int), tid(int), visit(int, jsonb), kept(text), metric(text, text, text); set role authenticated;
 
 -- ----- a save is made onto what was read, and publishing looks at the answers once more (0081) -----
@@ -1581,7 +1587,7 @@ select expect('SUB-1 ...and a round''s details', not change_round('sv', 'r1', '{
 reset role; select as_user(''); update associations set plan = 'active' where id = 'sv'; update rounds set start_date = '2020-01-01', end_date = '2020-01-02' where association_id = 'sv'; update game_days set date = date - 28855 where association_id = 'sv'; update appointments set date = date - 28855 where association_id = 'sv'; update m set was = (select game_mark(g) from games g where association_id = 'sv' and g.id = m.id);
 set role authenticated; select as_user('sv-a@x.test'); select expect('FIX-5 the round is locked', not round_editable('sv', 'r1'));
 select denied('FIX-5 a locked round''s game is not changed this way either', $$select again('g1', 'Late', '{"appts":[]}')$$);
-reset role; select as_user(''); drop function so(text), again(text, text, jsonb), pub(text, jsonb, jsonb), shut(), says(text, jsonb, text); drop table m, sv_seen, mk; delete from games where association_id = 'sv'; delete from associations where id in ('sv', 'sv2'); delete from people where email like 'sv-%'; set role authenticated;
+reset role; select as_user(''); drop function so(text), again(text, text, jsonb), pub(text, jsonb, jsonb), shut(), says(text, jsonb, text); drop table m, sv_seen, mk; delete from games where association_id = 'sv'; select drop_associations('sv', 'sv2'); delete from people where email like 'sv-%'; set role authenticated;
 
 -- ----- one save's number in the change history (0072) -----
 reset role; select as_user(''); insert into associations (id, name, plan) values ('op', 'Op', 'active'), ('op2', 'Op two', 'active'); insert into officers (association_id, email) values ('op', 'op-a@x.test'), ('op', 'op-b@x.test'), ('op2', 'op-a@x.test'); insert into platform_admins values ('op-own@x.test');
@@ -1605,7 +1611,7 @@ create temp table opref as select send_feedback('bug', 'It disappeared', aid => 
 select as_user('op-own@x.test'); create temp table opsaw as select support_report((select ref from opref), 'Ticket 8') as r;
 select expect('FBK-3 what a report''s saves changed: how many rows of what, by the sender, there', (select r -> 'changes' = jsonb_build_array(jsonb_build_object('op_id', ops(701), 'table', 'rounds', 'action', 'INSERT', 'rows', 1, 'at', r #> '{changes,0,at}'), jsonb_build_object('op_id', ops(701), 'table', 'rounds', 'action', 'UPDATE', 'rows', 1, 'at', r #> '{changes,1,at}')) from opsaw));
 select expect('FBK-3 never the values', (select r::text !~ 'Secret|Elsewhere|op-b' from opsaw));
-reset role; select as_user(''); update feature_flags set enabled_by_default = false where key = 'telemetry_diagnostics'; delete from feedback where email like 'op-%'; delete from platform_admins where email = 'op-own@x.test'; delete from associations where id in ('op', 'op2'); drop table opref, opsaw; drop function hdr(text), ops(int), logged_as(uuid); set role authenticated;
+reset role; select as_user(''); update feature_flags set enabled_by_default = false where key = 'telemetry_diagnostics'; delete from feedback where email like 'op-%'; delete from platform_admins where email = 'op-own@x.test'; select drop_associations('op', 'op2'); drop table opref, opsaw; drop function hdr(text), ops(int), logged_as(uuid); set role authenticated;
 
 -- ----- 0083: an email to the association when an umpire pulls out (NOT-2, ASC-4). Resend is a stand-in here: nothing leaves this computer. -----
 reset role; select as_user('');
@@ -1769,6 +1775,27 @@ select expect('NOT-2 no answer: asked again with the same key', (select count(*)
 update mail_queue set asked_at = now() - interval '20 minutes', unsure_at = now() - interval '23 hours 1 minute' where association_id = 'bw2' and state = 'asked'; select send_pull_out_emails();
 select expect('NOT-2 after a day without an answer it is given up, not risked twice', (select bool_and(state = 'failed' and reason like 'may have been sent%') from mail_queue where association_id = 'bw2') and (select count(*) = 1 from feedback where email = 'pull-out-emails' and association_id = 'bw2'));
 
+-- in doubt (0085): the day is looked at again when the next try goes, however long ago it was planned. ask(): what one run sends; settle(): what Resend answered
+create function in_doubt(hours numeric) returns void language sql as $$ delete from net.posted; delete from net._http_response; delete from public.feedback where email like 'pull-out%'; select public.bw_wait(1); update public.mail_queue set tries = 2, reason = 'no answer', asked_at = now() - hours * interval '1 hour', unsure_at = now() - hours * interval '1 hour', next_at = now() - interval '1 second', created_at = now() - (hours + 1) * interval '1 hour', to_email = (select a.notify_email from public.associations a where a.id = 'bw2') where association_id = 'bw2'; $$;
+create function settle(code int, words text default null) returns text language sql as $$ insert into net._http_response (id, status_code, content) select request, code, words from public.mail_queue where state = 'asked' and association_id = 'bw2'; select public.send_pull_out_emails() $$;
+create function one(q text) returns boolean language plpgsql as $$ declare ok boolean; begin execute 'select bool_and(' || q || ') and count(*) = 1 from public.mail_queue where association_id = ''bw2''' into ok; return ok; end $$;
+select in_doubt(28); select send_pull_out_emails(); select expect('NOT-2 the first answer was lost, the next try was planned for hour 22 and comes up at hour 28: it does not go', (select count(*) = 0 from net.posted) and one($$state = 'failed' and reason = 'may have been sent: no answer for a day'$$)); select expect('NOT-2 ...and the owner is told to look', (select count(*) = 1 from feedback where email = 'pull-out-emails' and association_id = 'bw2' and message like '%may have been sent%'));
+select in_doubt(22.9); select send_pull_out_emails(); select expect('NOT-2 within the day it goes, with the same key', (select count(*) = 1 and bool_and(headers ->> 'Idempotency-Key' !~ '-1$') from net.posted) and one($$state = 'asked'$$));
+select in_doubt(20); update feature_flags set description = description where key = 'x'; update vault.secrets set name = 'resend_api_key_off' where name = 'resend_api_key'; select send_pull_out_emails(); select expect('NOT-2 no key for hours: it waits', one($$state = 'waiting' and reason = 'email is not set up'$$)); update mail_queue set unsure_at = now() - interval '4 days' where association_id = 'bw2'; update vault.secrets set name = 'resend_api_key' where name = 'resend_api_key_off'; select send_pull_out_emails();
+select expect('NOT-2 ...and when the key is back days later, what is in doubt still does not go', (select count(*) = 0 from net.posted) and one($$state = 'failed' and reason like 'may have been sent%'$$));
+select in_doubt(3); update associations set notify_email = 'other@bw2.test' where id = 'bw2'; select send_pull_out_emails(); select expect('NOT-2 in doubt, and the address has changed: the new one is not told what the old one may know', (select count(*) = 0 from net.posted) and one($$state = 'failed' and reason = 'may have been sent, to the address before'$$)); update associations set notify_email = 'b@bw2.test' where id = 'bw2';
+delete from net.posted; select bw_wait(1); update associations set notify_email = 'other@bw2.test' where id = 'bw2'; select send_pull_out_emails(); select expect('NOT-2 never tried yet: it goes to the address there is now', (select count(*) = 1 and bool_and(body #>> '{to,0}' = 'other@bw2.test') from net.posted)); update associations set notify_email = 'b@bw2.test' where id = 'bw2';
+select in_doubt(1); select send_pull_out_emails(); create temp table k1 as select headers ->> 'Idempotency-Key' k from net.posted; select settle(429, '{"name":"rate_limit_exceeded"}'); update mail_queue set next_at = now(), asked_at = now() - interval '3 minutes' where association_id = 'bw2'; select send_pull_out_emails(); select expect('NOT-2 in doubt, then too many a second: still the same key, as another could make it go twice', (select count(*) = 2 and count(distinct headers ->> 'Idempotency-Key') = 1 from net.posted)); drop table k1;
+select settle(409, '{"name":"invalid_idempotent_request"}'); select expect('NOT-2 ...and "that key was used for other words" then proves nothing: for the owner to look up, not called accepted', one($$state = 'failed' and reason like 'may have been sent%'$$));
+delete from net.posted; delete from net._http_response; select bw_wait(1); select send_pull_out_emails(); select settle(500); select expect('NOT-2 a 500 may have sent it: tried again, and in doubt', one($$state = 'waiting' and unsure_at is not null$$)); delete from net._http_response; select bw_wait(1); select send_pull_out_emails(); select settle(503); select expect('NOT-2 a 503 did not take it: tried again, without doubt', one($$state = 'waiting' and unsure_at is null$$));
+update mail_queue set next_at = now(), created_at = now() - interval '3 days', asked_at = now() - interval '6 hours' where association_id = 'bw2'; update vault.secrets set updated_at = now() - interval '5 days' where name = 'pull_out_email_live'; delete from net.posted; select send_pull_out_emails(); select expect('NOT-2 Resend away for three days: what it never took is still tried while the game is ahead', (select count(*) = 1 from net.posted) and one($$state = 'asked'$$));
+-- the database's own sender stands still: the request lies in its outbox, unsent
+insert into net.http_request_queue (id) select request from mail_queue where state = 'asked' and association_id = 'bw2'; update mail_queue set asked_at = now() - interval '16 minutes' where association_id = 'bw2'; select send_pull_out_emails();
+select expect('NOT-2 a request the database never sent is taken back, so it can''t go by itself hours later; it is not in doubt and is tried again', one($$state = 'waiting' and unsure_at is null and reason = 'the database could not send it yet'$$) and (select count(*) = 0 from net.http_request_queue));
+select in_doubt(2); update vault.secrets set updated_at = now() where name = 'pull_out_email_live'; select send_pull_out_emails(); select expect('NOT-2 in doubt when sending is switched off: written down as that, not as never sent', (select count(*) = 0 from net.posted) and one($$state = 'failed' and reason like 'may have been sent%'$$)); update vault.secrets set updated_at = now() - interval '1 day' where name = 'pull_out_email_live';
+select in_doubt(2); update association_flags set enabled = false where association_id = 'bw2'; update association_flags set enabled = true where association_id = 'bw2'; select expect('NOT-2 ...and the same when the association switches it off', one($$state = 'failed' and reason = 'switched off (may have been sent)'$$));
+drop function in_doubt(numeric); drop function settle(int, text); drop function one(text);
+
 -- stopped there and then: switched off and on again, the address taken out, suspended, the Vault word given anew
 delete from net.posted; delete from net._http_response; delete from feedback where email like 'pull-out%';
 select bw_wait(1); update association_flags set enabled = false where association_id = 'bw2'; update association_flags set enabled = true where association_id = 'bw2'; select send_pull_out_emails();
@@ -1811,6 +1838,6 @@ update associations set notify_email = '' where id = 'po'; select expect('ASC-4 
 select as_user('po-l@x.test'); select denied('ASC-4 an admin who is not a Full Admin does not', $$update associations set notify_email = 'mine@x.test' where id = 'po'$$); select as_user('po2-f@x.test'); select expect('ASC-4 nor one of another association', rows_changed($$update associations set notify_email = 'mine@x.test' where id = 'po'$$) = 0);
 reset role; select as_user('po-own@x.test'); alter table associations disable trigger check_notify_email; update associations set notify_email = 'odd one' where id = 'po'; alter table associations enable trigger check_notify_email;
 set role authenticated; select as_user('po-f@x.test'); update associations set name = 'Renamed' where id = 'po'; select expect('ASC-4 an odd address from before stops nothing else', (select name from associations where id = 'po') = 'Renamed');
-reset role; select as_user(''); delete from feedback where email = 'pull-out-emails'; delete from associations where id in ('po', 'po2', 'po3'); delete from people where email like 'po-%'; delete from platform_admins where email = 'po-own@x.test'; delete from vault.secrets where name in ('resend_api_key', 'feedback_from', 'pull_out_email_live'); delete from net._http_response;
+reset role; select as_user(''); delete from feedback where email = 'pull-out-emails'; select drop_associations('po', 'po2', 'po3'); delete from people where email like 'po-%'; delete from platform_admins where email = 'po-own@x.test'; delete from vault.secrets where name in ('resend_api_key', 'feedback_from', 'pull_out_email_live'); delete from net._http_response;
 create or replace function net.http_post(url text, body jsonb default null, params jsonb default null, headers jsonb default null, timeout_milliseconds int default 0) returns bigint language sql as $$ select 1::bigint $$; drop table net.posted;
 drop function pull(text, text, text, int, text), po_mail(text), po_count(text), po_day(int), answer(int, text), due();

@@ -10,9 +10,10 @@
 # It only ever talks to this computer. It makes databases of its own and removes them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-AT_LEAST=770                                  # checks in rls.sql. It goes up with new ones; fewer than this fails.
-PERMISSIONS=6233                              # the same for permissions.sql
+AT_LEAST=785                                  # checks in rls.sql. It goes up with new ones; fewer than this fails.
+PERMISSIONS=6775                              # the same for permissions.sql
 TRACKING=58                                   # and for tracking.sh
+LIFECYCLE=210                                 # and for lifecycle.sh
 IMAGE=postgres:17-alpine                      # the same main version as Supabase runs
 
 # The SQL that keeps the record of migrations, made here: there is no Node inside the container.
@@ -73,7 +74,7 @@ else
     notes+=("$1: $(grep -m1 -E 'ERROR|FATAL|psql:' <(grep -v NOTICE "$out") || tail -1 "$out")")
     row "$1" "$ran" 1 "$([ "$4" -gt "$ran" ] && echo "$(($4 - ran - 1))" || echo "the rest")"
   }
-  sql -qAtd "${BASE}_real" -f tests/access-list.sql | grep -vE '^function (as_user|expect|denied|rows_visible|rows_changed)\(' > "$t/access"
+  sql -qAtd "${BASE}_real" -f tests/access-list.sql | grep -vE '^function (as_user|expect|denied|rows_visible|rows_changed|drop_associations)\(' > "$t/access"
   check "Row-level security, roles, functions and policies" "${BASE}_real" tests/access.sql 1
   sort tests/access.txt > "$t/agreed"; sort "$t/access" > "$t/now"
   { comm -23 "$t/agreed" "$t/now" | sed 's/^/agreed: /'; comm -13 "$t/agreed" "$t/now" | sed 's/^/now:    /'; } > "$t/diff"
@@ -94,6 +95,9 @@ else
   tests/mail-together.sh "$BASE" > "$t/together" 2>&1; ran=$(grep -c '^ok ' "$t/together" || true)
   if [ "$ran" = 3 ] && ! grep -q '^not ok' "$t/together"; then row "Pull-out emails when two things happen at once" 3 0 0
   else row "Pull-out emails when two things happen at once" "$ran" 1 0; while read -r l; do notes+=("$l"); done < <(grep -v '^ok ' "$t/together" | head -8); fi
+  tests/lifecycle.sh "$BASE" > "$t/life" 2>&1; ran=$(grep -c '^ok ' "$t/life" || true); wrong=$(grep -c '^not ok' "$t/life" || true)
+  if [ "$ran" -ge $LIFECYCLE ] && [ "$wrong" = 0 ] && [ "$(tail -1 "$t/life")" = "THE END" ]; then row "Deleting, closing, paying, and a restore after them" "$ran" 0 0
+  else row "Deleting, closing, paying, and a restore after them" "$ran" "$((wrong > 0 ? wrong : 1))" "$([ $LIFECYCLE -gt "$ran" ] && echo $((LIFECYCLE - ran - 1)) || echo 0)"; while read -r l; do notes+=("$l"); done < <(grep -v '^ok ' "$t/life" | head -8); fi
   for d in real open; do
     [ $d = real ] && as="with the app's own rights" || as="row-level security alone"
     before=$bad; check "Members, admins, ownership, locks and limits, $as" "${BASE}_$d" tests/rls.sql $AT_LEAST; again=$((bad - before))

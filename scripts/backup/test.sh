@@ -92,9 +92,17 @@ export TARGET_URL="postgresql://postgres:$DB_PASSWORD@backup-new:5432/postgres" 
 bash "$here/restore.sh" "$t/open"
 in_db backup-new supabase_admin < "$here/fingerprint.sql" > "$t/new.txt"
 if diff "$t/open/fingerprint.txt" "$t/new.txt" | cut -c1-150; then pass "[SR-14] the new project holds and allows exactly the same"; else or_stop "the new project is the same"; fi
+# S8-11: an association with its records can never be deleted by hand, in the original or in a restored copy, before or after after-restore.sql
+kept() { # name, when
+  local n; n=$(in_db "$1" postgres -c "select count(*) from games")
+  if in_db "$1" postgres -c "delete from associations" >/dev/null 2>"$t/err"; then or_stop "[SR-41] associations can't be deleted ($2)"; return; fi
+  if grep -q 'never deleted' "$t/err" && [ "$n" -gt 0 ] && [ "$(in_db "$1" postgres -c "select count(*) from games")" = "$n" ]; then pass "[SR-41] associations can't be deleted, and their games stay ($2)"; else or_stop "[SR-41] associations can't be deleted ($2)"; fi
+}
+kept backup-live "the original"; kept backup-new "restored, before after-restore.sql"
 in_db backup-new postgres < "$here/../../supabase/after-restore.sql" >/dev/null 2>"$t/err" || { cat "$t/err" >&2; stop "after-restore.sql failed"; }
-jobs='feedback-email feedback-email-check pull-out-email renew-automatic-members tidy-usage trim-audit-log'   # by name: a missing one is not hidden by another
+jobs='feedback-email feedback-email-check pull-out-email renew-automatic-members tidy-old-records tidy-usage trim-audit-log'   # by name: a missing one is not hidden by another
 if [ "$(in_db backup-new postgres -c "select string_agg(jobname, ' ' order by jobname collate \"C\") from cron.job")" = "$jobs" ]; then pass "the nightly jobs are back after after-restore.sql"; else or_stop "the nightly jobs are back"; fi
+kept backup-new "restored, after after-restore.sql"
 in_db backup-new supabase_admin < "$here/fingerprint.sql" > "$t/after.txt"
 if cmp -s "$t/new.txt" "$t/after.txt"; then pass "[SR-14] and it changed none of the app's rules"; else or_stop "after-restore.sql changes none of the app's rules"; fi
 if bash "$here/restore.sh" "$t/open" >/dev/null 2>&1; then stop "it restored twice"; else pass "refuses to restore a second time"; fi
